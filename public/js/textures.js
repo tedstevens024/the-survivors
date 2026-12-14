@@ -1,0 +1,659 @@
+// Procedural texture factory: every surface in the game is painted here at load time.
+(() => {
+  const Z = window.Z;
+  const { clamp, lerp, smooth, fbm, ridge, N1, N2, N3, rng } = Z;
+
+  function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+  // Run a per-pixel painter. fill(u, v, x, y, out) writes rgba 0..1 into out; returns {canvas, height}
+  function paint(w, h, fill, wantHeight) {
+    const c = canvasOf(w, h), ctx = c.getContext('2d');
+    const img = ctx.createImageData(w, h), d = img.data;
+    const H = wantHeight ? new Float32Array(w * h) : null;
+    const o = [0, 0, 0, 1, 0];
+    for (let y = 0; y < h; y++) {
+      const v = y / h;
+      for (let x = 0; x < w; x++) {
+        o[3] = 1; o[4] = 0;
+        fill(x / w, v, x, y, o);
+        const i = (y * w + x) * 4;
+        d[i] = clamp(o[0], 0, 1) * 255; d[i + 1] = clamp(o[1], 0, 1) * 255; d[i + 2] = clamp(o[2], 0, 1) * 255; d[i + 3] = clamp(o[3], 0, 1) * 255;
+        if (H) H[y * w + x] = o[4];
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return { canvas: c, height: H, w, h };
+  }
+
+  function normalFrom(p, strength) {
+    const { w, h, height: H } = p;
+    const c = canvasOf(w, h), ctx = c.getContext('2d');
+    const img = ctx.createImageData(w, h), d = img.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const l = H[y * w + ((x - 1 + w) % w)], r = H[y * w + ((x + 1) % w)];
+      const t = H[((y - 1 + h) % h) * w + x], b = H[((y + 1) % h) * w + x];
+      let nx = (l - r) * strength, ny = (t - b) * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz); nx /= len; ny /= len; nz /= len;
+      const i = (y * w + x) * 4;
+      // Pack true normalized relief height into alpha channel for razor-sharp GPU Parallax Occlusion Mapping (POM)!
+      d[i] = (nx * 0.5 + 0.5) * 255; d[i + 1] = (ny * 0.5 + 0.5) * 255; d[i + 2] = (nz * 0.5 + 0.5) * 255; d[i + 3] = clamp(H[y * w + x], 0, 1) * 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }
+
+  function tex(canvas, srgb = true, rx = 1, ry = 1) {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    if (srgb) t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = Z.maxAniso || 4;
+    return t;
+  }
+  const mix3 = (o, a, b, t) => { o[0] = lerp(a[0], b[0], t); o[1] = lerp(a[1], b[1], t); o[2] = lerp(a[2], b[2], t); };
+  const hex3 = h => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
+  // cellular (worley-ish) distance for pebbles/blotches, tileable at period P
+  function cell(u, v, P, seed = 1) {
+    const x = u * P, y = v * P, xi = Math.floor(x), yi = Math.floor(y);
+    let best = 9, best2 = 9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const cx = xi + i, cy = yi + j;
+      const wx = ((cx % P) + P) % P, wy = ((cy % P) + P) % P;
+      const hsh = Math.sin(wx * 127.1 + wy * 311.7 + seed * 74.7) * 43758.5453;
+      const fx = hsh - Math.floor(hsh), hs2 = Math.sin(wx * 269.5 + wy * 183.3 + seed * 12.9) * 43758.5453, fy = hs2 - Math.floor(hs2);
+      const dx = cx + fx - x, dy = cy + fy - y, dd = Math.sqrt(dx * dx + dy * dy);
+      if (dd < best) { best2 = best; best = dd; id = fx; } else if (dd < best2) best2 = dd;
+    }
+    return [best, best2, id];
+  }
+
+  const T = {};
+  const jobs = [];
+  const job = (name, fn) => jobs.push([name, fn]);
+
+  // ---------- ground: HD 512px lush woodland grass + GPU GLSL multi-layer splatting & close-up micro-normals ----------
+  job('ground', () => {
+    const grassA = hex3(0x324621), grassB = hex3(0x4c5d2c), moss = hex3(0x283a1d), dry = hex3(0x6b603c), soil = hex3(0x372c21), soilD = hex3(0x231b13), stone = hex3(0x68655e);
+    const p = paint(512, 512, (u, v, x, y, o) => {
+      const macro = fbm(u * 4, v * 4, 4, N1, 4);
+      const mid = fbm(u * 14, v * 14, 3, N3, 14);
+      const soilMask = smooth(0.58, 0.74, macro) * 0.72;
+      const g = N2(u * 192, v * 192, 192), g2 = N3(u * 384, v * 96, 384), g3 = N1(u * 96, v * 384, 96);
+      const blades = Math.max(g2, g3 * 0.92);
+      mix3(o, grassA, grassB, mid);
+      mix3(o, o, moss, smooth(0.52, 0.78, fbm(u * 8 + 3, v * 8 + 1, 3, N2, 8)) * 0.45);
+      mix3(o, o, dry, smooth(0.62, 0.86, g) * 0.48);
+      const bladeLit = smooth(0.52, 0.94, blades);
+      o[0] *= 0.78 + bladeLit * 0.44; o[1] *= 0.80 + bladeLit * 0.48; o[2] *= 0.76 + bladeLit * 0.30;
+      // Subtle organic soil earth & embedded river-pebble flecks
+      const sc = [0, 0, 0]; mix3(sc, soil, soilD, fbm(u * 36, v * 36, 3, N2, 36));
+      mix3(o, o, sc, soilMask);
+      const grain = N1(u * 256, v * 256, 256);
+      const peb = smooth(0.86, 0.94, N2(u * 64, v * 64, 64)) * smooth(0.5, 0.8, N3(u * 128, v * 128, 128));
+      const pebC = [0, 0, 0]; mix3(pebC, stone, soilD, 0.25 + grain * 0.45);
+      mix3(o, o, pebC, peb * (0.28 + soilMask * 0.72));
+      const hgt = lerp(blades * 0.55 + g * 0.28 + grain * 0.14, fbm(u * 40, v * 40, 3, N2, 40) * 0.55 + grain * 0.2, soilMask) + peb * 0.85;
+      o[4] = hgt;
+    }, true);
+    T.ground = tex(p.canvas, true, 1, 1);
+    T.groundN = tex(normalFrom(p, 5.2), false, 1, 1);
+  });
+
+  // ---------- barn wood: red paint peeling off grey boards ----------
+  function boards(paintCol, peelAmt, boardsN, seed) {
+    const r = rng(seed);
+    const shades = Array.from({ length: boardsN }, () => 0.75 + r() * 0.35);
+    const wood = hex3(0x7a6a58), woodD = hex3(0x3b3027), paintC = hex3(paintCol || 0x000000);
+    return paint(512, 512, (u, v, x, y, o) => {
+      const bx = u * boardsN, bi = Math.floor(bx), bf = bx - bi;
+      const gap = smooth(0.0, 0.035, bf) * smooth(1.0, 0.965, bf);
+      const grain = Math.sin((u * 90 + fbm(u * 6, v * 2, 3, N2, 6) * 7 + bi * 3.1) * 6.0) * 0.5 + 0.5;
+      const knot = smooth(0.12, 0.0, Math.hypot((bf - 0.5) * 0.7, ((v * 3 + bi * 0.37) % 1) - 0.5)) * (bi % 3 === 0 ? 1 : 0);
+      const s = shades[bi % boardsN];
+      mix3(o, woodD, wood, (0.45 + grain * 0.35 + fbm(u * 64, v * 8, 3, N1, 64) * 0.3) * s);
+      o[0] *= 1 - knot * 0.5; o[1] *= 1 - knot * 0.5; o[2] *= 1 - knot * 0.5;
+      let h = grain * 0.25 + gap * 0.6 - knot * 0.3;
+      if (paintCol != null) {
+        const pm = fbm(u * 8 + bi, v * 8, 4, N3, 8);
+        const painted = smooth(peelAmt, peelAmt + 0.04, pm);
+        const edge = smooth(peelAmt - 0.02, peelAmt, pm) - painted;
+        const pc = [0, 0, 0]; mix3(pc, paintC, [paintC[0] * 0.6, paintC[1] * 0.6, paintC[2] * 0.6], fbm(u * 24, v * 24, 3, N2, 24));
+        mix3(o, o, pc, painted * 0.95);
+        o[0] *= 1 - edge * 0.5; o[1] *= 1 - edge * 0.5; o[2] *= 1 - edge * 0.5;
+        h += painted * 0.15;
+      }
+      // grime towards the bottom (v=1 is bottom of the image)
+      const grime = smooth(0.6, 1.0, v) * (0.5 + fbm(u * 10, v * 10, 3, N1, 10) * 0.6);
+      o[0] *= 1 - grime * 0.45; o[1] *= 1 - grime * 0.4; o[2] *= 1 - grime * 0.45;
+      o[0] *= gap * 0.85 + 0.15; o[1] *= gap * 0.85 + 0.15; o[2] *= gap * 0.85 + 0.15;
+      const nail = smooth(0.012, 0.004, Math.hypot(bf - 0.5, ((v * 2) % 1) - 0.12) / boardsN * 6);
+      mix3(o, o, [0.12, 0.1, 0.09], nail);
+      o[4] = h;
+    }, true);
+  }
+  job('barn', () => { const p = boards(0x7a2318, 0.42, 7, 11); T.barn = tex(p.canvas); T.barnN = tex(normalFrom(p, 5.8), false); });
+  job('wood', () => { const p = boards(null, 0, 5, 23); T.wood = tex(p.canvas); T.woodN = tex(normalFrom(p, 5.8), false); });
+
+  // ---------- crate: framed boards with a diagonal brace ----------
+  job('crate', () => {
+    const base = boards(null, 0, 4, 41);
+    const c = canvasOf(512, 512), ctx = c.getContext('2d');
+    ctx.drawImage(base.canvas, 0, 0);
+    const H = new Float32Array(base.height);
+    const frame = (x, y, w, h) => {
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+      ctx.translate(x + w / 2, y + h / 2); ctx.rotate(w > h ? 0 : Math.PI / 2);
+      ctx.drawImage(base.canvas, -256, -256); ctx.restore();
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y + h - 3, w, 3);
+      ctx.fillStyle = 'rgba(255,240,220,0.08)'; ctx.fillRect(x, y, w, 2);
+      for (let yy = Math.max(0, y | 0); yy < Math.min(512, y + h); yy++) for (let xx = Math.max(0, x | 0); xx < Math.min(512, x + w); xx++) H[yy * 512 + xx] = 1.4 + base.height[yy * 512 + xx] * 0.3;
+    };
+    frame(0, 0, 512, 56); frame(0, 456, 512, 56); frame(0, 0, 56, 512); frame(456, 0, 56, 512);
+    // diagonal brace
+    ctx.save(); ctx.translate(256, 256); ctx.rotate(-Math.PI / 4);
+    ctx.beginPath(); ctx.rect(-340, -30, 680, 60); ctx.clip(); ctx.drawImage(base.canvas, -256, -256);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-340, 27, 680, 3); ctx.restore();
+    for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const dd = Math.abs((x - 256) + (y - 256)) / Math.SQRT2; if (dd < 30 && x > 50 && x < 462 && y > 50 && y < 462) H[y * 512 + x] = 1.3; }
+    // nails
+    ctx.fillStyle = '#1c1714';
+    [[28, 28], [484, 28], [28, 484], [484, 484], [256, 28], [256, 484], [28, 256], [484, 256]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); });
+    T.crate = tex(c); T.crateN = tex(normalFrom({ w: 512, h: 512, height: H }, 4), false);
+  });
+
+  // ---------- bark (HD 512px deeply furrowed timber bark with moss & micro fissures) ----------
+  job('bark', () => {
+    const p = paint(512, 512, (u, v, x, y, o) => {
+      const r1 = ridge(u * 10, v * 2.5, 4, N2, 10);
+      const r2 = ridge(u * 26, v * 6, 3, N3, 26);
+      const n = fbm(u * 24, v * 12, 3, N1, 24);
+      const plate = smooth(0.35, 0.78, r1);
+      const c = 0.065 + plate * 0.13 + r2 * 0.055 + n * 0.05;
+      o[0] = c * 1.14; o[1] = c * 0.94; o[2] = c * 0.76;
+      const moss = smooth(0.56, 0.74, fbm(u * 5, v * 5, 4, N3, 5)) * 0.62;
+      mix3(o, o, [0.14, 0.21, 0.09], moss);
+      o[4] = plate * 1.15 + r2 * 0.45 + n * 0.2;
+    }, true);
+    T.bark = tex(p.canvas, true, 1, 3); T.barkN = tex(normalFrom(p, 7.6), false, 1, 3);
+  });
+
+  // ---------- rock / stratified granite cliff & boulder (HD 512px + triplanar GPU detail) ----------
+  job('rock', () => {
+    const p = paint(512, 512, (u, v, x, y, o) => {
+      const strata = Math.sin((v * 14 + fbm(u * 4, v * 4, 3, N2, 4) * 2.2) * 3.14159) * 0.5 + 0.5;
+      const n = fbm(u * 10, v * 10, 5, N1, 10);
+      const cr = ridge(u * 8, v * 8, 4, N2, 8);
+      const cr2 = ridge(u * 22 + 3, v * 18, 3, N3, 22);
+      const crack = smooth(0.90, 0.985, cr) * 0.85 + smooth(0.93, 0.99, cr2) * 0.45;
+      const speck = N1(u * 256, v * 256, 256);
+      const c = 0.19 + n * 0.20 + strata * 0.08 + speck * 0.055;
+      o[0] = c * 1.01; o[1] = c * 0.99; o[2] = c * 0.94;
+      const lich = smooth(0.64, 0.74, fbm(u * 16 + 3, v * 16, 4, N3, 16));
+      mix3(o, o, [0.40, 0.44, 0.30], lich * 0.62);
+      const moss = smooth(0.56, 0.72, fbm(u * 6, v * 6, 4, N2, 6)) * smooth(0.35, 1, v);
+      mix3(o, o, [0.11, 0.17, 0.075], moss * 0.76);
+      const cd = clamp(crack, 0, 1);
+      o[0] *= 1 - cd * 0.72; o[1] *= 1 - cd * 0.72; o[2] *= 1 - cd * 0.72;
+      o[4] = n * 0.78 + strata * 0.38 - cd * 1.15 + speck * 0.18 + moss * 0.16;
+    }, true);
+    T.rock = tex(p.canvas); T.rockN = tex(normalFrom(p, 6.2), false);
+  });
+
+  // ---------- weathered painted metal (realistic automotive patina, subtle edge rust + roughness/metal map) ----------
+  function metal(paintHex, rustAmt, ribs, seed) {
+    const pc = hex3(paintHex), rust = hex3(0x3f1f11), rustL = hex3(0x69371b);
+    const rmC = canvasOf(512, 512), rctx = rmC.getContext('2d'), rimg = rctx.createImageData(512, 512);
+    const off = seed * 3.7;
+    const p = paint(512, 512, (u, v, x, y, o) => {
+      const n = fbm(u * 7 + off, v * 7, 5, N3, 7);
+      const r = smooth(rustAmt, rustAmt + 0.09, n + (ribs ? smooth(0.02, 0, Math.abs(((v * 3) % 1) - 0.5) - 0.47) * 0.3 : 0) + smooth(0.84, 1, v) * 0.22);
+      const scratch = smooth(0.985, 1, N2(u * 512, v * 8, 512)) * 0.58;
+      const grime = smooth(0.55, 0.85, fbm(u * 12 + off, v * 4, 3, N1, 12)) * smooth(0.5, 1.0, v) * 0.35;
+      const rc = [0, 0, 0]; mix3(rc, rust, rustL, fbm(u * 40, v * 40, 3, N1, 40));
+      mix3(o, pc, [pc[0] * 0.74, pc[1] * 0.74, pc[2] * 0.74], fbm(u * 20, v * 20, 3, N2, 20));
+      o[0] *= 1 - grime; o[1] *= 1 - grime; o[2] *= 1 - grime;
+      mix3(o, o, [0.58, 0.60, 0.63], scratch * (1 - r));
+      mix3(o, o, rc, r * 0.88);
+      let h = r * 0.55 + fbm(u * 64, v * 64, 2, N1, 64) * r * 0.5 - scratch * 0.25;
+      if (ribs) { const band = Math.abs(((v * 3) % 1) - 0.5); h += smooth(0.06, 0.0, band - 0.44) * 2; }
+      o[4] = h;
+      const i = (y * 512 + x) * 4;
+      rimg.data[i] = 0; rimg.data[i + 1] = clamp(0.32 + r * 0.56 + grime * 0.35 - scratch * 0.18, 0.12, 0.96) * 255; rimg.data[i + 2] = (1 - r * 0.85) * 0.78 * 255; rimg.data[i + 3] = 255;
+    }, true);
+    rctx.putImageData(rimg, 0, 0);
+    return { p, rm: rmC };
+  }
+  job('barrel', () => {
+    const a = metal(0x2f4a3f, 0.56, true, 1), b = metal(0x6b5a2a, 0.52, true, 2);
+    T.barrelA = tex(a.p.canvas); T.barrelAN = tex(normalFrom(a.p, 3.2), false); T.barrelARM = tex(a.rm, false);
+    T.barrelB = tex(b.p.canvas); T.barrelBN = tex(normalFrom(b.p, 3.2), false); T.barrelBRM = tex(b.rm, false);
+  });
+  job('truck', () => {
+    const m = metal(0x2e4554, 0.66, false, 4);
+    T.truck = tex(m.p.canvas); T.truckN = tex(normalFrom(m.p, 2.4), false); T.truckRM = tex(m.rm, false);
+  });
+  job('cars', () => {
+    const defs = { carRed: [0x611c19, 0.72, 5], carWhite: [0x9b968a, 0.70, 6], carBlack: [0x1c2024, 0.73, 7], carGreen: [0x34462a, 0.68, 8], carBurnt: [0x181412, 0.48, 9] };
+    for (const k in defs) { const m = metal(defs[k][0], defs[k][1], false, defs[k][2]); T[k] = tex(m.p.canvas); T[k + 'N'] = tex(normalFrom(m.p, 2.4), false); T[k + 'RM'] = tex(m.rm, false); }
+  });
+  job('roof', () => {
+    const m = metal(0x6f7275, 0.4, false, 3);
+    // corrugation baked into the height
+    const H = m.p.height; for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) H[y * 512 + x] += Math.sin(x / 512 * Math.PI * 2 * 12) * 1.6;
+    T.roof = tex(m.p.canvas, true, 3, 2); T.roofN = tex(normalFrom(m.p, 2.4), false, 3, 2); T.roofRM = tex(m.rm, false, 3, 2);
+  });
+
+  // ---------- hay & conifer pine needles ----------
+  job('hay', () => {
+    const p = paint(256, 256, (u, v, x, y, o) => {
+      const s = N2(u * 256, v * 16, 256), s2 = N1(u * 128 + 7, v * 8, 128);
+      const c = 0.45 + s * 0.35 + s2 * 0.2;
+      o[0] = c * 0.78; o[1] = c * 0.62; o[2] = c * 0.28;
+      const dark = smooth(0.6, 0.85, fbm(u * 6, v * 6, 3, N3, 6)); o[0] *= 1 - dark * 0.4; o[1] *= 1 - dark * 0.45; o[2] *= 1 - dark * 0.4;
+      o[4] = s;
+    }, true);
+    T.hay = tex(p.canvas, true, 2, 2); T.hayN = tex(normalFrom(p, 4), false, 2, 2);
+    // HD 512px feathery alpha-tested conifer bough frond texture (realistic individual spruce/pine sprigs, zero blocky triangles!)
+    const pc = canvasOf(512, 512), pctx = pc.getContext('2d'), pr = rng(71);
+    const pH = new Float32Array(512 * 512);
+    pctx.clearRect(0, 0, 512, 512);
+    // Woody central stem + 5 radiating lateral twigs
+    const drawSprig = (x0, y0, ang, len, width, depth) => {
+      const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len;
+      pctx.strokeStyle = depth === 0 ? '#3b281a' : '#2d2015';
+      pctx.lineWidth = Math.max(2, width);
+      pctx.lineCap = 'round';
+      pctx.beginPath(); pctx.moveTo(x0, y0); pctx.lineTo(x1, y1); pctx.stroke();
+      // Dense radiating pine needles along both sides of the twig
+      const steps = Math.floor(len * 0.48);
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const bx = lerp(x0, x1, t), by = lerp(y0, y1, t);
+        for (const s of [-1, 1]) {
+          const nAng = ang + s * (0.42 + pr() * 0.46);
+          const nLen = (14 + pr() * 22) * (1 - t * 0.48) * (depth === 0 ? 1.05 : 0.82);
+          const shade = 0.62 + t * 0.38 + pr() * 0.22;
+          const R = Math.round(clamp(30 * shade, 14, 95));
+          const G = Math.round(clamp(68 * shade + (pr() > 0.7 ? 16 : 0), 28, 138));
+          const B = Math.round(clamp(34 * shade, 16, 72));
+          pctx.strokeStyle = `rgb(${R},${G},${B})`;
+          pctx.lineWidth = 2.0 + pr() * 1.4;
+          pctx.beginPath(); pctx.moveTo(bx, by); pctx.lineTo(bx + Math.cos(nAng) * nLen, by + Math.sin(nAng) * nLen); pctx.stroke();
+        }
+      }
+      if (depth < 1) {
+        for (let k = 0; k < 6; k++) {
+          const t = 0.16 + k * 0.135;
+          const sx = lerp(x0, x1, t), sy = lerp(y0, y1, t);
+          for (const s of [-1, 1]) {
+            drawSprig(sx, sy, ang + s * (0.58 + pr() * 0.25), len * (0.48 - t * 0.26), 3, 1);
+          }
+        }
+      }
+    };
+    drawSprig(256, 495, -Math.PI / 2, 445, 7, 0);
+    // Secondary offset fronds for dense volumetric bough feel
+    drawSprig(165, 480, -Math.PI / 2 - 0.18, 340, 5, 1);
+    drawSprig(347, 480, -Math.PI / 2 + 0.18, 340, 5, 1);
+    const pImg = pctx.getImageData(0, 0, 512, 512).data;
+    for (let i = 0; i < 512 * 512; i++) pH[i] = pImg[i * 4 + 3] > 20 ? (pImg[i * 4 + 1] / 255) * 1.15 : 0;
+    T.pine = tex(pc, true, 1, 1); T.pine.wrapS = T.pine.wrapT = THREE.ClampToEdgeWrapping;
+    T.pineN = tex(normalFrom({ w: 512, h: 512, height: pH }, 5.5), false, 1, 1); T.pineN.wrapS = T.pineN.wrapT = THREE.ClampToEdgeWrapping;
+
+    // HD 512px alpha-tested deciduous leafy broadleaf canopy cluster (oak/birch leaves with central veins!)
+    const lc2 = canvasOf(512, 512), lctx = lc2.getContext('2d'), lr = rng(93);
+    const lH = new Float32Array(512 * 512);
+    lctx.clearRect(0, 0, 512, 512);
+    // Thin twigs fanning out inside leaf cluster
+    lctx.strokeStyle = '#39281b'; lctx.lineWidth = 5; lctx.lineCap = 'round';
+    for (let k = 0; k < 5; k++) {
+      const a = -Math.PI / 2 + (k - 2) * 0.42;
+      lctx.beginPath(); lctx.moveTo(256, 455); lctx.lineTo(256 + Math.cos(a) * 290, 455 + Math.sin(a) * 290); lctx.stroke();
+    }
+    // 135 layered overlapping broadleaf blades with shaded interiors and sunlit tips
+    for (let i = 0; i < 135; i++) {
+      const ang = lr() * 6.283, rad = Math.pow(lr(), 0.65) * 212;
+      const cx = 256 + Math.cos(ang) * rad, cy = 256 + Math.sin(ang) * rad;
+      const rot = ang + (lr() - 0.5) * 1.1;
+      const lw = 24 + lr() * 22, lh = 13 + lr() * 11;
+      const depth = 0.55 + (i / 135) * 0.55;
+      const warm = lr() < 0.22 ? 1.28 : 1.0;
+      const R = Math.round(clamp(44 * depth * warm, 18, 128));
+      const G = Math.round(clamp(82 * depth + lr() * 16, 36, 152));
+      const B = Math.round(clamp(28 * depth, 14, 70));
+      lctx.save(); lctx.translate(cx, cy); lctx.rotate(rot);
+      lctx.fillStyle = `rgb(${R},${G},${B})`;
+      lctx.beginPath();
+      lctx.moveTo(-lw, 0);
+      lctx.quadraticCurveTo(-lw * 0.2, -lh, lw, 0);
+      lctx.quadraticCurveTo(-lw * 0.2, lh, -lw, 0);
+      lctx.fill();
+      // Leaf central vein highlight
+      lctx.strokeStyle = `rgba(${Math.min(255, R + 24)},${Math.min(255, G + 26)},${Math.min(255, B + 14)},0.65)`;
+      lctx.lineWidth = 1.4;
+      lctx.beginPath(); lctx.moveTo(-lw * 0.85, 0); lctx.lineTo(lw * 0.78, 0); lctx.stroke();
+      lctx.restore();
+    }
+    const lImg = lctx.getImageData(0, 0, 512, 512).data;
+    for (let i = 0; i < 512 * 512; i++) lH[i] = lImg[i * 4 + 3] > 20 ? (lImg[i * 4 + 1] / 255) * 1.1 : 0;
+    T.leaf = tex(lc2, true, 1, 1); T.leaf.wrapS = T.leaf.wrapT = THREE.ClampToEdgeWrapping;
+    T.leafN = tex(normalFrom({ w: 512, h: 512, height: lH }, 4.6), false, 1, 1); T.leafN.wrapS = T.leafN.wrapT = THREE.ClampToEdgeWrapping;
+  });
+
+  // ---------- zombie skin: mottled, veined, bruised, wounded ----------
+  function skin(base, seed) {
+    const b = hex3(base), vein = hex3(0x3d2a3f), bruise = hex3(0x4a2c3f), wound = hex3(0x3a0707), woundL = hex3(0x8c2a1c);
+    const off = seed * 13.1;
+    return paint(512, 512, (u, v, x, y, o) => {
+      const m = fbm(u * 8 + off, v * 8, 4, N1, 8);
+      mix3(o, [b[0] * 0.75, b[1] * 0.75, b[2] * 0.72], [b[0] * 1.15, b[1] * 1.12, b[2] * 1.05], m);
+      const spots = smooth(0.62, 0.75, fbm(u * 24 + off, v * 24, 3, N3, 24));
+      mix3(o, o, [b[0] * 0.55, b[1] * 0.5, b[2] * 0.45], spots * 0.6);
+      const vr = ridge(u * 5 + off, v * 5, 5, N2, 5);
+      const vn = smooth(0.9, 0.97, vr) * smooth(0.35, 0.6, fbm(u * 3, v * 3 + off, 3, N1, 3));
+      mix3(o, o, vein, vn * 0.75);
+      const br = smooth(0.6, 0.75, fbm(u * 4 + 9 + off, v * 4, 4, N3, 4));
+      mix3(o, o, bruise, br * 0.5);
+      // wounds: cellular gashes
+      const [d1, d2, id] = cell(u, v, 5, 7 + seed);
+      const gash = id > 0.72 ? smooth(0.22, 0.08, d1 * (1 + N1(u * 40, v * 40, 40) * 0.6)) : 0;
+      const rim = id > 0.72 ? smooth(0.3, 0.2, d1) - gash : 0;
+      const wc = [0, 0, 0]; mix3(wc, wound, woundL, N2(u * 80, v * 80, 80));
+      mix3(o, o, [0.32, 0.12, 0.1], rim * 0.6);
+      mix3(o, o, wc, gash);
+      // dried and glistening arterial blood drips
+      const drip = smooth(0.80, 0.91, N2(u * 60, v * 3 + off, 60)) * smooth(0.48, 0.64, fbm(u * 4, v * 2 + off, 3, N3, 4));
+      mix3(o, o, [0.24, 0.025, 0.018], drip * 0.90);
+      o[4] = m * 0.45 + vn * 0.85 - gash * 1.9 + rim * 0.7 + spots * 0.25 + N3(u * 128, v * 128, 128) * 0.3;
+    }, true);
+  }
+  // living skin for the survivor: HD 384px dermal pores, micro-creases & warm subsurface variation
+  function skinLive(seed) {
+    const off = seed * 7.3;
+    return paint(384, 384, (u, v, x, y, o) => {
+      const m = fbm(u * 8 + off, v * 8, 4, N1, 8), pore = N3(u * 256, v * 256, 256), crease = ridge(u * 18, v * 24, 3, N2, 18);
+      const warm = smooth(0.45, 0.82, fbm(u * 4 + 5, v * 4 + off, 3, N2, 4));
+      const cLine = smooth(0.92, 0.99, crease) * 0.06;
+      o[0] = 0.82 + m * 0.16 + warm * 0.055 - pore * 0.045 - cLine;
+      o[1] = 0.79 + m * 0.14 - warm * 0.025 - pore * 0.045 - cLine;
+      o[2] = 0.77 + m * 0.13 - warm * 0.04 - pore * 0.04 - cLine;
+      o[4] = m * 0.34 + pore * 0.45 - cLine * 4.5;
+    }, true);
+  }
+  job('skinL', () => { const l = skinLive(4); T.skinL = tex(l.canvas); T.skinLN = tex(normalFrom(l, 3.4), false); });
+  job('skin', () => {
+    const a = skin(0x8a9472, 1), b = skin(0x9a9790, 2), c = skin(0x7d6f78, 3);
+    T.skinA = tex(a.canvas); T.skinAN = tex(normalFrom(a, 7.2), false);
+    T.skinB = tex(b.canvas); T.skinBN = tex(normalFrom(b, 7.2), false);
+    T.skinC = tex(c.canvas); T.skinCN = tex(normalFrom(c, 7.2), false);
+  });
+
+  // ---------- clothing: crisp 256px woven fabric, plaid, stitching, mud & tears (alpha) ----------
+  function cloth(kind, cA, cB, tearAmt, seed, clean) {
+    if (clean) tearAmt = 0;
+    const A = hex3(cA), B = hex3(cB);
+    const off = seed * 5.3;
+    return paint(256, 256, (u, v, x, y, o) => {
+      const weave = ((x + y) % 2 === 0 ? 1 : 0.88) * (0.91 + N2(u * 256, v * 256, 256) * 0.14);
+      const fold = fbm(u * 5 + off, v * 12, 3, N1, 5);
+      if (kind === 'plaid') {
+        const sx = Math.floor(u * 16) % 4, sy = Math.floor(v * 16) % 4;
+        const band = (sx === 0 || sx === 1) + (sy === 0 || sy === 1);
+        const thin = (Math.floor(u * 64) % 16 === 7) || (Math.floor(v * 64) % 16 === 7);
+        mix3(o, A, B, band === 2 ? 1 : band === 1 ? 0.5 : 0);
+        if (thin) mix3(o, o, [0.8, 0.75, 0.6], 0.6);
+      } else if (kind === 'denim') {
+        const tw = ((x + y * 3) % 4 < 2) ? 1 : 0.8;
+        mix3(o, A, B, fbm(u * 8 + off, v * 8, 3, N1, 8)); o[0] *= tw; o[1] *= tw; o[2] *= tw;
+        const seam = smooth(0.010, 0.0, Math.abs(u - 0.5)) + smooth(0.010, 0.0, Math.abs(u - 0.02));
+        mix3(o, o, [0.75, 0.55, 0.25], seam * 0.8);
+      } else {
+        mix3(o, A, B, fbm(u * 6 + off, v * 6, 3, N1, 6));
+      }
+      const foldK = 0.86 + fold * 0.26;
+      o[0] *= weave * foldK; o[1] *= weave * foldK; o[2] *= weave * foldK;
+      const dirt = smooth(0.5, 0.8, fbm(u * 5 + off, v * 5, 4, N3, 5));
+      mix3(o, o, [0.16, 0.13, 0.09], dirt * (clean ? 0.22 : 0.65));
+      const blood = clean ? 0 : smooth(0.66, 0.74, fbm(u * 4, v * 4 + off, 4, N2, 4)) + smooth(0.85, 0.95, N1(u * 40, v * 2 + off, 40)) * smooth(0.2, 0.5, v) * 0.7;
+      mix3(o, o, [0.22, 0.02, 0.015], clamp(blood, 0, 1) * 0.9);
+      const tear = fbm(u * 6 + 17 + off, v * 6, 4, N3, 6) + smooth(0.75, 1.0, v) * 0.25;
+      if (tearAmt > 0) {
+        const hole = smooth(1 - tearAmt, 1 - tearAmt + 0.015, tear);
+        const fray = smooth(1 - tearAmt - 0.04, 1 - tearAmt, tear) - hole;
+        o[0] *= 1 - fray * 0.6; o[1] *= 1 - fray * 0.6; o[2] *= 1 - fray * 0.6;
+        o[3] = 1 - hole;
+      }
+      o[4] = weave * 0.35 + fold * 0.45 + dirt * 0.2 - (tearAmt > 0 ? smooth(1 - tearAmt - 0.05, 1 - tearAmt, tear) * 0.35 : 0);
+    }, true);
+  }
+  job('cloth', () => {
+    const defs = {
+      plaidR: ['plaid', 0x2a0e0c, 0x8c2a1e, 0.26, 1], plaidB: ['plaid', 0x102030, 0x2e5a6a, 0.24, 2], shirtW: ['plain', 0x9a978a, 0xc8c3b0, 0.3, 3],
+      tee: ['plain', 0x2b2d30, 0x3d4044, 0.28, 4], teeR: ['plain', 0x5a1f1a, 0x7a2e24, 0.3, 8], denim: ['denim', 0x1d2a44, 0x34507a, 0, 5], khaki: ['plain', 0x5d5236, 0x7a6c48, 0, 6],
+      overall: ['denim', 0x23324a, 0x3a5578, 0, 7], rag: ['plain', 0x3a3428, 0x4e4535, 0, 9],
+    };
+    for (const k in defs) { const [kind, a, b, tear, s] = defs[k]; const p = cloth(kind, a, b, tear, s); T[k] = tex(p.canvas); T[k + 'N'] = tex(normalFrom(p, 3.2), false); }
+    // clean, untorn versions for the survivor's own clothes
+    for (const k of ['plaidR', 'plaidB', 'shirtW', 'tee', 'denim', 'khaki', 'overall']) { const [kind, a, b, tear, s] = defs[k]; const p = cloth(kind, a, b, tear, s, true); T['c_' + k] = tex(p.canvas); T['c_' + k + 'N'] = tex(normalFrom(p, 3.0), false); }
+  });
+
+  // ---------- decals and sprites ----------
+  job('decals', () => {
+    const blood = paint(256, 256, (u, v, x, y, o) => {
+      const dx = u - 0.5, dy = v - 0.5, r = Math.hypot(dx, dy);
+      const n = fbm(u * 6, v * 6, 4, N1, 6);
+      const core = smooth(0.32, 0.2, r + (n - 0.5) * 0.35);
+      const drops = smooth(0.08, 0.04, cell(u, v, 14, 5)[0]) * smooth(0.5, 0.25, r) * (N2(u * 14, v * 14, 14) > 0.55 ? 1 : 0);
+      const a = clamp(core + drops, 0, 1);
+      const dark = fbm(u * 18, v * 18, 3, N3, 18);
+      o[0] = 0.16 + dark * 0.14; o[1] = 0.01; o[2] = 0.01; o[3] = a * (0.75 + 0.25 * smooth(0.0, 0.25, 0.32 - r));
+    });
+    T.blood = tex(blood.canvas); T.blood.wrapS = T.blood.wrapT = THREE.ClampToEdgeWrapping;
+    const soil = paint(256, 256, (u, v, x, y, o) => {
+      const r = Math.hypot(u - 0.5, v - 0.5), n = fbm(u * 8, v * 8, 4, N2, 8);
+      o[0] = 0.12 + n * 0.1; o[1] = 0.09 + n * 0.07; o[2] = 0.06 + n * 0.05; o[3] = smooth(0.48, 0.25, r + (n - 0.5) * 0.25);
+    });
+    T.soil = tex(soil.canvas); T.soil.wrapS = T.soil.wrapT = THREE.ClampToEdgeWrapping;
+  });
+  job('sprites', () => {
+    const soft = paint(64, 64, (u, v, x, y, o) => { const r = Math.hypot(u - 0.5, v - 0.5) * 2; o[0] = o[1] = o[2] = 1; o[3] = Math.pow(clamp(1 - r, 0, 1), 1.6); });
+    T.soft = tex(soft.canvas, false);
+    const puff = paint(128, 128, (u, v, x, y, o) => { const r = Math.hypot(u - 0.5, v - 0.5) * 2; const n = fbm(u * 5, v * 5, 4, N1, 5); o[0] = o[1] = o[2] = 0.85 + n * 0.15; o[3] = clamp(smooth(1, 0.2, r + (n - 0.5) * 0.7), 0, 1) * (0.5 + n * 0.5); });
+    T.puff = tex(puff.canvas, false);
+    const star = paint(128, 128, (u, v, x, y, o) => {
+      const dx = u - 0.5, dy = v - 0.5, r = Math.hypot(dx, dy) * 2, a = Math.atan2(dy, dx);
+      const rays = Math.pow(Math.abs(Math.cos(a * 3.0)), 18) * smooth(1, 0.1, r) + Math.pow(Math.abs(Math.cos(a * 3.0 + 0.5)), 30) * smooth(0.8, 0.05, r) * 0.6;
+      const core = smooth(0.45, 0.0, r);
+      o[0] = 1; o[1] = 0.8 + core * 0.2; o[2] = 0.45 + core * 0.5; o[3] = clamp(core + rays, 0, 1);
+    });
+    T.flash = tex(star.canvas); T.flash.wrapS = T.flash.wrapT = THREE.ClampToEdgeWrapping;
+    // distant treeline silhouette (alpha), drawn with canvas paths
+    const c = canvasOf(2048, 256), ctx = c.getContext('2d'), r = rng(5);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(0, 256);
+    for (let x = 0; x <= 2048; x += 4) ctx.lineTo(x, 200 - fbm(x / 2048 * 6, 0.3, 4, N1, 6) * 60);
+    ctx.lineTo(2048, 256); ctx.fill();
+    for (let i = 0; i < 170; i++) {
+      const x = r() * 2048, h = 40 + r() * 120, w = 10 + r() * 22, base = 210 - fbm(x / 2048 * 6, 0.3, 4, N1, 6) * 60;
+      if (r() < 0.65) { // conifer
+        ctx.beginPath(); ctx.moveTo(x, base - h);
+        for (let k = 0; k <= 6; k++) { const t = k / 6; ctx.lineTo(x + w * t * 1.2 * (k % 2 ? 1 : 0.7), base - h + h * t); }
+        for (let k = 6; k >= 0; k--) { const t = k / 6; ctx.lineTo(x - w * t * 1.2 * (k % 2 ? 1 : 0.7), base - h + h * t); }
+        ctx.fill();
+      } else { // bare tree
+        ctx.lineWidth = 3; ctx.strokeStyle = '#fff';
+        const br = (x0, y0, ang, len, d) => { if (d > 5) return; const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len; ctx.lineWidth = Math.max(1, 5 - d); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); br(x1, y1, ang - 0.4 - r() * 0.3, len * 0.72, d + 1); br(x1, y1, ang + 0.4 + r() * 0.3, len * 0.7, d + 1); };
+        br(x, base, -Math.PI / 2, h * 0.35, 0);
+      }
+    }
+    T.treeline = tex(c, false); T.treeline.wrapT = THREE.ClampToEdgeWrapping; T.treeline.repeat.set(3, 1);
+  });
+
+  // ---------- weapon and arms (512px brushed gunmetal, diamond-stippled polymer, multicam camo, ballistic gloves) ----------
+  job('gear', () => {
+    const gm = paint(512, 512, (u, v, x, y, o) => {
+      const n = fbm(u * 14, v * 14, 4, N1, 14), brush = N2(u * 16, v * 512, 512), sp = N3(u * 256, v * 256, 256);
+      const c = 0.095 + n * 0.05 + brush * 0.035 + sp * 0.025;
+      o[0] = c * 0.98; o[1] = c * 1.02; o[2] = c * 1.09; // blued parkerized steel tone
+      const wear = smooth(0.68, 0.78, fbm(u * 8, v * 8, 4, N3, 8));
+      const scratch = smooth(0.975, 1.0, N1(u * 512, v * 12, 512)) * 0.55;
+      mix3(o, o, [0.48, 0.50, 0.54], clamp(wear * 0.65 + scratch, 0, 1));
+      o[4] = brush * 0.4 + sp * 0.3 - scratch * 0.6;
+    }, true);
+    T.gunmetal = tex(gm.canvas); T.gunmetalN = tex(normalFrom(gm, 2.4), false);
+    const poly = paint(512, 512, (u, v, x, y, o) => {
+      const gx = Math.abs(((u * 64) % 1) - 0.5), gy = Math.abs(((v * 64) % 1) - 0.5);
+      const check = clamp(1 - (gx + gy) * 1.6, 0, 1);
+      const s = N1(u * 256, v * 256, 256), c = 0.075 + s * 0.035 + check * 0.025;
+      o[0] = c * 1.03; o[1] = c; o[2] = c * 0.94;
+      o[4] = s * 0.55 + check * 0.85;
+    }, true);
+    T.polymer = tex(poly.canvas); T.polymerN = tex(normalFrom(poly, 6.5), false);
+    // Multicam / woodland tactical weapon finish
+    const camo = paint(512, 512, (u, v, x, y, o) => {
+      const a = fbm(u * 6, v * 6, 4, N1, 6), b = fbm(u * 10 + 7, v * 10 + 3, 4, N2, 10), c2 = fbm(u * 14 + 2, v * 14 + 9, 3, N3, 14);
+      const base = [0.24, 0.25, 0.17], dark = [0.11, 0.13, 0.09], tan = [0.38, 0.33, 0.22], bark = [0.20, 0.15, 0.10];
+      mix3(o, base, tan, smooth(0.48, 0.54, a));
+      mix3(o, o, bark, smooth(0.55, 0.60, b) * 0.9);
+      mix3(o, o, dark, smooth(0.60, 0.64, c2) * 0.95);
+      const gr = N1(u * 256, v * 256, 256);
+      o[0] *= 0.92 + gr * 0.16; o[1] *= 0.92 + gr * 0.16; o[2] *= 0.92 + gr * 0.16;
+      o[4] = gr * 0.6;
+    }, true);
+    T.camo = tex(camo.canvas);
+    const jacket = cloth('plain', 0x2d3123, 0x3e432f, 0, 11);
+    T.jacket = tex(jacket.canvas, true, 2, 2); T.jacketN = tex(normalFrom(jacket, 3.0), false, 2, 2);
+    const cj = cloth('plain', 0x2d3123, 0x3e432f, 0, 11, true); T.c_jacket = tex(cj.canvas); T.c_jacketN = tex(normalFrom(cj, 2.8), false);
+    const glove = paint(256, 256, (u, v, x, y, o) => {
+      const n = fbm(u * 14, v * 14, 4, N2, 14), grain = N3(u * 192, v * 192, 192);
+      const seam = smooth(0.010, 0, Math.abs(u - 0.5)) * 0.45;
+      const stitch = seam > 0.1 ? (Math.sin(v * 220) > 0.3 ? 0.35 : 0) : 0;
+      const c = 0.072 + n * 0.055 + grain * 0.028;
+      o[0] = c * 1.12 - seam * 0.04 + stitch * 0.08; o[1] = c * 0.96 - seam * 0.04 + stitch * 0.07; o[2] = c * 0.86 - seam * 0.04 + stitch * 0.05;
+      o[4] = n * 0.72 + grain * 0.55 - seam * 1.1 + stitch * 0.8;
+    }, true);
+    T.glove = tex(glove.canvas); T.gloveN = tex(normalFrom(glove, 5.4), false);
+  });
+
+
+  // ---------- town surfaces: 1024px HD asphalt & brick + concrete, plaster, tiles, sidewalk ----------
+  job('asphalt', () => {
+    const p = paint(1024, 1024, (u, v, x, y, o) => {
+      const g = N2(u * 256, v * 256, 256), g2 = N1(u * 512, v * 512, 512), m = fbm(u * 6, v * 6, 4, N3, 6);
+      const c = 0.11 + g * 0.05 + g2 * 0.04 + (m - 0.5) * 0.06;
+      o[0] = c; o[1] = c * 1.01; o[2] = c * 1.03;
+      const crack = smooth(0.94, 0.985, ridge(u * 5 + 3, v * 5, 4, N1, 5));
+      o[0] *= 1 - crack * 0.6; o[1] *= 1 - crack * 0.6; o[2] *= 1 - crack * 0.6;
+      const patch = smooth(0.7, 0.72, fbm(u * 3 + 9, v * 3, 3, N2, 3)); mix3(o, o, [0.075, 0.075, 0.08], patch * 0.45);
+      const weed = crack * smooth(0.55, 0.7, fbm(u * 20, v * 20, 2, N3, 20)); mix3(o, o, [0.12, 0.17, 0.07], weed);
+      o[4] = g * 0.3 + g2 * 0.3 - crack * 0.8;
+    }, true);
+    T.asphalt = tex(p.canvas, true); T.asphaltN = tex(normalFrom(p, 4.0), false);
+  });
+  job('brick', () => {
+    const tint = [hex3(0x6e2e22), hex3(0x8a3d2a), hex3(0x5a2a22), hex3(0x7a4632)];
+    const p = paint(1024, 1024, (u, v, x, y, o) => {
+      const rows = 16, cols = 8, ry = v * rows, ri = Math.floor(ry), rf = ry - ri;
+      const rx = u * cols + (ri % 2) * 0.5, ci = Math.floor(rx), cf = rx - ci;
+      const mortar = 1 - smooth(0.0, 0.07, rf) * smooth(1.0, 0.93, rf) * smooth(0.0, 0.035, cf) * smooth(1.0, 0.965, cf);
+      const id = Math.abs(Math.sin(ci * 12.9898 + ri * 78.233) * 43758.5453) % 1;
+      const bc = tint[(id * 4) | 0], n = fbm(u * 32, v * 32, 3, N1, 32);
+      mix3(o, bc, [bc[0] * 0.7, bc[1] * 0.7, bc[2] * 0.7], n);
+      mix3(o, o, [0.42, 0.4, 0.36], mortar);
+      const soot = smooth(0.45, 0.8, fbm(u * 4, v * 4, 4, N3, 4)) * 0.6 + smooth(0.75, 1, v) * 0.3;
+      o[0] *= 1 - soot * 0.6; o[1] *= 1 - soot * 0.6; o[2] *= 1 - soot * 0.55;
+      const ivy = smooth(0.62, 0.72, fbm(u * 6 + 4, v * 6, 4, N2, 6)) * smooth(0.3, 1, v);
+      mix3(o, o, [0.06, 0.1, 0.03], ivy * 0.85);
+      o[4] = (1 - mortar) * 0.9 + n * 0.2 + ivy * 0.3;
+    }, true);
+    T.brick = tex(p.canvas); T.brickN = tex(normalFrom(p, 6.0), false);
+  });
+  job('concrete', () => {
+    const p = paint(512, 512, (u, v, x, y, o) => {
+      const n = fbm(u * 8, v * 8, 5, N1, 8), s = N2(u * 512, v * 512, 512), st = fbm(u * 2, v * 30, 3, N3, 2);
+      const c = 0.5 + (n - 0.5) * 0.14 + s * 0.04;
+      o[0] = c; o[1] = c * 0.99; o[2] = c * 0.96;
+      const streak = smooth(0.5, 0.8, st) * smooth(0.0, 0.6, v); o[0] *= 1 - streak * 0.35; o[1] *= 1 - streak * 0.35; o[2] *= 1 - streak * 0.32;
+      const seam = smooth(0.006, 0.0, Math.abs((v * 2 % 1) - 0.5) - 0.494) + smooth(0.006, 0.0, Math.abs((u * 2 % 1) - 0.5) - 0.494);
+      o[0] *= 1 - seam * 0.3; o[1] *= 1 - seam * 0.3; o[2] *= 1 - seam * 0.3;
+      const crack = smooth(0.95, 0.99, ridge(u * 4, v * 4, 4, N2, 4)); o[0] *= 1 - crack * 0.5; o[1] *= 1 - crack * 0.5; o[2] *= 1 - crack * 0.5;
+      const tie = smooth(0.014, 0.005, Math.hypot(((u * 2) % 1) - 0.5, ((v * 2) % 1) - 0.5));
+      o[0] *= 1 - tie * 0.55; o[1] *= 1 - tie * 0.55; o[2] *= 1 - tie * 0.55;
+      const moss = smooth(0.6, 0.75, fbm(u * 5 + 2, v * 5, 4, N2, 5)) * smooth(0.5, 1, v); mix3(o, o, [0.12, 0.15, 0.07], moss * 0.7);
+      o[4] = s * 0.25 + n * 0.35 - crack * 1.1 - seam * 0.55 - tie * 0.8;
+    }, true);
+    T.concrete = tex(p.canvas); T.concreteN = tex(normalFrom(p, 4.2), false);
+  });
+  job('plaster', () => {
+    const papers = [[0x6a6248, 0x7d7458], [0x4a5a52, 0x5c6c62], [0x6a4a42, 0x7a5a50]];
+    const mk = (k) => paint(512, 512, (u, v, x, y, o) => {
+      const [a, b] = papers[k].map(hex3);
+      const stripe = smooth(0.3, 0.5, Math.abs(((u * 12) % 1) - 0.5)) * 0.5 + 0.5;
+      const motif = k === 2 ? smooth(0.15, 0.05, Math.hypot(((u * 12) % 1) - 0.5, ((v * 16) % 1) - 0.5)) : 0;
+      mix3(o, a, b, stripe * 0.6 + motif * 0.5);
+      const n = fbm(u * 10, v * 10, 4, N1, 10);
+      const water = smooth(0.5, 0.75, fbm(u * 3 + k, v * 2, 4, N3, 3)) * smooth(0.6, 0.0, v);
+      mix3(o, o, [0.28, 0.24, 0.16], water * 0.6);
+      const peel = smooth(0.66, 0.7, fbm(u * 5 + k * 3, v * 5, 4, N2, 5));
+      mix3(o, o, [0.55, 0.52, 0.46], peel); // plaster under the paper
+      const grime = smooth(0.8, 1, v) * 0.5 + (n - 0.5) * 0.3;
+      o[0] *= 1 - grime * 0.5; o[1] *= 1 - grime * 0.5; o[2] *= 1 - grime * 0.5;
+      const bs = smooth(0.08, 0.0, Math.abs(cell(u, v, 5, 11 + k)[0] - 0.02)) * smooth(0.6, 0.62, N3(u * 5 + 2, v * 5, 5));
+      mix3(o, o, [0.2, 0.02, 0.02], bs * 0.8); // old blood spatter
+      o[4] = peel * 0.4 + n * 0.1;
+    }, true);
+    for (let k = 0; k < 3; k++) { const p = mk(k); T['plaster' + k] = tex(p.canvas); T['plaster' + k + 'N'] = tex(normalFrom(p, 2), false); }
+  });
+  job('tile', () => {
+    const p = paint(512, 512, (u, v, x, y, o) => {
+      const tx = u * 8, ty = v * 8, fx = tx % 1, fy = ty % 1, id = (Math.floor(tx) + Math.floor(ty)) % 2;
+      const grout = 1 - smooth(0, 0.04, fx) * smooth(1, 0.96, fx) * smooth(0, 0.04, fy) * smooth(1, 0.96, fy);
+      const c = id ? 0.55 : 0.2, n = fbm(u * 16, v * 16, 3, N1, 16);
+      o[0] = c * (0.95 + n * 0.1); o[1] = c * (0.93 + n * 0.1); o[2] = c * (0.88 + n * 0.1);
+      mix3(o, o, [0.18, 0.16, 0.13], grout);
+      const dirt = smooth(0.45, 0.8, fbm(u * 4, v * 4, 4, N3, 4)); o[0] *= 1 - dirt * 0.5; o[1] *= 1 - dirt * 0.52; o[2] *= 1 - dirt * 0.55;
+      o[4] = (1 - grout) * 0.6;
+    }, true);
+    T.tile = tex(p.canvas, true, 1, 1); T.tileN = tex(normalFrom(p, 3), false);
+    const sw = paint(512, 512, (u, v, x, y, o) => {
+      const tx = u * 4, fx = tx % 1, fy = (v * 4) % 1, seam = 1 - smooth(0, 0.02, fx) * smooth(1, 0.98, fx) * smooth(0, 0.02, fy) * smooth(1, 0.98, fy);
+      const n = fbm(u * 12, v * 12, 4, N1, 12), c = 0.3 + (n - 0.5) * 0.1;
+      o[0] = c; o[1] = c * 0.98; o[2] = c * 0.94;
+      const weed = seam * smooth(0.45, 0.6, fbm(u * 24, v * 24, 2, N3, 24)); mix3(o, o, [0.15, 0.2, 0.08], weed);
+      o[0] *= 1 - seam * 0.4; o[1] *= 1 - seam * 0.4; o[2] *= 1 - seam * 0.4;
+      o[4] = -seam + n * 0.2;
+    }, true);
+    T.sidewalk = tex(sw.canvas); T.sidewalkN = tex(normalFrom(sw, 3), false);
+    const carpet = paint(256, 256, (u, v, x, y, o) => {
+      const n = N2(u * 256, v * 256, 256), m = fbm(u * 4, v * 4, 4, N1, 4);
+      const c = 0.18 + n * 0.06; o[0] = c * 1.4; o[1] = c * 0.8; o[2] = c * 0.7;
+      const stain = smooth(0.55, 0.7, m); o[0] *= 1 - stain * 0.5; o[1] *= 1 - stain * 0.5; o[2] *= 1 - stain * 0.5;
+      o[4] = n;
+    }, true);
+    T.carpet = tex(carpet.canvas, true, 2, 2); T.carpetN = tex(normalFrom(carpet, 3), false, 2, 2);
+  });
+  job('skyline', () => {
+    // distant ruined city skyline silhouette (alpha), with a few dead window lights
+    const c = canvasOf(2048, 256), ctx = c.getContext('2d'), r = rng(77);
+    ctx.fillStyle = '#fff';
+    let x = 0;
+    while (x < 2048) {
+      const w = 20 + r() * 70, h = 30 + Math.pow(r(), 1.8) * 190, top = 256 - h;
+      ctx.fillRect(x, top, w, h);
+      if (r() < 0.4) { const cut = r() * w * 0.6; ctx.clearRect(x + w - cut, top, cut, r() * 30); }
+      if (r() < 0.25) { ctx.fillRect(x + w * 0.45, top - 30, 2, 30); }
+      x += w + (r() < 0.3 ? r() * 20 : 0);
+    }
+    T.skyline = tex(c, false); T.skyline.wrapT = THREE.ClampToEdgeWrapping; T.skyline.repeat.set(2, 1);
+  });
+
+  // Run all jobs, yielding to the browser between them so the loading bar moves.
+  Z.buildTextures = async (onProgress) => {
+    for (let i = 0; i < jobs.length; i++) {
+      jobs[i][1]();
+      onProgress && onProgress((i + 1) / jobs.length, jobs[i][0]);
+      await new Promise(r => setTimeout(r, 0));
+    }
+    return T;
+  };
+  Z.T = T;
+})();

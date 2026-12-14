@@ -1,0 +1,719 @@
+// ============================================================================
+// THREE-TIER HUMAN FACTION AI (RAIDERS / CAUTIOUS SURVIVORS / HELIOS MILITIA)
+// + RECRUITABLE COMPANIONS & FOUR-WAY TACTICAL TARGET PRIORITY
+// - Respects Z.Eco's strict 80/15/5 population budget (humans are rare ~5%!)
+// - Raiders (Locked -100): shoot on sight, ambush roads, raid high-heat bases
+// - Cautious Survivors (Starts Neutral 0): warn armed/trespassing players;
+//   earn trust (+1..+100) by helping against zombies/Raiders -> recruit & trade!
+// - HELIOS Militia (Starts Cold -25): high-tech military remnants guarding
+//   restricted zones; warn & fire on trespassers until rep >= +10!
+// - Dynamic Horde Interruption: humans shift fire onto incoming zombies &
+//   infected wolves whenever a horde crashes a human-vs-human gunfight!
+// ============================================================================
+(() => {
+  'use strict';
+  const Z = window.Z;
+  const { clamp, damp, angDiff, lc } = Z;
+
+  const ALLY_NAMES = ['Cpl. Vance', 'Sgt. Reyes', 'Spc. Mercer', 'Pfc. Kowalski', 'Doc Chen', 'Lt. Ortiz'];
+  const MILITIA_NAMES = ['Cmdr. Thorne', 'Sgt. Kael', 'Operative Ward', 'Spec. Hale'];
+  const NPCs = (Z.NPCs = {
+    units: [],      // unified array of ALL human faction units (raiders, survivors, militia)
+    raiders: [],    // live subset of hostile raiders (kept in sync for backwards compatibility)
+    allies: [],     // live subset of survivor companions & neutral/friendly survivors
+    militia: [],    // live subset of secretive HELIOS militia troopers
+    raidersKilled: 0,
+  });
+
+  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _sosCol = new Z.M.Color(0.4, 2.2, 4.5);
+
+  // Build a sculpted high-triangle 3D tactical carbine/rifle (baked into 2 material meshes)
+  function buildTacticalRifle(faction) {
+    const W = Z.World;
+    const isMil = faction === 'militia', isAlly = faction === 'survivors';
+    const metal = new THREE.MeshStandardMaterial({
+      map: Z.Zombies && Z.Zombies.T && Z.Zombies.T.gunmetal ? Z.Zombies.T.gunmetal : null,
+      color: lc(isMil ? 0x1d2229 : isAlly ? 0x262b32 : 0x2e2926), roughness: isMil ? 0.28 : 0.34, metalness: 0.88,
+    });
+    const poly = new THREE.MeshStandardMaterial({
+      color: lc(isMil ? 0x1a1e24 : isAlly ? 0x26322b : 0x3b2a1e), roughness: 0.72, metalness: 0.14,
+    });
+    const mParts = [], pParts = [];
+    const add = (arr, g, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz);
+      g.translate(x, y, z);
+      arr.push(W.norm(g)); g.dispose();
+    };
+    add(mParts, Z.Geo.bevelBox(0.048, 0.088, 0.24, 0.008, 2), 0, 0.02, 0.02);
+    for (let i = 0; i < 8; i++) add(mParts, Z.Geo.bevelBox(0.028, 0.014, 0.024, 0.003, 1), 0, 0.068, -0.05 + i * 0.046);
+    add(pParts, Z.Geo.bevelBox(0.050, 0.058, 0.26, 0.012, 2), 0, 0.024, 0.26);
+    add(mParts, Z.Geo.cylinder(0.012, 0.015, 0.34, 20), 0, 0.028, 0.48, Math.PI / 2);
+    if (isAlly || isMil) {
+      add(mParts, Z.Geo.cylinder(0.021, 0.021, 0.15, 20), 0, 0.028, 0.68, Math.PI / 2);
+    } else {
+      add(mParts, Z.Geo.cylinder(0.017, 0.014, 0.06, 16), 0, 0.028, 0.66, Math.PI / 2);
+    }
+    add(pParts, Z.Geo.bevelBox(0.030, 0.11, 0.062, 0.006, 2), 0, -0.065, 0.095, 0.16);
+    add(pParts, Z.Geo.bevelBox(0.029, 0.095, 0.060, 0.006, 2), 0, -0.148, 0.120, 0.32);
+    add(pParts, Z.Geo.bevelBox(0.034, 0.11, 0.044, 0.007, 2), 0, -0.062, -0.065, -0.32);
+    add(pParts, Z.Geo.bevelBox(0.030, 0.075, 0.032, 0.006, 2), 0, -0.032, 0.27, 0.22);
+    add(mParts, Z.Geo.cylinder(0.017, 0.017, 0.18, 16), 0, 0.026, -0.17, Math.PI / 2);
+    add(pParts, Z.Geo.bevelBox(0.044, 0.115, 0.14, 0.010, 2), 0, -0.004, -0.25);
+    add(mParts, Z.Geo.bevelBox(0.044, 0.052, 0.088, 0.008, 2), 0, 0.092, 0.02);
+
+    const rg = new Z.S.Group();
+    const mm = new Z.S.Mesh(W.merge(mParts), metal); mm.castShadow = true;
+    const pm = new Z.S.Mesh(W.merge(pParts), poly); pm.castShadow = true;
+    mParts.forEach(g => g.dispose()); pParts.forEach(g => g.dispose());
+    rg.add(mm, pm);
+    return rg;
+  }
+
+  function buildHumanoid(faction) {
+    const g = new Z.S.Group();
+    const seed = (Math.random() * 1e9) | 0;
+    const rigType = faction === 'militia' ? 'militia' : faction === 'survivors' ? 'ally' : 'raider';
+    const built = Z.Zombies.build(rigType, seed);
+    const B = Z.Zombies.B;
+    g.add(built.mesh);
+
+    const riflePivot = new Z.S.Group();
+    riflePivot.position.set(-0.11, built.dims.chestL * 0.62, 0.24);
+    riflePivot.add(buildTacticalRifle(faction));
+    built.bones[B.chest].add(riflePivot);
+
+    g.userData.cullRadius = 2.0;
+    return { g, mesh: built.mesh, bones: built.bones, dims: built.dims, riflePivot };
+  }
+
+  function animateNPC(npc, dt, moveSpd, aiming, crouching) {
+    const b = npc.bones, d = npc.dims, B = Z.Zombies.B;
+    if (!b || !B) return;
+    npc.crouchBlend = damp(npc.crouchBlend || 0, crouching ? 1 : 0, 9, dt);
+    npc.recoil = Math.max(0, (npc.recoil || 0) - dt * 6.5);
+    npc.phase += dt * (moveSpd * 2.9 + 1.4);
+    const c = npc.crouchBlend, m = clamp(moveSpd / 4.2, 0, 1);
+    const sw = Math.sin(npc.phase) * 0.68 * m, cw = Math.cos(npc.phase);
+    const bob = Math.abs(cw) * 0.045 * m;
+
+    b[B.root].position.y = d.legLen - 0.03 - bob - c * 0.34;
+    b[B.root].rotation.set(c * 0.14, sw * 0.08, 0);
+    b[B.lTh].rotation.set(-sw - 0.05 - c * 0.92, 0, 0.05);
+    b[B.rTh].rotation.set(sw - 0.05 - c * 0.78, 0, -0.05);
+    b[B.lSh].rotation.set(Math.max(0, cw) * 0.95 * m + 0.08 + c * 1.45, 0, 0);
+    b[B.rSh].rotation.set(Math.max(0, -cw) * 0.95 * m + 0.08 + c * 1.25, 0, 0);
+    b[B.lF].rotation.set(-0.08 - c * 0.35, 0, 0);
+    b[B.rF].rotation.set(-0.08 - c * 0.35, 0, 0);
+    const rec = npc.recoil;
+    b[B.spine].rotation.set(0.08 + c * 0.24 - rec * 0.08, -0.18 - sw * 0.10, 0);
+    b[B.chest].rotation.set(0.06 + c * 0.12 - rec * 0.12, 0.14, 0);
+    b[B.neck].rotation.set(-0.08 - c * 0.16, 0.04, 0);
+    b[B.head].rotation.set(-0.04 - c * 0.10 + Math.sin(npc.phase * 0.4) * 0.02, 0.04, 0);
+    const aimLift = aiming ? 0.32 : 0.0;
+    b[B.rUA].rotation.set(-0.82 - aimLift - rec * 0.22, -0.18, -0.22);
+    b[B.rFA].rotation.set(-1.05 - aimLift * 0.3, 0, 0.28);
+    b[B.rH].rotation.set(0.15, 0, 0);
+    b[B.lUA].rotation.set(-0.98 - aimLift - rec * 0.18, 0.42, 0.24);
+    b[B.lFA].rotation.set(-0.78 - aimLift * 0.2, 0, -0.42);
+    b[B.lH].rotation.set(0.20, 0, 0);
+    if (npc.riflePivot) {
+      npc.riflePivot.position.set(-0.09, d.chestL * (aiming ? 0.68 : 0.56), 0.25 - rec * 0.06);
+      npc.riflePivot.rotation.set(-aimLift * 0.22 - rec * 0.26, 0.05, 0);
+    }
+  }
+
+  function syncSubsets() {
+    NPCs.raiders.length = 0; NPCs.allies.length = 0; NPCs.militia.length = 0;
+    for (const u of NPCs.units) {
+      if (!u.alive) continue;
+      if (u.faction === 'raiders') NPCs.raiders.push(u);
+      else if (u.faction === 'militia') NPCs.militia.push(u);
+      else NPCs.allies.push(u);
+    }
+  }
+
+  // Unified spawner for all 3 human factions: 'raiders' | 'survivors' | 'militia'
+  NPCs.spawnUnit = (faction, x, z, opts = {}) => {
+    const W = Z.World;
+    if (!W || !W.scene) return null;
+    const f = faction === 'ally' ? 'survivors' : faction === 'raider' ? 'raiders' : faction;
+    const m = buildHumanoid(f);
+    const y = W.heightAt(x, z);
+    m.g.position.set(x, y, z);
+    W.scene.add(m.g);
+    const isMil = f === 'militia', isSurv = f === 'survivors';
+    const u = {
+      id: opts.id || (`${f}_${Math.random().toString(36).slice(2, 7)}`),
+      faction: f,
+      name: opts.name || (isMil ? MILITIA_NAMES[NPCs.militia.length % MILITIA_NAMES.length]
+        : isSurv ? ALLY_NAMES[NPCs.allies.length % ALLY_NAMES.length]
+        : 'Scavenger Raider'),
+      candidateName: opts.candidateName || null,
+      nemesisId: opts.nemesisId || null,
+      rank: opts.rank || 'grunt',
+      chunkKey: opts.chunkKey || null,
+      eventId: opts.eventId || null,
+      mesh: m.g, skinnedMesh: m.mesh, bones: m.bones, dims: m.dims, riflePivot: m.riflePivot,
+      z: m,
+      pos: new Z.M.Vector3(x, y, z), homeX: x, homeZ: z,
+      guardX: opts.guardX != null ? opts.guardX : x,
+      guardZ: opts.guardZ != null ? opts.guardZ : z,
+      yaw: Math.random() * 6.28,
+      hp: opts.hp || (isMil ? 210 : isSurv ? 240 : 135),
+      maxHp: opts.hp || (isMil ? 210 : isSurv ? 240 : 135),
+      alive: true,
+      recruited: !!opts.recruited,
+      rescueTarget: !!opts.rescueTarget,
+      order: opts.order || 'follow',
+      gunName: opts.gunName || (isMil ? 'HELIOS Spec-Carbine' : isSurv ? 'Service Carbine' : 'Scrap AK'),
+      gunDmg: opts.gunDmg || (isMil ? 32 : isSurv ? 34 : 11),
+      dmg: opts.gunDmg || (isMil ? 14 : isSurv ? 12 : 11),
+      fireRate: opts.fireRate || (isMil ? 0.34 : isSurv ? 0.38 : 0.42),
+      fireCd: 0.6 + Math.random() * 0.8, burstLeft: 0,
+      strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 2 + Math.random() * 3,
+      crouchT: 0, crouchBlend: 0, recoil: 0, phase: Math.random() * 6,
+      warnT: 0, warnSpoken: false, provokedT: 0,
+      spottedPlayer: false, smokeUsed: false, hordeKills: 0, dmgTakenFromPlayer: 0, lastHitCause: 'bullet',
+      aiState: 'PATROL',
+      lastTargetKind: null,
+    };
+    animateNPC(u, 0.016, 0, false, u.rescueTarget);
+    if (u.nemesisId && Z.Nemesis) {
+      const prof = Z.Nemesis.get(u.nemesisId);
+      if (prof) {
+        prof.worldUnitId = u.id;
+        prof.lastPos = { x, z };
+        u.name = prof.fullName;
+        u.rank = prof.rank;
+        u.maxHp = prof.maxHp;
+        u.hp = opts.hp || prof.maxHp;
+        if (prof.weaponLoadout === 'shotgun') { u.gunName = 'CQB Breacher Shotgun'; u.dmg = Math.max(u.dmg, 19); }
+        else if (prof.weaponLoadout === 'lmg') { u.gunName = 'Heavy Squad SAW'; u.dmg = Math.max(u.dmg, 16); }
+        Z.Nemesis.applyVisuals(u, prof, false);
+      }
+    }
+    NPCs.units.push(u);
+    syncSubsets();
+    return u;
+  };
+
+  // Spawn a named Nemesis Captain/Warlord (+ optional squad bodyguard respecting 80/15/5 cap!)
+  NPCs.spawnNemesis = (prof, x, z, opts = {}) => {
+    if (!prof) return null;
+    const isAlly = prof.relationTag === 'SWORN_ALLY' && !!opts.recruited;
+    const u = NPCs.spawnUnit(prof.faction, x, z, Object.assign({}, opts, {
+      nemesisId: prof.id,
+      rank: prof.rank,
+      name: prof.fullName,
+      hp: prof.maxHp,
+      recruited: isAlly,
+    }));
+    if (u && !opts.noSquad && prof.squadSize > 0 && (!Z.Eco || Z.Eco.canSpawn('humans'))) {
+      const sx = x + (Math.random() - 0.5) * 4.5, sz = z + (Math.random() - 0.5) * 4.5;
+      NPCs.spawnUnit(prof.faction, sx, sz, { eventId: opts.eventId || null });
+    }
+    return u;
+  };
+
+  // Backwards-compatible convenience wrappers
+  NPCs.spawnRaider = (x, z, chunkKey = null) => NPCs.spawnUnit('raiders', x, z, { chunkKey });
+  NPCs.spawnAlly = (x, z, opts = {}) => NPCs.spawnUnit('survivors', x, z, { ...opts, rescueTarget: !opts.recruited });
+  NPCs.spawnMilitia = (x, z, opts = {}) => NPCs.spawnUnit('militia', x, z, opts);
+
+  // Strict 80/15/5 Human Faction Chunk Population (RARE encounters — NEVER floods the world with Raiders!)
+  NPCs.populateChunk = (c) => {
+    const W = Z.World;
+    if (!c || (c.cx === 0 && c.cz === 0)) return;
+    // 1. Guaranteed rescueable Cautious Survivor (Cpl. Vance) NW of spawn
+    if (c.cx === -1 && c.cz === 0 && !NPCs.allies.length) {
+      NPCs.spawnUnit('survivors', -22, -16, { recruited: false, rescueTarget: true, name: 'Cpl. Vance' });
+      return;
+    }
+    if (Z.Eco && !Z.Eco.canSpawn('humans')) return;
+
+    // 2. Secretive HELIOS Militia guarding the restricted Bio-Lab (-1,-1) or Radio Tower (0,-3) (max 1-2!)
+    if ((c.cx === -1 && c.cz === -1) || (c.cx === 0 && c.cz === -3)) {
+      const rx = c.ox + 8.5, rz = c.oz + 9.5;
+      if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) NPCs.spawnUnit('militia', rx, rz, { chunkKey: c.key });
+      return;
+    }
+    // 3. Cautious Survivor scavengers holding Route 9 Gas Station (-2,0) (1 cautious guard!)
+    if (c.cx === -2 && c.cz === 0) {
+      const rx = c.ox - 6.5, rz = c.oz + 5.0;
+      if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) NPCs.spawnUnit('survivors', rx, rz, { chunkKey: c.key });
+      return;
+    }
+    // 4. Rare Raider scout near Bravo Convoy (0,-2) (ONLY 1 scout, not a whole army!) or very sparse remote roads (1 in 29 chunks)
+    if (c.cx === 0 && c.cz === -2) {
+      const rx = c.ox + 9.5, rz = c.oz + 6.5;
+      if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) NPCs.spawnUnit('raiders', rx, rz, { chunkKey: c.key });
+    } else if ((W.hash(c.cx, c.cz, 7731) % 29) === 0) {
+      const rx = c.ox + 5, rz = c.oz - 4;
+      if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) {
+        const roll = (W.hash(c.cx, c.cz, 119) % 10);
+        const fac = roll < 4 ? 'raiders' : roll < 8 ? 'survivors' : 'militia';
+        NPCs.spawnUnit(fac, rx, rz, { chunkKey: c.key });
+      }
+    }
+  };
+
+  NPCs.unloadChunk = (c) => {
+    const W = Z.World;
+    let changed = false;
+    for (let i = NPCs.units.length - 1; i >= 0; i--) {
+      const u = NPCs.units[i];
+      if (!u.recruited && u.chunkKey === c.key) {
+        W && W.scene && W.scene.remove(u.mesh);
+        Z.disposeObj && Z.disposeObj(u.mesh);
+        u.alive = false;
+        NPCs.units.splice(i, 1);
+        changed = true;
+      }
+    }
+    if (changed) syncSubsets();
+  };
+
+  // Universal bullet raycast against all non-recruited human factions (Raiders, Militia, Survivors)
+  NPCs.rayHit = (origin, dir, maxD) => {
+    let best = null, bd = maxD;
+    for (const u of NPCs.units) {
+      if (!u.alive) continue;
+      const hx = u.pos.x - origin.x, hy = u.pos.y + 1.62 - origin.y, hz = u.pos.z - origin.z;
+      const th = hx * dir.x + hy * dir.y + hz * dir.z;
+      if (th > 0 && th < bd) {
+        const d2 = hx * hx + hy * hy + hz * hz - th * th;
+        if (d2 < 0.24 * 0.24) { bd = th; best = { kind: 'raider', faction: u.faction, target: u, region: 'head', t: th, point: origin.clone().addScaledVector(dir, th) }; continue; }
+      }
+      const cy = u.pos.y + (u.crouchT > 0 ? 0.78 : 1.05) - origin.y;
+      const tb = hx * dir.x + cy * dir.y + hz * dir.z;
+      if (tb > 0 && tb < bd) {
+        const d2 = hx * hx + cy * cy + hz * hz - tb * tb;
+        if (d2 < 0.44 * 0.44) { bd = tb; best = { kind: 'raider', faction: u.faction, target: u, region: 'torso', t: tb, point: origin.clone().addScaledVector(dir, tb) }; }
+      }
+    }
+    return best;
+  };
+
+  // Damage any human NPC (from Player, Zombies, Infected Wildlife, or rival Human Factions!)
+  NPCs.damageUnit = (u, dmg, dir, opts = {}) => {
+    if (!u || !u.alive) return;
+    const head = !!opts.head, G = opts.G || Z.Game, srcFaction = opts.srcFaction || 'player';
+    const cause = opts.kind || (head ? 'head' : 'bullet');
+    const prof = (u.nemesisId && Z.Nemesis) ? Z.Nemesis.get(u.nemesisId) : null;
+    let finalDmg = dmg * (head ? 2.2 : 1.0);
+    if (prof && Z.Nemesis && Z.Nemesis.modifyDamage) {
+      finalDmg = Z.Nemesis.modifyDamage(prof, finalDmg, cause, head ? 'head' : 'torso', srcFaction);
+    }
+    u.hp -= finalDmg;
+    u.lastHitCause = cause;
+    u.crouchT = 1.6;
+    u.strafe = -u.strafe;
+    const wName = (G && G.weapon && G.weapon() && G.weapon().def && G.weapon().def.name) || '';
+    if (srcFaction === 'player') {
+      u.dmgTakenFromPlayer += finalDmg;
+      if (prof && wName) prof.lastPlayerWeapon = wName;
+      // Betrayal check: shooting a Cautious/Friendly Survivor, Militia, or Sworn Ally creates a Blood-Feud Rival!
+      if (!u.recruited || (prof && prof.relationTag === 'SWORN_ALLY')) {
+        u.provokedT = 55;
+        if (u.faction === 'survivors' || u.faction === 'militia') {
+          const wasFriendly = u.recruited || (prof && prof.relationTag === 'SWORN_ALLY') || (Z.Eco && Z.Eco.getRep(u.faction) >= 0);
+          if (u.recruited && u.dmgTakenFromPlayer > 30) {
+            u.recruited = false; // Defects right out of your squad!
+          }
+          if (wasFriendly && u.dmgTakenFromPlayer > 22 && Z.Nemesis) {
+            Z.Nemesis.triggerBetrayal(u, wName || 'your weapon', G);
+          }
+          if (Z.Eco) {
+            Z.Eco.addRep(u.faction, u.hp <= 0 ? -35 : -12, 'Fired on faction member', G);
+          }
+        }
+      }
+    }
+    // Smoke Tactician Nemesis escapes with blinding smoke when badly wounded!
+    if (u.hp > 0 && u.hp < u.maxHp * 0.24 && prof && !u.smokeUsed && prof.traits.includes('smoke_tactician') && srcFaction === 'player') {
+      u.smokeUsed = true;
+      u.alive = false;
+      Z.FX && Z.FX.smokePlume && Z.FX.smokePlume(u.pos.clone(), 8, 1.15);
+      Z.World && Z.World.scene && Z.World.scene.remove(u.mesh);
+      Z.disposeObj && Z.disposeObj(u.mesh);
+      syncSubsets();
+      Z.Nemesis.handleEscape(u, cause, G);
+      G && G.msg && G.msg(`${prof.fullName} popped smoke and slipped away — expect them back scarred!`);
+      return;
+    }
+
+    const hitPt = opts.point || u.pos.clone().setY(u.pos.y + 1.1);
+    Z.FX && Z.FX.blood && Z.FX.blood(hitPt, dir || _v.set(0, 1, 0), 1.3, head);
+    Z.Audio && Z.Audio.flesh && Z.Audio.flesh(hitPt, head);
+    if (srcFaction === 'player' && Z.Audio && Z.Audio.hitmark) Z.Audio.hitmark(u.hp <= 0, head);
+    if (u.hp <= 0) {
+      u.alive = false;
+      if (u.faction === 'raiders') NPCs.raidersKilled++;
+      Z.World && Z.World.scene && Z.World.scene.remove(u.mesh);
+      Z.disposeObj && Z.disposeObj(u.mesh);
+      Z.FX && Z.FX.bloodPool && Z.FX.bloodPool(u.pos);
+      if (Z.Stations && Z.Stations.addLoot) Z.Stations.addLoot(u.pos.clone(), prof ? 2 : (u.faction === 'militia' ? 2 : 1));
+      syncSubsets();
+
+      // NEMESIS FATE RESOLUTION: Killed by Zombies -> Reanimates as Named Special Infected!
+      if ((srcFaction === 'zombies' || srcFaction === 'wildlife_infected') && prof && Z.Nemesis) {
+        Z.Nemesis.onKilledByZombies(u, head ? 'decap' : cause, G, !!opts.immediateReanim);
+        return;
+      }
+      // Killed by Player -> Check Cheat Death / Scar Adaptation OR Slain
+      if (srcFaction === 'player' && prof && Z.Nemesis) {
+        const res = Z.Nemesis.handleDefeatByPlayer(u, cause, G, !!opts.forceCheat);
+        if (res.cheatedDeath && G && G.msg) {
+          G.msg(`⚠ ${prof.fullName} survived the blow and dragged themselves away — SCARRED (${res.scar ? res.scar.name : 'Adapted'})!`);
+        }
+      } else if (prof) {
+        prof.status = 'dead'; prof.worldUnitId = null;
+      }
+
+      if (srcFaction === 'player' && G) {
+        if (u.faction === 'raiders' || (prof && prof.relationTag === 'BLOOD_FEUD')) {
+          const rew = prof ? (prof.rank === 'warlord' ? 420 : 260) : 140;
+          G.credits = (G.credits || 0) + rew;
+          G.addXP && G.addXP(prof ? 180 : 75);
+          G.msg && G.msg(`${prof ? prof.fullName : 'Raider'} down${head ? ' (HEADSHOT)' : ''} (+${rew} Cr · Loot dropped)`);
+          if (Z.Eco) {
+            const nearSurv = NPCs.allies.some(a => a.alive && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) < 42);
+            const nearMil = NPCs.militia.some(m => m.alive && Math.hypot(m.pos.x - u.pos.x, m.pos.z - u.pos.z) < 48);
+            if (nearSurv) Z.Eco.addRep('survivors', prof ? 20 : 12, 'Defended against Raiders', G);
+            if (nearMil) Z.Eco.addRep('militia', prof ? 22 : 14, 'Eliminated Raiders near perimeter', G);
+          }
+          if ((prof || Math.random() < 0.25) && G.pack && !G.pack.items.some(i => i.id === 'keycard')) {
+            G.pack.place('keycard'); G.msg('Looted HELIOS Keycard off Raider commander!');
+          }
+        } else {
+          G.msg && G.msg(`${u.name} (${u.faction.toUpperCase()}) killed.`);
+        }
+      }
+    }
+  };
+  NPCs.damageRaider = (hit, dmg, dir, G) => {
+    if (!hit || !hit.target) return;
+    NPCs.damageUnit(hit.target, dmg, dir, { head: hit.region === 'head', kind: hit.kind || (hit.region === 'head' ? 'head' : 'bullet'), point: hit.point, G, srcFaction: G ? 'player' : 'zombies' });
+  };
+
+  NPCs.nearestInteract = (P) => {
+    const survStance = Z.Eco ? Z.Eco.getStance('survivors') : 'FRIENDLY';
+    for (const al of NPCs.allies) {
+      if (!al.alive || al.provokedT > 0) continue;
+      if (Math.hypot(al.pos.x - P.pos.x, al.pos.z - P.pos.z) < 2.9 && Math.abs(al.pos.y - P.pos.y) < 2.2) {
+        if (!al.recruited) {
+          if (al.rescueTarget || survStance === 'FRIENDLY' || survStance === 'ALLIED') {
+            return { kind: 'ally_rescue', ally: al, hold: 1.0, text: `Hold F to rescue & recruit ${al.name}` };
+          }
+          return { kind: 'ally_greet', ally: al, hold: 0.6, text: `Hold F to greet ${al.name} [Cautious Survivors · Rep ${Z.Eco ? Z.Eco.getRep('survivors') : 0}]` };
+        }
+        const nextOrd = al.order === 'follow' ? 'GUARD BASE' : 'FOLLOW ME + EQUIP ACTIVE GUN';
+        return { kind: 'ally_order', ally: al, hold: 0.45, text: `Hold F: ${al.name} [${al.order.toUpperCase()} · ${al.gunName}] → ${nextOrd}` };
+      }
+    }
+    return null;
+  };
+
+  NPCs.interact = (cand, G) => {
+    if (!cand || !cand.ally) return false;
+    const al = cand.ally;
+    if (cand.kind === 'ally_greet') {
+      if (Z.Eco) Z.Eco.addRep('survivors', 4, 'Peaceful contact', G);
+      G.msg && G.msg(`${al.name}: "Keep your gun pointed at the dead, not us. Help us fight off packs to earn our trust."`);
+      Z.Audio && Z.Audio.pickup && Z.Audio.pickup();
+      return true;
+    }
+    if (cand.kind === 'ally_rescue') {
+      al.recruited = true; al.rescueTarget = false; al.order = 'follow';
+      if (Z.Eco) Z.Eco.addRep('survivors', 15, `Recruited ${al.name}`, G);
+      if (Z.Nemesis) Z.Nemesis.markSwornAlly(al, G);
+      Z.Audio && Z.Audio.buy && Z.Audio.buy();
+      G.addXP && G.addXP(110);
+      G.msg && G.msg(`${al.name} joined your squad as a SWORN ALLY! Hold F near them anytime to switch Follow / Guard Base & share weapons.`);
+      return true;
+    }
+    if (cand.kind === 'ally_order') {
+      if (al.order === 'follow') {
+        al.order = 'guard';
+        const br = Z.Base && Z.Base.bedroll;
+        al.guardX = br ? br.x : al.pos.x;
+        al.guardZ = br ? br.z : al.pos.z;
+        G.msg && G.msg(`${al.name} assigned to GUARD BASE (${Math.round(al.guardX)}, ${Math.round(al.guardZ)})`);
+      } else {
+        al.order = 'follow';
+        const w = G.weapon && G.weapon();
+        if (w && w.def && !w.broken) {
+          al.gunName = w.def.name;
+          al.gunDmg = Math.round(clamp(w.def.dmg * 0.72, 26, 95));
+          al.fireRate = clamp(60 / (w.def.rpm || 300) * 1.9, 0.22, 0.85);
+          G.msg && G.msg(`${al.name} now FOLLOWING — armed with ${al.gunName} (${al.gunDmg} dmg)!`);
+        } else {
+          G.msg && G.msg(`${al.name} now FOLLOWING you!`);
+        }
+      }
+      Z.Audio && Z.Audio.pickup && Z.Audio.pickup();
+      return true;
+    }
+    return false;
+  };
+
+  // Smart 4-Way Target Evaluation for any human faction unit:
+  // Prioritizes encroaching Zombies / Infected Wildlife (< 15m HORDE INTERRUPT!), then rival Hostile Humans / Player!
+  function pickTarget(u, P, G, ZL, WL, playerHostile) {
+    const eco = Z.Eco;
+    let best = null, bestScore = -1;
+
+    // 1. Zombies (top urgency whenever within 16m — interrupts human-vs-human firefights!)
+    for (const zb of ZL) {
+      if (!zb.alive) continue;
+      const d = Math.hypot(zb.pos.x - u.pos.x, zb.pos.z - u.pos.z);
+      if (d > 34) continue;
+      let sc = (1 - d / 34) * 1.15;
+      if (d < 15) sc += 0.95; // HORDE INTERRUPTION PRIORITY!
+      if (zb.base && zb.base.heavy) sc += 0.25;
+      if (sc > bestScore) { bestScore = sc; best = { kind: 'zombie', obj: zb, x: zb.pos.x, y: zb.pos.y + 1.1, z: zb.pos.z, dist: d, isHorde: d < 15 }; }
+    }
+    // 2. Infected Wildlife (Infected Wolves, Bears, Ravens)
+    for (const a of WL) {
+      if (!a.alive || !a.infected) continue;
+      const d = Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z);
+      if (d > 28) continue;
+      let sc = (1 - d / 28) * 1.15 + (d < 10 ? 1.15 : d < 14 ? 0.90 : 0);
+      if (sc > bestScore) { bestScore = sc; best = { kind: 'wildlife', obj: a, x: a.pos.x, y: a.pos.y + 0.75, z: a.pos.z, dist: d, isHorde: d < 14 }; }
+    }
+    // 3. Rival Human Factions (via Universal Faction Matrix)
+    for (const o of NPCs.units) {
+      if (!o.alive || o === u || o.faction === u.faction) continue;
+      if (u.recruited && o.faction === 'survivors') continue;
+      const hostile = eco ? eco.isHostile(u.faction, o.faction) : (u.faction === 'raiders' || o.faction === 'raiders');
+      if (!hostile) continue;
+      const d = Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z);
+      if (d > 42) continue;
+      const lowHpBonus = (1 - o.hp / Math.max(1, o.maxHp)) * 0.35; // flank/focus weakened targets
+      const sc = (1 - d / 42) * 0.95 + lowHpBonus;
+      if (sc > bestScore) { bestScore = sc; best = { kind: 'human', obj: o, x: o.pos.x, y: o.pos.y + 1.25, z: o.pos.z, dist: d, isHorde: false }; }
+    }
+    // 4. Player (only if hostile via Faction Matrix, trespass timer expired, or directly provoked!)
+    if (!u.recruited && playerHostile && !P.dead && !(Z.Heli && Z.Heli.inCabin())) {
+      const dP = Math.hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z);
+      if (dP < 44) {
+        const sc = (1 - dP / 44) * 1.05;
+        if (sc > bestScore) { bestScore = sc; best = { kind: 'player', obj: P, x: P.pos.x, y: P.pos.y + 1.35, z: P.pos.z, dist: dP, isHorde: false }; }
+      }
+    }
+    return best;
+  }
+
+  NPCs.update = (dt, P, G, t) => {
+    const W = Z.World;
+    const ZL = (Z.Zombies && Z.Zombies.list) || [];
+    const WL = (Z.POIs && Z.POIs.wildlife) || [];
+    const eco = Z.Eco;
+    const playerArmed = !!(G && G.weapon && G.weapon() && !(G.buildMode));
+    const playerAiming = !!(G && G.vm && G.vm.ads > 0.3);
+
+    for (let i = NPCs.units.length - 1; i >= 0; i--) {
+      const u = NPCs.units[i];
+      if (!u.alive) { NPCs.units.splice(i, 1); syncSubsets(); continue; }
+      if (u.hp <= 0) {
+        NPCs.damageUnit(u, 1, _v.set(0, 1, 0), { G, srcFaction: 'zombies' });
+        continue;
+      }
+
+      const dP = Math.hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z);
+      if (!u.recruited && dP > 118) {
+        // If a damaged grunt survives & slips out of range after fighting the player, promote them to a Nemesis!
+        if (u.dmgTakenFromPlayer > 35 && !u.nemesisId && Z.Nemesis) {
+          Z.Nemesis.handleEscape(u, u.lastHitCause || 'bullet', G);
+        }
+        continue;
+      }
+      const prof = (u.nemesisId && Z.Nemesis) ? Z.Nemesis.get(u.nemesisId) : null;
+      if (prof) prof.lastPos = { x: u.pos.x, z: u.pos.z };
+      const tDefs = prof && Z.Nemesis ? Z.Nemesis.getTraitDefs(prof) : [];
+      const hasFlanker = tDefs.some(x => x.id === 'flanker');
+      const hasSuppress = tDefs.some(x => x.id === 'heavy_suppress');
+      const hasHordeSlayer = tDefs.some(x => x.id === 'horde_slayer');
+      const hasSharp = tDefs.some(x => x.id === 'sharpshooter');
+
+      u.crouchT = Math.max(0, u.crouchT - dt);
+      u.provokedT = Math.max(0, u.provokedT - dt);
+      u.fireCd -= dt;
+      u.strafeT -= dt;
+      if (u.strafeT <= 0) { u.strafeT = (hasFlanker ? 1.2 : 2.0) + Math.random() * 2.0; u.strafe = -u.strafe; }
+
+      // Recruited companions passively bandage out of combat
+      if (u.recruited) u.hp = Math.min(u.maxHp, u.hp + dt * 2.2);
+
+      // Unrecruited rescue target (Cpl. Vance) stays crouched with SOS beacon until rescued
+      if (u.rescueTarget && !u.recruited) {
+        if (Math.random() < dt * 5 && Z.FX && Z.FX.sparkle) {
+          Z.FX.sparkle(_v.set(u.pos.x, u.pos.y + 1.8, u.pos.z), _sosCol, 2);
+        }
+        u.pos.y = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
+        u.mesh.position.copy(u.pos);
+        animateNPC(u, dt, 0, false, true);
+        continue;
+      }
+
+      // ---- THREE-TIER PLAYER STANCE, NEMESIS BLOOD-FEUD & PERIMETER WARNING LOGIC ----
+      let playerHostile = u.provokedT > 0 || (prof && prof.relationTag === 'BLOOD_FEUD');
+      const rel = (prof && prof.relationTag === 'SWORN_ALLY') ? 'allied'
+        : (prof && prof.relationTag === 'BLOOD_FEUD') ? 'hostile'
+        : eco ? eco.relation(u.faction, 'player') : (u.faction === 'raiders' ? 'hostile' : 'allied');
+      if (rel === 'hostile') playerHostile = true;
+      else if (rel === 'cautious' && !u.recruited && !P.dead) {
+        const warnDist = u.faction === 'militia' ? 20 : 14;
+        const trespass = (u.faction === 'militia' && dP < warnDist) || (u.faction === 'survivors' && (dP < 7.5 || (dP < warnDist && playerAiming && playerArmed)));
+        if (trespass) {
+          u.warnT += dt;
+          u.aiState = 'WARNING';
+          if (!u.warnSpoken && G && G.msg) {
+            u.warnSpoken = true;
+            if (u.faction === 'militia') G.msg(`${u.name} [HELIOS MILITIA]: "Restricted perimeter! Back off or we open fire!"`);
+            else G.msg(`${u.name} [SURVIVORS]: "Easy! Lower your weapon or back off our camp!"`);
+          }
+          const grace = u.faction === 'militia' ? 3.2 : 5.5;
+          if (u.warnT >= grace) playerHostile = true;
+        } else {
+          u.warnT = Math.max(0, u.warnT - dt * 0.8);
+          if (u.warnT <= 0) u.warnSpoken = false;
+        }
+      }
+
+      // Contextual Nemesis Taunt / Return Bark on first spotting player within 32m!
+      if (prof && !u.spottedPlayer && dP < 32 && !P.dead) {
+        u.spottedPlayer = true;
+        const trig = (prof.scars.length > 0 || prof.killsPlayer > 0 || prof.relationTag === 'BLOOD_FEUD') ? 'spotted_return' : 'spotted';
+        Z.Nemesis.bark(prof, trig, {});
+      }
+
+      // ---- FOUR-WAY TARGET EVALUATION (Zombies / Infected Wildlife / Rival Humans / Player) ----
+      const tgt = pickTarget(u, P, G, ZL, WL, playerHostile);
+      if (tgt && tgt.isHorde && (u.lastTargetKind === 'human' || u.lastTargetKind === 'player') && dP < 48) {
+        if (prof && Z.Nemesis) Z.Nemesis.bark(prof, 'horde_interrupt', {});
+        else if (G && G.msg) G.msg(`${u.name}: "Horde incoming — shifting fire to the infected!"`);
+      }
+      u.lastTargetKind = tgt ? tgt.kind : null;
+
+      let moveSpd = 0;
+      if (u.recruited) {
+        // Companion Follow / Guard movement
+        const goalX = u.order === 'guard' ? u.guardX : P.pos.x - Math.sin(P.yaw + 0.6) * 3.8;
+        const goalZ = u.order === 'guard' ? u.guardZ : P.pos.z - Math.cos(P.yaw + 0.6) * 3.8;
+        const gdx = goalX - u.pos.x, gdz = goalZ - u.pos.z, gDist = Math.hypot(gdx, gdz);
+        if (u.order === 'follow' && gDist > 28) {
+          u.pos.set(goalX, W.groundAt(goalX, goalZ, P.pos.y + 2), goalZ);
+        } else if (gDist > (u.order === 'guard' ? 4.5 : 2.6)) {
+          const spd = gDist > 9 ? 5.6 : 3.6;
+          u.pos.x += (gdx / gDist) * spd * dt; u.pos.z += (gdz / gDist) * spd * dt;
+          moveSpd = spd;
+          if (!tgt) u.yaw += angDiff(u.yaw, Math.atan2(gdx, gdz)) * Math.min(1, dt * 8);
+        }
+        u.aiState = tgt ? (tgt.isHorde ? 'RETARGET_HORDE' : 'ENGAGING') : u.order.toUpperCase();
+      } else if (tgt) {
+        u.aiState = tgt.isHorde ? 'RETARGET_HORDE' : u.crouchT > 0 ? 'COVER_FLANK' : (hasFlanker ? 'FLANKING' : 'ENGAGING');
+        const dx = tgt.x - u.pos.x, dz = tgt.z - u.pos.z;
+        u.yaw += angDiff(u.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8.5);
+        const dirX = tgt.dist > 0.1 ? dx / tgt.dist : 0, dirZ = tgt.dist > 0.1 ? dz / tgt.dist : 1;
+        const isShotgun = prof && prof.weaponLoadout === 'shotgun';
+        const desiredDist = isShotgun ? 8.5 : (tgt.kind === 'zombie' || tgt.kind === 'wildlife') ? 13 : (hasSharp ? 27 : 19);
+        const radial = clamp((tgt.dist - desiredDist) * 0.42, -2.8, 3.2);
+        const spdMul = hasFlanker ? 1.28 : 1.0;
+        const strafeMul = hasFlanker ? 3.5 : 2.5;
+        const sx = (dirX * radial - dirZ * u.strafe * strafeMul) * (u.crouchT > 0 ? 0.55 : 1.0) * spdMul;
+        const sz = (dirZ * radial + dirX * u.strafe * strafeMul) * (u.crouchT > 0 ? 0.55 : 1.0) * spdMul;
+        u.pos.x += sx * dt; u.pos.z += sz * dt;
+        moveSpd = Math.hypot(sx, sz);
+      } else if (u.warnT > 0) {
+        u.yaw += angDiff(u.yaw, Math.atan2(P.pos.x - u.pos.x, P.pos.z - u.pos.z)) * Math.min(1, dt * 7);
+      } else {
+        u.aiState = 'PATROL';
+        const hdx = u.homeX - u.pos.x, hdz = u.homeZ - u.pos.z, hd = Math.hypot(hdx, hdz);
+        if (hd > 8) {
+          u.pos.x += (hdx / hd) * 1.8 * dt; u.pos.z += (hdz / hd) * 1.8 * dt;
+          moveSpd = 1.8; u.yaw += angDiff(u.yaw, Math.atan2(hdx, hdz)) * Math.min(1, dt * 5);
+        }
+      }
+
+      // ---- WEAPON FIRE + NEMESIS TRAITS + GLOBAL HEAT/NOISE ATTRACTION ----
+      const maxRange = hasSharp ? 56 : 42;
+      if (tgt && u.fireCd <= 0 && tgt.dist < maxRange) {
+        const isBurst = u.faction === 'raiders' || u.faction === 'militia' || hasSuppress;
+        const cdScale = hasSuppress ? 0.72 : 1.0;
+        u.fireCd = ((isBurst && u.burstLeft > 0) ? 0.14 : (u.recruited ? u.fireRate : (1.05 + Math.random() * 0.85))) * cdScale;
+        if (isBurst) u.burstLeft = u.burstLeft > 0 ? u.burstLeft - 1 : (hasSuppress ? 4 : 2);
+        const eye = _v.set(u.pos.x, u.pos.y + (u.crouchT > 0 ? 1.0 : 1.4), u.pos.z);
+        const aim = _v2.set(tgt.x - eye.x, tgt.y - eye.y, tgt.z - eye.z).normalize();
+        const blk = W.ray(eye, aim, tgt.dist - 0.6);
+        if (!blk) {
+          u.recoil = 1.0;
+          Z.Audio && Z.Audio.gunshot && Z.Audio.gunshot({ snd: { f: u.faction === 'militia' ? 370 : u.faction === 'survivors' ? 340 : 300, tail: 0.22, punch: 0.85 } }, eye);
+          if (Z.FX && Z.FX.tracer) Z.FX.tracer(eye, _v2.set(tgt.x, tgt.y, tgt.z));
+          // Loud human gunfights ALWAYS emit Global Acoustic Heat -> pulls zombie hordes & infected wildlife!
+          if (eco) eco.emitHeat(eye, 46, 1.05, 'gunshot', u.faction);
+          else if (Z.Zombies && Z.Zombies.notifySound) Z.Zombies.notifySound(eye, 42, 0.9, 'gunshot');
+
+          const antiZ = hasHordeSlayer ? 1.65 : 1.0;
+          if (tgt.kind === 'zombie' && G && G.damageZombie) {
+            const wasAlive = tgt.obj.alive;
+            G.damageZombie(tgt.obj, Math.round((u.recruited ? u.gunDmg : (u.faction === 'militia' ? 46 : 38)) * antiZ), aim, 'turret');
+            if (wasAlive && !tgt.obj.alive) {
+              u.hordeKills++;
+              if (prof) prof.killsZombies++;
+              // Grunt who slays 3+ zombies in a horde assault gets promoted to Lieutenant!
+              if (!u.nemesisId && u.hordeKills >= 3 && Z.Nemesis) {
+                Z.Nemesis.promoteGrunt(u, 'survived_horde', { G });
+              }
+            }
+          } else if (tgt.kind === 'wildlife' && Z.POIs && Z.POIs.damageTarget) {
+            Z.POIs.damageTarget({ kind: 'wildlife', target: tgt.obj, point: tgt.obj.pos.clone() }, Math.round(36 * antiZ), aim, null);
+          } else if (tgt.kind === 'human') {
+            NPCs.damageUnit(tgt.obj, u.faction === 'militia' ? 24 : (prof ? 24 : 18), aim, { G: null, srcFaction: u.faction });
+          } else if (tgt.kind === 'player') {
+            Z.Audio && Z.Audio.whiz && Z.Audio.whiz(P.pos);
+            const hitChance = (u.crouchT > 0 ? 0.35 : 0.48) * (hasSharp ? 1.35 : 1.0);
+            if (Math.random() < hitChance && G && G.hurtPlayer) {
+              const pWasAlive = !P.dead;
+              G.hurtPlayer(u.dmg, eye, 'bullet');
+              // Nemesis Rule: If ANY human grunt downs/kills the player, promote them IMMEDIATELY!
+              if (pWasAlive && P.dead && Z.Nemesis) {
+                Z.Nemesis.promoteGrunt(u, 'killed_player', { G, weapon: u.gunName });
+              }
+            }
+          }
+        }
+      }
+
+      W.pushOut(u.pos, 0.36, u.pos.y, 1.5);
+      u.pos.y = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
+      u.mesh.position.copy(u.pos);
+      u.mesh.rotation.y = u.yaw;
+      animateNPC(u, dt, moveSpd, !!(tgt || u.warnT > 0), u.crouchT > 0);
+    }
+  };
+
+  NPCs.clear = () => {
+    const W = Z.World;
+    for (const u of NPCs.units) { W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); }
+    NPCs.units.length = 0;
+    syncSubsets();
+  };
+
+  NPCs.serialize = () => ({
+    raidersKilled: NPCs.raidersKilled,
+    allies: NPCs.allies.filter(a => a.alive && a.recruited).map(a => ({
+      id: a.id, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp,
+      order: a.order, guardX: a.guardX, guardZ: a.guardZ,
+      gunName: a.gunName, gunDmg: a.gunDmg, fireRate: a.fireRate,
+    })),
+  });
+
+  NPCs.restore = (d) => {
+    if (!d) return;
+    NPCs.raidersKilled = d.raidersKilled || 0;
+    if (Array.isArray(d.allies)) {
+      for (const a of d.allies) NPCs.spawnUnit('survivors', a.x, a.z, { ...a, recruited: true, rescueTarget: false });
+    }
+  };
+})();

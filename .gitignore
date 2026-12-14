@@ -1,0 +1,7 @@
+node_modules/
+dist/
+hold-the-yard-main (1)/
+neon prompt*.txt
+*.log
+.DS_Store
+Thumbs.db

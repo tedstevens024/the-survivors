@@ -1,0 +1,43 @@
+# The Survivors
+
+A 3D first-person post-apocalyptic open-world zombie survival game built **100% from scratch** on a custom raw **WebGL2 PBR rendering engine** and a custom **procedural Web Audio DSP synthesizer** — zero prebuilt game engines (no Three.js, Unity, Unreal, Godot, Cannon, Rapier, or Howler) and zero external runtime CDNs.
+
+## Quick Start
+
+### Option 1: One-Click Launcher (Windows)
+Double-click `Start Game.bat` (or run `node launch.cjs`). It starts a zero-dependency local HTTP server on `127.0.0.1` and opens the game in your browser.
+
+### Option 2: Vite Dev Server / Production Build
+```bash
+npm install
+npm run dev      # Dev server at http://127.0.0.1:5173/
+npm run check    # Syntax-checks all 33 modules in public/js/
+npm run build    # Builds production bundle into dist/
+```
+
+## Two Game Modes
+1. **Survival Mode (`7 Days to Die × Valheim × DayZ × Rust`):** Dawn helicopter insertion (`Operation: Blackroot`), 156 scavenged world weapons (broken or low-ammo), daytime-only Trader Outpost (`06:00–22:00`), Quest/Bounty Credits, 5-Act Project HELIOS Story Campaign & Rescue Gunship Finale, 7-day Blood Moon cycles, Bedroll respawns, 3-slot Survival Save/Load, survival vitals (hunger, thirst, temperature, bleeding, broken legs, infection), and Valheim-style structural base building & power grids.
+2. **Arcade Mode (`CoD Zombies × Extraction Shooter`):** Hideout Hub, wall-buys, Perk Machines, Mystery Caches, Pack-a-Punch Forge, Points, and 45-minute extraction raids.
+
+## Architecture & Module Map (`public/js/`)
+
+All 33 engine and gameplay modules live in `public/js/` and are loaded in order by `index.html`:
+
+| Layer | Files | Responsibilities |
+|---|---|---|
+| **Custom Raw WebGL2 PBR Engine** | `math.js`, `scene.js`, `engine_gl.js`, `geo.js`, `textures.js`, `post.js`, `util.js` | Cook-Torrance GGX PBR, 2-Cascade CSM + real-time flashlight shadows, 1024×1024 height-packed POM, SSR, SSAO, God Rays, Anamorphic Bloom, FXAA, 18-bone GPU skinning, instancing, frustum + 3-tier LOD culling, `renderQuad` fast-path, full GPU resource disposal (`Z.disposeObj`) |
+| **Procedural World & Destruction** | `world.js`, `terrain_worker.js`, `buildings.js`, `destruct.js`, `pois.js` | Chunk-streamed infinite open world (off-thread Web Worker terrain), meandering rivers & bridges, 100%-enterable multi-story buildings, Battlefield-style wall breaching & cascading collapses, Story POIs (HELIOS Bio-Lab, Bravo Convoy, Gas Station, Hospital, Police, Firehouse, Radio Tower) |
+| **Base Building & Physics** | `physics.js`, `structural.js`, `base.js`, `vehicles.js`, `heli.js` | True ballistic drop/penetration/ricochet, Valheim material support & collapse solver (`Wood → Stone → Concrete → Steel`), 22 buildable structures & traps (`1–9, 0, -, =, [, ], \, F1–F2, F5–F9`), 3D sagging power cables, drivable vehicles with 1st-person cockpits, trunk storage & roadkill ragdolls |
+| **4-Layer Zombie AI** | `zombie.js` | Active Ragdoll + terrain-conforming 2-bone foot IK, locational leg crippling/crawlers, knockdown & push-up recovery, zero-omniscience sensory perception & cover prediction, Utility AI brain, 6 coordinated archetypes (`screamer`, `stalker`, `runner`, `bloater`, `juggernaut`, `spitter`) |
+| **80/15/5 Ecosystem, Factions & Human Nemesis System** | `ecosystem.js`, `nemesis.js`, `npcs.js`, `pois.js` | 80/15/5 Zombies/Wildlife/Humans threat budget, Global Acoustic/Heat field, 5 off-screen migrating hordes, 3-tier human faction reputation (`Hostile Raiders -100`, `Cautious Survivors 0`, `HELIOS Militia -25`), Shadow-of-Mordor Human Nemesis hierarchy (`Grunts → Lieutenants → Warlords`) with persistent memory, 3D bone-attached visual scars/adaptations, Sworn Allies, Blood-Feud betrayals, Nemesis Zombification, and Split Healthy vs. Infected Wildlife with live viral conversion |
+| **Weapons, Progression, Audio & UI** | `weapons.js`, `attach.js`, `progression.js`, `stations.js`, `campaign.js`, `audio.js`, `fx.js`, `map.js`, `settings.js`, `hub.js`, `game.js`, `ui.js` | 156 procedural firearms + 5 3D melee tools, 3D interactive weapon mod workbench, 26 crafting recipes, zero-asset procedural Web Audio DSP (3 room-size convolution reverbs + 4-stem adaptive music), `[P]` Tactical World Map & waypoints, `[F4]` Faction & Nemesis Hierarchy Overlay, full Settings & 22-action Keybind Remapper |
+
+## Key Controls
+- `W A S D` / `Shift` / `Space` / `C` / `Q E`: Move, sprint, jump/vault, crouch/slide, lean
+- `LMB` / `RMB` / `R` / `1–3` / `V` / `M`: Fire, ADS, reload, swap guns, 3D melee/harvest, cycle melee tools
+- `F` (Hold): Interact, scavenge, trade, drive/repair vehicles, companion orders, extract
+- `B` / `H` / `U`: Valheim Build Mode (`F5–F9` advanced traps/stations), Stability Overlay, Upgrade Tier
+- `Tab` / `K` / `P` (or `N`): Backpack & 3D Mod Workbench, Skill Tree, Tactical World Map
+- `F3` / `F4`: WebGL2 Performance Telemetry / Faction, Nemesis Hierarchy & Ecosystem Debug Overlay
+
+See [`GAME_SUMMARY_AND_NOTES.md`](GAME_SUMMARY_AND_NOTES.md) for the complete architecture log and refinement history.

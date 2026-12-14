@@ -1,0 +1,997 @@
+// The gun maker: 52 original guns in 16 classes (3 or more variants each). Every gun is assembled from parts
+// (receiver, barrel, handguard, stock, grip, magazine, sight, muzzle, rails, pump or bolt), finished in its own
+// material, and has its own handling, recoil pattern, ballistics and synthesised sound.
+(() => {
+  const Z = window.Z;
+  const { clamp, lerp, damp, rng, lc } = Z;
+  const GN = (Z.Guns = {});
+
+  // ---------------------------------------------------------------- class templates
+  // dmg per bullet/pellet, rpm, mode, mag, reserve mags, reload s, vel m/s, pen, range m (full damage), spread rad (hip/ads), recoil [up, side], kg
+  const CLASSES = {
+    pistol: { label: 'Pistol', dmg: 34, rpm: 400, mode: 'semi', mag: 12, mags: 6, reload: 1.5, vel: 360, pen: 0.6, range: 25, spread: [0.014, 0.004], recoil: [1.3, 0.5], kg: 0.9, ads: 0.13, slot: 'side', look: { rec: [0.032, 0.05, 0.19], barrel: 0.03, stock: 'none', grip: 'pistol', mag: 'pistol', sight: 'iron', hand: 'pistol' }, snd: { pitch: 1.25, body: 0.5, crack: 0.6, tail: 0.5, mech: 'slide' } },
+    revolver: { label: 'Revolver', dmg: 100, rpm: 160, mode: 'semi', mag: 6, mags: 6, reload: 2.7, reloadKind: 'speed', vel: 430, pen: 1.3, range: 35, spread: [0.016, 0.003], recoil: [4.2, 0.9], kg: 1.2, ads: 0.16, slot: 'side', look: { rec: [0.04, 0.07, 0.15], barrel: 0.15, stock: 'none', grip: 'revolver', mag: 'cylinder', sight: 'iron', hand: 'pistol' }, snd: { pitch: 0.85, body: 1.0, crack: 0.9, tail: 0.9, mech: 'hammer' } },
+    mpistol: { label: 'Machine pistol', dmg: 24, rpm: 1050, mode: 'auto', mag: 20, mags: 6, reload: 1.6, vel: 340, pen: 0.4, range: 18, spread: [0.028, 0.012], recoil: [0.75, 0.85], kg: 1.3, ads: 0.15, slot: 'side', look: { rec: [0.036, 0.06, 0.24], barrel: 0.04, stock: 'wire', grip: 'pistol', mag: 'pistol', sight: 'iron', hand: 'pistol' }, snd: { pitch: 1.4, body: 0.4, crack: 0.5, tail: 0.4, mech: 'slide' } },
+    smg: { label: 'SMG', dmg: 30, rpm: 820, mode: 'auto', mag: 30, mags: 5, reload: 2.0, vel: 390, pen: 0.6, range: 28, spread: [0.019, 0.006], recoil: [0.7, 0.45], kg: 2.8, ads: 0.2, slot: 'main', look: { rec: [0.045, 0.075, 0.34], barrel: 0.12, stock: 'fold', grip: 'pistol', mag: 'stick', sight: 'iron', hand: 'fore' }, snd: { pitch: 1.2, body: 0.55, crack: 0.55, tail: 0.6, mech: 'bolt' } },
+    ar: { label: 'Assault rifle', dmg: 44, rpm: 720, mode: 'auto', mag: 30, mags: 5, reload: 2.3, vel: 870, pen: 1.4, range: 55, spread: [0.022, 0.003], recoil: [1.0, 0.5], kg: 3.4, ads: 0.25, slot: 'main', look: { rec: [0.05, 0.085, 0.42], barrel: 0.36, stock: 'fixed', grip: 'pistol', mag: 'curved', sight: 'dot', hand: 'fore' }, snd: { pitch: 1.0, body: 0.75, crack: 0.9, tail: 0.85, mech: 'bolt' } },
+    battle: { label: 'Battle rifle', dmg: 72, rpm: 560, mode: 'auto', mag: 20, mags: 5, reload: 2.5, vel: 800, pen: 2.0, range: 70, spread: [0.026, 0.003], recoil: [1.9, 0.75], kg: 4.3, ads: 0.28, slot: 'main', look: { rec: [0.055, 0.09, 0.46], barrel: 0.44, stock: 'fixed', grip: 'pistol', mag: 'box', sight: 'holo', hand: 'fore' }, snd: { pitch: 0.82, body: 0.95, crack: 1.0, tail: 1.0, mech: 'bolt' } },
+    carbine: { label: 'Carbine', dmg: 39, rpm: 770, mode: 'auto', mag: 30, mags: 5, reload: 2.1, vel: 720, pen: 1.2, range: 45, spread: [0.02, 0.004], recoil: [0.85, 0.45], kg: 2.9, ads: 0.22, slot: 'main', look: { rec: [0.048, 0.08, 0.36], barrel: 0.22, stock: 'skeleton', grip: 'pistol', mag: 'curved', sight: 'holo', hand: 'fore' }, snd: { pitch: 1.08, body: 0.7, crack: 0.8, tail: 0.75, mech: 'bolt' } },
+    dmr: { label: 'Marksman rifle', dmg: 125, rpm: 320, mode: 'semi', mag: 10, mags: 5, reload: 2.5, vel: 920, pen: 2.3, range: 120, spread: [0.03, 0.0008], recoil: [2.4, 0.5], kg: 4.6, ads: 0.3, zoom: 2.6, slot: 'main', look: { rec: [0.052, 0.088, 0.46], barrel: 0.52, stock: 'fixed', grip: 'pistol', mag: 'box', sight: 'scope', hand: 'fore' }, snd: { pitch: 0.8, body: 1.0, crack: 1.1, tail: 1.1, mech: 'bolt' } },
+    sniper: { label: 'Sniper rifle', dmg: 320, rpm: 48, mode: 'bolt', mag: 5, mags: 5, reload: 3.0, vel: 900, pen: 3.2, range: 250, spread: [0.05, 0.0003], recoil: [5.5, 0.6], kg: 6.2, ads: 0.36, zoom: 5, slot: 'main', look: { rec: [0.055, 0.085, 0.42], barrel: 0.68, stock: 'precision', grip: 'pistol', mag: 'box', sight: 'scope', hand: 'fore', bolt: true }, snd: { pitch: 0.65, body: 1.25, crack: 1.35, tail: 1.4, mech: 'boltAction' } },
+    pump: { label: 'Pump shotgun', dmg: 30, pellets: 9, rpm: 72, mode: 'pump', mag: 6, mags: 6, reload: 0.55, reloadKind: 'shell', vel: 380, pen: 0.3, range: 12, spread: [0.065, 0.05], recoil: [4.5, 1.2], kg: 3.4, ads: 0.24, slot: 'main', look: { rec: [0.052, 0.08, 0.34], barrel: 0.5, stock: 'wood', grip: 'stock', mag: 'tube', sight: 'bead', hand: 'pump', pump: true }, snd: { pitch: 0.7, body: 1.4, crack: 0.7, tail: 1.1, mech: 'pump' } },
+    autoshot: { label: 'Auto shotgun', dmg: 23, pellets: 8, rpm: 270, mode: 'semi', mag: 8, mags: 5, reload: 2.6, vel: 360, pen: 0.25, range: 11, spread: [0.075, 0.058], recoil: [3.2, 1.3], kg: 4.4, ads: 0.26, slot: 'main', look: { rec: [0.056, 0.095, 0.4], barrel: 0.4, stock: 'fixed', grip: 'pistol', mag: 'box', sight: 'holo', hand: 'fore' }, snd: { pitch: 0.75, body: 1.25, crack: 0.65, tail: 1.0, mech: 'bolt' } },
+    breach: { label: 'Double barrel', dmg: 35, pellets: 10, rpm: 420, mode: 'semi', mag: 2, mags: 10, reload: 2.2, vel: 390, pen: 0.35, range: 13, spread: [0.07, 0.055], recoil: [5.5, 1.5], kg: 3.2, ads: 0.22, slot: 'main', look: { rec: [0.06, 0.07, 0.2], barrel: 0.5, stock: 'wood', grip: 'stock', mag: 'none', sight: 'bead', hand: 'fore', double: true }, snd: { pitch: 0.66, body: 1.5, crack: 0.75, tail: 1.2, mech: 'break' } },
+    lmg: { label: 'Light machine gun', dmg: 46, rpm: 680, mode: 'auto', mag: 100, mags: 3, reload: 5.6, vel: 860, pen: 1.8, range: 70, spread: [0.035, 0.006], recoil: [1.15, 0.85], kg: 7.6, ads: 0.4, slot: 'main', look: { rec: [0.065, 0.1, 0.5], barrel: 0.5, stock: 'fixed', grip: 'pistol', mag: 'belt', sight: 'holo', hand: 'fore', bipod: true }, snd: { pitch: 0.9, body: 0.95, crack: 0.95, tail: 1.0, mech: 'bolt' } },
+    launcher: { label: 'Launcher', dmg: 420, rpm: 60, mode: 'semi', mag: 1, mags: 8, reload: 2.6, vel: 42, pen: 0, range: 300, spread: [0.02, 0.006], recoil: [6, 1.0], kg: 3.0, ads: 0.24, slot: 'main', blast: 5.2, look: { rec: [0.06, 0.09, 0.3], barrel: 0.32, stock: 'fixed', grip: 'pistol', mag: 'none', sight: 'leaf', hand: 'fore', tube: 0.045 }, snd: { pitch: 0.6, body: 1.4, crack: 0.2, tail: 0.6, mech: 'break', thump: true } },
+    lever: { label: 'Lever rifle', dmg: 88, rpm: 95, mode: 'lever', mag: 8, mags: 6, reload: 0.5, reloadKind: 'shell', vel: 620, pen: 1.6, range: 60, spread: [0.03, 0.0015], recoil: [2.6, 0.5], kg: 3.4, ads: 0.24, slot: 'main', look: { rec: [0.045, 0.085, 0.3], barrel: 0.5, stock: 'wood', grip: 'stock', mag: 'tube', sight: 'iron', hand: 'fore', lever: true }, snd: { pitch: 0.85, body: 1.0, crack: 1.0, tail: 1.05, mech: 'lever' } },
+    special: { label: 'Special', dmg: 260, rpm: 45, mode: 'bolt', mag: 1, mags: 14, reload: 1.6, vel: 95, pen: 3, range: 60, spread: [0.02, 0.001], recoil: [1.0, 0.3], kg: 3.0, ads: 0.24, slot: 'main', look: { rec: [0.05, 0.07, 0.5], barrel: 0.1, stock: 'fixed', grip: 'pistol', mag: 'none', sight: 'dot', hand: 'fore', bow: true }, snd: { pitch: 1.0, body: 0.2, crack: 0.1, tail: 0.2, mech: 'string', bow: true }, dropMul: 1 },
+  };
+  GN.CLASSES = CLASSES;
+
+  // ---------------------------------------------------------------- the 52 guns (names are original)
+  // m: multiplier overrides on the class, l: look overrides, s: sound overrides, f: finish
+  const V = [
+    ['pistol', 'Tallow 9', { f: 'polymer' }],
+    ['pistol', 'Warden P10', { m: { dmg: 1.15, mag: 10 / 12 }, f: 'gunmetal', l: { muzzle: 'comp' } }],
+    ['pistol', 'Kestrel 40', { m: { dmg: 1.3, rpm: 0.85, mag: 13 / 12 }, f: 'tan', l: { sight: 'dot' } }],
+    ['pistol', 'Bramble 45', { m: { dmg: 1.45, rpm: 0.8, mag: 8 / 12, recoil: 1.4 }, f: 'chrome', s: { pitch: 1.05, body: 0.75 } }],
+    ['revolver', 'Cinder 357', { f: 'gunmetal' }],
+    ['revolver', 'Old Mercy', { m: { dmg: 1.35, rpm: 0.8, recoil: 1.3 }, f: 'chrome', l: { barrel: 0.22 }, s: { pitch: 0.75 } }],
+    ['revolver', 'Bulldog Six', { m: { dmg: 0.85, rpm: 1.3 }, f: 'wood', l: { barrel: 0.07 } }],
+    ['mpistol', 'Hornet MP', { f: 'polymer' }],
+    ['mpistol', 'Gnat 22', { m: { dmg: 0.75, rpm: 1.25, mag: 1.5, recoil: 0.6 }, f: 'olive', s: { pitch: 1.7, body: 0.25 } }],
+    ['mpistol', 'Rattler', { m: { dmg: 1.2, rpm: 0.85, mag: 1.25 }, f: 'gunmetal', l: { mag: 'stick', stock: 'none' } }],
+    ['smg', 'Vesper 9', { f: 'polymer' }],
+    ['smg', 'Mule SMG', { m: { mag: 50 / 30, rpm: 0.9, kg: 1.2 }, f: 'olive', l: { mag: 'drum', stock: 'fixed' } }],
+    ['smg', 'Pike 45', { m: { dmg: 1.35, rpm: 0.72, mag: 25 / 30, recoil: 1.3 }, f: 'tan', l: { sight: 'dot' }, s: { pitch: 1.0, body: 0.75 } }],
+    ['smg', 'Whisper SD', { m: { dmg: 0.95, range: 0.8 }, f: 'gunmetal', l: { muzzle: 'can', sight: 'dot' }, s: { suppressed: true } }],
+    ['ar', 'Halberd A3', { f: 'gunmetal' }],
+    ['ar', 'Corsair 556', { m: { rpm: 1.15, dmg: 0.92 }, f: 'tan', l: { sight: 'holo', stock: 'skeleton' } }],
+    ['ar', 'Fenwick AR', { m: { dmg: 1.1, rpm: 0.9, recoil: 1.1 }, f: 'wood', l: { sight: 'iron', mag: 'curved', handguard: 'wood' }, s: { pitch: 0.9 } }],
+    ['ar', 'Talon 7', { m: { dmg: 1.2, rpm: 0.82, mag: 25 / 30 }, f: 'camo', l: { muzzle: 'brake', sight: 'scopeShort' } }],
+    ['battle', 'Granite 308', { f: 'gunmetal' }],
+    ['battle', 'Thresher', { m: { rpm: 1.2, recoil: 1.15 }, f: 'olive', l: { sight: 'dot', muzzle: 'brake' } }],
+    ['battle', 'Longmarch', { m: { dmg: 1.15, rpm: 0.75, mode: 'semi', range: 1.3 }, f: 'wood', l: { stock: 'wood', handguard: 'wood', sight: 'scopeShort' }, s: { pitch: 0.75 } }],
+    ['carbine', 'Juniper K', { f: 'polymer' }],
+    ['carbine', 'Scout 300', { m: { dmg: 1.3, rpm: 0.8, range: 1.2 }, f: 'tan', l: { muzzle: 'can' }, s: { suppressed: true, pitch: 0.95 } }],
+    ['carbine', 'Foxglove', { m: { rpm: 1.1, mag: 1, mode: 'burst' }, f: 'camo', l: { sight: 'dot', stock: 'fold' } }],
+    ['dmr', 'Lantern M', { f: 'gunmetal' }],
+    ['dmr', 'Ridgeline', { m: { dmg: 1.15, rpm: 0.85, mag: 0.8 }, f: 'wood', l: { stock: 'wood', handguard: 'wood' }, s: { pitch: 0.72 } }],
+    ['dmr', 'Overwatch 7', { m: { dmg: 0.85, rpm: 1.3, mag: 1.5, zoom: 0.7 }, f: 'tan', l: { sight: 'scopeShort', mag: 'curved' } }],
+    ['sniper', 'Heron 7', { f: 'olive' }],
+    ['sniper', 'Quarry 338', { m: { dmg: 1.25, rpm: 0.85, pen: 1.2 }, f: 'gunmetal', l: { muzzle: 'brake', stock: 'skeleton' } }],
+    ['sniper', 'Stillwater', { m: { dmg: 0.95 }, f: 'camo', l: { muzzle: 'can' }, s: { suppressed: true } }],
+    ['sniper', 'Bastion 50', { m: { dmg: 1.8, rpm: 0.7, pen: 1.6, kg: 2.0, mode: 'semi', recoil: 1.5, mag: 1.4 }, f: 'tan', l: { muzzle: 'brake', barrel: 0.8, bipod: true, rec: [0.07, 0.1, 0.5] }, s: { pitch: 0.48, body: 1.6 } }],
+    ['pump', 'Plowshare', { f: 'wood' }],
+    ['pump', 'Breakwater 12', { m: { mag: 8 / 6, rpm: 1.1 }, f: 'polymer', l: { stock: 'fixed', grip: 'pistol', sight: 'dot' } }],
+    ['pump', 'Ranch Hand', { m: { dmg: 1.2, pellets: 8 / 9, spread: 0.8 }, f: 'chrome', l: { barrel: 0.62 } }],
+    ['autoshot', 'Tempest 12', { f: 'gunmetal' }],
+    ['autoshot', 'Hailstorm', { m: { mode: 'auto', rpm: 1.2, mag: 20 / 8, kg: 1.3 }, f: 'olive', l: { mag: 'drum' } }],
+    ['autoshot', 'Ironclad AS', { m: { dmg: 1.2, rpm: 0.85 }, f: 'tan', l: { stock: 'skeleton', muzzle: 'brake' } }],
+    ['breach', 'Coachman', { f: 'wood' }],
+    ['breach', 'Two Sisters', { m: { dmg: 1.2, spread: 0.85 }, f: 'chrome', l: { barrel: 0.6 }, s: { pitch: 0.6 } }],
+    ['breach', 'Sawback', { m: { dmg: 1.15, spread: 1.4, range: 0.7, kg: 0.6 }, f: 'gunmetal', l: { barrel: 0.24, stock: 'none', grip: 'revolver', hand: 'pistol' } }],
+    ['lmg', 'Anvil 249', { f: 'polymer' }],
+    ['lmg', 'Millstone', { m: { dmg: 1.3, rpm: 0.8, mag: 0.75 }, f: 'olive', l: { mag: 'box', sight: 'iron' }, s: { pitch: 0.78 } }],
+    ['lmg', 'Bulwark 7', { m: { rpm: 1.25, recoil: 1.2, mag: 1.5 }, f: 'tan', l: { mag: 'drum', sight: 'dot' } }],
+    ['launcher', 'Mortice 40', { f: 'olive' }],
+    ['launcher', 'Rook GL', { m: { vel: 1.4, dmg: 0.85, blast: 0.8 }, f: 'polymer', l: { sight: 'dot', stock: 'skeleton' } }],
+    ['launcher', 'Hearth Drum', { m: { mag: 6, rpm: 2, dmg: 0.75, reload: 1.8 }, f: 'gunmetal', l: { mag: 'cylinder', tube: 0.05 } }],
+    ['lever', 'Prairie 30', { f: 'wood' }],
+    ['lever', 'Drover', { m: { dmg: 1.35, rpm: 0.85, mag: 6 / 8 }, f: 'chrome', l: { barrel: 0.6, sight: 'scopeShort' }, s: { pitch: 0.72 } }],
+    ['lever', 'Copperhead', { m: { dmg: 0.8, rpm: 1.3, mag: 10 / 8 }, f: 'gunmetal', l: { barrel: 0.38 } }],
+    ['special', 'Thornback', { f: 'camo' }],
+    ['special', 'Hawthorn Repeater', { m: { dmg: 0.6, rpm: 3.5, mag: 6, mode: 'semi', reload: 2.2 }, f: 'wood' }],
+    ['special', 'Rivet Driver', { m: { dmg: 0.11, rpm: 18, mag: 60, mags: 4 / 14, mode: 'auto', vel: 2.2, pen: 0.2, reload: 1.6, recoil: 0.5 }, f: 'tan', l: { bow: false, mag: 'drum', sight: 'iron', rec: [0.06, 0.1, 0.36], barrel: 0.08 }, s: { bow: false, mech: 'nail', pitch: 1.6, body: 0.3, crack: 0.2, tail: 0.15 } }],
+  ];
+  const FINISH_TINT = { polymer: [0.15, 0.15, 0.16], gunmetal: [0.2, 0.21, 0.23], tan: [0.55, 0.45, 0.32], olive: [0.27, 0.3, 0.2], camo: [0.36, 0.36, 0.26], chrome: [0.75, 0.75, 0.78], wood: [0.25, 0.22, 0.2] };
+  const DEFS = [];
+  const BASE_DEFS = [];
+  function pushDef(cls, name, o, variant = 'Standard', baseId = null) {
+    const C = CLASSES[cls], m = o.m || {};
+    const d = { id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, cls, label: C.label, finish: o.f || 'gunmetal', variant, baseId };
+    for (const k of ['dmg', 'rpm', 'mag', 'mags', 'reload', 'vel', 'pen', 'range', 'kg', 'ads', 'zoom', 'blast', 'pellets', 'dropMul']) {
+      if (C[k] == null && m[k] == null) continue;
+      const base = C[k] == null ? 1 : C[k];
+      d[k] = k === 'mag' && m[k] > 2 && C.mag === 1 ? m[k] : k === 'mag' ? Math.max(1, Math.round(base * (m[k] || 1))) : (k === 'pellets' ? Math.round(base * (m[k] || 1)) : base * (m[k] || 1));
+    }
+    if (cls === 'launcher' && m.mag) d.mag = m.mag;
+    d.mode = m.mode || C.mode; d.reloadKind = C.reloadKind || 'mag'; d.slot = C.slot;
+    d.spread = [C.spread[0] * (m.spread || 1), C.spread[1] * (m.spread || 1)];
+    d.recoil = [C.recoil[0] * (m.recoil || 1), C.recoil[1] * (m.recoil || 1)];
+    d.look = Object.assign({}, C.look, o.l || {});
+    d.snd = Object.assign({}, C.snd, o.s || {});
+    d.suppressed = !!d.snd.suppressed;
+    d.falloff = 0.5; d.minFall = cls === 'pump' || cls === 'autoshot' || cls === 'breach' ? 0.15 : 0.4;
+    d.force = d.dmg * (d.pellets || 1) * 0.6;
+    d.projectile = cls === 'launcher' ? 'grenade' : d.look.bow ? 'bolt' : 'bullet';
+    if (d.projectile === 'bolt') d.dropMul = 1;
+    if (name.startsWith('Rivet Driver')) { d.dropMul = 1.2; }
+    const sustained = d.dmg * (d.pellets || 1) * d.mag / (d.mag * 60 / d.rpm + (d.reloadKind === 'shell' ? d.reload * d.mag : d.reload));
+    d.cost = Math.round(clamp(sustained * 2.2 + d.dmg * (d.pellets || 1) * 1.2 + (d.blast ? 600 : 0), 450, 3000) * 1.4 / 50) * 50;
+    d.rarity = d.cost < 750 ? 0 : d.cost < 1050 ? 1 : d.cost < 1500 ? 2 : 3;
+    d.seed = DEFS.length * 977 + 13;
+    const r = rng(d.seed); d.pattern = []; let drift = 0;
+    for (let i = 0; i < 40; i++) { drift = drift * 0.7 + (r() - 0.5 + (r() < 0.5 ? 0.15 : -0.15)); d.pattern.push(drift); }
+    DEFS.push(d);
+    return d;
+  }
+  const CQB_FINISH = { wood: 'olive', gunmetal: 'tan', polymer: 'tan', tan: 'olive', olive: 'polymer', camo: 'tan', chrome: 'gunmetal' };
+  const HVY_FINISH = { wood: 'gunmetal', gunmetal: 'chrome', polymer: 'gunmetal', tan: 'camo', olive: 'gunmetal', camo: 'olive', chrome: 'gunmetal' };
+  for (const [cls, name, o] of V) {
+    const std = pushDef(cls, name, o, 'Standard', null);
+    std.baseId = std.id;
+    BASE_DEFS.push(std);
+    const C = CLASSES[cls], om = o.m || {}, ol = o.l || {}, os = o.s || {};
+    const baseBarrel = ol.barrel != null ? ol.barrel : C.look.barrel;
+    // Variant 2: Tactical / CQB (shortened barrel, rapid ADS & RPM, compact stock/optics/laser)
+    const cqbM = Object.assign({}, om, {
+      dmg: (om.dmg || 1) * 0.94, rpm: (om.rpm || 1) * 1.12, ads: (om.ads || 1) * 0.80,
+      reload: (om.reload || 1) * 0.90, spread: (om.spread || 1) * 0.84, kg: (om.kg || 1) * 0.88, range: (om.range || 1) * 0.86,
+    });
+    const cqbL = Object.assign({}, ol, {
+      barrel: Math.max(0.03, baseBarrel * 0.78),
+      sight: (ol.sight === 'scope' || C.look.sight === 'scope') ? 'scopeShort' : (cls === 'pump' || cls === 'breach' ? 'dot' : (ol.sight || C.look.sight) === 'iron' ? 'dot' : 'holo'),
+      muzzle: ol.muzzle || (C.slot === 'side' ? 'comp' : 'can'),
+      fgrip: C.look.hand === 'fore' && !C.look.pump && !C.look.bow ? 'angled' : undefined,
+      laser: 'green',
+    });
+    const cqbS = Object.assign({}, os, { pitch: (os.pitch || C.snd.pitch) * 1.09, suppressed: cqbL.muzzle === 'can' });
+    const cqb = pushDef(cls, name + ' CQB', { m: cqbM, l: cqbL, s: cqbS, f: CQB_FINISH[o.f || 'gunmetal'] || 'tan' }, 'Tactical', std.id);
+
+    // Variant 3: Heavy / Marksman (extended heavy barrel, higher muzzle velocity, pen & damage, brake/optic)
+    const hvyM = Object.assign({}, om, {
+      dmg: (om.dmg || 1) * 1.16, rpm: (om.rpm || 1) * 0.88, vel: (om.vel || 1) * 1.16,
+      pen: (om.pen || 1) * 1.25, range: (om.range || 1) * 1.28, recoil: (om.recoil || 1) * 0.92, kg: (om.kg || 1) * 1.16, ads: (om.ads || 1) * 1.12,
+    });
+    const hvyL = Object.assign({}, ol, {
+      barrel: baseBarrel * 1.24,
+      sight: (C.slot === 'side' || cls === 'pump' || cls === 'breach') ? 'dot' : (cls === 'sniper' || cls === 'dmr' ? 'scope' : 'scopeShort'),
+      muzzle: ol.muzzle === 'can' ? 'can' : 'brake',
+      fgrip: C.look.hand === 'fore' && !C.look.pump && !C.look.bow ? 'vertical' : undefined,
+      bipod: ol.bipod || cls === 'dmr' || cls === 'battle' || cls === 'sniper' || cls === 'lmg',
+    });
+    const hvyS = Object.assign({}, os, { pitch: (os.pitch || C.snd.pitch) * 0.87, body: (os.body || C.snd.body) * 1.15, crack: (os.crack || C.snd.crack) * 1.12 });
+    const hvy = pushDef(cls, name + ' Heavy', { m: hvyM, l: hvyL, s: hvyS, f: HVY_FINISH[o.f || 'gunmetal'] || 'gunmetal' }, 'Heavy', std.id);
+    std.variants = [std.id, cqb.id, hvy.id];
+    cqb.variants = std.variants;
+    hvy.variants = std.variants;
+  }
+  GN.DEFS = DEFS;
+  GN.BASE_DEFS = BASE_DEFS;
+  GN.byId = Object.fromEntries(DEFS.map(d => [d.id, d]));
+  GN.byClass = {}; for (const d of DEFS) (GN.byClass[d.cls] = GN.byClass[d.cls] || []).push(d);
+
+  // weapon instance carried by the player
+  GN.make = (id, tier = 0) => {
+    const def = GN.byId[id];
+    const w = { def, base: def, att: {}, tier, mag: 0, reserve: 0, name: def.name };
+    GN.applyTier(w);
+    w.mag = w.magSize; w.reserve = w.magSize * def.mags;
+    return w;
+  };
+  GN.applyTier = (w) => {
+    const d = w.def, t = w.tier;
+    w.magSize = Math.round(d.mag * (t ? 1.5 : 1)) || 1;
+    if (d.cls === 'breach') w.magSize = d.mag;
+    w.dmg = d.dmg * (t ? 2.3 : 1) * (1 + (t > 1 ? 0.5 * (t - 1) : 0));
+    w.name = t ? (t > 1 ? 'Forged ' + d.name + ' +' + (t - 1) : 'Forged ' + d.name) : d.name;
+  };
+
+  // ---------------------------------------------------------------- materials
+  const mats = {};
+  function finishMat(f, tier) {
+    const key = f + ':' + tier;
+    if (mats[key]) return mats[key];
+    const T = Z.T;
+    let m;
+    if (f === 'wood') m = new THREE.MeshStandardMaterial({ map: T.wood, normalMap: T.woodN, normalScale: new Z.M.Vector2(1.35, 1.35), color: lc(0x8e5c36), roughness: 0.44, metalness: 0.04, envMapIntensity: 0.9 });
+    else if (f === 'chrome') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.25, 1.25), color: new Z.M.Color(0.72, 0.76, 0.82), roughness: 0.20, metalness: 0.98, envMapIntensity: 1.55 });
+    else if (f === 'gunmetal') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.35, 1.35), color: new Z.M.Color(0.42, 0.46, 0.52), roughness: 0.28, metalness: 0.94, envMapIntensity: 1.35 });
+    else { const t = FINISH_TINT[f]; m = new THREE.MeshStandardMaterial({ map: T.polymer, normalMap: T.polymerN, normalScale: new Z.M.Vector2(0.95, 0.95), color: new Z.M.Color(t[0] * 1.95, t[1] * 1.95, t[2] * 1.95), roughness: 0.58, metalness: 0.14, envMapIntensity: 0.85 }); if (f === 'camo') m.map = T.camo || T.polymer; }
+    if (tier) { m.emissive = new Z.M.Color(0.28, 0.08, 0.55); m.emissiveIntensity = 0.16; m.color.lerp(new Z.M.Color(0.36, 0.25, 0.48), 0.28); }
+    return (mats[key] = m);
+  }
+  function metalMat() { if (!mats.metal) mats.metal = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, normalScale: new Z.M.Vector2(1.3, 1.3), color: new Z.M.Color(0.38, 0.41, 0.46), roughness: 0.26, metalness: 0.96, envMapIntensity: 1.45 }); return mats.metal; }
+  function darkMat() { if (!mats.dark) mats.dark = new THREE.MeshStandardMaterial({ map: Z.T.polymer, normalMap: Z.T.polymerN, normalScale: new Z.M.Vector2(1.1, 1.1), color: new Z.M.Color(0.14, 0.15, 0.17), roughness: 0.64, metalness: 0.20, envMapIntensity: 0.8 }); return mats.dark; }
+  function boltSteelMat() { if (!mats.boltSteel) mats.boltSteel = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, color: new Z.M.Color(0.86, 0.88, 0.92), roughness: 0.18, metalness: 0.99, envMapIntensity: 1.6 }); return mats.boltSteel; }
+  function brassMat() { if (!mats.brass) mats.brass = new THREE.MeshStandardMaterial({ color: lc(0xc8a04a), roughness: 0.3, metalness: 1 }); return mats.brass; }
+  function glassMat() { if (!mats.glass) mats.glass = new THREE.MeshStandardMaterial({ color: 0x428894, roughness: 0.02, metalness: 0.74, transparent: true, opacity: 0.18, depthWrite: false, envMapIntensity: 1.4 }); return mats.glass; }
+  function glowMat(c) { const k = 'glow' + c; if (!mats[k]) mats[k] = new THREE.MeshBasicMaterial({ color: new Z.M.Color(c).multiplyScalar(4), toneMapped: false }); return mats[k]; }
+  function flashLensOnMat() { if (!mats.flOn) mats.flOn = new THREE.MeshBasicMaterial({ color: new Z.M.Color(4.5, 4.7, 5.2), toneMapped: false }); return mats.flOn; }
+  function flashLensOffMat() { if (!mats.flOff) mats.flOff = new THREE.MeshStandardMaterial({ color: 0x35424c, roughness: 0.08, metalness: 0.8 }); return mats.flOff; }
+  GN.mats = { metalMat, brassMat };
+  // ---------------------------------------------------------------- magnified optics (Pass 29: BDC Mil-Rad Rangefinder Reticle)
+  GN.scopeRT = null;
+  function scopeReticle() {
+    if (mats.reticleTex) return mats.reticleTex;
+    const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), m = N / 2;
+    g.strokeStyle = 'rgba(8,8,10,0.96)'; g.lineCap = 'butt';
+    // Heavy outer duplex stadia bars
+    g.lineWidth = 8;
+    for (const [x0, y0, x1, y1] of [[0, m, m - 84, m], [N, m, m + 84, m], [m, N, m, m + 92]]) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+    // Precision fine hairlines
+    g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(m - 84, m); g.lineTo(m + 84, m); g.moveTo(m, 46); g.lineTo(m, m + 92); g.stroke();
+    // Mil-rad windage hashes & BDC bullet-drop ladder
+    g.lineWidth = 1.6;
+    for (let i = 1; i <= 4; i++) {
+      const off = i * 18;
+      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(m + s * off, m - (i % 2 ? 4 : 7)); g.lineTo(m + s * off, m + (i % 2 ? 4 : 7)); g.stroke(); }
+      const bdcW = 6 + i * 4;
+      g.beginPath(); g.moveTo(m - bdcW, m + off); g.lineTo(m + bdcW, m + off); g.stroke();
+    }
+    // Illuminated central tactical reticle ring & crimson dot
+    g.strokeStyle = 'rgba(255,60,35,0.85)'; g.lineWidth = 1.8;
+    g.beginPath(); g.arc(m, m, 11, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(255,55,35,0.98)'; g.beginPath(); g.arc(m, m, 2.5, 0, 7); g.fill();
+    // Subtle optical scope shadow + beveled eyepiece vignette
+    const gr = g.createRadialGradient(m, m, m * 0.76, m, m, m);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.72, 'rgba(0,0,0,0.72)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = gr; g.fillRect(0, 0, N, N);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return (mats.reticleTex = t);
+  }
+  function scopeLensMat() {
+    if (mats.scopeLens) return mats.scopeLens;
+    mats.scopeLens = new THREE.ShaderMaterial({
+      uniforms: { uView: { value: null }, uRet: { value: scopeReticle() }, uOn: { value: 0 }, uOff: { value: new Z.M.Vector2() } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D uView; uniform sampler2D uRet; uniform float uOn; uniform vec2 uOff; varying vec2 vUv;
+        void main(){
+          vec3 col = uOn > 0.5 ? texture2D(uView, vUv).rgb : vec3(0.02);
+          vec4 ret = texture2D(uRet, vUv);
+          col = mix(col, ret.rgb, ret.a);
+          // eye off-axis: the shadow ring slides over the picture
+          float d = length(vUv - 0.5 + uOff * 0.5);
+          col *= 1.0 - smoothstep(0.3, 0.5, d) * clamp(length(uOff) * 10.0, 0.0, 1.0);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    return mats.scopeLens;
+  }
+  GN.scopeLensMat = scopeLensMat;
+
+  // ---------------------------------------------------------------- the part builder (gun local space: -Z forward, +Y up, origin at the grip)
+  // AAA chamfered firearm parts: larger receivers/stocks/handguards/optics auto-bevel, barrels & suppressors use >= 22 smooth radial segments!
+  const box = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const mn = Math.min(w, h, d);
+    const g = mn >= 0.014 ? Z.Geo.bevelBox(w, h, d, Math.min(0.0042, mn * 0.16), 2) : Z.Geo.box(w, h, d);
+    if (rx || ry || rz) g.applyMatrix4(new Z.M.Matrix4().makeRotationFromEuler(new Z.M.Euler(rx, ry, rz)));
+    g.translate(x, y, z);
+    return g;
+  };
+  const cyl = (r0, r1, len, x, y, z, seg = 22) => {
+    const g = Z.Geo.cylinder(r1, r0, len, Math.max(seg, 20));
+    g.rotateX(-Math.PI / 2); g.translate(x, y, z - len / 2);
+    return g;
+  }; // along -Z from z
+  const bevel = (g) => { g.computeVertexNormals(); return g; };
+  GN.build = (def, tier = 0) => {
+    const L = def.look, r = rng(def.seed);
+    const parts = { main: [], metal: [], dark: [], brass: [], glass: [] };
+    const fin = finishMat(def.finish, tier), metal = metalMat(), dark = darkMat();
+    const accentPolymer = def.finish === 'wood' || def.finish === 'chrome';
+    const P = (k, g) => parts[k].push(bevel(g));
+    const [rw, rh, rl] = L.rec;
+    // recTop is the real top of the receiver (slide top on handguns), so rails and sights sit on it, not inside it
+    const handgun = L.grip === 'revolver' || L.hand === 'pistol' && L.stock === 'none' && L.mag === 'pistol';
+    const recTop = handgun ? 0.06 + rh * 0.77 : 0.06 + rh * 0.995, boreY = 0.06 + rh * 0.25;
+    const recF = -rl * 0.72, recB = rl * 0.28;
+    const g = new Z.S.Group();
+    const moving = {};
+    // receiver: upper and lower halves with an ejection port and a charging handle
+    if (handgun) {
+      // Sculpted AAA handgun: stippled polymer lower frame with under-barrel Picatinny rail + beveled steel slide + recessed barrel hood + rear/front serrations!
+      P('dark', box(rw * 0.96, rh * 0.42, rl * 0.98, 0, 0.06 + rh * 0.08, (recF + recB) / 2));
+      for (let ri = 0; ri < 3; ri++) P('dark', box(rw * 0.78, 0.005, 0.008, 0, 0.06 - rh * 0.14, recF + 0.02 + ri * 0.015)); // dustcover picatinny slots
+      P('metal', box(0.006, 0.012, 0.026, -rw * 0.51, 0.06 + rh * 0.24, recB - 0.055)); // slide stop lever
+      P('metal', box(0.005, 0.010, 0.014, -rw * 0.51, 0.06 + rh * 0.10, recF + 0.06)); // takedown latch
+      const slide = new Z.S.Group(); moving.slide = slide;
+      const sg = [
+        box(rw * 1.01, rh * 0.36, rl * 1.02, 0, 0.06 + rh * 0.46, (recF + recB) / 2),
+        // Angled top slide bevel crown (catches crisp metallic specular highlights along BOTH edges!)
+        box(rw * 0.76, rh * 0.15, rl * 1.01, 0, 0.06 + rh * 0.69, (recF + recB) / 2),
+        box(rw * 0.18, rh * 0.16, rl * 1.01, -rw * 0.42, 0.06 + rh * 0.65, (recF + recB) / 2, 0, 0, -0.58),
+        box(rw * 0.18, rh * 0.16, rl * 1.01, rw * 0.42, 0.06 + rh * 0.65, (recF + recB) / 2, 0, 0, 0.58),
+      ];
+      // Crisp rear + forward tactical grip serrations
+      for (let i = 0; i < 6; i++) sg.push(box(rw * 1.05, rh * 0.32, 0.0036, 0, 0.06 + rh * 0.48, recB - 0.014 - i * 0.0085));
+      for (let i = 0; i < 4; i++) sg.push(box(rw * 1.05, rh * 0.28, 0.0034, 0, 0.06 + rh * 0.48, recF + 0.020 + i * 0.0085));
+      const slideMat = def.finish === 'polymer' || def.finish === 'tan' || def.finish === 'olive' ? metal : fin;
+      const sm = new Z.S.Mesh(Z.Geo.merge(sg.map(x => (x.index ? x.toNonIndexed() : x))), slideMat);
+      sm.castShadow = true; slide.add(sm);
+      // Brushed chrome barrel hood visible inside recessed ejection port
+      const hood = new Z.S.Mesh(box(rw * 0.62, rh * 0.18, rl * 0.22, rw * 0.18, 0.06 + rh * 0.66, (recF + recB) * 0.5 + 0.005), boltSteelMat());
+      slide.add(hood);
+      const extBar = new Z.S.Mesh(box(0.004, 0.007, 0.032, rw * 0.51, 0.06 + rh * 0.56, (recF + recB) * 0.5 + 0.03), dark);
+      slide.add(extBar);
+      g.add(slide);
+      P('dark', box(rw * 0.3, 0.008, rl * 0.12, 0, 0.06 + rh * 0.3, recF + 0.03));
+    } else {
+      // Lower & beveled upper receiver + magwell flare + brass deflector + reciprocating bolt carrier
+      P('main', box(rw, rh * 0.55, rl, 0, 0.06 + rh * 0.27, (recF + recB) / 2));
+      P(accentPolymer ? 'metal' : 'main', box(rw * 0.96, rh * 0.44, rl * 0.92, 0, 0.06 + rh * 0.76, (recF + recB) / 2 + rl * 0.02));
+      P('dark', box(rw * 0.84, rh * 0.09, rl * 0.9, 0, 0.06 + rh * 0.96, (recF + recB) / 2 + rl * 0.02)); // beveled top crown
+      P('dark', box(rw * 1.08, rh * 0.24, rl * 0.24, 0, 0.06 + rh * 0.04, recF * 0.45)); // flared magwell collar
+      P('dark', box(0.005, rh * 0.24, rl * 0.22, rw * 0.505, 0.06 + rh * 0.62, recF * 0.25)); // ejection port recess
+      // Reciprocating polished steel bolt carrier inside ejection port + chambered brass hint
+      const carrier = new Z.S.Mesh(box(0.006, rh * 0.19, rl * 0.18, rw * 0.49, 0.06 + rh * 0.62, recF * 0.25), boltSteelMat());
+      g.add(carrier); moving.carrier = carrier;
+      P('brass', cyl(0.0045, 0.0045, 0.022, rw * 0.35, 0.06 + rh * 0.60, recF * 0.26, 6)); // brass cartridge visible in breech
+      P('metal', box(0.014, 0.018, 0.016, rw * 0.53, 0.06 + rh * 0.58, recF * 0.06)); // brass deflector
+      P('metal', box(0.032, 0.012, 0.02, rw * 0.56, 0.06 + rh * 0.7, recB - 0.05)); // charging handle
+      P('dark', box(0.008, 0.014, 0.022, -rw * 0.52, 0.06 + rh * 0.36, recB - 0.05, 0, 0, 0.25)); // fire selector switch
+      P('dark', box(0.007, 0.016, 0.014, rw * 0.52, 0.06 + rh * 0.28, recF * 0.45)); // magazine release button
+      P('metal', Z.Geo.cylinder(0.004, 0.004, rw * 1.06, 6).rotateZ(Math.PI / 2).translate(0, 0.06 + rh * 0.34, recB - 0.08)); // receiver takedown pin
+      // Picatinny top rail with crisp individual cross-slots
+      for (let i = 0; i < Math.floor(rl / 0.015); i++) P('dark', box(rw * 0.62, 0.0065, 0.0085, 0, recTop + 0.009, recB - 0.018 - i * 0.015));
+      P('dark', box(rw * 0.50, 0.006, rl * 0.95, 0, recTop + 0.003, (recF + recB) / 2));
+    }
+    // barrel(s) + gas block / barrel nut detail
+    const barrelLen = L.barrel, bR = L.tube || (def.cls === 'pump' || def.cls === 'breach' || def.cls === 'autoshot' ? 0.014 : def.cls === 'sniper' ? 0.011 : 0.009);
+    const muzzleZ = recF - barrelLen;
+    if (L.double) { P('metal', cyl(bR, bR, barrelLen + rl * 0.6, -bR * 1.05, boreY, recF + rl * 0.6)); P('metal', cyl(bR, bR, barrelLen + rl * 0.6, bR * 1.05, boreY, recF + rl * 0.6)); P('main', box(bR * 4.2, 0.012, barrelLen * 0.5, 0, boreY - bR - 0.004, recF - 0.02 - barrelLen * 0.25)); }
+    else if (!L.bow) {
+      P('metal', cyl(bR, bR * 0.94, barrelLen + 0.02, 0, boreY, recF + 0.02, 16));
+      if (barrelLen > 0.18 && !handgun) {
+        P('dark', cyl(bR * 1.65, bR * 1.55, 0.028, 0, boreY, recF + 0.005, 12)); // barrel nut collar
+        P('dark', box(bR * 2.2, bR * 2.8, 0.026, 0, boreY + bR * 0.55, recF - barrelLen * 0.68)); // low-profile gas block
+        P('metal', cyl(0.0032, 0.0032, barrelLen * 0.66, 0, boreY + bR * 1.45, recF, 6)); // stainless gas tube
+      }
+    }
+    // handguard / fore-end
+    if (!L.bow && barrelLen > 0.1 && L.hand !== 'pistol') {
+      const hgL = Math.min(barrelLen * 0.7, 0.3);
+      const hm = L.handguard === 'wood' ? 'main' : accentPolymer && def.finish !== 'wood' ? 'dark' : 'main';
+      if (L.pump) { const pump = new Z.S.Group(); moving.pump = pump; const pg = new Z.S.Mesh(cyl(bR * 2.3, bR * 2.3, hgL * 0.6, 0, boreY - bR * 1.6, 0), def.finish === 'chrome' ? dark : fin); pg.position.z = recF - 0.04; pump.add(pg); for (let i = 0; i < 6; i++) { const rg = new Z.S.Mesh(cyl(bR * 2.45, bR * 2.45, 0.006, 0, boreY - bR * 1.6, recF - 0.06 - i * hgL * 0.09), dark); pump.add(rg); } g.add(pump); }
+      else if (L.handguard === 'wood' || def.finish === 'wood') P('main', box(rw * 1.05, rh * 0.5, hgL, 0, boreY - 0.005, recF - hgL / 2));
+      else { P(hm, box(rw * 1.1, rh * 0.62, hgL, 0, boreY, recF - hgL / 2)); for (let i = 0; i < 5; i++) P('dark', box(rw * 1.13, rh * 0.12, 0.02, 0, boreY + rh * 0.12, recF - 0.03 - i * hgL / 5.5)); for (const s of [-1, 1]) P('dark', box(0.006, 0.01, hgL * 0.9, s * rw * 0.57, boreY, recF - hgL / 2)); }
+      if (L.mag === 'tube') P('metal', cyl(bR * 0.85, bR * 0.85, barrelLen * 0.8, 0, boreY - bR * 2.2, recF));
+    }
+    // crossbow limbs and string
+    if (L.bow) {
+      P('main', box(rw * 1.2, rh * 0.5, 0.4, 0, boreY, recF - 0.2));
+      for (const s of [-1, 1]) { P('dark', box(0.32, 0.02, 0.03, s * 0.16, boreY + 0.01, recF - 0.38, 0, s * 0.35, 0)); P('metal', cyl(0.015, 0.015, 0.03, s * 0.31, boreY + 0.01, recF - 0.3)); }
+      const str = new Z.S.Group(); moving.string = str;
+      for (const s of [-1, 1]) { const sg = new Z.S.Mesh(box(0.003, 0.003, 0.36, s * 0.155, boreY + 0.015, recF - 0.3, 0, -s * 1.08, 0), glowMat(0x222222)); str.add(sg); }
+      g.add(str);
+      const boltM = new Z.S.Mesh(cyl(0.005, 0.005, 0.42, 0, boreY + 0.02, recF + 0.02, 6), metal); g.add(boltM); moving.arrow = boltM;
+    }
+    // stock
+    const sY = 0.06 + rh * 0.35;
+    switch (L.stock) {
+      case 'fixed': P(accentPolymer ? 'dark' : 'main', box(rw * 0.9, rh * 1.1, 0.24, 0, sY - 0.01, recB + 0.12)); P('dark', box(rw * 1.0, rh * 1.25, 0.02, 0, sY - 0.015, recB + 0.25)); P('main', box(rw * 0.7, rh * 0.25, 0.18, 0, sY + rh * 0.55, recB + 0.1)); break;
+      case 'skeleton': P('dark', box(rw * 0.5, 0.015, 0.25, 0, sY + rh * 0.45, recB + 0.12)); P('dark', box(rw * 0.5, 0.015, 0.27, 0, sY - rh * 0.45, recB + 0.12, -0.12)); P('dark', box(rw * 0.8, rh * 1.2, 0.025, 0, sY - 0.01, recB + 0.25)); break;
+      case 'fold': P('metal', box(0.008, 0.008, 0.25, rw * 0.35, sY + rh * 0.2, recB + 0.12)); P('metal', box(0.008, 0.008, 0.25, -rw * 0.35, sY + rh * 0.2, recB + 0.12)); P('dark', box(rw * 0.9, rh * 1.0, 0.02, 0, sY, recB + 0.25)); break;
+      case 'wire': P('metal', box(0.006, 0.006, 0.18, 0, sY + rh * 0.2, recB + 0.09)); P('metal', box(0.006, rh * 0.8, 0.006, 0, sY, recB + 0.18)); break;
+      case 'wood': { const sg = box(rw * 0.95, rh * 1.4, 0.3, 0, sY - rh * 0.35, recB + 0.15, -0.18); P('main', sg); P('dark', box(rw * 1.0, rh * 1.7, 0.018, 0, sY - rh * 0.55, recB + 0.3, -0.18)); break; }
+      case 'precision': P('main', box(rw * 1.0, rh * 1.4, 0.3, 0, sY - 0.01, recB + 0.15)); P('dark', box(rw * 0.5, rh * 0.4, 0.14, 0, sY + rh * 0.7, recB + 0.12)); P('dark', box(rw * 1.05, rh * 1.6, 0.022, 0, sY - 0.01, recB + 0.3)); break;
+    }
+    // pistol grip + trigger guard + trigger
+    if (L.grip === 'pistol') { P(accentPolymer ? 'dark' : 'main', box(rw * 0.85, 0.11, 0.045, 0, 0.0, recB - 0.035, 0.32)); for (let i = 0; i < 4; i++) P('dark', box(rw * 0.88, 0.004, 0.03, 0, -0.02 - i * 0.018, recB - 0.03 + i * 0.006, 0.32)); }
+    else if (L.grip === 'revolver') { P('main', box(rw * 0.9, 0.1, 0.045, 0, -0.005, recB - 0.02, 0.45)); }
+    else P('main', box(rw * 0.85, 0.07, 0.05, 0, 0.02, recB + 0.0, 0.6)); // wrist of a rifle stock
+    const tg = Z.Geo.torus(0.022, 0.003, 4, 10, Math.PI); tg.rotateY(Math.PI / 2); tg.rotateX(Math.PI); tg.translate(0, 0.055, recB - 0.08); P('metal', tg);
+    P('metal', box(0.004, 0.02, 0.005, 0, 0.045, recB - 0.08, 0.3));
+    // magazine
+    const magG = new Z.S.Group(); moving.mag = magG;
+    const magZ = L.hand === 'pistol' && L.grip !== 'revolver' && L.stock === 'none' ? recB - 0.03 : recF * 0.45;
+    let magMesh = null;
+    switch (L.mag) {
+      case 'pistol': magMesh = new Z.S.Mesh(box(rw * 0.7, 0.1, 0.03, 0, -0.01, magZ, 0.32), dark); magMesh.position.set(0, 0, 0); break;
+      case 'stick': magMesh = new Z.S.Mesh(box(rw * 0.55, 0.16, 0.035, 0, -0.03, magZ, 0.12), dark); break;
+      case 'curved': { const gs = []; for (let i = 0; i < 6; i++) { const b = box(rw * 0.6, 0.032, 0.05, 0, 0.04 - i * 0.03, magZ - i * i * 0.0025, i * 0.08); gs.push(b.index ? b.toNonIndexed() : b); } magMesh = new Z.S.Mesh(Z.Geo.merge(gs), def.finish === 'wood' ? metal : dark); break; }
+      case 'box': magMesh = new Z.S.Mesh(box(rw * 0.7, 0.11, 0.07, 0, 0.0, magZ, 0.08), dark); break;
+      case 'drum': { const dg = Z.Geo.cylinder(0.075, 0.075, rw * 1.6, 18); dg.rotateZ(Math.PI / 2); dg.translate(0, -0.06, magZ); magMesh = new Z.S.Mesh(dg, dark); break; }
+      case 'belt': { const bx = new Z.S.Mesh(box(rw * 1.3, 0.12, 0.12, -rw * 0.6, -0.01, magZ + 0.02), def.finish === 'olive' ? fin : dark); magG.add(bx); const bl = []; for (let i = 0; i < 7; i++) bl.push(cyl(0.005, 0.005, 0.05, -rw * 0.1 + i * 0.006, boreY + 0.02, magZ + 0.05 - i * 0.012, 6).toNonIndexed()); magMesh = new Z.S.Mesh(Z.Geo.merge(bl), brassMat()); break; }
+      case 'cylinder': { const cg = Z.Geo.cylinder(rh * 0.42, rh * 0.42, rl * 0.42, 6); cg.rotateX(Math.PI / 2); cg.translate(0, boreY - 0.005, recF * 0.25); magMesh = new Z.S.Mesh(cg, def.cls === 'launcher' ? dark : metal); break; }
+      case 'tube': case 'none': default: magMesh = null;
+    }
+    if (magMesh) { magMesh.castShadow = true; magG.add(magMesh); }
+    g.add(magG);
+    // sights. Every gun gets a complete sight picture on one straight line (sightY) along the bore axis:
+    // irons (rear notch + front post with dots), bead and rib, rear leaf, or an optic seated on the rail.
+    // ads.z is where the eye sits for that sight (gun space), so the viewmodel can put the line on the camera axis.
+    const optic = L.sight === 'dot' || L.sight === 'holo' || L.sight === 'scope' || L.sight === 'scopeShort';
+    const railTop = handgun ? recTop : recTop + 0.012;
+    const bt = boreY + bR;
+    let sightY, scope = null, adsZ, aimZ;
+    const sZ = Math.min(recF * 0.15, recB - 0.12);
+    const tagged = (geo, mat, tag) => { const m = new Z.S.Mesh(geo, mat); m.userData.sight = tag; m.castShadow = true; g.add(m); return m; };
+    if (!optic) {
+      const kind = L.sight === 'bead' ? 'bead' : L.sight === 'leaf' ? 'leaf' : 'iron';
+      const H = handgun ? 0.0065 : kind === 'bead' ? 0.005 : kind === 'leaf' ? 0.02 : 0.016;
+      const lineY = railTop + H;
+      const rearZ = handgun ? recB - 0.012 : kind === 'leaf' ? recB - rl * 0.35 : recB - 0.035;
+      const frontZ = handgun && L.grip !== 'revolver' ? recF + 0.009 : muzzleZ + (L.muzzle ? 0.035 : 0.022);
+      // rear: base block, two ears and a U notch the line runs through
+      const nb = lineY - (handgun ? 0.0028 : 0.0035), earTop = lineY + (handgun ? 0.0022 : 0.0035), gap = handgun ? 0.0032 : 0.0036, ew = handgun ? 0.0065 : 0.008;
+      const rd = kind === 'leaf' ? 0.004 : handgun ? 0.007 : 0.01;
+      if (nb - railTop > 0.0005) P('dark', box(gap * 2 + ew * 2, nb - railTop, rd, 0, (nb + railTop) / 2, rearZ));
+      for (const sx of [-1, 1]) P('dark', box(ew, earTop - nb, rd, sx * (gap + ew / 2), (earTop + nb) / 2, rearZ));
+      if (!handgun && kind === 'iron') for (const sx of [-1, 1]) P('dark', box(0.003, earTop - nb + 0.004, rd, sx * (gap + ew + 0.002), (earTop + nb + 0.004) / 2, rearZ)); // protective wings
+      if (kind !== 'bead') for (const sx of [-1, 1]) tagged(Z.Geo.circle(0.00145, 10).translate(sx * (gap + ew / 2), lineY - 0.0007, rearZ + rd / 2 + 0.0004), glowMat(0x28ff5c), 'rearDot');
+      // front: tower from the barrel (or slide) up to a thin post; the post tip is the aim point
+      const postTip = lineY + 0.0012;
+      if (kind === 'bead') {
+        // vent rib along the barrel at line height, brass bead at the muzzle end
+        const ribY = lineY - 0.0035, ribL = Math.max(0.05, recF - frontZ);
+        P('metal', box(0.008, 0.003, ribL, 0, ribY, frontZ + ribL / 2));
+        for (let i = 0; i < 6; i++) P('metal', box(0.005, Math.max(0.002, ribY - bt), 0.008, 0, (ribY + bt) / 2, frontZ + (i + 0.5) * ribL / 6));
+        tagged(Z.Geo.sphere(0.0034, 10, 8).translate(0, lineY - 0.001, frontZ), brassMat(), 'front');
+        tagged(Z.Geo.sphere(0.0018, 8, 6).translate(0, ribY + 0.002, frontZ + ribL * 0.5), metalMat(), 'mid');
+        sightY = lineY + 0.0008; aimZ = frontZ;
+      } else {
+        const towerTop = lineY - 0.004, base = handgun && L.grip !== 'revolver' ? recTop : bt - 0.003;
+        if (towerTop - base > 0.001) {
+          P('dark', box(0.011, towerTop - base, 0.012, 0, (towerTop + base) / 2, frontZ));
+          if (!handgun) for (const sx of [-1, 1]) P('dark', box(0.0025, lineY + 0.003 - towerTop, 0.01, sx * 0.0068, (lineY + 0.003 + towerTop) / 2, frontZ)); // hooded ears
+        }
+        tagged(box(handgun ? 0.0032 : 0.0028, postTip - towerTop, 0.004, 0, (postTip + towerTop) / 2, frontZ), dark, 'front');
+        tagged(Z.Geo.circle(0.00155, 10).translate(0, lineY - 0.0003, frontZ + 0.0022), glowMat(0xff7c18), 'frontDot');
+        sightY = lineY + 0.0006; aimZ = frontZ;
+      }
+      adsZ = rearZ + (handgun ? 0.34 : kind === 'leaf' ? 0.3 : 0.2);
+    } else {
+      // rail mount under every optic
+      const mL = L.sight === 'scope' ? 0.16 : 0.06;
+      P('dark', box(0.024, 0.008, mL, 0, railTop + 0.004, sZ));
+      if (L.sight === 'dot') {
+        const cy = railTop + 0.008 + 0.019;
+        P('dark', box(0.026, 0.008, 0.05, 0, railTop + 0.012, sZ));
+        const ring = Z.Geo.torus(0.016, 0.0035, 8, 20); ring.translate(0, cy, sZ); P('dark', ring);
+        const hood = Z.Geo.cylinder(0.0175, 0.0175, 0.022, 20, 1, true); hood.rotateX(Math.PI / 2); hood.translate(0, cy, sZ + 0.011); P('dark', hood);
+        tagged(Z.Geo.circle(0.0148, 20).translate(0, cy, sZ - 0.0005), glassMat(), 'lens').renderOrder = 3;
+        tagged(Z.Geo.circle(0.00085, 10).translate(0, cy, sZ + 0.0005), glowMat(0xff2a2a), 'reticle').renderOrder = 4;
+        sightY = cy; aimZ = sZ; adsZ = sZ + (handgun ? 0.34 : 0.22);
+      } else if (L.sight === 'holo') {
+        const cy = railTop + 0.012 + 0.017;
+        P('dark', box(0.044, 0.012, 0.075, 0, railTop + 0.012, sZ + 0.005));
+        for (const sx of [-1, 1]) P('dark', box(0.0045, 0.038, 0.055, sx * 0.0215, cy, sZ));
+        P('dark', box(0.048, 0.0045, 0.055, 0, cy + 0.0195, sZ));
+        tagged(Z.Geo.plane(0.038, 0.034).translate(0, cy, sZ - 0.012), glassMat(), 'lens').renderOrder = 3;
+        tagged(Z.Geo.ring(0.0032, 0.0040, 24).translate(0, cy, sZ - 0.0115), glowMat(0xff3322), 'reticle').renderOrder = 4;
+        tagged(Z.Geo.circle(0.0006, 8).translate(0, cy, sZ - 0.0114), glowMat(0xff3322), 'reticle').renderOrder = 4;
+        sightY = cy; aimZ = sZ; adsZ = sZ + (handgun ? 0.36 : 0.24);
+      } else {
+        const long = L.sight === 'scope', len = long ? 0.3 : 0.2, rr = long ? 0.019 : 0.016, ob = rr * (long ? 1.55 : 1.35);
+        const cy = railTop + 0.008 + ob + 0.004;
+        // rings, tube, objective bell, turrets, eyepiece
+        for (const zz of [sZ - len * 0.22, sZ + len * 0.22]) { P('dark', box(0.014, cy - railTop - rr, 0.016, 0, (cy - rr + railTop) / 2, zz)); const rg = Z.Geo.torus(rr + 0.002, 0.0025, 6, 18); rg.translate(0, cy, zz); P('dark', rg); }
+        P('dark', cyl(rr, rr, len, 0, cy, sZ + len / 2, 20));
+        P('dark', cyl(ob, rr, 0.06, 0, cy, sZ - len / 2 + 0.06, 20));
+        P('dark', cyl(rr * 1.3, rr * 1.3, 0.05, 0, cy, sZ + len / 2 + 0.05, 20));
+        P('dark', cyl(0.008, 0.008, 0.016, 0, cy + rr + 0.008, sZ + 0.008).rotateX(0)); P('dark', box(0.016, 0.016, 0.016, 0, cy + rr + 0.004, sZ));
+        P('dark', box(0.016, 0.016, 0.016, rr + 0.004, cy, sZ));
+        tagged(Z.Geo.circle(ob * 0.92, 20).translate(0, cy, sZ - len / 2 - 0.001).rotateY(0), glassMat(), 'objective');
+        // the eyepiece lens shows the magnified picture (filled by a render-to-texture camera in game.js)
+        const ocZ = sZ + len / 2 + 0.05 + 0.001, ocR = rr * 1.18;
+        const oc = tagged(Z.Geo.circle(ocR, 32).translate(0, cy, ocZ), new THREE.MeshBasicMaterial({ color: 0x050607, toneMapped: false }), 'ocular');
+        oc.renderOrder = 3;
+        sightY = cy; aimZ = ocZ; adsZ = ocZ + (long ? 0.085 : 0.08);
+        scope = { zoom: def.zoom || (long ? 6 : 2.5), ocular: oc, ocR, ocZ };
+      }
+    }
+    // Pass 27: Rail-mounted tactical LED flashlight housing (lens lights up when [L] Flashlight is ON!)
+    if (!L.bow) {
+      const flX = handgun ? 0 : -rw * 0.66;
+      const flY = handgun ? 0.06 - rh * 0.24 : boreY - 0.006;
+      const flZ = handgun ? recF + 0.045 : Math.max(recF - 0.12, muzzleZ + 0.07);
+      P('dark', cyl(0.009, 0.010, 0.058, flX, flY, flZ + 0.02, 10));
+      P('metal', cyl(0.011, 0.010, 0.014, flX, flY, flZ - 0.036, 10)); // crenellated bezel
+      const flLens = new Z.S.Mesh(Z.Geo.circle(0.0085, 10).rotateY(Math.PI).translate(flX, flY, flZ - 0.051), flashLensOffMat());
+      g.add(flLens); moving.flLens = flLens;
+    }
+    // muzzle devices (with suppressor baffle rings & flash-hider prongs)
+    switch (L.muzzle) {
+      case 'can':
+        P('dark', cyl(bR * 2.5, bR * 2.5, 0.165, 0, boreY, muzzleZ + 0.01, 16));
+        for (let i = 0; i < 4; i++) P('metal', cyl(bR * 2.65, bR * 2.65, 0.008, 0, boreY, muzzleZ - 0.02 - i * 0.036, 14));
+        break;
+      case 'brake':
+        P('metal', cyl(bR * 1.9, bR * 1.9, 0.065, 0, boreY, muzzleZ + 0.005, 12));
+        for (const s of [-1, 1]) for (let k = 0; k < 2; k++) P('dark', box(0.005, bR * 1.5, 0.011, s * bR * 1.95, boreY, muzzleZ - 0.016 - k * 0.022));
+        break;
+      case 'comp': P('metal', cyl(bR * 1.55, bR * 1.55, 0.034, 0, boreY, muzzleZ + 0.005, 12)); break;
+      default:
+        if (!L.double && !L.bow && barrelLen > 0.1) {
+          P('metal', cyl(bR * 1.35, bR * 1.35, 0.036, 0, boreY, muzzleZ + 0.01, 10));
+          for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; P('dark', box(0.003, 0.005, 0.02, Math.cos(a) * bR * 1.3, boreY + Math.sin(a) * bR * 1.3, muzzleZ - 0.018)); }
+        }
+    }
+    const muzzleEnd = muzzleZ - (L.muzzle === 'can' ? 0.15 : L.muzzle === 'brake' ? 0.055 : 0.01);
+    // bipod, bolt handle, lever, hammer
+    if (L.fgrip === 'vertical') { P('dark', box(0.022, 0.08, 0.024, 0, boreY - bR - 0.05, Math.max(recF - 0.12, muzzleZ + 0.1))); }
+    if (L.fgrip === 'angled') { P('dark', box(0.022, 0.035, 0.07, 0, boreY - bR - 0.025, Math.max(recF - 0.1, muzzleZ + 0.1), 0.5)); }
+    if (L.laser) {
+      const lz = Math.max(recF - 0.06, muzzleZ + 0.06), lx = 0.024;
+      P('dark', box(0.016, 0.022, 0.06, lx, boreY - 0.004, lz));
+      const beamMat = new THREE.MeshBasicMaterial({ color: L.laser === 'green' ? 0x30ff60 : 0xff2020, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      const beam = new Z.S.Mesh(Z.Geo.cylinder(0.0012, 0.0012, 6, 4, 1, true).rotateX(Math.PI / 2).translate(lx, boreY - 0.004, lz - 0.03 - 3), beamMat);
+      beam.userData.laser = true; g.add(beam);
+      const dotM = new Z.S.Mesh(Z.Geo.sphere(0.0035, 6, 4).translate(lx, boreY - 0.004, lz - 0.031), new THREE.MeshBasicMaterial({ color: L.laser === 'green' ? 0x60ff80 : 0xff4040, toneMapped: false }));
+      g.add(dotM);
+    }
+    if (L.bipod) for (const s of [-1, 1]) P('metal', box(0.008, 0.008, 0.2, s * 0.02, boreY - bR - 0.006, muzzleZ + 0.18, -0.12, s * 0.1));
+    if (L.bolt) { const bolt = new Z.S.Group(); moving.bolt = bolt; const bh = new Z.S.Mesh(box(0.06, 0.008, 0.008, 0.04, boreY + 0.01, recB - 0.08), metal); const knob = new Z.S.Mesh(Z.Geo.sphere(0.011, 10, 8).translate(0.075, boreY + 0.01, recB - 0.08), metal); bolt.add(bh, knob); bolt.userData.pivot = new Z.M.Vector3(0, boreY, recB - 0.08); g.add(bolt); }
+    if (L.lever) { const lev = new Z.S.Group(); moving.lever = lev; const lg = new Z.S.Mesh(Z.Geo.torus(0.035, 0.005, 4, 12, Math.PI * 1.4).rotateY(Math.PI / 2).translate(0, -0.02, recB - 0.06), metal); lev.add(lg); g.add(lev); }
+    if (L.grip === 'revolver') P('metal', box(0.006, 0.016, 0.012, 0, recTop - 0.011, recB + 0.004, -0.4)); // hammer spur sits under the sight line
+    // merge static parts per material
+    const matFor = { main: fin, metal, dark, brass: brassMat(), glass: glassMat() };
+    for (const k of Object.keys(parts)) if (parts[k].length) {
+      const mg = Z.Geo.merge(parts[k].map(x => (x.index ? x.toNonIndexed() : x)).map(x => { for (const a of Object.keys(x.attributes)) if (!['position', 'normal', 'uv'].includes(a)) x.deleteAttribute(a); return x; }));
+      const m = new Z.S.Mesh(mg, matFor[k]); m.castShadow = true; g.add(m);
+    }
+    const muzzle = new Z.S.Object3D(); muzzle.position.set(0, boreY, muzzleEnd); g.add(muzzle);
+    const eject = new Z.S.Object3D(); eject.position.set(rw * 0.55, 0.06 + rh * 0.62, recF * 0.25); g.add(eject);
+    // hand positions (for the arms)
+    const handR = new Z.M.Vector3(0, 0.0, recB - 0.035);
+    const handL = L.hand === 'pistol' ? new Z.M.Vector3(-0.012, -0.02, recB - 0.02) : new Z.M.Vector3(0, boreY - 0.035, L.pump ? recF - 0.08 : Math.max(recF - 0.12, muzzleZ + 0.06));
+    return { group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
+  };
+
+  // ---------------------------------------------------------------- high-poly sculpted first-person arms & tactical hands
+  let armMats = null;
+  function buildArm(side) {
+    const T = Z.T;
+    if (!armMats) armMats = {
+      sleeve: new THREE.MeshStandardMaterial({ map: T.camo || T.jacket, normalMap: T.jacketN, normalScale: new Z.M.Vector2(2.35, 2.35), color: new Z.M.Color(0.76, 0.80, 0.72), roughness: 0.84 }),
+      glove: new THREE.MeshStandardMaterial({ map: T.glove, normalMap: T.gloveN, normalScale: new Z.M.Vector2(2.1, 2.1), color: new Z.M.Color(0.88, 0.86, 0.82), roughness: 0.56, metalness: 0.08 }),
+      skin: new THREE.MeshStandardMaterial({ map: T.skinL || T.skinA, normalMap: T.skinLN || T.skinAN, normalScale: new Z.M.Vector2(1.4, 1.4), color: lc(0xc89a7a), roughness: 0.50 }),
+    };
+    const arm = new Z.S.Group();
+    // High-poly contoured sleek operator forearm sleeve (24x8 with realistic cloth fold ripples!)
+    const fa = Z.Geo.cylinder(0.024, 0.033, 0.30, 24, 8);
+    const fap = fa.attributes.position;
+    for (let i = 0; i < fap.count; i++) {
+      const x = fap.getX(i), y = fap.getY(i), z = fap.getZ(i);
+      const ang = Math.atan2(z, x);
+      const fold = 1 + Math.sin(y * 72 + Math.sin(ang * 2) * 1.5) * 0.052 + Math.cos(ang * 3) * 0.026;
+      fap.setXYZ(i, x * fold, y, z * fold * 0.90);
+    }
+    fa.computeVertexNormals(); fa.rotateX(Math.PI / 2); fa.translate(0, -0.008, 0.195);
+    arm.add(new Z.S.Mesh(fa, armMats.sleeve));
+    // Rolled tactical jacket cuff (24 segs) + velcro closure strap
+    const cuff = Z.Geo.cylinder(0.029, 0.030, 0.038, 24, 3); cuff.rotateX(Math.PI / 2); cuff.translate(0, -0.005, 0.058); arm.add(new Z.S.Mesh(cuff, armMats.sleeve));
+    const tab = Z.Geo.box(0.020, 0.011, 0.028, 2, 1, 2); tab.translate(side * 0.028, 0.002, 0.058); arm.add(new Z.S.Mesh(tab, darkMat()));
+    const wrist = Z.Geo.cylinder(0.021, 0.025, 0.048, 18, 3); wrist.rotateX(Math.PI / 2); wrist.translate(0, -0.004, 0.03); arm.add(new Z.S.Mesh(wrist, armMats.skin));
+    // Anatomically sculpted gloved palm (16x12 curved mesh instead of a flat box!) + stitched reinforcement + 4 knuckle domes
+    const palm = Z.Geo.sphere(1, 16, 12);
+    palm.scale(0.017, 0.038, 0.038); palm.translate(side * 0.019, -0.006, -0.010);
+    arm.add(new Z.S.Mesh(palm, armMats.glove));
+    const pad = Z.Geo.sphere(1, 12, 8); pad.scale(0.009, 0.024, 0.025); pad.translate(side * 0.029, -0.014, 0.004); arm.add(new Z.S.Mesh(pad, darkMat()));
+    const knuckBar = Z.Geo.cylinder(0.0055, 0.0055, 0.058, 12); knuckBar.translate(side * 0.026, 0.001, -0.024); arm.add(new Z.S.Mesh(knuckBar, darkMat()));
+    for (let k = 0; k < 4; k++) {
+      const kd = Z.Geo.sphere(0.0062, 10, 8); kd.translate(side * 0.027, 0.022 - k * 0.0155, -0.025);
+      arm.add(new Z.S.Mesh(kd, darkMat()));
+    }
+    // Detailed tactical wristwatch on left arm (22-seg bezel, knurled crown, luminous green dial & strap)
+    if (side < 0) {
+      const band = Z.Geo.cylinder(0.0265, 0.0265, 0.021, 22, 2); band.rotateX(Math.PI / 2); band.translate(0, -0.004, 0.036); arm.add(new Z.S.Mesh(band, darkMat()));
+      const dial = Z.Geo.cylinder(0.014, 0.015, 0.008, 22); dial.translate(0, 0.024, 0.036); arm.add(new Z.S.Mesh(dial, metalMat()));
+      const bezel = Z.Geo.torus(0.0128, 0.0020, 8, 22); bezel.rotateX(Math.PI / 2); bezel.translate(0, 0.0285, 0.036); arm.add(new Z.S.Mesh(bezel, darkMat()));
+      const face = Z.Geo.circle(0.0110, 20); face.rotateX(-Math.PI / 2); face.translate(0, 0.0288, 0.036); arm.add(new Z.S.Mesh(face, new THREE.MeshBasicMaterial({ color: 0x165e3b })));
+    }
+    // High-poly articulated fingers (10x14 toruses) + sculpted thumb with joint tip
+    for (let i = 0; i < 4; i++) {
+      const f = Z.Geo.torus(0.0158, 0.0079, 10, 14, Math.PI * 1.15);
+      f.rotateY(Math.PI / 2); f.translate(-side * 0.004, 0.024 - i * 0.0178, -0.030);
+      arm.add(new Z.S.Mesh(f, armMats.glove));
+      const tip = Z.Geo.sphere(0.0076, 8, 6); tip.translate(-side * 0.004, 0.024 - i * 0.0178, -0.044);
+      arm.add(new Z.S.Mesh(tip, armMats.glove));
+    }
+    const th = Z.Geo.cylinder(0.0085, 0.0098, 0.050, 12, 3); th.rotateX(Math.PI / 2 - 0.3); th.rotateY(side * 0.4); th.translate(-side * 0.01, 0.028, -0.034); arm.add(new Z.S.Mesh(th, armMats.glove));
+    const thTip = Z.Geo.sphere(0.0085, 10, 8); thTip.translate(-side * 0.020, 0.035, -0.055); arm.add(new Z.S.Mesh(thTip, armMats.glove));
+    // Tapered upper arm going off-screen (18 segs)
+    const ua = Z.Geo.cylinder(0.036, 0.044, 0.32, 18, 4); ua.rotateX(Math.PI / 2); ua.translate(0, -0.038, 0.46); ua.rotateX(-0.18); arm.add(new Z.S.Mesh(ua, armMats.sleeve));
+    arm.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+    return arm;
+  }
+  GN.buildArm = buildArm;
+  GN.armMats = () => armMats;
+
+  // ---------------------------------------------------------------- Pillar 2: Visible 3D First-Person Melee & Harvest Tools
+  const MELEE_TOOLS = [
+    { id: 'axe', name: 'Fire Axe', dmg: 165, harvest: 85, cd: 0.72, woodMul: 1.85, stoneMul: 1.0, metalMul: 0.9, sever: 0.52, reach: 2.45 },
+    { id: 'sledge', name: 'Sledgehammer', dmg: 210, harvest: 105, cd: 0.88, woodMul: 1.35, stoneMul: 1.95, metalMul: 1.45, sever: 0.35, reach: 2.55 },
+    { id: 'machete', name: 'Tactical Machete', dmg: 145, harvest: 62, cd: 0.54, woodMul: 1.25, stoneMul: 0.65, metalMul: 0.75, sever: 0.68, reach: 2.35 },
+    { id: 'crowbar', name: 'Steel Crowbar', dmg: 135, harvest: 78, cd: 0.62, woodMul: 1.2, stoneMul: 1.25, metalMul: 1.95, sever: 0.25, reach: 2.35 },
+    { id: 'knife', name: 'Combat Knife', dmg: 115, harvest: 48, cd: 0.44, woodMul: 0.85, stoneMul: 0.5, metalMul: 0.6, sever: 0.45, reach: 2.15 },
+  ];
+  GN.MELEE_TOOLS = MELEE_TOOLS;
+  GN.meleeById = Object.fromEntries(MELEE_TOOLS.map(t => [t.id, t]));
+  function buildMeleeTool(id) {
+    const g = new Z.S.Group();
+    const steel = metalMat(), dark = darkMat();
+    const chrome = new THREE.MeshStandardMaterial({ color: new Z.M.Color(0.84, 0.87, 0.90), roughness: 0.16, metalness: 0.96, envMapIntensity: 1.5 });
+    const hickory = new THREE.MeshStandardMaterial({ map: Z.T.wood, normalMap: Z.T.woodN, color: new Z.M.Color(0.58, 0.36, 0.18), roughness: 0.68 });
+    const redPaint = new THREE.MeshStandardMaterial({ color: new Z.M.Color(0.62, 0.08, 0.07), roughness: 0.38, metalness: 0.38 });
+    const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); m.frustumCulled = false; g.add(m); return m;
+    };
+    if (id === 'axe') {
+      // Sculpted ergonomic curved hickory handle + textured rubber grip + extruded curved fire-axe head + honed chrome blade + spike pick!
+      const hLathe = Z.Geo.lathe([[0.017, -0.10], [0.022, -0.04], [0.017, 0.08], [0.016, 0.28], [0.019, 0.48], [0.021, 0.58]], 22);
+      add(hLathe, hickory, 0, 0, 0, 0, 0, 0, 0.78, 1, 1.18);
+      for (let gi = 0; gi < 5; gi++) add(Z.Geo.torus(0.019, 0.0045, 8, 18), dark, 0, -0.05 + gi * 0.032, 0, Math.PI / 2, 0, 0, 0.85, 1.18, 1);
+      add(Z.Geo.bevelBox(0.032, 0.035, 0.055, 0.006, 2), steel, 0, 0.45, 0); // steel overstrike collar
+      const cheekP = Z.Geo.path(); cheekP.moveTo(0.035, -0.048).lineTo(-0.075, -0.068).quadraticCurveTo(-0.092, 0, -0.075, 0.068).lineTo(0.035, 0.048).lineTo(0.035, -0.048);
+      const cheekG = Z.Geo.extrude(cheekP, { depth: 0.026, curveSegments: 10, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 });
+      cheekG.rotateY(Math.PI / 2); cheekG.translate(-0.013, 0.515, 0);
+      add(cheekG, redPaint);
+      const bitP = Z.Geo.path(); bitP.moveTo(-0.070, -0.066).lineTo(-0.132, -0.082).quadraticCurveTo(-0.155, 0, -0.132, 0.082).lineTo(-0.070, 0.066).lineTo(-0.070, -0.066);
+      const bitG = Z.Geo.extrude(bitP, { depth: 0.006, curveSegments: 12, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2 });
+      bitG.rotateY(Math.PI / 2); bitG.translate(-0.003, 0.515, 0);
+      add(bitG, chrome);
+      add(Z.Geo.cone(0.020, 0.115, 16), steel, 0, 0.525, 0.085, Math.PI / 2 + 0.12, 0, 0); // rear demolition pick
+    } else if (id === 'sledge') {
+      // Ergonomic shock-damped fiberglass/hickory shaft + ribbed grip + heavy chamfered octagonal forged steel sledge head!
+      const sLathe = Z.Geo.lathe([[0.019, -0.08], [0.023, 0.0], [0.018, 0.16], [0.017, 0.42], [0.022, 0.56]], 22);
+      add(sLathe, hickory, 0, 0, 0, 0, 0, 0, 0.85, 1, 1.12);
+      for (let gi = 0; gi < 6; gi++) add(Z.Geo.torus(0.021, 0.0045, 8, 18), dark, 0, -0.04 + gi * 0.032, 0, Math.PI / 2);
+      add(Z.Geo.cylinder(0.026, 0.023, 0.07, 18), dark, 0, 0.50, 0); // shock guard collar
+      const headLathe = Z.Geo.lathe([[0.036, -0.115], [0.052, -0.095], [0.056, -0.04], [0.056, 0.04], [0.052, 0.095], [0.036, 0.115]], 12);
+      headLathe.rotateX(Math.PI / 2);
+      add(headLathe, steel, 0, 0.575, 0);
+      for (const sz of [-0.116, 0.116]) add(Z.Geo.cylinder(0.038, 0.046, 0.018, 16), chrome, 0, 0.575, sz, Math.PI / 2);
+    } else if (id === 'machete') {
+      // Contoured finger-grooved handle + crossguard + extruded curved-belly kukri/machete blade + honed chrome edge!
+      const mGrip = Z.Geo.lathe([[0.016, -0.04], [0.020, 0.0], [0.016, 0.04], [0.019, 0.08], [0.016, 0.12]], 20);
+      add(mGrip, dark, 0, 0, 0, 0, 0, 0, 0.78, 1, 1.24);
+      add(Z.Geo.bevelBox(0.028, 0.016, 0.058, 0.004, 2), steel, 0, 0.125, -0.006);
+      const blP = Z.Geo.path();
+      blP.moveTo(0.018, 0.13).lineTo(-0.022, 0.13).quadraticCurveTo(-0.042, 0.34, -0.056, 0.48)
+        .quadraticCurveTo(-0.042, 0.58, 0.016, 0.62).quadraticCurveTo(0.022, 0.36, 0.018, 0.13);
+      const blG = Z.Geo.extrude(blP, { depth: 0.005, curveSegments: 12, bevelEnabled: true, bevelThickness: 0.0022, bevelSize: 0.002, bevelSegments: 2 });
+      blG.rotateY(Math.PI / 2); blG.translate(-0.0025, 0, 0);
+      add(blG, steel);
+      const edP = Z.Geo.path();
+      edP.moveTo(-0.022, 0.13).lineTo(-0.032, 0.14).quadraticCurveTo(-0.052, 0.34, -0.064, 0.48)
+        .quadraticCurveTo(-0.048, 0.59, 0.014, 0.625).lineTo(-0.042, 0.52).quadraticCurveTo(-0.034, 0.34, -0.022, 0.13);
+      const edG = Z.Geo.extrude(edP, { depth: 0.0025, curveSegments: 12, bevelEnabled: true, bevelThickness: 0.001, bevelSize: 0.001, bevelSegments: 1 });
+      edG.rotateY(Math.PI / 2); edG.translate(-0.0012, 0, 0);
+      add(edG, chrome);
+    } else if (id === 'crowbar') {
+      // Heavy octagonal forged red steel crowbar + smooth 22-seg gooseneck claw + split nail-puller prongs + beveled pry tip!
+      add(Z.Geo.cylinder(0.013, 0.013, 0.58, 8), redPaint, 0, 0.24, 0);
+      add(Z.Geo.torus(0.058, 0.012, 12, 24, Math.PI * 0.96), redPaint, 0, 0.53, -0.058, 0, Math.PI / 2, 0);
+      for (const sx of [-0.010, 0.010]) add(Z.Geo.bevelBox(0.009, 0.012, 0.064, 0.002, 2), chrome, sx, 0.47, -0.122, 0.38, 0, 0);
+      add(Z.Geo.bevelBox(0.028, 0.058, 0.011, 0.002, 2), chrome, 0, -0.06, -0.014, 0.38, 0, 0);
+    } else {
+      // Tactical Ka-Bar Combat Knife: stacked leather grooved grip + steel pommel + oval guard + extruded Bowie clip-point blade!
+      const kGrip = Z.Geo.lathe([[0.015, -0.03], [0.018, 0.0], [0.016, 0.02], [0.018, 0.04], [0.016, 0.06], [0.018, 0.08], [0.015, 0.10]], 20);
+      add(kGrip, dark, 0, 0, 0, 0, 0, 0, 0.80, 1, 1.20);
+      add(Z.Geo.cylinder(0.017, 0.019, 0.018, 18), steel, 0, -0.038, 0); // steel pommel cap
+      add(Z.Geo.bevelBox(0.038, 0.012, 0.052, 0.003, 2), steel, 0, 0.106, 0);
+      const knP = Z.Geo.path();
+      knP.moveTo(0.015, 0.11).lineTo(-0.020, 0.11).lineTo(-0.022, 0.26).quadraticCurveTo(-0.018, 0.33, 0.006, 0.37)
+        .lineTo(0.016, 0.29).lineTo(0.015, 0.11);
+      const knG = Z.Geo.extrude(knP, { depth: 0.004, curveSegments: 10, bevelEnabled: true, bevelThickness: 0.0018, bevelSize: 0.0015, bevelSegments: 2 });
+      knG.rotateY(Math.PI / 2); knG.translate(-0.002, 0, 0);
+      add(knG, chrome);
+    }
+    return g;
+  }
+  GN.buildMeleeTool = buildMeleeTool;
+
+  // ---------------------------------------------------------------- viewmodel controller
+  GN.Viewmodel = class {
+    constructor(scene, camera) {
+      this.scene = scene; this.camera = camera;
+      this.root = new Z.S.Group(); camera.add(this.root);
+      this.holder = new Z.S.Group(); this.root.add(this.holder);
+      this.meleeHolder = new Z.S.Group(); this.meleeHolder.visible = false; this.root.add(this.meleeHolder);
+      this.meleeCache = {}; this.meleeId = 'axe'; this.meleeT = 0; this.meleeDur = 0.48; this.hitstopT = 0;
+      this.armR = buildArm(1); this.armL = buildArm(-1);
+      this.root.add(this.armR, this.armL);
+      this.kick = 0; this.kickRot = 0; this.side = 0; this.ads = 0; this.swayX = 0; this.swayY = 0; this.reloadT = 0; this.reloadDur = 1; this.magDropped = false; this.cycleT = 0; this.swap = 0; this.sprint = 0; this.inspectT = 0; this.heat = 0; this.wallPull = 0;
+      this.flash = new Z.S.Sprite(new THREE.SpriteMaterial({ map: Z.T.flash, color: 0xffd8a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+      this.flash.visible = false; this.flash.renderOrder = 10;
+      this.light = new THREE.PointLight(0xffb060, 0, 12, 2);
+      // Live world-projected Tactical Laser Sight (visible volumetric beam + crisp red/green dot on targets/walls!)
+      const lBeamGeo = Z.Geo.cylinder(0.0014, 0.0018, 1, 6, 1, true); lBeamGeo.rotateX(Math.PI / 2); lBeamGeo.translate(0, 0, 0.5);
+      this.laserMat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(3.2, 0.25, 0.18), transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      this.laserBeam = new Z.S.Mesh(lBeamGeo, this.laserMat);
+      this.laserBeam.visible = false; this.laserBeam.frustumCulled = false; this.laserBeam.renderOrder = 9;
+      this.laserDot = new Z.S.Sprite(new THREE.SpriteMaterial({ map: Z.T.soft, color: new Z.M.Color(6.0, 0.45, 0.25), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+      this.laserDot.visible = false; this.laserDot.frustumCulled = false; this.laserDot.renderOrder = 10;
+      scene.add(this.laserBeam, this.laserDot);
+      this.casings = [];
+      this.droppedMags = [];
+      this.casingGeo = Z.Geo.cylinder(0.0035, 0.0035, 0.018, 6); this.casingGeo.rotateZ(Math.PI / 2);
+      this.magDropGeo = Z.Geo.box(0.022, 0.11, 0.042);
+    }
+    startMelee(id, dur = 0.48) {
+      this.meleeId = id || this.meleeId || 'axe';
+      if (!this.meleeCache[this.meleeId]) this.meleeCache[this.meleeId] = buildMeleeTool(this.meleeId);
+      if (this.meleeMesh !== this.meleeCache[this.meleeId]) {
+        if (this.meleeMesh) this.meleeHolder.remove(this.meleeMesh);
+        this.meleeMesh = this.meleeCache[this.meleeId];
+        this.meleeHolder.add(this.meleeMesh);
+      }
+      this.meleeDur = dur; this.meleeT = dur; this.inspectT = 0;
+    }
+    triggerHitstop(dur = 0.045) { this.hitstopT = Math.max(this.hitstopT || 0, dur); }
+    dropEmptyMag() {
+      const m = new Z.S.Mesh(this.magDropGeo, darkMat());
+      const wp = this.gun && this.gun.moving && this.gun.moving.mag ? this.gun.moving.mag.getWorldPosition(new Z.M.Vector3()) : this.camera.getWorldPosition(new Z.M.Vector3());
+      m.position.copy(wp);
+      this.scene.add(m);
+      const fwd = this.camera.getWorldDirection(new Z.M.Vector3());
+      this.droppedMags.push({ m, v: new Z.M.Vector3(fwd.x * 0.6 + (Math.random() - 0.5) * 0.5, -0.4, fwd.z * 0.6 + (Math.random() - 0.5) * 0.5), r: new Z.M.Vector3(5 + Math.random() * 6, 4 + Math.random() * 5, 6), t: 0, bounced: false });
+      if (this.droppedMags.length > 10) { const old = this.droppedMags.shift(); this.scene.remove(old.m); }
+    }
+    setGun(w) {
+      if (this.gun) { this.holder.remove(this.gun.group); }
+      this.w = w;
+      const key = w.def.id + ':' + w.tier + ':' + (w.def.attKey || '');
+      this.cache = this.cache || {};
+      this.gun = this.cache[key] || (this.cache[key] = GN.build(w.def, w.tier));
+      this.holder.add(this.gun.group);
+      this.gun.group.add(this.flash); this.flash.position.copy(this.gun.muzzle.position).add(new Z.M.Vector3(0, 0, -0.06));
+      this.gun.muzzle.add(this.light);
+      this.gun.group.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+      this.swap = 1;
+      // hip and ADS placement: in ADS the sight line sits on the camera axis
+      const cls = w.def.cls, pistol = w.def.look.hand === 'pistol';
+      this.hip = new Z.M.Vector3(pistol ? 0.13 : 0.15, pistol ? -0.15 : -0.16, pistol ? -0.33 : -0.36 - this.gun.recB * 0.2);
+      // ADS: the gun's sight line on the camera axis, the eye at the sight's own eye relief
+      this.adsPos = new Z.M.Vector3(0, -this.gun.sightY, -this.gun.adsZ);
+      if (this.gun.scope) this.gun.scope.ocular.material = scopeLensMat();
+    }
+    fire(recoilScale = 1) {
+      const d = this.w.def;
+      this.kick += 0.035 * Math.min(2.5, d.recoil[0]) * recoilScale * (d.look.hand === 'pistol' ? 1.2 : 1);
+      this.kickRot += 0.06 * Math.min(3, d.recoil[0]) * recoilScale;
+      this.side += (Math.random() - 0.5) * 0.02 * d.recoil[1];
+      this.flashT = d.suppressed ? 0.03 : 0.05;
+      this.flash.material.rotation = Math.random() * 6.28;
+      const s = (d.suppressed ? 0.12 : 0.22) * (0.8 + Math.random() * 0.5) * (d.cls === 'pump' || d.cls === 'breach' || d.cls === 'sniper' ? 1.6 : 1);
+      this.flash.scale.set(s, s, s);
+      this.inspectT = 0;
+      this.heat = Math.min(1, (this.heat || 0) + 0.16);
+      if (this.gun.moving.slide) this.slideT = 0.07;
+      if (this.gun.moving.carrier) this.carrierT = 0.065;
+      if (d.mode === 'auto' || d.mode === 'semi' || d.mode === 'burst') if (d.projectile === 'bullet' && d.cls !== 'revolver' && d.cls !== 'breach') this.eject();
+    }
+    eject() {
+      const m = new Z.S.Mesh(this.casingGeo, GN.mats.brassMat());
+      const p = this.gun.eject.getWorldPosition(new Z.M.Vector3());
+      this.root.worldToLocal(p); m.position.copy(p);
+      this.root.add(m);
+      this.casings.push({ m, v: new Z.M.Vector3(0.9 + Math.random() * 0.6, 0.9 + Math.random() * 0.5, 0.2 + Math.random() * 0.3), r: new Z.M.Vector3(Math.random() * 20, Math.random() * 20, 0), t: 0 });
+      if (this.casings.length > 14) { const c = this.casings.shift(); this.root.remove(c.m); }
+    }
+    startReload(dur) { this.reloadT = dur; this.reloadDur = dur; this.magDropped = false; this.inspectT = 0; }
+    startInspect() { if (this.reloadT <= 0 && this.cycleT <= 0) this.inspectT = 3.2; }
+    cycle(dur) { this.cycleT = dur; this.cycleDur = dur; }
+    update(dt, st) {
+      const g = this.gun; if (!g) return;
+      if (st.ads || st.sprint) this.inspectT = 0;
+      this.heat = Math.max(0, (this.heat || 0) - dt * 0.22);
+      if (this.heat > 0.35 && Math.random() < dt * this.heat * 5 && Z.FX && Z.FX.muzzleSmoke) {
+        Z.FX.muzzleSmoke(g.muzzle.getWorldPosition(new Z.M.Vector3()), new Z.M.Vector3(0, 0.35, 0));
+      }
+      if (g.moving.flLens) g.moving.flLens.material = st.flashlight ? flashLensOnMat() : flashLensOffMat();
+      this.ads = damp(this.ads, st.ads ? 1 : 0, 1 / Math.max(0.05, this.w.def.ads * (st.adsMul || 1)) * 2.2, dt);
+      this.sprint = damp(this.sprint, st.sprint ? 1 : 0, 9, dt);
+      // Upgrade #17: True Barrel-to-Wall Proximity Retraction (prevents gun barrels clipping into walls/pillars!)
+      this.wallPull = damp(this.wallPull || 0, st.wallPull || 0, 14, dt);
+      const wp = this.wallPull;
+      this.swap = Math.max(0, this.swap - dt * 3.2);
+      this.kick = damp(this.kick, 0, 14, dt); this.kickRot = damp(this.kickRot, 0, 11, dt); this.side = damp(this.side, 0, 9, dt);
+      this.swayX = damp(this.swayX, clamp(-st.lookDX * 0.0009, -0.04, 0.04), 7, dt); this.swayY = damp(this.swayY, clamp(st.lookDY * 0.0009, -0.04, 0.04), 7, dt);
+      const a = this.ads * (1 - wp * 0.75), sp = this.sprint * (1 - a);
+      const bobA = st.bob * (1 - a * 0.85);
+      const pos = this.hip.clone().lerp(this.adsPos, a);
+      const bT = st.breathT || 0;
+      const spPumpX = Math.sin(st.bobPhase) * 0.036 * sp;
+      const spPumpY = -Math.abs(Math.cos(st.bobPhase)) * 0.028 * sp;
+      // Energetic Modern Warfare / Tarkov Tactical Sprint canted posture + figure-8 momentum pump!
+      pos.x += Math.sin(st.bobPhase) * 0.013 * bobA + this.swayX * (1 - a * 0.9) + this.side - sp * 0.075 + spPumpX - wp * 0.045 + Math.sin(bT * 0.85) * 0.0022 * (1 - a * 0.8);
+      pos.y += -Math.abs(Math.cos(st.bobPhase)) * 0.013 * bobA - this.swayY * (1 - a * 0.9) + sp * 0.015 + spPumpY - wp * 0.058 - this.swap * 0.3 + Math.sin(bT * 1.7) * 0.0028 * (1 - a * 0.8) + st.landDip * 0.048;
+      pos.z += this.kick * (1 - a * 0.4) + sp * 0.04 + wp * 0.165;
+      // aimed in, the gun stays square to the eye (sway and roll fade out) so the sights line up
+      const steady = 1 - a * 0.95;
+      let rx = this.kickRot * (1 - a * 0.5) + this.swayY * 2.2 * steady + this.swap * -0.8 + sp * 0.28 + wp * 0.36;
+      let ry = this.swayX * 2.8 * steady + sp * 0.78 + wp * 0.55;
+      let rz = (Math.sin(st.bobPhase) * 0.024 * bobA + sp * 0.48 + st.lean * -0.25 + (st.strafe || 0) * -0.09) * steady + wp * 0.22;
+      // Pass 28: Smooth Weapon Inspect [I] choreography (tilt across viewport to admire receiver, rails & bolt)
+      if (this.inspectT > 0) {
+        this.inspectT = Math.max(0, this.inspectT - dt);
+        const u = 1 - this.inspectT / 3.2;
+        const env = Math.sin(Math.min(1, u * 4.5) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - u) * 4.5) * Math.PI * 0.5);
+        const turn = Math.sin(u * Math.PI * 2) * 0.42;
+        pos.x -= 0.085 * env; pos.y += 0.025 * env; pos.z += 0.035 * env;
+        ry += (0.82 + turn * 0.4) * env; rz += (0.55 - turn * 0.65) * env; rx += 0.14 * env;
+      }
+      // Pillar 2: Choreographed 4-Phase Two-Handed Reload (Mag Pull + Physical Bouncing Mag Drop + Fresh Insertion + Slide/Bolt Rack!)
+      let magOff = 0, handLReload = null, rackK = 0;
+      if (this.reloadT > 0) {
+        this.reloadT -= dt;
+        const k = 1 - clamp(this.reloadT / Math.max(0.1, this.reloadDur), 0, 1);
+        const dip = Math.sin(k * Math.PI);
+        if (this.w.def.reloadKind === 'shell') {
+          // Shell-by-shell tactical loading: cant receiver right & pump left hand smoothly into loading gate
+          rz += 0.44 * dip; rx += 0.14 * dip; pos.y -= 0.028 * dip;
+          const shellPulse = Math.max(0, Math.sin(k * Math.PI * 3));
+          handLReload = { x: -0.02, y: -0.14 + shellPulse * 0.13, z: -0.02 + shellPulse * 0.03 };
+          magOff = 0;
+        } else {
+          // Phase 1 (0..0.28): Tilt & pull empty mag -> drop physical bouncing mag at 0.28
+          // Phase 2 (0.28..0.56): Left hand sweeps down to vest rig to draw fresh mag
+          // Phase 3 (0.56..0.80): Left hand slams fresh mag straight up into mag well (+ snappy bump!)
+          // Phase 4 (0.80..1.00): Left hand reaches up & racks slide / charging handle!
+          pos.y -= dip * 0.05; pos.x -= dip * 0.025;
+          rz += dip * 0.58; rx += dip * 0.18; ry += dip * 0.22;
+          if (k < 0.28) {
+            const p1 = k / 0.28;
+            magOff = p1;
+            handLReload = { x: -0.015, y: -0.04 - p1 * 0.22, z: 0.04 * p1 };
+          } else if (k < 0.56) {
+            if (!this.magDropped) { this.magDropped = true; this.dropEmptyMag(); }
+            magOff = 1;
+            const p2 = (k - 0.28) / 0.28;
+            handLReload = { x: -0.08, y: -0.28 - Math.sin(p2 * Math.PI) * 0.14, z: 0.08 };
+          } else if (k < 0.80) {
+            const p3 = (k - 0.56) / 0.24;
+            magOff = 1 - p3;
+            handLReload = { x: -0.015, y: -0.26 * (1 - p3) - 0.02, z: 0.04 * (1 - p3) };
+            if (p3 > 0.82) pos.y += Math.sin((p3 - 0.82) / 0.18 * Math.PI) * 0.016; // crisp seated mag bump!
+          } else {
+            magOff = 0;
+            const p4 = (k - 0.80) / 0.20;
+            rackK = Math.sin(p4 * Math.PI);
+            handLReload = { x: -0.03, y: 0.065, z: -0.04 + rackK * 0.085 };
+            rx += rackK * 0.09;
+          }
+        }
+        if (this.w.def.cls === 'breach' || (this.w.def.cls === 'launcher' && !g.moving.mag.children.length)) rx -= dip * 0.5;
+      }
+      g.moving.mag.position.y = -clamp(magOff, 0, 1) * 0.25; g.moving.mag.position.z = clamp(magOff, 0, 1) * 0.05;
+      g.moving.mag.visible = magOff < 0.95;
+      // pump / bolt / lever cycling
+      if (this.cycleT > 0) {
+        this.cycleT -= dt; const k = 1 - clamp(this.cycleT / this.cycleDur, 0, 1), s2 = Math.sin(k * Math.PI);
+        if (g.moving.pump) g.moving.pump.position.z = s2 * 0.08;
+        if (g.moving.bolt) { g.moving.bolt.rotation.z = -Math.min(1, s2 * 2) * 1.1; g.moving.bolt.position.z = Math.max(0, s2 * 2 - 1) * 0.08; rz += s2 * 0.2; }
+        if (g.moving.lever) g.moving.lever.rotation.x = s2 * 0.9;
+        if (g.moving.string) g.moving.string.scale.z = 1 - s2 * 0.2;
+        rx += s2 * 0.08;
+      } else { if (g.moving.pump) g.moving.pump.position.z = 0; if (g.moving.bolt) { g.moving.bolt.rotation.z = 0; g.moving.bolt.position.z = 0; } if (g.moving.lever) g.moving.lever.rotation.x = 0; }
+      if (g.moving.arrow) g.moving.arrow.visible = this.w.mag > 0 && this.reloadT <= 0;
+      if (g.moving.slide) { this.slideT = Math.max(0, (this.slideT || 0) - dt); g.moving.slide.position.z = Math.max(this.slideT > 0 ? 0.032 : (this.w.mag === 0 && rackK < 0.1) ? 0.032 : 0, rackK * 0.038); }
+      if (g.moving.carrier) { this.carrierT = Math.max(0, (this.carrierT || 0) - dt); g.moving.carrier.position.z = Math.max(this.carrierT > 0 ? 0.048 * (this.carrierT / 0.065) : 0, rackK * 0.052); }
+
+      // Pillar 2: Visible 3D First-Person Melee Tool Swing Arc + Hitstop Freeze-Frame!
+      let meleeActive = false;
+      if (this.hitstopT > 0) {
+        this.hitstopT = Math.max(0, this.hitstopT - dt);
+        meleeActive = this.meleeT > 0;
+      } else if (this.meleeT > 0) {
+        this.meleeT = Math.max(0, this.meleeT - dt);
+        meleeActive = this.meleeT > 0;
+      }
+      if (meleeActive) {
+        const mk = 1 - clamp(this.meleeT / Math.max(0.1, this.meleeDur), 0, 1);
+        const gunDip = Math.sin(Math.min(1, mk * 4) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - mk) * 3.5) * Math.PI * 0.5);
+        pos.y -= 0.36 * gunDip; pos.x += 0.12 * gunDip; rx -= 0.75 * gunDip;
+        // Weighty wind-up (0..0.28) -> explosive diagonal chop/slash (0.28..0.62) -> recovery (0.62..1.0)
+        let mx = 0.24, my = -0.22, mz = -0.44, mrx = 0.2, mry = 0.15, mrz = -0.35;
+        if (mk < 0.28) {
+          const u = mk / 0.28;
+          mx = 0.24 + u * 0.16; my = -0.22 + u * 0.24; mz = -0.44 + u * 0.08;
+          mrx = 0.2 + u * 0.65; mrz = -0.35 - u * 0.85;
+        } else if (mk < 0.62) {
+          const u = (mk - 0.28) / 0.34, s = u * u * (3 - 2 * u);
+          mx = 0.40 - s * 0.62; my = 0.02 - s * 0.26; mz = -0.36 - Math.sin(s * Math.PI) * 0.22;
+          mrx = 0.85 - s * 2.15; mry = 0.15 + s * 0.65; mrz = -1.20 + s * 2.15;
+        } else {
+          const u = (mk - 0.62) / 0.38;
+          mx = -0.22 + u * 0.46; my = -0.24 - u * 0.22; mz = -0.36 + u * 0.12;
+          mrx = -1.30 + u * 1.1; mry = 0.80 * (1 - u); mrz = 0.95 * (1 - u);
+        }
+        this.meleeHolder.visible = true;
+        this.meleeHolder.position.set(mx, my, mz);
+        this.meleeHolder.rotation.set(mrx, mry, mrz);
+      } else {
+        this.meleeHolder.visible = false;
+      }
+
+      // Pillar 2: Visible Left-Hand Fence/Window Vaulting Animation!
+      const vk = st.vaultK || 0;
+      if (vk > 0.001) {
+        const ve = Math.sin(vk * Math.PI);
+        pos.x += 0.11 * ve; pos.y -= 0.12 * ve; rz -= 0.45 * ve; rx -= 0.25 * ve;
+      }
+
+      this.holder.position.copy(pos); this.holder.rotation.set(rx, ry, rz);
+      this.holder.visible = true; this.armR.visible = this.armL.visible = true;
+      // arms follow the hand anchors (or melee tool handle / vaulting hand!)
+      this.holder.updateMatrixWorld(true);
+      const hr = g.handR.clone(); this.holder.localToWorld(hr); this.root.worldToLocal(hr);
+      const hl = g.handL.clone();
+      if (handLReload) { hl.x += handLReload.x; hl.y += handLReload.y; hl.z += handLReload.z; }
+      this.holder.localToWorld(hl); this.root.worldToLocal(hl);
+      if (this.cycleT > 0 && g.moving.pump) hl.z += Math.sin((1 - this.cycleT / this.cycleDur) * Math.PI) * 0.08;
+      if (meleeActive) {
+        this.armR.position.copy(this.meleeHolder.position).add(new Z.M.Vector3(0.02, -0.02, 0.06));
+        this.armR.rotation.set(this.meleeHolder.rotation.x - 0.35, this.meleeHolder.rotation.y + 0.18, this.meleeHolder.rotation.z - 0.3);
+      } else {
+        this.armR.position.copy(hr); this.armR.rotation.set(rx - 0.25 - a * 0.14, ry + 0.25, rz - 0.4);
+      }
+      if (vk > 0.001) {
+        const ve = Math.sin(vk * Math.PI);
+        this.armL.position.set(-0.22 + ve * 0.06, -0.14 + ve * 0.06 - vk * 0.10, -0.34 - ve * 0.18);
+        this.armL.rotation.set(0.55 - vk * 0.85, -0.25, 0.35);
+      } else {
+        this.armL.position.copy(hl); this.armL.rotation.set(rx + 0.36 - a * 0.10 + (rackK * -0.25), ry - 0.45, rz + 0.5);
+      }
+      // muzzle flash (brighter punch illuminating gun slide & surroundings!)
+      this.flashT = Math.max(0, (this.flashT || 0) - dt);
+      this.flash.visible = this.flashT > 0; this.light.intensity = this.flashT > 0 ? (this.w.def.suppressed ? 1.0 : 6.2) : 0;
+      // Live world-projected Tactical Laser Sight beam + glowing target dot!
+      const showLaser = !!(st.laser && !meleeActive && vk <= 0.01 && this.root.visible && this.reloadT <= 0 && this.swap <= 0.15 && !this.w.def.look.bow && this.sprint < 0.65);
+      if (this.laserBeam && this.laserDot) {
+        if (showLaser && Z.World && Z.World.ray) {
+          const isGreen = this.w.def.look.laser === 'green';
+          if (isGreen) { this.laserMat.color.setRGB(0.35, 3.6, 0.75); this.laserDot.material.color.setRGB(0.6, 6.2, 1.4); }
+          else { this.laserMat.color.setRGB(3.6, 0.22, 0.16); this.laserDot.material.color.setRGB(6.5, 0.42, 0.25); }
+          const org = g.muzzle.getWorldPosition(new Z.M.Vector3());
+          const camPos = this.camera.getWorldPosition(new Z.M.Vector3());
+          const aimDir = this.camera.getWorldDirection(new Z.M.Vector3());
+          const maxD = 65;
+          let hitD = maxD, hitPt = null;
+          const wh = Z.World.ray(camPos, aimDir, maxD);
+          if (wh && wh.t < hitD) { hitD = wh.t; hitPt = camPos.clone().addScaledVector(aimDir, wh.t - 0.03); }
+          if (Z.Zombies && Z.Zombies.rayHit) {
+            const zh = Z.Zombies.rayHit(camPos, aimDir, hitD);
+            if (zh && zh.t < hitD) { hitD = zh.t; hitPt = zh.point.clone().addScaledVector(aimDir, -0.03); }
+          }
+          const endPt = hitPt || camPos.clone().addScaledVector(aimDir, maxD);
+          const beamLen = Math.max(0.05, org.distanceTo(endPt));
+          this.laserBeam.position.copy(org);
+          this.laserBeam.lookAt(endPt);
+          this.laserBeam.scale.set(1, 1, beamLen);
+          this.laserBeam.visible = beamLen > 0.2;
+          if (hitPt) {
+            const dotS = clamp(0.055 + hitD * 0.006, 0.055, 0.34);
+            this.laserDot.position.copy(hitPt);
+            this.laserDot.scale.set(dotS, dotS, 1);
+            this.laserDot.visible = true;
+          } else {
+            this.laserDot.visible = false;
+          }
+        } else {
+          this.laserBeam.visible = false;
+          this.laserDot.visible = false;
+        }
+      }
+      // Upgrade #18: Ejected 3D brass casings with floor bounce physics + sustained barrel heat mirage smoke!
+      for (let i = this.casings.length - 1; i >= 0; i--) {
+        const c = this.casings[i]; c.t += dt; c.v.y -= 7.5 * dt;
+        c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.r.x * dt; c.m.rotation.y += c.r.y * dt;
+        if (c.m.position.y < -1.18 && c.v.y < 0) {
+          c.m.position.y = -1.18; c.v.y = Math.abs(c.v.y) * 0.38; c.v.x *= 0.58; c.v.z *= 0.58; c.r.multiplyScalar(0.65);
+          if (!c.clinked && Z.Audio && Z.Audio.casingClink) { c.clinked = true; Z.Audio.casingClink(st.surface || 'concrete'); }
+        }
+        if (c.t > 1.05) { this.root.remove(c.m); this.casings.splice(i, 1); }
+      }
+      // Physical world-space dropped empty magazines bouncing on the floor!
+      if (this.droppedMags && this.droppedMags.length) {
+        const W = Z.World;
+        for (let i = this.droppedMags.length - 1; i >= 0; i--) {
+          const dm = this.droppedMags[i]; dm.t += dt; dm.v.y -= 13.5 * dt;
+          dm.m.position.addScaledVector(dm.v, dt);
+          dm.m.rotation.x += dm.r.x * dt; dm.m.rotation.y += dm.r.y * dt; dm.m.rotation.z += dm.r.z * dt;
+          const gy = W && W.groundAt ? W.groundAt(dm.m.position.x, dm.m.position.z, dm.m.position.y + 0.5) + 0.03 : 0;
+          if (dm.m.position.y < gy && dm.v.y < 0) {
+            dm.m.position.y = gy; dm.v.y = Math.abs(dm.v.y) * 0.32; dm.v.x *= 0.52; dm.v.z *= 0.52; dm.r.multiplyScalar(0.45);
+            if (!dm.bounced) { dm.bounced = true; Z.Audio && Z.Audio.thud && Z.Audio.thud(dm.m.position, 0.22); }
+          }
+          if (dm.t > 12) { this.scene.remove(dm.m); this.droppedMags.splice(i, 1); }
+        }
+      }
+    }
+  };
+})();

@@ -1,0 +1,822 @@
+// Towns and cities: streets with sidewalks and markings, wrecks and street props, and procedurally generated
+// buildings you can walk into: rooms, doorways, windows, stairs between floors, furniture, lights and loot spots.
+(() => {
+  const Z = window.Z;
+  const { clamp, lerp } = Z;
+  const T = (Z.Town = {});
+  const W = () => Z.World;
+
+  // ---------------------------------------------------------------- streets
+  T.roads = (c, inf, urban) => {
+    const Wd = W(), M = Wd.M, r = c.r, ox = c.ox, oz = c.oz, CH = Wd.CH, H = CH / 2;
+    c.cover = c.cover || [];
+    const strips = [];
+    if (inf.roadEW) strips.push('ew');
+    if (inf.roadNS) strips.push('ns');
+    for (const s of strips) {
+      const ew = s === 'ew', yo = ew ? 0.04 : 0.045;
+      const A = (a, b) => ew ? [ox + a, oz + b] : [ox + b, oz + a];
+      const seg = (a0, a1, b, w, y, mat, uv) => { const [x0, z0] = A(a0, b), [x1, z1] = A(a1, b); const m = Wd.ribbon(x0, z0, x1, z1, w, y, mat, ox, oz, uv); c.statics.add(m); };
+      seg(-H, H, 0, 7.2, yo, M.asphalt, 0.18);
+      c.cover.push(ew ? [ox - H, ox + H, oz - 4, oz + 4] : [ox - 4, ox + 4, oz - H, oz + H]);
+      // centre line dashes, skipped through the crossing
+      for (let a = -H + 1; a < H - 1; a += 4) {
+        if (strips.length === 2 && Math.abs(a + 1) < 5) continue;
+        seg(a, a + 2, 0, 0.14, yo + 0.012, M.paint, 1);
+      }
+      if (urban) {
+        for (const side of [-1, 1]) {
+          // sidewalk with a curb, skipped where the other street crosses
+          const spans = strips.length === 2 ? [[-H, -3.6], [3.6, H]] : [[-H, H]];
+          for (const [a0, a1] of spans) seg(a0, a1, side * 4.85, 2.5, 0.07, M.sidewalk, 0.25);
+          c.cover.push(ew ? [ox - H, ox + H, oz + side * 4.85 - 1.3, oz + side * 4.85 + 1.3] : [ox + side * 4.85 - 1.3, ox + side * 4.85 + 1.3, oz - H, oz + H]);
+          // street lamps along the sidewalk (destructible by vehicles, gunfire & explosions!)
+          for (let a = -H + 6 + r() * 4; a < H - 2; a += 14 + r() * 6) {
+            if (strips.length === 2 && Math.abs(a) < 7) continue;
+            const [x, z] = A(a, side * 5.7);
+            if (Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + 7.0) continue;
+            const lamp = streetLamp(side * (ew ? 1 : -1), ew);
+            Wd.mergeGroupByMat(lamp);
+            lamp.userData.cullRadius = 4.2;
+            let em = null;
+            if (r() < 0.55) {
+              const [lx, lz] = A(a, side * 4.3);
+              em = { x: lx, y: Wd.heightAt(x, z) + 5.6, z: lz, color: new Z.M.Color(r() < 0.5 ? 0xffc278 : 0xd8e4ff), i: 2.6, d: 20, flick: 0.05, dead: r() < 0.3 };
+              c.emitters.push(em);
+            }
+            c.addProp(lamp, x, z, { r: 0.16, h: 6, mat: 'metal' }, 0, null, { kind: 'lamp', name: 'Street Lamp', emitter: em });
+          }
+        }
+      } else {
+        // gravel shoulders and edge lines on the open road
+        for (const side of [-1, 1]) { seg(-H, H, side * 3.4, 0.12, yo + 0.012, M.sidewalk, 1); }
+      }
+      // wrecks and road junk
+      const nCars = urban ? (r() * 3) | 0 : (r() < 0.45 ? 1 + ((r() * 2) | 0) : 0);
+      for (let i = 0; i < nCars; i++) {
+        const a = (r() - 0.5) * (CH - 10), b = (r() < 0.5 ? -1 : 1) * (1.6 + r() * 0.6);
+        if (strips.length === 2 && Math.abs(a) < 6) continue;
+        const [x, z] = A(a, b);
+        if (Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + 7.5) continue;
+        if (!c.free(x, z, 3)) continue; // no wreck parked inside another
+        c.addVehicle(x, z, (ew ? 0 : Math.PI / 2) + (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.7);
+        c.avoid.push([x, z, 3]);
+      }
+      if (r() < (urban ? 0.5 : 0.25)) {
+        // concrete barriers / sandbag line across part of the road (exact rotated OBB + destructible!)
+        const a = (r() - 0.5) * (CH - 14);
+        if (!(strips.length === 2 && Math.abs(a) < 6)) for (let k = -1; k <= 1; k++) {
+          if (r() < 0.3) continue;
+          const [x, z] = A(a + (r() - 0.5) * 0.6, k * 2.2);
+          if (Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + 7.5) continue;
+          const bar = barrier(r);
+          Wd.mergeGroupByMat(bar);
+          bar.userData.cullRadius = 1.6;
+          bar.rotation.y = (ew ? Math.PI / 2 : 0) + (r() - 0.5) * 0.4;
+          c.addProp(bar, x, z, { w: 0.64, d: 1.94, h: 0.85, mat: 'stone' }, 0, null, { kind: 'barrier', name: 'Road Barrier' });
+        }
+      }
+    }
+  };
+
+  function streetLamp(side, ew) {
+    const M = W().M, g = new Z.S.Group();
+    const pole = new Z.S.Mesh(Z.Geo.cylinder(0.07, 0.11, 6, 8), M.iron); pole.position.y = 3; g.add(pole);
+    const arm = new Z.S.Mesh(W().boxGeo(1.4, 0.08, 0.08, 1), M.iron); arm.position.set(-0.7, 5.95, 0); g.add(arm);
+    const head = new Z.S.Mesh(W().boxGeo(0.55, 0.14, 0.28, 1), M.iron); head.position.set(-1.35, 5.85, 0); g.add(head);
+    g.rotation.y = ew ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : (side > 0 ? 0 : Math.PI);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    return g;
+  }
+  function barrier(r) {
+    const M = W().M, g = new Z.S.Group();
+    if (r() < 0.5) {
+      const s = Z.Geo.path(); s.moveTo(-0.3, 0); s.lineTo(0.3, 0); s.lineTo(0.12, 0.3); s.lineTo(0.09, 0.82); s.lineTo(-0.09, 0.82); s.lineTo(-0.12, 0.3); s.lineTo(-0.3, 0);
+      const e = Z.Geo.extrude(s, { depth: 1.9, bevelEnabled: false }); e.translate(0, 0, -0.95);
+      const m = new Z.S.Mesh(e, M.concrete); m.castShadow = true; g.add(m);
+    } else {
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) {
+        const b = new Z.S.Mesh(Z.Geo.sphere(0.28, 8, 6), M.rag); b.scale.set(1.25, 0.55, 0.8); b.position.set(0, 0.15 + row * 0.27, -0.8 + i * 0.55 + row * 0.27); b.castShadow = true; g.add(b);
+      }
+    }
+    return g;
+  }
+
+  T.covered = (c, x, z) => {
+    if (!c.cover) return false;
+    for (const q of c.cover) if (x > q[0] && x < q[1] && z > q[2] && z < q[3]) return true;
+    return false;
+  };
+
+  // ---------------------------------------------------------------- city block: one lot per quadrant
+  T.buildBlock = (c, inf) => {
+    const Wd = W(), r = c.r, ox = c.ox, oz = c.oz, th = Wd.theme;
+    c.cover = c.cover || [];
+    const city = inf.biome === 'city';
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      // lot spans 6.3 .. 19.7 from the centre lines on both axes
+      const lx0 = 6.4, lx1 = 19.6;
+      const roll = r();
+      const cxL = ox + sx * (lx0 + lx1) / 2, czL = oz + sz * (lx0 + lx1) / 2;
+      if (Wd.riverInfo && Wd.riverInfo(cxL, czL).dist < Wd.riverInfo(cxL, czL).hw + 12.5) continue;
+      if (roll < (city ? 0.9 : 0.72)) {
+        // face the nearest road: either toward the NS street (-sx) or EW street (-sz)
+        const faceX = r() < 0.5;
+        const style = Wd.wpick(r, city ? { brick: th.styles.brick, concrete: th.styles.concrete * 1.5 + 1 } : th.styles);
+        const maxW = lx1 - lx0 - 0.8;
+        const Wb = Math.min(maxW, (style === 'clapboard' ? 8.5 : 9.5) + r() * 3.5), Db = Math.min(maxW, 11 + r() * 2.2);
+        const floors = style === 'clapboard' ? 1 + (r() < 0.55 ? 1 : 0) : city ? 2 + ((r() * 3) | 0) : 1 + ((r() * 2) | 0);
+        // theta so that local -z (front) points at the street
+        let theta;
+        if (faceX) theta = sx > 0 ? Math.PI / 2 : -Math.PI / 2; else theta = sz > 0 ? 0 : Math.PI;
+        // push the building toward the street with a small setback
+        const along = 0.6;
+        let bx = cxL, bz = czL;
+        const depthHalf = Db / 2;
+        if (faceX) bx = ox + sx * (lx0 + along + depthHalf); else bz = oz + sz * (lx0 + along + depthHalf);
+        const b = building(c, bx, bz, theta, Wb, Db, floors, style, r, city);
+        c.buildings.push(b);
+        c.avoid.push([bx, bz, Math.max(Wb, Db) * 0.72]);
+      } else {
+        const kind = r();
+        if (kind < 0.4) parkingLot(c, cxL, czL, r);
+        else if (kind < 0.7) rubbleLot(c, cxL, czL, r);
+        else park(c, cxL, czL, r);
+      }
+    }
+  };
+
+  function parkingLot(c, x, z, r) {
+    const Wd = W(), M = Wd.M;
+    const m = Wd.ribbon(x - 6, z, x + 6, z, 12.5, 0.03, M.asphalt, c.ox, c.oz, 0.18); c.statics.add(m);
+    c.cover.push([x - 6.5, x + 6.5, z - 6.3, z + 6.3]);
+    for (let i = -2; i <= 2; i++) { const s = Wd.ribbon(x + i * 2.6, z - 5, x + i * 2.6, z - 2, 0.1, 0.045, M.paint, c.ox, c.oz, 1); c.statics.add(s); }
+    const n = 1 + ((r() * 3) | 0);
+    const stalls = []; for (let k = 0; k < 4; k++) for (const row of [0, 6]) stalls.push([k, row]);
+    for (let i = 0; i < n; i++) { const [k, row] = stalls.splice((r() * stalls.length) | 0, 1)[0]; const px = x + (k - 1.5) * 2.6, pz = z - 3.5 + row; c.addVehicle(px, pz, Math.PI / 2 + (r() - 0.5) * 0.12 + (r() < 0.5 ? Math.PI : 0)); } // one car per stall, parked square
+    c.loot.push({ x: x + (r() - 0.5) * 8, z: z + (r() - 0.5) * 8, y: null, tier: 0 });
+  }
+  function rubbleLot(c, x, z, r) {
+    const Wd = W(), M = Wd.M, g = new Z.S.Group();
+    const base = Wd.heightAt(x, z);
+    // collapsed building: broken wall stubs, slabs and heaps of debris
+    const slab = new Z.S.Mesh(Wd.boxGeo(11, 0.4, 11, 0.3), M.concrete); slab.position.set(0, 0.1, 0); g.add(slab);
+    for (let i = 0; i < 4; i++) {
+      const L = 3 + r() * 6, h = 1 + r() * 4, w = new Z.S.Mesh(Wd.boxGeo(L, h, 0.3, 0.5), r() < 0.5 ? M.brick : M.concrete);
+      const a = (i % 2) ? 0 : Math.PI / 2, d = 5.2;
+      const lean = (r() - 0.5) * 0.15; w.position.set(i === 0 ? d : i === 2 ? -d : (r() - 0.5) * 4, h / 2 * Math.cos(lean) - L / 2 * Math.abs(Math.sin(lean)) + 0.28, i === 1 ? d : i === 3 ? -d : (r() - 0.5) * 4); w.rotation.y = a; w.rotation.z = lean; // both feet on or in the slab
+      g.add(w);
+      const cx = x + w.position.x, cz = z + w.position.z, hx = a ? 0.25 : L / 2, hz = a ? L / 2 : 0.25;
+      c.addCol({ t: 'b', x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz, y0: base - 0.3, y1: base + h, mat: 'stone' });
+    }
+    for (let i = 0; i < 6; i++) {
+      const s = 0.6 + r() * 1.4, rk = Wd.makeRock(r, s); rk.material = r() < 0.5 ? M.concrete : M.brick;
+      const px = (r() - 0.5) * 8, pz = (r() - 0.5) * 8; rk.position.set(px, 0.1, pz); g.add(rk);
+      c.addCol({ t: 'c', x: x + px, z: z + pz, r: rk.userData.col.r * 0.9, y0: base - 0.3, y1: base + rk.userData.col.h, mat: 'stone' });
+    }
+    for (let i = 0; i < 5; i++) { const len = 2 + r() * 2, tilt = r() * 0.45, bar = new Z.S.Mesh(Z.Geo.cylinder(0.02, 0.02, len, 4), M.iron); bar.position.set((r() - 0.5) * 8, 0.3 + len / 2 * Math.sin(tilt) - 0.12, (r() - 0.5) * 8); bar.rotation.set(0, r() * 6, Math.PI / 2 - tilt); g.add(bar); } // rebar lying on or sticking out of the slab, one end buried
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+    g.position.set(x - c.ox, base - 0.1, z - c.oz); c.statics.add(g);
+    c.cover.push([x - 5.5, x + 5.5, z - 5.5, z + 5.5]);
+    c.loot.push({ x: x + (r() - 0.5) * 6, z: z + (r() - 0.5) * 6, y: null, tier: 1 });
+  }
+  function park(c, x, z, r) {
+    const Wd = W(), M = Wd.M;
+    for (let i = 0; i < 3; i++) { const px = x + (r() - 0.5) * 9, pz = z + (r() - 0.5) * 9; if (!c.free(px, pz, 1.5)) continue; const t = r() < Wd.theme.pine ? Wd.makePine(r, 6 + r() * 5) : Wd.makeTree(r, 5 + r() * 5); c.addProp(t, px, pz, t.userData.col, -0.2, null, 'tree'); c.avoid.push([px, pz, 1.5]); }
+    for (let i = 0; i < 2; i++) {
+      const g = new Z.S.Group();
+      const seat = new Z.S.Mesh(Wd.boxGeo(1.8, 0.06, 0.45, 1), M.wood); seat.position.y = 0.45; g.add(seat);
+      const back = new Z.S.Mesh(Wd.boxGeo(1.8, 0.4, 0.05, 1), M.wood); back.position.set(0, 0.75, -0.22); g.add(back);
+      for (const s of [-0.8, 0.8]) { const l = new Z.S.Mesh(Wd.boxGeo(0.06, 0.45, 0.45, 1), M.iron); l.position.set(s, 0.22, 0); g.add(l); }
+      g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      Wd.mergeGroupByMat(g);
+      g.userData.cullRadius = 1.4;
+      g.rotation.y = r() * 6; const px = x + (r() - 0.5) * 8, pz = z + (r() - 0.5) * 8;
+      c.addProp(g, px, pz, { w: 1.82, d: 0.48, h: 0.9, mat: 'wood' }, 0, null, { kind: 'furniture', name: 'Park Bench' });
+    }
+  }
+
+  // ---------------------------------------------------------------- the building generator
+  const STYLE = {
+    clapboard: { out: 'siding', FH: 3.0, roof: 'gable' },
+    brick: { out: 'brick', FH: 3.2, roof: 'flat' },
+    concrete: { out: 'concrete', FH: 3.4, roof: 'flat' },
+  };
+  const FURN_NAMES = {
+    sofa: ['Sofa', 'wood', 65], table: ['Wooden Table', 'wood', 48], tv: ['TV & Stand', 'wood', 42],
+    shelf: ['Storage Shelf', 'metal', 72], chair: ['Wooden Chair', 'wood', 28], counter: ['Counter', 'wood', 78],
+    fridge: ['Steel Fridge', 'metal', 95], desk: ['Office Desk', 'wood', 62], cabinet: ['Filing Cabinet', 'metal', 68],
+    bed: ['Bed Frame', 'wood', 70], wardrobe: ['Wardrobe', 'wood', 74], nightstand: ['Nightstand', 'wood', 36],
+    tub: ['Porcelain Tub', 'stone', 110], crate: ['Storage Crate', 'wood', 52],
+  };
+  const WT = 0.26; // wall thickness
+  const _bb = new Z.M.Box3();
+
+  function building(c, bx, bz, theta, Wb, Db, floors, style, r, city) {
+    const Wd = W(), M = Wd.M, S = STYLE[style], FH = S.FH;
+    const g = new Z.S.Group();
+    // the ground floor sits above the highest ground under the footprint, so the terrain never pokes through a floor;
+    // a concrete foundation fills down to the lowest ground and steps lead up to the doors
+    const cth0 = Math.cos(theta), sth0 = Math.sin(theta);
+    let hiG = -Infinity, loG = Infinity;
+    for (let i = 0; i <= 4; i++) for (let k = 0; k <= 4; k++) { const lx = (i / 4 - 0.5) * (Wb + 0.4), lz = (k / 4 - 0.5) * (Db + 0.4), h = Wd.heightAt(bx + lx * cth0 + lz * sth0, bz - lx * sth0 + lz * cth0); hiG = Math.max(hiG, h); loG = Math.min(loG, h); }
+    const base = hiG + 0.18;
+    g.position.set(bx - c.ox, base, bz - c.oz); g.rotation.y = theta;
+    const cth = Math.cos(theta), sth = Math.sin(theta);
+    const toW = (lx, lz) => [bx + lx * cth + lz * sth, bz - lx * sth + lz * cth];
+    const toL = (x, z) => { const dx = x - bx, dz = z - bz; return [dx * cth - dz * sth, dx * sth + dz * cth]; };
+    const outMat = S.out === 'siding' ? (r() < 0.5 ? M.siding : M.sidingB) : M[S.out];
+    const inMats = M.plaster;
+    const ruin = r() < 0.55 ? (r() < 0.4 ? 2 : 1) : 0;
+    const hw = Wb / 2, hd = Db / 2;
+    let porch = false, backDoorG = null;
+    const rec = { x0: 0, x1: 0, z0: 0, z1: 0, base, floors, FH, toW, toL, theta, style, stairs: [], doors: [], wallSpots: [], rooms: [], key: c.key, hw, hd, ruin };
+    { const [ax, az] = toW(-hw, -hd), [bx2, bz2] = toW(hw, hd); rec.x0 = Math.min(ax, bx2); rec.x1 = Math.max(ax, bx2); rec.z0 = Math.min(az, bz2); rec.z1 = Math.max(az, bz2); }
+    c.cover.push([rec.x0 - 0.3, rec.x1 + 0.3, rec.z0 - 0.3, rec.z1 + 0.3]);
+
+    const add = (geo, mat, x, y, z, ry = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+    const colBox = (lx0, lx1, lz0, lz1, y0, y1, mat) => {
+      const [ax, az] = toW(lx0, lz0), [bx2, bz2] = toW(lx1, lz1);
+      return c.addCol({ t: 'b', x0: Math.min(ax, bx2), x1: Math.max(ax, bx2), z0: Math.min(az, bz2), z1: Math.max(az, bz2), y0: base + y0, y1: base + y1, mat });
+    };
+    const colFloor = (lx0, lx1, lz0, lz1, y) => {
+      const [ax, az] = toW(lx0, lz0), [bx2, bz2] = toW(lx1, lz1);
+      return c.addCol({ t: 'f', x0: Math.min(ax, bx2), x1: Math.max(ax, bx2), z0: Math.min(az, bz2), z1: Math.max(az, bz2), y: base + y, mat: 'stone' });
+    };
+    const matName = (m) => (m === M.brick || m === M.concrete ? 'stone' : 'wood');
+
+    // A straight wall along local x (axis 'x', at z = k) or local z (axis 'z', at x = k), from a0 to a1,
+    // with openings [{a, b, y0, y1}] cut out. Two skins: outside material on one face, plaster inside.
+    function wall(axis, k, a0, a1, y0, h, openings, mOut, mIn, outSign, holeChance = 0) {
+      const ops = openings.slice().sort((p, q) => p.a - q.a);
+      const pieces = [];
+      let cur = a0;
+      for (const o of ops) { if (o.a > cur) pieces.push([cur, o.a, 0, h]); if (o.y0 > 0.01) pieces.push([o.a, o.b, 0, o.y0]); if (o.y1 < h - 0.01) pieces.push([o.a, o.b, o.y1, h]); cur = Math.max(cur, o.b); }
+      if (cur < a1) pieces.push([cur, a1, 0, h]);
+      for (const [p0, p1, q0, q1] of pieces) {
+        const Ltot = p1 - p0, H2 = q1 - q0; if (Ltot < 0.02 || H2 < 0.02) continue;
+        if (holeChance && r() < holeChance && Ltot > 0.6) { broken(axis, k, p0, p1, q0, q1, y0, mOut, mIn, outSign); continue; } // ruined: a smashed-through section
+        // Battlefield x THE FINALS localized breaching: BOTH exterior load-bearing walls (~3.85m bays) AND interior room partitions are 100% breachable!
+        // Interior partitions use distance culling (cullDist: 48) so FPS stays sky-high while room-to-room wall breaching works everywhere!
+        const isInterior = mOut === mIn;
+        const makeLive = !!(Z.Destruct && c.keep && H2 > 1.05);
+        const nBay = makeLive ? (isInterior ? 1 : Math.max(1, Math.round(Ltot / 3.85))) : 1;
+        const bayL = Ltot / nBay;
+        for (let bi = 0; bi < nBay; bi++) {
+          const bp0 = p0 + bi * bayL, bp1 = bp0 + bayL, L = bayL;
+          const mid = (bp0 + bp1) / 2, ym = y0 + (q0 + q1) / 2;
+          const skins = isInterior ? [[mOut, 0, WT]] : [[mOut, outSign * WT / 4, WT / 2], [mIn, -outSign * WT / 4, WT / 2]];
+          const panel = makeLive ? new Z.S.Group() : null;
+          if (panel) {
+            if (axis === 'x') panel.position.set(mid, ym, k); else panel.position.set(k, ym, mid);
+            panel.userData.cullRadius = Math.max(L, H2) * 0.72;
+            panel.userData.noFarShadow = true;
+            if (isInterior) panel.userData.cullDist = 22;
+            else panel.userData.lodMax = 45; // 3-Tier Building LOD: swap 80 breachable wall panels to 1-draw LOD shell beyond 45m!
+            g.add(panel);
+            c.keep.push(panel);
+          }
+          for (let si = 0; si < skins.length; si++) {
+            const [m, off, th] = skins[si];
+            const dens = m === M.brick ? 0.5 : m === M.concrete ? 0.33 : 0.45;
+            if (panel) {
+              const geo = axis === 'x' ? Wd.boxGeo(L, H2, th, dens) : Wd.boxGeo(th, H2, L, dens);
+              const mesh = new Z.S.Mesh(geo, m);
+              mesh.position.set(axis === 'x' ? 0 : off, 0, axis === 'x' ? off : 0);
+              // Only outer skin casts near sun shadow; inner plaster skin skips drawing beyond 24m!
+              mesh.castShadow = !isInterior && si === 0;
+              mesh.receiveShadow = true;
+              mesh.userData.noFarShadow = true;
+              if (!isInterior && si === 1) mesh.userData.cullDist = 24;
+              panel.add(mesh);
+            } else {
+              if (axis === 'x') add(Wd.boxGeo(L, H2, th, dens), m, mid, ym, k + off);
+              else add(Wd.boxGeo(th, H2, L, dens), m, k + off, ym, mid);
+            }
+          }
+          const col = axis === 'x'
+            ? colBox(bp0, bp1, k - WT / 2, k + WT / 2, y0 + q0, y0 + q1, matName(mOut))
+            : colBox(k - WT / 2, k + WT / 2, bp0, bp1, y0 + q0, y0 + q1, matName(mOut));
+          if (panel && col) {
+            const [wx, wz] = axis === 'x' ? toW(mid, k) : toW(k, mid);
+            const wKind = isInterior ? 'wallInterior' : (mOut === M.concrete ? 'wallConcrete' : mOut === M.brick ? 'wallBrick' : 'wallWood');
+            const wallYaw = theta + (axis === 'z' ? Math.PI / 2 : 0);
+            Z.Destruct.register({
+              kind: wKind, mat: matName(mOut), visualMat: mOut, loadBearing: !isInterior,
+              floor: Math.round(y0 / FH), building: rec,
+              x: wx, y: base + y0 + q0, z: wz, w: L, h: H2, d: WT, yaw: wallYaw,
+              mesh: panel, col, chunk: c,
+            });
+          }
+        }
+        // full-height ground-floor outside wall panels: spots for chalked wall-buys
+        if (y0 === 0 && mOut === outMat && q0 < 0.01 && q1 > h - 0.01 && Ltot >= 1.3) {
+          const mid = (p0 + p1) / 2;
+          if (axis === 'x') rec.wallSpots.push({ lx: mid, lz: k + outSign * (WT / 2 + 0.015), nx: 0, nz: outSign, L: Ltot });
+          else rec.wallSpots.push({ lx: k + outSign * (WT / 2 + 0.015), lz: mid, nx: outSign, nz: 0, L: Ltot });
+        }
+      }
+      // Architectural exterior window sills, stone/timber lintel headers & vertical jamb frames (baked into chunk statics!)
+      if (mOut === outMat && ops.length) {
+        const trimM = style === 'clapboard' ? M.wood : M.concrete;
+        const frameM = style === 'clapboard' ? M.wood : M.iron;
+        const proj = outSign * (WT * 0.5 + 0.045);
+        for (const o of ops) {
+          const omid = (o.a + o.b) * 0.5, ow = o.b - o.a, oh = o.y1 - o.y0;
+          if (o.win) {
+            // Protruding window sill + stone/timber lintel + side jambs + central mullion cross
+            if (axis === 'x') {
+              add(Wd.boxGeo(ow + 0.22, 0.09, 0.14, 0.8), trimM, omid, y0 + o.y0 - 0.04, k + proj);
+              add(Wd.boxGeo(ow + 0.24, 0.12, 0.12, 0.8), trimM, omid, y0 + o.y1 + 0.05, k + proj * 0.85);
+              add(Wd.boxGeo(0.06, oh, WT + 0.05, 1), frameM, o.a + 0.03, y0 + (o.y0 + o.y1) * 0.5, k);
+              add(Wd.boxGeo(0.06, oh, WT + 0.05, 1), frameM, o.b - 0.03, y0 + (o.y0 + o.y1) * 0.5, k);
+              if (ow < 2.2) add(Wd.boxGeo(ow - 0.08, 0.04, 0.05, 1), frameM, omid, y0 + (o.y0 + o.y1) * 0.52, k);
+            } else {
+              add(Wd.boxGeo(0.14, 0.09, ow + 0.22, 0.8), trimM, k + proj, y0 + o.y0 - 0.04, omid);
+              add(Wd.boxGeo(0.12, 0.12, ow + 0.24, 0.8), trimM, k + proj * 0.85, y0 + o.y1 + 0.05, omid);
+              add(Wd.boxGeo(WT + 0.05, oh, 0.06, 1), frameM, k, y0 + (o.y0 + o.y1) * 0.5, o.a + 0.03);
+              add(Wd.boxGeo(WT + 0.05, oh, 0.06, 1), frameM, k, y0 + (o.y0 + o.y1) * 0.5, o.b - 0.03);
+              if (ow < 2.2) add(Wd.boxGeo(0.05, 0.04, ow - 0.08, 1), frameM, k, y0 + (o.y0 + o.y1) * 0.52, omid);
+            }
+          } else {
+            // Exterior doorway casing & transom header
+            if (axis === 'x') {
+              add(Wd.boxGeo(ow + 0.24, 0.14, 0.14, 0.8), trimM, omid, y0 + o.y1 + 0.06, k + proj * 0.85);
+              add(Wd.boxGeo(0.08, oh, WT + 0.06, 1), frameM, o.a + 0.04, y0 + oh * 0.5, k);
+              add(Wd.boxGeo(0.08, oh, WT + 0.06, 1), frameM, o.b - 0.04, y0 + oh * 0.5, k);
+            } else {
+              add(Wd.boxGeo(0.14, 0.14, ow + 0.24, 0.8), trimM, k + proj * 0.85, y0 + o.y1 + 0.06, omid);
+              add(Wd.boxGeo(WT + 0.06, oh, 0.08, 1), frameM, k, y0 + oh * 0.5, o.a + 0.04);
+              add(Wd.boxGeo(WT + 0.06, oh, 0.08, 1), frameM, k, y0 + oh * 0.5, o.b - 0.04);
+            }
+          }
+        }
+      }
+    }
+    // A smashed section of wall: a jagged stub along the bottom, ragged ends that meet the whole wall on each side,
+    // the lintel band left hanging over the gap on tall pieces, and broken chunks of the wall heaped on both sides.
+    function broken(axis, k, p0, p1, q0, q1, y0, mOut, mIn, outSign) {
+      const L = p1 - p0, H2 = q1 - q0, n = Math.max(3, Math.round(L / 0.22));
+      const cw = L / n, skins = mOut === mIn ? [[mOut, 0, WT]] : [[mOut, outSign * WT / 4, WT / 2], [mIn, -outSign * WT / 4, WT / 2]];
+      const band = H2 > 1.6 && r() < 0.7 ? 0.25 + r() * 0.3 : 0;
+      let h = H2 * (0.15 + r() * 0.3);
+      for (let i = 0; i < n; i++) {
+        const edge = Math.min(i, n - 1 - i);               // the ends stay tall so the break reads as torn, not cut
+        h = clamp(h + (r() - 0.5) * H2 * 0.25, Math.min(H2, 0.25), Math.max(H2 * 0.55, Math.min(H2, 0.25)));
+        const hc = edge === 0 ? H2 * (0.6 + r() * 0.35) : edge === 1 ? Math.max(h, H2 * (0.3 + r() * 0.3)) : h;
+        const a = p0 + i * cw, m = a + cw / 2, ym = y0 + q0 + hc / 2;
+        for (const [mat, off, th] of skins) {
+          const tw = th * (0.7 + r() * 0.3); // a slightly thinner, crumbled skin at the break
+          if (axis === 'x') add(Wd.boxGeo(cw + 0.005, hc, tw, 0.5), mat, m, ym, k + off);
+          else add(Wd.boxGeo(tw, hc, cw + 0.005, 0.5), mat, k + off, ym, m);
+        }
+        if (axis === 'x') colBox(a, a + cw, k - WT / 2, k + WT / 2, y0 + q0, y0 + q0 + hc, matName(mOut));
+        else colBox(k - WT / 2, k + WT / 2, a, a + cw, y0 + q0, y0 + q0 + hc, matName(mOut));
+      }
+      if (band) {
+        const mid = (p0 + p1) / 2, ym = y0 + q1 - band / 2;
+        for (const [mat, off, th] of skins) {
+          if (axis === 'x') add(Wd.boxGeo(L, band, th, 0.5), mat, mid, ym, k + off);
+          else add(Wd.boxGeo(th, band, L, 0.5), mat, k + off, ym, mid);
+        }
+        // a few torn pieces hanging from the lintel
+        for (let i = 0; i < 3; i++) { const a = p0 + (0.15 + r() * 0.7) * L, hh = 0.1 + r() * 0.35; if (axis === 'x') add(Wd.boxGeo(0.12 + r() * 0.2, hh, WT * 0.8, 0.5), mOut, a, ym - band / 2 - hh / 2, k); else add(Wd.boxGeo(WT * 0.8, hh, 0.12 + r() * 0.2, 0.5), mOut, k, ym - band / 2 - hh / 2, a); }
+        if (axis === 'x') colBox(p0, p1, k - WT / 2, k + WT / 2, y0 + q1 - band, y0 + q1, matName(mOut));
+        else colBox(k - WT / 2, k + WT / 2, p0, p1, y0 + q1 - band, y0 + q1, matName(mOut));
+      }
+      // debris from the missing wall, lying on the floor on both sides
+      const dm = mOut === M.brick ? M.brick : M.concrete;
+      for (let i = 0, nd = 4 + ((r() * 4) | 0); i < nd; i++) {
+        // inside the debris lands on this floor; outside only at street level (upper-floor debris fell to the ground)
+        const out = y0 === 0 && r() < 0.5, sx = 0.12 + r() * 0.3, sy = 0.06 + r() * 0.14, sz = 0.1 + r() * 0.25;
+        const side = (out ? outSign : -outSign) * (WT / 2 + 0.1 + r() * 0.6);
+        const a = p0 + 0.1 + r() * (L - 0.2), rot = r() * 3;
+        const yy = (out ? -0.05 : y0 + 0.06) + sy / 2 - 0.01;
+        const m = axis === 'x' ? add(Wd.boxGeo(sx, sy, sz, 1), i % 3 ? dm : mIn, a, yy, k + side, rot) : add(Wd.boxGeo(sx, sy, sz, 1), i % 3 ? dm : mIn, k + side, yy, a, rot);
+        m.rotation.x = (r() - 0.5) * 0.3; m.rotation.z = (r() - 0.5) * 0.3; m.position.y -= 0.02; m.userData.debris = true;
+      }
+    }
+    function slab(lx0, lx1, lz0, lz1, y, topMat, ceilMat, floorIdx = 0) {
+      const w = lx1 - lx0, d = lz1 - lz0, cx = (lx0 + lx1) / 2, cz = (lz0 + lz1) / 2;
+      if (w < 0.05 || d < 0.05) return;
+      const fCol = colFloor(lx0, lx1, lz0, lz1, y);
+      if (floorIdx > 0 && Z.Destruct && c.keep) {
+        const sg = new Z.S.Group();
+        sg.position.set(cx, y, cz);
+        const top = new Z.S.Mesh(Wd.boxGeo(w, 0.05, d, 0.5), topMat); top.position.y = -0.025; top.castShadow = true; top.receiveShadow = true;
+        const bot = new Z.S.Mesh(Wd.boxGeo(w, 0.2, d, 0.3), ceilMat); bot.position.y = -0.15; bot.castShadow = false; bot.receiveShadow = true;
+        sg.add(top, bot);
+        sg.userData.cullRadius = Math.hypot(w, d) * 0.55;
+        g.add(sg); c.keep.push(sg);
+        const [wx, wz] = toW(cx, cz);
+        Z.Destruct.register({
+          kind: 'roof', name: floorIdx >= floors ? 'Roof Slab' : 'Upper Floor',
+          mat: ceilMat === M.concrete ? 'stone' : 'wood', visualMat: topMat,
+          floor: floorIdx, building: rec, x: wx, y: base + y - 0.15, z: wz, w, h: 0.26, d,
+          mesh: sg, col: fCol, chunk: c,
+        });
+      } else {
+        add(Wd.boxGeo(w, 0.05, d, 0.5), topMat, cx, y - 0.025, cz);
+        add(Wd.boxGeo(w, 0.2, d, 0.3), ceilMat, cx, y - 0.15, cz);
+      }
+    }
+    function windowsFor(a0, a1, doorList) {
+      const ops = [];
+      const n = Math.floor((a1 - a0) / 2.6);
+      for (let i = 0; i < n; i++) {
+        const cpos = a0 + (i + 0.5) * (a1 - a0) / n;
+        if (doorList.some(d => Math.abs(d - cpos) < 1.5)) continue;
+        ops.push({ a: cpos - 0.6, b: cpos + 0.6, y0: 0.9, y1: 2.15, win: true });
+      }
+      return ops;
+    }
+
+    // foundation plinth hides any slope under the building (with solid concrete box collider so nothing clips underneath!)
+    { const ph = base - loG + 0.5; add(Wd.boxGeo(Wb + 0.2, ph, Db + 0.2, 0.33), M.concrete, 0, -0.05 - ph / 2, 0); colBox(-hw - 0.1, hw + 0.1, -hd - 0.1, hd + 0.1, -0.05 - ph, 0.02, 'stone'); }
+    // steps from the ground up to a door sill: concrete treads and a ramp collider, when the drop is more than a step
+    // Steps from the ground up to a sill at local height top0 on the wall face at local z = out * from:
+    // concrete treads down to the ground plus a ramp collider, when the drop is more than one step.
+    function doorSteps(lx, out, width, from = hd, top0 = 0.06) {
+      const g0 = Math.min(Wd.heightAt(...toW(lx, out * (from + 0.3))), Wd.heightAt(...toW(lx, out * (from + 1.2))));
+      const drop = base + top0 - g0;
+      if (drop < 0.22) return;
+      const n = Math.ceil(drop / 0.18), tread = 0.3, len = n * tread, bot = top0 - drop - 0.3;
+      for (let i = 0; i < n; i++) { const tt = top0 - drop * (i + 1) / (n + 1); add(Wd.boxGeo(width, tt - bot, tread + 0.01, 0.6), M.concrete, lx, (tt + bot) / 2, out * (from + tread * (i + 0.5))); }
+      const [ax, az] = toW(lx - width / 2, out * from), [ex, ez] = toW(lx + width / 2, out * (from + len));
+      const axis = Math.abs(Math.cos(theta)) > 0.5 ? 'z' : 'x';
+      const [hx2, hz2] = toW(lx, out * from), [lx2, lz2] = toW(lx, out * (from + len));
+      const dir = (axis === 'x' ? hx2 - lx2 : hz2 - lz2) > 0 ? 1 : -1;
+      c.addCol({ t: 'r', x0: Math.min(ax, ex), x1: Math.max(ax, ex), z0: Math.min(az, ez), z1: Math.max(az, ez), axis, dir, ya: base + top0 - drop * n / (n + 1), yb: base + top0 });
+    }
+    // stair hall strip on the +x side; rooms on the -x side
+    const multi = floors > 1;
+    const hx0 = hw - WT - 2.8, hx1 = hw - WT;       // hall/stair strip
+    const zs = hd - WT - 8.2;                         // stairwell start
+    const zr0 = zs + 1.4, zr1 = zs + 6.8;             // ramp section
+    const xm = hx0 + 1.4;                             // lane divider
+    const frontDoorX = (hx0 + hx1) / 2;
+    const floorMats = [M.floor, M.tile, M.carpet, M.floor];
+    for (let f = 0; f < floors; f++) {
+      const y = f * FH;
+      const fm = floorMats[(r() * floorMats.length) | 0];
+      // floor slab (with the stair hole on upper floors; upper slabs collapse with building!)
+      if (f === 0 || !multi) slab(-hw, hw, -hd, hd, y + 0.06, f === 0 && city ? M.tile : fm, M.concrete, f);
+      else {
+        slab(-hw, hx0, -hd, hd, y + 0.06, fm, M.concrete, f);
+        slab(hx0, hw, -hd, zr0, y + 0.06, fm, M.concrete, f);
+        slab(hx0, hw, zr1, hd, y + 0.06, fm, M.concrete, f);
+        // railing between the two stair lanes
+        add(Wd.boxGeo(0.06, 1.0, zr1 - zr0, 1), M.iron, xm, y + 0.56, (zr0 + zr1) / 2);
+        colBox(xm - 0.05, xm + 0.05, zr0, zr1, y + 0.06, y + 1.06, 'metal');
+      }
+      const inMat = inMats[(r() * 3) | 0];
+      const hole = f > 0 && ruin ? (ruin === 2 ? 0.18 : 0.06) : 0;
+      // exterior walls: front (z=-hd) has the door on the ground floor
+      const doorFront = f === 0 ? [frontDoorX] : [];
+      const frontOps = [...(f === 0 ? [{ a: frontDoorX - 0.6, b: frontDoorX + 0.6, y0: 0, y1: 2.25 }] : []), ...windowsFor(-hw + 0.5, hw - 0.5, doorFront)];
+      if (f === 0 && city && style !== 'clapboard') { // shop front: wide window band
+        frontOps.length = 0; frontOps.push({ a: frontDoorX - 0.6, b: frontDoorX + 0.6, y0: 0, y1: 2.25 }, { a: -hw + 0.8, b: frontDoorX - 1.2, y0: 0.6, y1: 2.5, win: true });
+      }
+      wall('x', -hd + WT / 2, -hw, hw, y, FH, frontOps, outMat, inMat, -1, hole);
+      const backDoor = f === 0 && r() < 0.5 ? -hw + 1.5 + r() * Math.max(0.5, hx0 - (-hw) - 3) : null;
+      const backOps = [...(backDoor != null ? [{ a: backDoor - 0.55, b: backDoor + 0.55, y0: 0, y1: 2.2 }] : []), ...windowsFor(-hw + 0.5, hw - 0.5, backDoor != null ? [backDoor] : [])];
+      wall('x', hd - WT / 2, -hw, hw, y, FH, backOps, outMat, inMat, 1, hole);
+      wall('z', -hw + WT / 2, -hd + WT, hd - WT, y, FH, windowsFor(-hd + 0.5, hd - 0.5, []), outMat, inMat, -1, hole);
+      wall('z', hw - WT / 2, -hd + WT, hd - WT, y, FH, windowsFor(-hd + 0.5, hd - 0.5, multi ? [zs + 1, zs + 3, zs + 5, zs + 7] : []), outMat, inMat, 1, hole);
+      if (f === 0) {
+        const [dx, dz] = toW(frontDoorX, -hd - 1.2); rec.doors.push({ x: dx, z: dz, inside: toW(frontDoorX, -hd + 1.2) });
+        if (backDoor != null) { backDoorG = backDoor; const [ex, ez] = toW(backDoor, hd + 1.2); rec.doors.push({ x: ex, z: ez, inside: toW(backDoor, hd - 1.2) }); }
+      }
+      // rooms on the -x side, split along z. Every door is decided first, so the furniture can keep each doorway
+      // clear and stay out from in front of windows.
+      const rx0 = -hw + WT, rx1 = hx0;
+      const shopFloor = f === 0 && city && style !== 'clapboard';
+      const nRooms = shopFloor ? 1 : 2 + ((r() * 2) | 0);
+      const cuts = [-hd + WT];
+      for (let i = 1; i < nRooms; i++) cuts.push(-hd + WT + (Db - 2 * WT) * (i / nRooms + (r() - 0.5) * 0.12));
+      cuts.push(hd - WT);
+      const partitionOps = [], hallDoor = [], innerDoor = [null];
+      for (let i = 0; i < nRooms; i++) {
+        const z0 = cuts[i], z1 = cuts[i + 1], zc = (z0 + z1) / 2;
+        // doorway into the hall strip, kept off the stair ramps (their side is walled in) so it always opens onto floor
+        let dz = clamp(zc + (r() - 0.5) * (z1 - z0 - 2), z0 + 0.7, z1 - 0.7);
+        if (multi && dz > zs - 0.25 && dz < zr1 + 0.6) dz = zs - 0.8 >= z0 + 0.6 ? Math.min(zs - 0.8, z1 - 0.6) : zr1 + 0.65 <= z1 - 0.55 ? zr1 + 0.65 : null;
+        hallDoor.push(dz);
+        if (dz != null && !shopFloor) partitionOps.push({ a: dz - 0.5, b: dz + 0.5, y0: 0, y1: 2.15 });
+        if (i > 0) {
+          // a door between rooms; always there when this room has no door to the hall
+          const want = dz == null || r() < 0.6, a = clamp((rx0 + rx1) / 2 - 0.5 + (r() - 0.5) * 2, rx0 + 0.3, rx1 - 1.3);
+          innerDoor.push(want ? { a, b: a + 1.0 } : null);
+        }
+      }
+      // windows of this floor in room space, so tall furniture keeps clear of them
+      const sideWins = windowsFor(-hd + 0.5, hd - 0.5, []);
+      for (let i = 0; i < nRooms; i++) {
+        const z0 = cuts[i], z1 = cuts[i + 1];
+        if (i > 0) wall('x', z0, rx0, rx1, y, FH - 0.02, innerDoor[i] ? [{ ...innerDoor[i], y0: 0, y1: 2.15 }] : [], inMat, inMat, 1);
+        // the room's inside faces
+        const fx0 = rx0, fx1 = shopFloor ? rx1 : rx1 - WT / 2, fz0 = i === 0 ? z0 : z0 + WT / 2, fz1 = i === nRooms - 1 ? z1 : z1 - WT / 2;
+        const clear = [], wins = [];
+        if (hallDoor[i] != null) clear.push({ x0: fx1 - 1.1, x1: fx1 + 0.5, z0: hallDoor[i] - 0.65, z1: hallDoor[i] + 0.65 });
+        if (innerDoor[i]) clear.push({ x0: innerDoor[i].a - 0.15, x1: innerDoor[i].b + 0.15, z0: fz0 - 0.5, z1: fz0 + 1.1 });
+        if (innerDoor[i + 1]) clear.push({ x0: innerDoor[i + 1].a - 0.15, x1: innerDoor[i + 1].b + 0.15, z0: fz1 - 1.1, z1: fz1 + 0.5 });
+        if (f === 0 && i === nRooms - 1 && backDoor != null) clear.push({ x0: backDoor - 0.7, x1: backDoor + 0.7, z0: fz1 - 1.2, z1: fz1 + 0.5 });
+        if (shopFloor) clear.push({ x0: frontDoorX - 1.4, x1: frontDoorX + 1.4, z0: fz0 - 0.5, z1: fz0 + 1.6 });
+        for (const w of sideWins) if (w.b > fz0 && w.a < fz1) wins.push({ x0: fx0 - 0.5, x1: fx0 + 0.75, z0: w.a - 0.1, z1: w.b + 0.1 });
+        if (i === 0) for (const w of frontOps) if (w.win) wins.push({ x0: w.a - 0.1, x1: w.b + 0.1, z0: fz0 - 0.5, z1: fz0 + 0.75 });
+        if (i === nRooms - 1) for (const w of backOps) if (w.win) wins.push({ x0: w.a - 0.1, x1: w.b + 0.1, z0: fz1 - 0.75, z1: fz1 + 0.5 });
+        const doorPts = [];
+        if (hallDoor[i] != null && !shopFloor) doorPts.push([hx0, hallDoor[i]]);
+        if (innerDoor[i]) doorPts.push([(innerDoor[i].a + innerDoor[i].b) / 2, z0]);
+        if (innerDoor[i + 1]) doorPts.push([(innerDoor[i + 1].a + innerDoor[i + 1].b) / 2, z1]);
+        furnishRoom(fx0, fx1, fz0, fz1, y + 0.06, f, i, shopFloor, { clear, wins, doorPts });
+      }
+      // partition wall between rooms and the hall (the hall is open to the shop on a city ground floor)
+      if (!(f === 0 && city && style !== 'clapboard')) wall('z', hx0, -hd + WT, hd - WT, y, FH - 0.02, mergeOps(partitionOps), inMat, inMat, 1);
+      // hall: a couple of things against the wall, maybe a light
+      if (r() < 0.5) lootAt(frontDoorX + 0.6, -hd + 1.5 + r() * 2, y + 0.06, 0);
+      if (r() < 0.35) lightAt(frontDoorX, -hd + 2.5, y + FH - 0.3, f);
+      // stairs from this floor to the next
+      if (multi && f < floors - 1) {
+        const even = f % 2 === 0, lane0 = even ? hx0 : xm, lane1 = even ? xm : hx1;
+        const steps = 14, len = zr1 - zr0;
+        for (let s = 0; s < steps; s++) {
+          const t0 = s / steps, top = y + 0.06 + (s + 1) / steps * FH, zz = even ? zr0 + (s + 0.5) * len / steps : zr1 - (s + 0.5) * len / steps;
+          add(Wd.boxGeo(lane1 - lane0, top - y, len / steps + 0.01, 0.6), M.concrete, (lane0 + lane1) / 2, (top + y) / 2, zz);
+          add(Wd.boxGeo(lane1 - lane0, 0.03, len / steps * 0.4, 0.6), M.steel, (lane0 + lane1) / 2, top + 0.01, zz + (even ? -1 : 1) * len / steps * 0.3);
+        }
+        // ramp collider in world space
+        const [lx, lz] = toW((lane0 + lane1) / 2, even ? zr0 : zr1), [hx, hz] = toW((lane0 + lane1) / 2, even ? zr1 : zr0);
+        const [ax, az] = toW(lane0, zr0), [bx2, bz2] = toW(lane1, zr1);
+        const axis = Math.abs(hx - lx) > Math.abs(hz - lz) ? 'x' : 'z';
+        const dir = (axis === 'x' ? hx - lx : hz - lz) > 0 ? 1 : -1;
+        c.addCol({ t: 'r', x0: Math.min(ax, bx2), x1: Math.max(ax, bx2), z0: Math.min(az, bz2), z1: Math.max(az, bz2), axis, dir, ya: base + y + 0.06, yb: base + y + FH + 0.06 });
+        rec.stairs.push({ floor: f, bottom: [lx, lz], top: [hx, hz], y0: base + y, y1: base + y + FH });
+        // a solid block under the lane stops walking into the stair from the side below
+        colBox(lane0, lane1, zr0 + (even ? 0 : len * 0.5), zr1 - (even ? len * 0.5 : 0), y + 0.06, y + 0.06 + FH * 0.5 - 0.2, 'stone');
+      }
+    }
+    // roof (destructible & collapses when supporting walls fail!)
+    const topY = floors * FH;
+    const roofGrp = (Z.Destruct && c.keep) ? new Z.S.Group() : null;
+    if (roofGrp) { roofGrp.position.set(0, topY, 0); g.add(roofGrp); c.keep.push(roofGrp); }
+    const addRoof = (geo, mat, x, y, z, ry = 0) => {
+      if (roofGrp) {
+        const m = new Z.S.Mesh(geo, mat); m.position.set(x, y - topY, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; roofGrp.add(m); return m;
+      }
+      return add(geo, mat, x, y, z, ry);
+    };
+    // Corner architectural pilasters (quoins) + floor-level stringcourse cornice ledges (baked into chunk statics!)
+    {
+      const pilMat = style === 'clapboard' ? M.wood : M.concrete;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        add(Wd.boxGeo(0.24, topY + 0.14, 0.24, 0.7), pilMat, sx * (hw + 0.02), topY * 0.5, sz * (hd + 0.02));
+      }
+      for (let f = 1; f <= floors; f++) {
+        const cy = f * FH;
+        add(Wd.boxGeo(Wb + 0.24, 0.14, 0.14, 0.7), pilMat, 0, cy, -hd - 0.04);
+        add(Wd.boxGeo(Wb + 0.24, 0.14, 0.14, 0.7), pilMat, 0, cy, hd + 0.04);
+        add(Wd.boxGeo(0.14, 0.14, Db + 0.24, 0.7), pilMat, -hw - 0.04, cy, 0);
+        add(Wd.boxGeo(0.14, 0.14, Db + 0.24, 0.7), pilMat, hw + 0.04, cy, 0);
+      }
+    }
+    const roofCols = [];
+    if (S.roof === 'flat') {
+      slab(-hw, hw, -hd, hd, topY + 0.06, M.concrete, M.concrete, floors);
+      for (const [x0, x1, z0, z1] of [[-hw, hw, -hd, -hd + 0.25], [-hw, hw, hd - 0.25, hd], [-hw, -hw + 0.25, -hd, hd], [hw - 0.25, hw, -hd, hd]]) {
+        addRoof(Wd.boxGeo(x1 - x0, 0.8, z1 - z0, 0.5), outMat, (x0 + x1) / 2, topY + 0.46, (z0 + z1) / 2);
+        roofCols.push(colBox(x0, x1, z0, z1, topY + 0.06, topY + 0.88, matName(outMat)));
+      }
+      if (r() < 0.75) {
+        const ax = (r() - 0.5) * (Wb - 3), az = (r() - 0.5) * (Db - 3), ay = r() * 3;
+        addRoof(Wd.boxGeo(1.45, 0.85, 1.05, 1), M.steel, ax, topY + 0.48, az, ay);
+        addRoof(Z.Geo.cylinder(0.32, 0.32, 0.12, 14), M.iron, ax, topY + 0.96, az, ay);
+        addRoof(Wd.boxGeo(0.45, 0.35, 1.1, 1), M.steel, ax + Math.cos(ay) * 0.8, topY + 0.35, az - Math.sin(ay) * 0.8, ay);
+        const [awx, awz] = toW(ax, az);
+        roofCols.push(c.addCol(Wd.makeOBB(awx, awz, 1.5, 1.1, theta + ay, base + topY + 0.06, base + topY + 1.04, 'metal')));
+      }
+      if (city && r() < 0.35) { // water tank on legs
+        const tank = new Z.S.Group(); const body = new Z.S.Mesh(Z.Geo.cylinder(1.1, 1.1, 2, 16), M.wood); body.position.y = 2.4; tank.add(body);
+        const cap = new Z.S.Mesh(Z.Geo.cone(1.2, 0.8, 16), M.roof); cap.position.y = 3.8; tank.add(cap);
+        for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) { const l = new Z.S.Mesh(Z.Geo.cylinder(0.05, 0.05, 1.4, 5), M.iron); l.position.set(a, 0.7, b); tank.add(l); }
+        tank.position.set(-hw + 2, roofGrp ? 0 : topY, hd - 2); tank.traverse(o => { if (o.isMesh) o.castShadow = true; }); (roofGrp || g).add(tank);
+        const [twx, twz] = toW(-hw + 2, hd - 2);
+        roofCols.push(c.addCol({ t: 'c', x: twx, z: twz, r: 1.12, y0: base + topY, y1: base + topY + 4.2, mat: 'wood' }));
+      }
+      if (ruin === 2) for (let i = 0; i < 3; i++) { const rk = Wd.makeRock(r, 0.5 + r() * 0.9); rk.material = M.concrete; rk.position.set((r() - 0.5) * (Wb - 2), 0.1, (r() - 0.5) * (Db - 2)); g.add(rk); }
+    } else {
+      // gable roof with ridge along local z, eaves overhang, and a chimney
+      slab(-hw, hw, -hd, hd, topY + 0.06, M.wood, inMats[0], floors);
+      const rise = Wb * 0.36, slope = Math.hypot(hw + 0.4, rise), ang = Math.atan2(rise, hw + 0.4);
+      for (const s of [-1, 1]) { const rf = addRoof(Wd.boxGeo(slope, 0.1, Db + 0.8, 0.5), M.roof, s * (hw + 0.4) / 2, topY + rise / 2 + 0.15, 0); rf.rotation.z = -s * ang; }
+      const tri = Z.Geo.path(); tri.moveTo(-hw, 0); tri.lineTo(hw, 0); tri.lineTo(0, rise); tri.lineTo(-hw, 0);
+      const tg = Z.Geo.extrude(tri, { depth: WT, bevelEnabled: false });
+      const uv = tg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.45, uv.getY(i) * 0.45);
+      for (const z of [-hd, hd - WT]) addRoof(tg, outMat, 0, topY + 0.06, z);
+      addRoof(Wd.boxGeo(0.7, rise + 1.2, 0.7, 0.5), M.brick, -hw * 0.45, topY + rise * 0.6, hd * 0.3);
+      // porch with posts, solid skirt collider, and a little roof
+      if (r() < 0.7) {
+        const pw = Math.min(Wb - 1, 5), pd = 1.8;
+        add(Wd.boxGeo(pw, 0.12, pd, 0.5), M.wood, frontDoorX - pw / 2 + 1.2, 0.06, -hd - pd / 2);
+        for (const px of [frontDoorX - pw + 1.4, frontDoorX + 1.0]) { add(Wd.boxGeo(0.12, 2.5, 0.12, 1), M.wood, px, 1.25, -hd - pd + 0.1); colBox(px - 0.08, px + 0.08, -hd - pd + 0.02, -hd - pd + 0.18, 0, 2.5, 'wood'); }
+        const pr = add(Wd.boxGeo(pw + 0.3, 0.08, pd + 0.3, 0.5), M.roof, frontDoorX - pw / 2 + 1.2, 2.6, -hd - pd / 2); pr.rotation.x = -0.12;
+        colFloor(frontDoorX - pw + 1.2, frontDoorX + 1.2, -hd - pd, -hd, 0.12);
+        { const sk = base - loG + 0.2; add(Wd.boxGeo(pw - 0.1, sk, pd - 0.1, 0.8), M.wood, frontDoorX - pw / 2 + 1.2, 0.0 - sk / 2, -hd - pd / 2); colBox(frontDoorX - pw + 1.25, frontDoorX + 1.15, -hd - pd + 0.05, -hd, -sk, 0.04, 'wood'); } // skirt down to the ground
+        porch = true; doorSteps(frontDoorX, -1, 1.2, hd + pd, 0.12);
+      }
+    }
+    if (roofGrp) {
+      // Merge parapet walls, HVAC, gables, chimney & water tank by material -> cuts roof draws from ~14 down to 2-3!
+      Wd.mergeGroupByMat(roofGrp);
+      roofGrp.userData.cullRadius = Math.hypot(Wb, Db) * 0.62;
+      const [wx, wz] = toW(0, 0);
+      Z.Destruct.register({
+        kind: 'roof', name: S.roof === 'flat' ? 'Building Roof & Parapet' : 'Gable Roof',
+        mat: S.roof === 'flat' ? 'stone' : 'wood', visualMat: S.roof === 'flat' ? outMat : M.roof,
+        floor: floors, building: rec, x: wx, y: base + topY, z: wz, w: Wb, h: 1.6, d: Db,
+        mesh: roofGrp, cols: roofCols, chunk: c,
+      });
+    }
+    // 60 FPS 3-Tier Building LOD: Single 1-Draw-Call Exterior Facade Shell rendered beyond 42m + casts far cascade shadows!
+    if (Z.Destruct && c.keep) {
+      const lodDens = outMat === M.brick ? 0.5 : outMat === M.concrete ? 0.33 : 0.45;
+      const lodShell = new Z.S.Mesh(Wd.boxGeo(Wb - 0.08, topY, Db - 0.08, lodDens), outMat);
+      lodShell.position.set(0, topY * 0.5, 0);
+      lodShell.castShadow = true;
+      lodShell.receiveShadow = true;
+      lodShell.userData.cullRadius = Math.hypot(Wb, Db, topY) * 0.55;
+      lodShell.userData.lodMin = 41;
+      lodShell.userData.castFarOnly = true;
+      g.add(lodShell);
+      c.keep.push(lodShell);
+    }
+    if (!porch) doorSteps(frontDoorX, -1, 1.4);
+    if (backDoorG != null) doorSteps(backDoorG, 1, 1.3);
+    // shop awning / sign board
+    if (city && style !== 'clapboard') {
+      const aw = add(Wd.boxGeo(Wb - 0.6, 0.06, 1.4, 0.5), r() < 0.5 ? M.fabric : M.fabricB, 0, 2.9, -hd - 0.7); aw.rotation.x = 0.25;
+      add(Wd.boxGeo(Wb * 0.6, 0.7, 0.1, 0.4), M.wood, -hw * 0.2, 3.6, -hd - 0.08);
+    }
+    // fire escape balconies on tall brick buildings (walkable floor + solid outer railing!)
+    if (style === 'brick' && floors >= 3) {
+      for (let f = 1; f < floors; f++) {
+        add(Wd.boxGeo(2.4, 0.06, 1.0, 1), M.iron, -hw - 0.55, f * FH + 0.1, 0, Math.PI / 2);
+        add(Wd.boxGeo(0.04, 1.0, 1.0, 1), M.iron, -hw - 1.05, f * FH + 0.6, 0);
+        colFloor(-hw - 1.05, -hw - 0.05, -1.2, 1.2, f * FH + 0.13);
+        colBox(-hw - 1.08, -hw - 1.01, -1.2, 1.2, f * FH + 0.1, f * FH + 1.1, 'metal');
+      }
+    }
+    // boarded-up windows on some ruined buildings (purely visual)
+    if (ruin) for (let i = 0; i < 4; i++) {
+      const side = r() < 0.5 ? -1 : 1, fx = (r() - 0.5) * (Wb - 2), fy = 1.1 + ((r() * floors) | 0) * FH;
+      const p = add(Wd.boxGeo(1.4, 0.18, 0.04, 1), M.wood, fx, fy + r() * 0.8, side * (hd + 0.03)); p.rotation.z = (r() - 0.5) * 0.4;
+    }
+    // rubble outside a ruined building
+    if (ruin === 2) for (let i = 0; i < 3; i++) {
+      const s = 0.5 + r() * 0.8, rk = Wd.makeRock(r, s); rk.material = outMat === M.brick ? M.brick : M.concrete;
+      const px = (r() - 0.5) * Wb, pz = r() < 0.5 ? -hd - 1.4 - r() : hd + 1.4 + r();
+      rk.position.set(px, -0.1, pz); g.add(rk);
+      const [wx, wz] = toW(px, pz); c.addCol({ t: 'c', x: wx, z: wz, r: rk.userData.col.r * 0.9, y0: base - 0.5, y1: base + rk.userData.col.h - 0.2, mat: 'stone' });
+    }
+    c.statics.add(g);
+    return rec;
+
+    // ---------------------------------------------------------- helpers that close over this building
+    function mergeOps(ops) { return ops.sort((a, b) => a.a - b.a).filter((o, i, arr) => i === 0 || o.a > arr[i - 1].b + 0.05); }
+    function lootAt(lx, lz, y, tier) { const [x, z] = toW(lx, lz); c.loot.push({ x, z, y: base + y, tier }); }
+    function lightAt(lx, lz, y, f) {
+      const [x, z] = toW(lx, lz);
+      add(Z.Geo.sphere(0.08, 8, 6), r() < 0.6 ? M.lampGlass : M.lampOff, lx, y, lz);
+      add(Z.Geo.cylinder(0.005, 0.005, 0.3, 3), M.rubber, lx, y + 0.17, lz);
+      if (r() < 0.6) c.emitters.push({ x, y: base + y - 0.1, z, color: new Z.M.Color(r() < 0.7 ? 0xffb46a : 0xcfe0ff), i: 1.6, d: 9, flick: 0.08, dead: r() < 0.35, always: true });
+    }
+    function colFurn(lx0, lx1, lz0, lz1, y0, h, mat = 'wood') { return colBox(lx0, lx1, lz0, lz1, y0, y0 + h, mat); }
+    function furnishRoom(x0, x1, z0, z1, y, f, idx, shop, keep) {
+      const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      if (w < 1.8 || d < 1.8) return;
+      const kinds = shop ? ['shop'] : f === 0 ? ['living', 'kitchen', 'office', 'living'] : city ? ['office', 'bedroom', 'living', 'storage'] : ['bedroom', 'bedroom', 'bath', 'storage'];
+      const kind = shop ? 'shop' : kinds[(r() * kinds.length) | 0];
+      const room = { x0, x1, z0, z1, y, f, kind, clear: keep.clear, wins: keep.wins, doorPts: keep.doorPts, props: [] };
+      rec.rooms.push(room);
+      const tossed = ruin ? 0.35 : 0.1; // chance a small piece is knocked over
+      const over = (p, q, m = 0) => p.x0 < q.x1 + m && p.x1 > q.x0 - m && p.z0 < q.z1 + m && p.z1 > q.z0 - m;
+      // Place a piece with its real bounds: it sits on the floor, stays inside the room's walls, keeps off every other
+      // piece and out of doorways, and nothing tall stands in front of a window. If the spot is taken it tries the
+      // mirrored spots, and if none works the piece is left out rather than clipped in.
+      const place = (obj, lx, lz, ry, tag) => {
+        obj.rotation.set(0, 0, 0); obj.position.set(0, 0, 0); obj.updateMatrixWorld(true);
+        const tall = _bb.setFromObject(obj).max.y;
+        const tip = tall < 1.2 && r() < tossed ? (r() < 0.5 ? 1 : -1) : 0;
+        for (const [px, pz, pr] of [[lx, lz, ry], [lx, 2 * cz - lz, ry], [2 * cx - lx, lz, ry + Math.PI], [2 * cx - lx, 2 * cz - lz, ry + Math.PI]]) {
+          for (const tp of tip ? [tip, 0] : [0]) {
+            obj.position.set(px, y, pz); obj.rotation.set(0, pr, tp * Math.PI / 2); obj.updateMatrixWorld(true);
+            _bb.setFromObject(obj); obj.position.y += y - _bb.min.y;
+            const fp = { x0: _bb.min.x, x1: _bb.max.x, z0: _bb.min.z, z1: _bb.max.z, h: _bb.max.y - _bb.min.y };
+            if (fp.x0 < x0 + 0.005 || fp.x1 > x1 - 0.005 || fp.z0 < z0 + 0.005 || fp.z1 > z1 - 0.005) continue;
+            if (room.props.some(o => over(o, fp, 0.02)) || keep.clear.some(o => over(o, fp))) continue;
+            if (fp.h > 0.95 && keep.wins.some(o => over(o, fp))) continue;
+            fp.top = y + fp.h; fp.y = y; fp.tag = tag || ''; fp.tipped = !!tp;
+            room.props.push(fp);
+            obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+            const info = FURN_NAMES[tag] || ['Furniture', 'wood', 55];
+            const fCol = colFurn(fp.x0 + 0.02, fp.x1 - 0.02, fp.z0 + 0.02, fp.z1 - 0.02, y, fp.h, info[1]);
+            // Merge each furniture item into 1-2 draw calls + cull beyond 24m + skip outdoor sun shadow pass (huge FPS win while 100% destructible!)
+            if (Z.Destruct && c.keep) {
+              Wd.mergeGroupByMat(obj);
+              obj.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+              obj.userData.cullRadius = Math.max(fp.x1 - fp.x0, fp.z1 - fp.z0, fp.h) * 0.85;
+              obj.userData.cullDist = 24;
+              g.add(obj);
+              c.keep.push(obj);
+              const [fwx, fwz] = toW((fp.x0 + fp.x1) * 0.5, (fp.z0 + fp.z1) * 0.5);
+              Z.Destruct.register({
+                kind: tag === 'crate' ? 'crate' : 'furniture', name: info[0], mat: info[1], hp: info[2],
+                floor: f, building: rec, loadBearing: false,
+                x: fwx, y: base + y, z: fwz, w: fp.x1 - fp.x0, h: fp.h, d: fp.z1 - fp.z0, yaw: theta + pr,
+                mesh: obj, col: fCol, chunk: c,
+              });
+            } else {
+              g.add(obj);
+            }
+            return fp;
+          }
+        }
+        return null;
+      };
+      const lootOn = (fp, dy = 0) => { if (fp) lootAt((fp.x0 + fp.x1) / 2, (fp.z0 + fp.z1) / 2, fp.top + 0.02 + dy, fp.tier || 0); };
+      if (r() < 0.7) { const rug = new Z.S.Mesh(Wd.boxGeo(Math.min(2.4, w - 0.6), 0.015, Math.min(1.6, d - 0.6), 0.6), M.carpet); rug.position.set(cx, y + 0.01, cz); g.add(rug); }
+      if (kind === 'shop') {
+        for (let i = 0; i < 3; i++) { const sx = x0 + 1.2 + i * (w - 2) / 2.5; if (sx > x1 - 0.8) break; const sh = place(shelf(Math.min(2.6, d - 2.2)), sx, cz + 0.5, Math.PI / 2, 'shelf'); if (sh) { sh.tier = 1; lootOn(sh, -0.75); } }
+        const ct = place(counter(), x1 - 0.6, z0 + 1.6, Math.PI / 2, 'counter'); if (ct) { ct.tier = 1; lootOn(ct); }
+      } else if (kind === 'living') {
+        place(sofa(), x0 + 0.47, cz, Math.PI / 2, 'sofa');
+        lootOn(place(table(1.1, 0.7, 0.45), x0 + 1.75, cz, Math.PI / 2, 'table'));
+        if (r() < 0.8) place(tvStand(), x1 - 0.25, cz, -Math.PI / 2, 'tv');
+        if (d > 3.2) place(shelf(1.2), cx, z1 - 0.25, Math.PI, 'shelf');
+        if (r() < 0.6) place(chair(), x0 + 1.75, cz + 1.0, Math.PI, 'chair');
+      } else if (kind === 'kitchen') {
+        const cl = Math.min(2.6, d - 1.4), ct = place(counter(cl), x0 + 0.345, z0 + 0.1 + cl / 2, Math.PI / 2, 'counter');
+        place(fridge(), x0 + 0.38, (ct ? ct.z1 : z0) + 0.42, Math.PI / 2, 'fridge');
+        const tb = place(table(1.2, 0.8, 0.76), cx + 0.4, cz + 0.2, 0, 'table');
+        if (tb) for (const s of [-1, 1]) place(chair(), (tb.x0 + tb.x1) / 2 + s * 0.85, (tb.z0 + tb.z1) / 2, s > 0 ? -Math.PI / 2 : Math.PI / 2, 'chair');
+        lootOn(tb); lootOn(ct);
+      } else if (kind === 'office') {
+        const dk = place(desk(), cx, cz - 0.3, 0, 'desk');
+        if (dk) place(chair(), (dk.x0 + dk.x1) / 2, dk.z1 + 0.28, Math.PI, 'chair');
+        place(cabinet(), x0 + 0.29, z0 + 0.3, Math.PI / 2, 'cabinet');
+        if (d > 3.5) { const d2 = place(desk(), cx, z1 - 0.36, Math.PI, 'desk'); if (d2) place(chair(), (d2.x0 + d2.x1) / 2, d2.z0 - 0.28, 0, 'chair'); }
+        if (dk) { dk.tier = 1; lootOn(dk); }
+      } else if (kind === 'bedroom') {
+        const bd = place(bed(), x0 + 1.07, z0 + 0.1 + 0.76, Math.PI / 2, 'bed');
+        place(cabinet(1.0, 1.9), x1 - 0.29, z1 - 0.6, -Math.PI / 2, 'wardrobe');
+        lootOn(place(table(0.5, 0.4, 0.55), x0 + 0.27, bd ? (bd.z0 < cz ? bd.z1 + 0.25 : bd.z0 - 0.25) : z0 + 0.3, 0, 'nightstand'));
+      } else if (kind === 'bath') {
+        const tub = new Z.S.Group(); const tb = new Z.S.Mesh(Wd.boxGeo(1.6, 0.55, 0.75, 1), M.tile); tb.position.y = 0.28; tub.add(tb);
+        place(tub, x0 + 0.81, z0 + 0.39, 0, 'tub');
+        lootOn(place(cabinet(0.6, 0.85), x1 - 0.29, cz, -Math.PI / 2, 'cabinet'));
+      } else {
+        // storage: crates stacked against the walls, never floating or sunk
+        for (let i = 0; i < 6; i++) {
+          const sz = 0.5 + r() * 0.35, cr = Wd.makeCrate(sz), gg = new Z.S.Group(); cr.position.y = sz / 2; gg.add(cr);
+          const along = r() < 0.5, px = along ? x0 + sz / 2 + 0.02 + r() * 0.2 : x0 + 0.5 + r() * (w - 1), pz = along ? z0 + 0.5 + r() * (d - 1) : (r() < 0.5 ? z0 + sz / 2 + 0.03 : z1 - sz / 2 - 0.03);
+          const fp = place(gg, px, pz, (r() - 0.5) * 0.2, 'crate');
+          if (fp && r() < 0.4 && !(fp.h + sz * 0.9 > 0.95 && keep.wins.some(o => over(o, fp)))) {
+            const s2 = sz * (0.6 + r() * 0.3), c2 = Wd.makeCrate(s2);
+            const cx2 = (fp.x0 + fp.x1) / 2, cz2 = (fp.z0 + fp.z1) / 2;
+            c2.position.set(cx2, fp.top + s2 / 2, cz2); c2.rotation.y = (r() - 0.5) * 0.4; c2.castShadow = false; c2.receiveShadow = true;
+            c2.userData.cullRadius = s2 * 0.9; c2.userData.cullDist = 24;
+            g.add(c2);
+            const c2Col = colFurn(cx2 - s2 * 0.48, cx2 + s2 * 0.48, cz2 - s2 * 0.48, cz2 + s2 * 0.48, fp.top, s2, 'wood');
+            if (Z.Destruct && c.keep) {
+              c.keep.push(c2);
+              const [wx2, wz2] = toW(cx2, cz2);
+              Z.Destruct.register({ kind: 'crate', name: 'Stacked Crate', mat: 'wood', hp: 46, floor: f, building: rec, loadBearing: false, x: wx2, y: base + fp.top, z: wz2, w: s2, h: s2, d: s2, yaw: theta + c2.rotation.y, mesh: c2, col: c2Col, chunk: c });
+            }
+            fp.top += s2; fp.h += s2;
+          }
+          if (i === 0 && fp) { fp.tier = 1; lootOn(fp); }
+        }
+      }
+      if (r() < 0.5) lightAt(cx, cz, y + FH - 0.4, f);
+      // debris and blood stains on the floor
+      if (ruin && r() < 0.6) for (let t = 0; t < 6; t++) {
+        const px = x0 + 0.5 + r() * (w - 1), pz = z0 + 0.5 + r() * (d - 1), fp = { x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45 };
+        if (room.props.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp))) continue;
+        for (let i = 0; i < 5; i++) { const a = r() * 6.28, rr = r() * 0.35, sy = 0.05 + r() * 0.12, m = add(Wd.boxGeo(0.1 + r() * 0.25, sy, 0.1 + r() * 0.2, 1), r() < 0.7 ? M.concrete : inMats[0], px + Math.cos(a) * rr, y + sy / 2 - 0.01, pz + Math.sin(a) * rr, r() * 3); m.userData.debris = true; }
+        fp.h = 0.15; fp.top = y + 0.15; fp.y = y; fp.tag = 'debris'; room.props.push(fp); break;
+      }
+    }
+    // ---------------------------------------------------------- furniture pieces (local, origin on the floor)
+    function grp(parts) { const G = new Z.S.Group(); for (const [geo, mat, x, y, z, rx = 0, ry = 0, rz = 0] of parts) { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); G.add(m); } return G; }
+    function table(w, d, h) { const legs = []; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) legs.push([Wd.boxGeo(0.05, h - 0.04, 0.05, 1), M.wood, a * (w / 2 - 0.06), (h - 0.04) / 2, b * (d / 2 - 0.06)]); return grp([[Wd.boxGeo(w, 0.04, d, 1), M.wood, 0, h - 0.02, 0], ...legs]); }
+    function chair() { const parts = [[Wd.boxGeo(0.42, 0.04, 0.42, 1), M.wood, 0, 0.46, 0], [Wd.boxGeo(0.42, 0.45, 0.04, 1), M.wood, 0, 0.7, -0.19]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Wd.boxGeo(0.035, 0.45, 0.035, 1), M.wood, a * 0.18, 0.22, b * 0.18]); return grp(parts); }
+    function sofa() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(2.0, 0.42, 0.9, 1), m, 0, 0.21, 0], [Wd.boxGeo(2.0, 0.5, 0.2, 1), m, 0, 0.62, -0.35, -0.1], [Wd.boxGeo(0.2, 0.25, 0.9, 1), m, -0.9, 0.52, 0], [Wd.boxGeo(0.2, 0.25, 0.9, 1), m, 0.9, 0.52, 0], [Wd.boxGeo(0.85, 0.12, 0.7, 1), m, -0.45, 0.48, 0.05], [Wd.boxGeo(0.85, 0.12, 0.7, 1), m, 0.45, 0.48, 0.05]]); }
+    function bed() { return grp([[Wd.boxGeo(1.5, 0.3, 2.05, 1), M.wood, 0, 0.15, 0], [Wd.boxGeo(1.45, 0.22, 1.95, 1), M.fabric, 0, 0.41, 0], [Wd.boxGeo(0.6, 0.12, 0.35, 1), M.fabricB, -0.35, 0.58, -0.75], [Wd.boxGeo(1.5, 0.8, 0.06, 1), M.wood, 0, 0.5, -1.02]]); }
+    function shelf(L) { const parts = []; for (let i = 0; i < 4; i++) { parts.push([Wd.boxGeo(L, 0.03, 0.45, 1), M.steel, 0, 0.15 + i * 0.5, 0]); for (let k = 0; k < 3; k++) if (r() < 0.7) parts.push([Wd.boxGeo(0.25 + r() * 0.2, 0.2 + r() * 0.15, 0.25, 1), r() < 0.5 ? M.crate : M.paint, -L / 2 + 0.3 + r() * (L - 0.6), 0.28 + i * 0.5, 0]); } parts.push([Wd.boxGeo(0.04, 1.8, 0.45, 1), M.steel, -L / 2, 0.9, 0], [Wd.boxGeo(0.04, 1.8, 0.45, 1), M.steel, L / 2, 0.9, 0]); return grp(parts); }
+    function counter(L = 2.0) { return grp([[Wd.boxGeo(L, 0.9, 0.6, 1), M.wood, 0, 0.45, 0], [Wd.boxGeo(L + 0.05, 0.05, 0.66, 1), M.tile, 0, 0.93, 0]]); }
+    function fridge() { return grp([[Wd.boxGeo(0.72, 1.8, 0.72, 1), M.steel, 0, 0.9, 0], [Wd.boxGeo(0.03, 0.4, 0.03, 1), M.iron, 0.3, 1.2, 0.37]]); }
+    function tvStand() { return grp([[Wd.boxGeo(1.2, 0.5, 0.45, 1), M.wood, 0, 0.25, 0], [Wd.boxGeo(0.9, 0.55, 0.08, 1), M.glass, 0, 0.8, 0]]); }
+    function desk() { return grp([[Wd.boxGeo(1.4, 0.04, 0.7, 1), M.wood, 0, 0.74, 0], [Wd.boxGeo(0.4, 0.72, 0.66, 1), M.steel, 0.48, 0.36, 0], [Wd.boxGeo(0.04, 0.72, 0.66, 1), M.wood, -0.68, 0.36, 0], [Wd.boxGeo(0.45, 0.32, 0.3, 1), M.rubber, -0.2, 0.92, -0.1]]); }
+    function cabinet(w = 0.5, h = 1.3) { return grp([[Wd.boxGeo(w, h, 0.55, 1), r() < 0.5 ? M.steel : M.wood, 0, h / 2, 0], [Wd.boxGeo(w * 0.9, 0.02, 0.02, 1), M.iron, 0, h * 0.7, 0.28]]); }
+  }
+})();

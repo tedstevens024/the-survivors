@@ -1,0 +1,342 @@
+// Custom physics: knock-over props (barrels topple, then roll), gas cans that burst, bullets with drop and
+// penetration, explosions with falloff that throw props, corpses and the player. No engine, so it stays cheap
+// while the world streams in and out.
+(() => {
+  const Z = window.Z;
+  const { clamp, lerp, damp, rand } = Z;
+  const PH = (Z.Physics = { bodies: [], shots: [] });
+  const G = 9.81;
+  const _v = new Z.M.Vector3(), _a = new Z.M.Vector3(), _q = new Z.M.Quaternion(), UP = new Z.M.Vector3(0, 1, 0);
+
+  // ---------------------------------------------------------------- props
+  let gasMat = null, gasGeo = null, capGeo = null;
+  function makeGasCan() {
+    const W = Z.World;
+    if (!gasMat) {
+      gasMat = new THREE.MeshStandardMaterial({ color: 0x9a1a12, roughness: 0.45, metalness: 0.2, map: W.M.barrelA.map, normalMap: W.M.barrelA.normalMap });
+      gasGeo = Z.Geo.box(0.34, 0.42, 0.2); gasGeo.translate(0, 0.21, 0); gasGeo.userData.shared = true;
+      capGeo = Z.Geo.cylinder(0.03, 0.03, 0.08, 8); capGeo.rotateZ(0.6); capGeo.translate(0.12, 0.46, 0); capGeo.userData.shared = true;
+    }
+    const g = new Z.S.Group();
+    const a = new Z.S.Mesh(gasGeo, gasMat), b = new Z.S.Mesh(capGeo, W.M.iron);
+    a.castShadow = true; g.add(a, b);
+    return g;
+  }
+  PH.populateChunk = (c) => {
+    const W = Z.World;
+    c.bodies = [];
+    for (const d of c.dyn) {
+      const gas = d.kind === 'gascan';
+      const mesh = gas ? makeGasCan() : W.makeBarrel(Z.rng((d.x * 73 + d.z * 31) | 0));
+      const y = W.groundAt(d.x, d.z);
+      const b = {
+        kind: d.kind, mesh, pos: new Z.M.Vector3(d.x, y, d.z), vel: new Z.M.Vector3(), yaw: d.rot,
+        tilt: 0, tiltV: 0, tiltDir: 0, down: false, roll: 0, rollV: 0, h: gas ? 0.42 : 1.22, r: gas ? 0.2 : 0.4,
+        mass: gas ? 8 : 40, hp: gas ? 25 : 1e9, chunk: c, sleep: 0, gone: false,
+      };
+      b.col = W.addCol({ t: 'c', x: d.x, z: d.z, r: b.r, y0: y, y1: y + b.h, mat: 'metal', body: b }, c.cols);
+      mesh.position.copy(b.pos); mesh.rotation.y = b.yaw;
+      W.scene.add(mesh);
+      c.bodies.push(b); PH.bodies.push(b);
+    }
+  };
+  PH.unloadChunk = (c) => {
+    if (!c.bodies) return;
+    for (const b of c.bodies) { Z.World.scene.remove(b.mesh); b.gone = true; }
+    PH.bodies = PH.bodies.filter(b => b.chunk !== c);
+  };
+  // push a prop at a point (world) with an impulse (N*s)
+  PH.impulse = (b, imp, point) => {
+    if (b.gone) return;
+    b.vel.addScaledVector(imp, 1 / b.mass);
+    b.vel.y = Math.min(b.vel.y, 6);
+    const hgt = point ? clamp(point.y - b.pos.y, 0, b.h) : b.h * 0.6;
+    if (!b.down) {
+      // torque from the horizontal part applied above the base tips it over
+      const hor = Math.hypot(imp.x, imp.z);
+      if (hor > 1e-3) {
+        const dir = Math.atan2(imp.x, imp.z);
+        if (b.tilt < 0.02) b.tiltDir = dir; else b.tiltDir += Z.angDiff(b.tiltDir, dir) * 0.3;
+        b.tiltV += hor * hgt / (b.mass * b.h * b.h * 0.4);
+      }
+    } else b.rollV += (imp.x * Math.cos(b.yaw) - imp.z * Math.sin(b.yaw)) / b.mass * 2;
+    b.sleep = 0;
+  };
+  PH.damage = (b, dmg, point) => {
+    if (b.kind !== 'gascan' || b.gone) return;
+    b.hp -= dmg;
+    if (b.hp <= 0) { b.gone = true; Z.World.scene.remove(b.mesh); Z.World.removeCol(b.col); PH.explode(b.pos.clone().add(_v.set(0, 0.3, 0)), 5.5, 260, { fire: true, src: 'gas' }); }
+  };
+
+  const tq = new Z.M.Quaternion(), yq = new Z.M.Quaternion(), ax = new Z.M.Vector3();
+  function updateBodies(dt, P) {
+    const W = Z.World;
+    for (const b of PH.bodies) {
+      if (b.gone) continue;
+      // the player shoves props by walking into them
+      if (P) {
+        const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz);
+        if (d < b.r + 0.45 && Math.abs(P.pos.y - b.pos.y) < 1.2 && d > 1e-3) { const s = Math.hypot(P.vel.x, P.vel.z); if (s > 0.5) PH.impulse(b, _v.set(dx / d * s * 6, 0, dz / d * s * 6), null); }
+      }
+      if (b.sleep > 1.5) continue;
+      // gravity and ground contact
+      const gy = W.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3);
+      b.vel.y -= G * dt;
+      b.pos.addScaledVector(b.vel, dt);
+      if (b.pos.y <= gy) { b.pos.y = gy; if (b.vel.y < -2) { Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.4 : 0.9); } b.vel.y = Math.max(0, -b.vel.y * 0.25); b.vel.x *= Math.pow(b.down ? 0.4 : 0.05, dt); b.vel.z *= Math.pow(b.down ? 0.4 : 0.05, dt); }
+      // tip over: an inverted pendulum that falls once past its balance angle
+      if (!b.down) {
+        const crit = Math.atan2(b.r, b.h * 0.5);
+        if (b.tilt > 0 || b.tiltV > 0) {
+          const acc = b.tilt > crit ? 12 * Math.sin(b.tilt) : -14 * Math.sin(Math.max(0, crit - b.tilt)) * 0.6;
+          b.tiltV += acc * dt; b.tiltV *= Math.pow(0.6, dt);
+          b.tilt += b.tiltV * dt;
+          if (b.tilt <= 0) { b.tilt = 0; b.tiltV = Math.abs(b.tiltV) > 0.4 ? -b.tiltV * 0.3 : 0; }
+          if (b.tilt >= Math.PI / 2) { b.tilt = Math.PI / 2; b.down = true; b.yaw = b.tiltDir + Math.PI / 2; b.rollV = b.tiltV * 0.3 * (Math.random() < 0.5 ? -1 : 1); Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.5 : 1.2); }
+        }
+      } else {
+        // lying: roll along its side, slowing on the ground
+        b.roll += b.rollV * dt / b.r; b.rollV *= Math.pow(0.35, dt);
+        b.pos.x += Math.cos(b.yaw) * b.rollV * dt; b.pos.z -= Math.sin(b.yaw) * b.rollV * dt;
+      }
+      // keep out of walls and other colliders
+      b.col.off = true; const hit = W.pushOut(b.pos, b.r, b.pos.y, b.down ? b.r * 2 : b.h, 0.05); b.col.off = false;
+      if (hit) { b.vel.x *= -0.3; b.vel.z *= -0.3; b.rollV *= -0.4; }
+      // collider follows the body (switches to exact rotated OBB covering full length when knocked over!)
+      W.removeCol(b.col);
+      if (b.down) {
+        const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), hx = b.h * 0.5, hz = b.r;
+        const ex = Math.abs(cos) * hx + Math.abs(sin) * hz, ez = Math.abs(sin) * hx + Math.abs(cos) * hz;
+        b.col.t = 'obb'; b.col.x = b.pos.x; b.col.z = b.pos.z; b.col.hx = hx; b.col.hz = hz; b.col.cos = cos; b.col.sin = sin;
+        b.col.x0 = b.pos.x - ex; b.col.x1 = b.pos.x + ex; b.col.z0 = b.pos.z - ez; b.col.z1 = b.pos.z + ez;
+        b.col.y0 = b.pos.y; b.col.y1 = b.pos.y + b.r * 2;
+      } else {
+        b.col.t = 'c'; b.col.x = b.pos.x; b.col.z = b.pos.z; b.col.r = b.r; b.col.y0 = b.pos.y; b.col.y1 = b.pos.y + b.h;
+      }
+      W.addCol(b.col);
+      // pose (mesh origin is the bottom centre of the prop)
+      if (!b.down) {
+        ax.set(Math.cos(b.tiltDir), 0, -Math.sin(b.tiltDir));
+        tq.setFromAxisAngle(ax, b.tilt); yq.setFromAxisAngle(UP, b.yaw);
+        b.mesh.quaternion.copy(tq).multiply(yq);
+        b.mesh.position.set(b.pos.x, b.pos.y + Math.sin(b.tilt) * b.r, b.pos.z);
+      } else {
+        yq.setFromAxisAngle(UP, b.yaw); tq.setFromAxisAngle(ax.set(0, 0, 1), Math.PI / 2); _q.setFromAxisAngle(ax.set(0, 1, 0), b.roll);
+        b.mesh.quaternion.copy(yq).multiply(tq).multiply(_q);
+        _v.set(0, 1, 0).applyQuaternion(b.mesh.quaternion);
+        b.mesh.position.set(b.pos.x, b.pos.y + b.r, b.pos.z).addScaledVector(_v, -b.h * 0.5);
+      }
+      const moving = b.vel.lengthSq() + b.tiltV * b.tiltV + b.rollV * b.rollV;
+      if (moving < 0.002 && (b.tilt === 0 || b.down)) b.sleep += dt; else b.sleep = 0;
+    }
+  }
+
+  // ---------------------------------------------------------------- explosions
+  PH.explode = (pos, radius, dmg, opts = {}) => {
+    const W = Z.World, game = Z.Game;
+    Z.FX && Z.FX.explosion(pos, radius, opts);
+    Z.Audio && Z.Audio.boom(pos, radius);
+    // zombies
+    if (Z.Zombies) for (const zb of Z.Zombies.list.slice()) {
+      const d = zb.pos.distanceTo(pos); if (d > radius) continue;
+      const k = 1 - d / radius;
+      const imp = _a.subVectors(zb.pos, pos).setY(0).normalize().multiplyScalar(9 * k).setY(5 * k + 2);
+      if (game) game.damageZombie(zb, dmg * (0.3 + k * 0.7), null, opts.src === 'player' ? 'blast' : 'blast', imp.clone().multiplyScalar(1.4), pos);
+      if (opts.fire && zb.alive) zb.burn = Math.max(zb.burn, 3 * k);
+    }
+    // corpses get thrown
+    if (Z.Zombies) for (const rd of Z.Zombies.corpses) { const d = rd.pts[0].p.distanceTo(pos); if (d < radius * 1.2) Z.Zombies.explodeCorpse(rd, _a.subVectors(rd.pts[0].p, pos).normalize().multiplyScalar(8 * (1 - d / (radius * 1.2))).setY(6)); }
+    // props
+    for (const b of PH.bodies) {
+      if (b.gone) continue;
+      const d = b.pos.distanceTo(pos); if (d > radius * 1.3) continue;
+      const k = 1 - d / (radius * 1.3);
+      PH.impulse(b, _a.subVectors(b.pos, pos).normalize().multiplyScalar(b.mass * 9 * k).setY(b.mass * 4 * k), pos);
+      if (b.kind === 'gascan') setTimeout(() => PH.damage(b, 100), 120 + Math.random() * 200);
+    }
+    // Battlefield / 7DTD environment destruction, player base fortifications & vehicle blast damage
+    if (Z.Destruct) Z.Destruct.explode(pos, radius, dmg);
+    if (Z.Base && Z.Base.list) {
+      const srcMul = opts.src === 'player' ? 0.35 : 1.0;
+      const tierRes = [1.15, 0.72, 0.44, 0.24];
+      for (const s of Z.Base.list.slice()) {
+        const d = Math.hypot(s.x - pos.x, s.z - pos.z);
+        if (d > radius * 1.35 || Math.abs((s.y + (s.def.h || 1) * 0.5) - pos.y) > radius + 2.5) continue;
+        const k = clamp(1 - d / (radius * 1.35), 0.15, 1);
+        Z.Base.damage(s, dmg * k * srcMul * (tierRes[s.tier || 0] || 0.7));
+      }
+    }
+    if (Z.Vehicles) {
+      for (const v of Z.Vehicles.list.slice()) {
+        if (!v.alive) continue;
+        const d = v.pos.distanceTo(pos); if (d > radius * 1.4) continue;
+        Z.Vehicles.damage(v, dmg * (1 - d / (radius * 1.4)) * 0.9);
+      }
+    }
+    if (Z.NPCs && Z.NPCs.units) {
+      for (const r of Z.NPCs.units.slice()) {
+        if (!r.alive) continue;
+        const d = r.pos.distanceTo(pos); if (d > radius * 1.3) continue;
+        Z.NPCs.damageUnit(r, dmg * (1 - d / (radius * 1.3)), _a.subVectors(r.pos, pos).normalize(), {
+          head: false, kind: opts.fire ? 'fire' : 'blast', point: r.pos.clone(), G: game, srcFaction: opts.src || 'player',
+        });
+      }
+    }
+    // the player (Upgrade #12 shockwave refraction ring + Upgrade #15 concussion audio ducking!)
+    if (game && game.P && !game.P.dead) {
+      const d = game.P.pos.distanceTo(pos);
+      if (d < radius * 2.6) {
+        const wk = clamp(1 - d / (radius * 2.6), 0.14, 1.0);
+        game.blastWave = Math.max(game.blastWave || 0, wk);
+      }
+      if (d < radius * 1.25 && Z.Audio && Z.Audio.concussion) {
+        Z.Audio.concussion(clamp(1 - d / (radius * 1.25), 0.2, 1.0));
+      }
+      if (d < radius) { const k = 1 - d / radius; game.hurtPlayer(dmg * 0.35 * k * (opts.src === 'player' ? 0.5 : 1), pos, 'blast'); game.P.vel.addScaledVector(_a.subVectors(game.P.pos, pos).normalize(), 7 * k); game.shake(0.8 * k); }
+      else if (d < radius * 4) game.shake(0.3 * (1 - d / (radius * 4)));
+    }
+    if (game) game.noise = Math.max(game.noise || 0, 1);
+    if (Z.Eco && Z.Eco.emitHeat) Z.Eco.emitHeat(pos, Math.max(54, radius * 11), 1.85, 'explosion', opts.src || 'player');
+    else if (Z.Zombies && Z.Zombies.notifySound) Z.Zombies.notifySound(pos, Math.max(45, radius * 10), 1.4);
+  };
+
+  // ---------------------------------------------------------------- bullets: drop, travel time, penetration
+  // A shot is simulated as short segments each frame. It is tested against zombies first, then the world.
+  // Thin materials (wood, glass, plaster, cloth) are shot through with reduced damage; metal and stone stop it.
+  const PEN = { glass: 0.95, wood: 0.55, plaster: 0.6, cloth: 0.85, flesh: 0.6, metal: 0.15, stone: 0, brick: 0, concrete: 0, dirt: 0, asphalt: 0 };
+  PH.PEN = PEN;
+  PH.fire = (o, dir, w, opts = {}) => {
+    PH.shots.push({ pos: o.clone(), vel: dir.clone().multiplyScalar(w.vel), dmg: w.dmg * (opts.dmgMul || 1), pen: w.pen, range: w.range, travelled: 0, hitSet: new Set(), w, tracer: opts.tracer, life: 3, falloff: w.falloff, first: true, kind: w.kind });
+  };
+  const seg = new Z.M.Vector3(), dirN = new Z.M.Vector3(), _from = new Z.M.Vector3(), _hp = new Z.M.Vector3(), _refl = new Z.M.Vector3();
+  const _ricCol = new Z.M.Color(1.0, 0.85, 0.42);
+  function updateShots(dt) {
+    const W = Z.World, game = Z.Game;
+    for (let i = PH.shots.length - 1; i >= 0; i--) {
+      const s = PH.shots[i];
+      s.life -= dt;
+      const sub = s.first ? 2 : 1; s.first = false;
+      let alive = s.life > 0 && s.dmg > 2;
+      for (let k = 0; k < sub && alive; k++) {
+        const h = dt / sub;
+        s.vel.y -= G * h * (s.w.dropMul || 1);
+        seg.copy(s.vel).multiplyScalar(h);
+        let len = seg.length(); if (len < 1e-6) { alive = false; break; }
+        dirN.copy(seg).divideScalar(len);
+        _from.copy(s.pos);
+        // zombies along the segment (can hit several when penetrating)
+        let zt = Infinity, zh = null;
+        if (Z.Zombies) { zh = Z.Zombies.rayHit(_from, dirN, len, s.hitSet); if (zh) zt = zh.t; }
+        let pt = Infinity, ph = null;
+        if (Z.POIs && Z.POIs.rayHit) { ph = Z.POIs.rayHit(_from, dirN, len); if (ph) pt = ph.t; }
+        let nt = Infinity, nh = null;
+        if (Z.NPCs && Z.NPCs.rayHit) { nh = Z.NPCs.rayHit(_from, dirN, len); if (nh) nt = nh.t; }
+        const wh = W.ray(_from, dirN, len);
+        const wt = wh ? wh.t : Infinity;
+        if (nh && nt < zt && nt < pt && nt < wt) {
+          nh.kind = (s.w && s.w.kind === 'fire') ? 'fire' : (nh.region === 'head' ? 'head' : 'bullet');
+          Z.NPCs.damageRaider(nh, s.dmg, dirN, game);
+          alive = false; s.pos.copy(nh.point); break;
+        }
+        if (ph && pt < zt && pt < wt) {
+          Z.POIs.damageTarget(ph, s.dmg, dirN, game);
+          alive = false; s.pos.copy(ph.point); break;
+        }
+        if (zh && zt < wt) {
+          s.hitSet.add(zh.zb);
+          const falloff = s.travelled + zt > s.range ? clamp(1 - (s.travelled + zt - s.range) / (s.range * 1.5), s.w.minFall || 0.35, 1) : 1;
+          game && game.hitZombie(zh, s.dmg * falloff, dirN, s);
+          s.dmg *= (s.pen > 0 ? PEN.flesh * Math.min(1, s.pen) : 0);
+          if (s.pen <= 0) { alive = false; s.pos.addScaledVector(dirN, zt); break; }
+          s.pen -= 0.5;
+          // continue from just past the hit this frame
+          s.pos.addScaledVector(dirN, zt + 0.25); s.travelled += zt + 0.25;
+          k--; if (s.hitSet.size > 6) alive = false; continue;
+        }
+        if (wh) {
+          _hp.copy(_from).addScaledVector(dirN, wt);
+          const mat = wh.mat;
+          if (wh.col && wh.col.body) { const b = wh.col.body; PH.impulse(b, _v.copy(dirN).multiplyScalar(s.w.force || 30), _hp); PH.damage(b, s.dmg, _hp); }
+          if (wh.col && wh.col.destruct && Z.Destruct) Z.Destruct.damage(wh.col.destruct, s.dmg, _hp, dirN, { player: !(s.w && s.w.turret) });
+          if (wh.col && wh.col.vehicle && Z.Vehicles) Z.Vehicles.damage(wh.col.vehicle, s.dmg * 0.55);
+          Z.FX && Z.FX.impact(_hp, wh.normal, mat, s.w);
+          Z.Audio && Z.Audio.impact(_hp, mat);
+          const pm = PEN[mat] != null ? PEN[mat] : 0.3;
+          // True Ballistic Ricochet on shallow grazing angles against steel / concrete / stone / brick
+          const incidence = Math.abs(dirN.dot(wh.normal));
+          if (!s.ricocheted && (mat === 'metal' || mat === 'concrete' || mat === 'stone' || mat === 'brick') && incidence < 0.38 && s.dmg > 14) {
+            s.ricocheted = true;
+            _refl.copy(dirN).addScaledVector(wh.normal, -2 * dirN.dot(wh.normal)).normalize();
+            const spd = s.vel.length() * 0.62;
+            s.vel.copy(_refl).multiplyScalar(spd);
+            s.dmg *= 0.48;
+            s.pos.copy(_hp).addScaledVector(wh.normal, 0.04);
+            s.travelled += wt;
+            s.tracer = true;
+            Z.FX && Z.FX.sparkle && Z.FX.sparkle(_hp, _ricCol, 6);
+            Z.Audio && Z.Audio.ricochet && Z.Audio.ricochet(_hp);
+            continue;
+          }
+          if (s.pen > 0 && pm > 0) {
+            // shoot through: about 25 cm of material, losing energy
+            s.dmg *= pm * Math.min(1, s.pen); s.pen -= 0.6;
+            s.pos.copy(_hp).addScaledVector(dirN, 0.35); s.travelled += wt + 0.35; s.vel.multiplyScalar(0.85);
+            Z.FX && Z.FX.impact(s.pos, _v.copy(dirN), mat, s.w, true);
+            continue;
+          }
+          alive = false; s.pos.copy(_hp); break;
+        }
+        s.pos.add(seg); s.travelled += len;
+        if (s.travelled > s.range * 4) alive = false;
+      }
+      if (s.tracer) Z.FX && Z.FX.tracer(s, alive);
+      if (!alive) PH.shots.splice(i, 1);
+    }
+  }
+
+  // ---------------------------------------------------------------- thrown objects (grenades)
+  PH.throwables = [];
+  PH.throw = (pos, vel, fuse, onBoom) => { const m = new Z.S.Mesh(Z.Geo.sphere(0.06, 10, 8), Z.World.M.iron); m.castShadow = true; Z.World.scene.add(m); PH.throwables.push({ pos: pos.clone(), vel: vel.clone(), fuse, onBoom, m }); };
+  function updateThrown(dt) {
+    const W = Z.World;
+    for (let i = PH.throwables.length - 1; i >= 0; i--) {
+      const t = PH.throwables[i];
+      t.fuse -= dt; t.vel.y -= G * dt;
+      // Continuous ray-swept bounce so fast grenades NEVER tunnel through thin 0.26m walls or stairs!
+      const step = _v.copy(t.vel).multiplyScalar(dt);
+      const len = step.length();
+      if (len > 1e-4) {
+        const dir = _a.copy(step).divideScalar(len);
+        const hit = W.ray(t.pos, dir, len + 0.06);
+        if (hit && hit.t <= len + 0.06) {
+          const hitDist = Math.max(0, hit.t - 0.06);
+          t.pos.addScaledVector(dir, hitDist);
+          const vn = t.vel.dot(hit.normal);
+          if (vn < 0) {
+            const bounce = hit.normal.y > 0.65 ? 0.36 : 0.48;
+            t.vel.addScaledVector(hit.normal, -(1 + bounce) * vn);
+            if (hit.normal.y > 0.65) { t.vel.x *= 0.68; t.vel.z *= 0.68; }
+            else { t.vel.multiplyScalar(0.75); }
+            if (Math.abs(vn) > 1.2) Z.Audio && Z.Audio.thud(t.pos, 0.28);
+          }
+          t.pos.addScaledVector(hit.normal, 0.02);
+        } else {
+          t.pos.add(step);
+        }
+      }
+      const gy = W.groundAt(t.pos.x, t.pos.z, t.pos.y + 0.15);
+      if (t.pos.y < gy + 0.06) {
+        t.pos.y = gy + 0.06;
+        if (t.vel.y < -1) Z.Audio && Z.Audio.thud(t.pos, 0.24);
+        t.vel.y = Math.abs(t.vel.y) * 0.34;
+        t.vel.x *= 0.62; t.vel.z *= 0.62;
+      }
+      if (W.pushOut(t.pos, 0.06, t.pos.y - 0.06, 0.12, 0.0)) { t.vel.x *= -0.35; t.vel.z *= -0.35; }
+      t.m.position.copy(t.pos); t.m.rotation.x += dt * 9;
+      if (t.fuse <= 0) { W.scene.remove(t.m); t.m.geometry.dispose(); PH.throwables.splice(i, 1); t.onBoom(t.pos); }
+    }
+  }
+
+  PH.update = (dt, P) => { updateBodies(dt, P); updateShots(dt); updateThrown(dt); };
+  PH.clear = () => { PH.shots.length = 0; for (const t of PH.throwables) Z.World.scene.remove(t.m); PH.throwables.length = 0; };
+})();
