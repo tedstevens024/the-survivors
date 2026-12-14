@@ -265,7 +265,9 @@
     return (cx - rx * n) === ((rr() * n) | 0) && (cz - rz * n) === ((rr() * n) | 0);
   };
   S.regionPick = regionPick;
-  S.populateChunk = (c, r) => {
+  // A generator: chunk streaming runs it a station at a time (each yield is a point where it may pause until the
+  // next frame). S.populateChunk does the whole chunk in one go.
+  S.populateChunkGen = function* (c, r) {
     const W = Z.World, game = Z.Game;
     const surv = !!(game && game.activeRuleset === 'survival');
     c.stations = [];
@@ -333,6 +335,7 @@
         st.col = W.addCol(W.makeOBB(sl.x, sl.z, dm[0], dm[1], sl.rot, sl.y, sl.y + dm[2], dm[3], { station: st }), c.cols);
       }
       add(st);
+      yield;
     }
     // chalked wall-buys on outside walls of buildings (ARCADE MODE ONLY — zero wall-buys in Survival!)
     if (!surv) {
@@ -345,6 +348,7 @@
         const st = { id: c.key + ':w' + b.key + sp.lx.toFixed(1) + sp.lz.toFixed(1), kind: 'rack', wall: true, def, cost: def.cost, pos: new Z.M.Vector3(px, b.base, pz), r: 2.0 };
         st.mesh = chalkBuy(def, Math.min(1.9, sp.L - 0.08)); st.mesh.position.set(wx, b.base, wz); st.mesh.rotation.y = b.theta + Math.atan2(sp.nx, sp.nz);
         add(st);
+        yield;
       }
     }
     // loot spots (in buildings, sites and around — in Survival Mode, ~28% of indoor/world loot spots spawn physical scavenged World Guns!)
@@ -360,6 +364,7 @@
         const st = { id, kind: 'worldgun', def, broken, ammoFrac, pos: new Z.M.Vector3(L.x, y, L.z), r: 1.7 };
         st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos);
         add(st);
+        yield;
       } else {
         const st = { id, kind: 'loot', pos: new Z.M.Vector3(L.x, y, L.z), tier: L.tier || 0, r: 1.6 };
         st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); st.mesh.rotation.y = r() * 6;
@@ -379,6 +384,7 @@
       b.locked = true; b.lockId = id;
     }
   };
+  S.populateChunk = (c, r) => { const g = S.populateChunkGen(c, r); while (!g.next().done); };
   S.unloadChunk = (c) => {
     if (!c.stations) return;
     for (const st of c.stations) {

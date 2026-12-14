@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 6 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 7 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -92,10 +92,17 @@ To lint: `npx eslint public/js` with a flat config that sets `sourceType: 'scrip
 
 What's left in streaming, biggest first (headless ms, a browser is several times faster): the fenced farm sites (up to 93 ms in one go), the physics setup for a chunk (47), a parking lot, rubble lot or park (47), single rocks (45) and the terrain mesh (40).
 
+**Step 7: farm sites, empty lots and stations build in small steps**
+
+- **The four farm sites** (`AREA.barn`, `graveyard`, `junkyard`, `orchard` in `world.js`) are generators now, pausing after each orchard tree, each junkyard car, the bales, the headstones and the crypt. The parking lot, rubble lot and park in `buildings.js` pause after each car, rock and tree. `Stations.populateChunkGen` pauses after each station, wall-buy and world gun; `Stations.populateChunk` still does a chunk in one go.
+- **Fix:** a chunk that's still being filled in is no longer unloaded halfway (that could leave stations or bodies behind if you moved fast enough); it's unloaded on a later call once its build is done.
+- **Same world:** `tests/layout.cjs` passes against the same hash as before step 6.
+- **Result** (`npm run perf`, three runs of step 6 and step 7 side by side): longest frame 113, 140, 185 ms before and 104, 122, 112 ms after; frames over 100 ms 1, 5, 17 before and 1, 3, 3 after; frames over 50 ms 89, 98, 112 before and 75, 97, 81 after.
+- **Ruled out: caching tree and rock shapes.** Each tree and rock draws its shape from the chunk's random numbers, so reusing shapes would change every later random call and move things in every existing save.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4) and the culling (step 3) can't be seen in the headless tests.
-2. **Split the farm site build and the lots into steps**, the same way as step 6, for the last big streaming stalls.
-3. **Split `game.js`** (about 2,490 lines). The cleanest first cut is the save and load section (about 450 lines), but it reads a lot of the run state, so it needs its own small interface first.
-4. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates). Each tree has its own shape from the chunk's random numbers, so sharing shapes has to keep the same random calls, or `tests/layout.cjs` fails and old saves move.
-5. **Cache gun geometry** (`Guns.build`, up to 33 ms).
+2. **Split `game.js`** (about 2,490 lines). The cleanest first cut is the save and load section (about 450 lines), but it reads a lot of the run state, so it needs its own small interface first.
+3. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates). Each tree has its own shape from the chunk's random numbers, so sharing shapes has to keep the same random calls, or `tests/layout.cjs` fails and old saves move.
+4. **Cache gun geometry** (`Guns.build`, up to 33 ms). Guns don't use the chunk's random numbers, so this one is safe for saves.

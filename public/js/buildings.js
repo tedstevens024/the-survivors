@@ -141,26 +141,26 @@
         c.avoid.push([bx, bz, Math.max(Wb, Db) * 0.72]);
       } else {
         const kind = r();
-        if (kind < 0.4) parkingLot(c, cxL, czL, r);
-        else if (kind < 0.7) rubbleLot(c, cxL, czL, r);
-        else park(c, cxL, czL, r);
+        if (kind < 0.4) yield* parkingLot(c, cxL, czL, r);
+        else if (kind < 0.7) yield* rubbleLot(c, cxL, czL, r);
+        else yield* park(c, cxL, czL, r);
       }
       yield;
     }
   };
   T.buildBlock = (c, inf) => { const g = T.buildBlockGen(c, inf); while (!g.next().done); };
 
-  function parkingLot(c, x, z, r) {
+  function* parkingLot(c, x, z, r) {
     const Wd = W(), M = Wd.M;
     const m = Wd.ribbon(x - 6, z, x + 6, z, 12.5, 0.03, M.asphalt, c.ox, c.oz, 0.18); c.statics.add(m);
     c.cover.push([x - 6.5, x + 6.5, z - 6.3, z + 6.3]);
     for (let i = -2; i <= 2; i++) { const s = Wd.ribbon(x + i * 2.6, z - 5, x + i * 2.6, z - 2, 0.1, 0.045, M.paint, c.ox, c.oz, 1); c.statics.add(s); }
     const n = 1 + ((r() * 3) | 0);
     const stalls = []; for (let k = 0; k < 4; k++) for (const row of [0, 6]) stalls.push([k, row]);
-    for (let i = 0; i < n; i++) { const [k, row] = stalls.splice((r() * stalls.length) | 0, 1)[0]; const px = x + (k - 1.5) * 2.6, pz = z - 3.5 + row; c.addVehicle(px, pz, Math.PI / 2 + (r() - 0.5) * 0.12 + (r() < 0.5 ? Math.PI : 0)); } // one car per stall, parked square
+    for (let i = 0; i < n; i++) { const [k, row] = stalls.splice((r() * stalls.length) | 0, 1)[0]; const px = x + (k - 1.5) * 2.6, pz = z - 3.5 + row; c.addVehicle(px, pz, Math.PI / 2 + (r() - 0.5) * 0.12 + (r() < 0.5 ? Math.PI : 0)); yield; } // one car per stall, parked square
     c.loot.push({ x: x + (r() - 0.5) * 8, z: z + (r() - 0.5) * 8, y: null, tier: 0 });
   }
-  function rubbleLot(c, x, z, r) {
+  function* rubbleLot(c, x, z, r) {
     const Wd = W(), M = Wd.M, g = new Z.S.Group();
     const base = Wd.heightAt(x, z);
     // collapsed building: broken wall stubs, slabs and heaps of debris
@@ -177,6 +177,7 @@
       const s = 0.6 + r() * 1.4, rk = Wd.makeRock(r, s); rk.material = r() < 0.5 ? M.concrete : M.brick;
       const px = (r() - 0.5) * 8, pz = (r() - 0.5) * 8; rk.position.set(px, 0.1, pz); g.add(rk);
       c.addCol({ t: 'c', x: x + px, z: z + pz, r: rk.userData.col.r * 0.9, y0: base - 0.3, y1: base + rk.userData.col.h, mat: 'stone' });
+      yield;
     }
     for (let i = 0; i < 5; i++) { const len = 2 + r() * 2, tilt = r() * 0.45, bar = new Z.S.Mesh(Z.Geo.cylinder(0.02, 0.02, len, 4), M.iron); bar.position.set((r() - 0.5) * 8, 0.3 + len / 2 * Math.sin(tilt) - 0.12, (r() - 0.5) * 8); bar.rotation.set(0, r() * 6, Math.PI / 2 - tilt); g.add(bar); } // rebar lying on or sticking out of the slab, one end buried
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
@@ -184,9 +185,9 @@
     c.cover.push([x - 5.5, x + 5.5, z - 5.5, z + 5.5]);
     c.loot.push({ x: x + (r() - 0.5) * 6, z: z + (r() - 0.5) * 6, y: null, tier: 1 });
   }
-  function park(c, x, z, r) {
+  function* park(c, x, z, r) {
     const Wd = W(), M = Wd.M;
-    for (let i = 0; i < 3; i++) { const px = x + (r() - 0.5) * 9, pz = z + (r() - 0.5) * 9; if (!c.free(px, pz, 1.5)) continue; const t = r() < Wd.theme.pine ? Wd.makePine(r, 6 + r() * 5) : Wd.makeTree(r, 5 + r() * 5); c.addProp(t, px, pz, t.userData.col, -0.2, null, 'tree'); c.avoid.push([px, pz, 1.5]); }
+    for (let i = 0; i < 3; i++) { const px = x + (r() - 0.5) * 9, pz = z + (r() - 0.5) * 9; if (!c.free(px, pz, 1.5)) continue; const t = r() < Wd.theme.pine ? Wd.makePine(r, 6 + r() * 5) : Wd.makeTree(r, 5 + r() * 5); c.addProp(t, px, pz, t.userData.col, -0.2, null, 'tree'); c.avoid.push([px, pz, 1.5]); yield; }
     for (let i = 0; i < 2; i++) {
       const g = new Z.S.Group();
       const seat = new Z.S.Mesh(Wd.boxGeo(1.8, 0.06, 0.45, 1), M.wood); seat.position.y = 0.45; g.add(seat);

@@ -848,7 +848,7 @@ void main(){
     wallBox(cols, H - thick, H + thick, GATE_Z, H, h, mat);
   }
   const AREA = {};
-  AREA.barn = (r) => {
+  AREA.barn = function* (r) {
     const g = new Z.S.Group(), cols = [], M = W.M, H = HALF, WH = 4.8, PEAK = 7.4;
     const add = (geo, mat, x, y, z, ry = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; g.add(m); return m; };
     add(boxGeo(16.3, WH, 0.3, 0.33), M.barn, 0, WH / 2, -H);
@@ -866,6 +866,7 @@ void main(){
     for (let x = -6; x <= 6; x += 4) add(boxGeo(0.22, 0.28, 16, 0.5), M.wood, x, WH - 0.15, 0);
     const floor = new Z.S.Mesh(Z.Geo.plane(15.6, 15.6), M.soil); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.04; g.add(floor);
     for (let i = 0; i < 6; i++) { const b = W.makeBale(r); const x = -H + 1.3 + r() * 3, z = -H + 1.5 + i * 2.4; if (Math.abs(z) < 2) continue; b.position.set(x, 0, z); b.rotation.y = r() * 0.4; g.add(b); cols.push({ t: 'c', x, z, ...b.userData.col }); }
+    yield;
     for (const z of [-4, 4]) { add(boxGeo(5, 1.3, 0.12, 0.5), M.wood, -1.5, 0.65, z); wallBox(cols, -4, 1, z - 0.15, z + 0.15, 1.3); }
     fenceWalls(cols, 0.2, WH, 'wood');
     const lantern = new Z.S.Group(); lantern.position.set(1, WH - 1.1, 0);
@@ -883,7 +884,7 @@ void main(){
       gateLabel: 'Break open the barn door', gateMat: 'wood', inside: 'barn',
     };
   };
-  AREA.graveyard = (r) => {
+  AREA.graveyard = function* (r) {
     const g = new Z.S.Group(), cols = [], M = W.M, H = HALF;
     const postG = Z.Geo.cylinder(0.025, 0.025, 1.7, 5), tipG = Z.Geo.cone(0.05, 0.16, 5);
     const pts = [];
@@ -910,6 +911,7 @@ void main(){
       cols.push({ t: 'c', x, z, r: 0.36, h: 1, mat: 'stone' });
       const mound = new Z.S.Mesh(moundG, M.soil); mound.scale.set(0.45, 0.12, 0.9); mound.position.set(x + 0.9, 0, z); g.add(mound);
     }
+    yield;
     const crypt = new Z.S.Group(); crypt.position.set(-5.2, 0, 0); g.add(crypt);
     const cb = new Z.S.Mesh(boxGeo(3.2, 2.8, 3.6, 0.7), M.rock); cb.position.y = 1.4; crypt.add(cb);
     const roofS = Z.Geo.path(); roofS.moveTo(-2.1, 0); roofS.lineTo(2.1, 0); roofS.lineTo(0, 0.9); roofS.lineTo(-2.1, 0);
@@ -919,6 +921,7 @@ void main(){
     const door = new Z.S.Mesh(boxGeo(0.06, 2, 1.3, 1), M.iron); door.position.set(1.62, 1.0, 0); crypt.add(door);
     crypt.traverse(m => { if (m.isMesh) m.castShadow = true; });
     wallBox(cols, -6.9, -3.35, -1.9, 1.9, 3.6, 'stone');
+    yield;
     const t = W.makeTree(r, 7); t.position.set(2, -0.2, -6); g.add(t); cols.push({ t: 'c', x: 2, z: -6, ...t.userData.col });
     const gate = new Z.S.Group(); gate.position.set(H, 0, 0); g.add(gate);
     const leaves = [];
@@ -937,7 +940,7 @@ void main(){
       gateLabel: 'Cut the chain on the graveyard gate', gateMat: 'metal', inside: 'graveyard',
     };
   };
-  AREA.junkyard = (r) => {
+  AREA.junkyard = function* (r) {
     const g = new Z.S.Group(), cols = [], M = W.M, H = HALF;
     const sheet = (x, z, len, rot) => {
       const n = Math.ceil(len / 1.2);
@@ -957,6 +960,7 @@ void main(){
       const ob = t.userData.obb || { w: 4.4, d: 1.8, offX: 0, h: 1.8 };
       const cc = Math.cos(ry), ss = Math.sin(ry);
       cols.push({ t: 'obb', x: x + ob.offX * cc, z: z - ob.offX * ss, w: ob.w, d: ob.d, yaw: ry, h: ob.h, mat: 'metal' });
+      yield;
     }
     const tyre = Z.Geo.torus(0.38, 0.15, 8, 18); tyre.rotateX(Math.PI / 2);
     for (const [x, z] of [[5, -5.5], [5.8, -4.2], [-6.5, 0.2]]) { const n = 2 + ((r() * 4) | 0); for (let k = 0; k < n; k++) { const m = new Z.S.Mesh(tyre, M.rubber); m.position.set(x + (r() - 0.5) * 0.1, 0.15 + k * 0.3, z + (r() - 0.5) * 0.1); m.castShadow = true; g.add(m); } cols.push({ t: 'c', x, z, r: 0.55, h: 0.3 * n, mat: 'rubber' }); }
@@ -970,7 +974,7 @@ void main(){
       gateLabel: 'Slide open the junkyard gate', gateMat: 'metal', inside: 'junkyard',
     };
   };
-  AREA.orchard = (r) => {
+  AREA.orchard = function* (r) {
     const g = new Z.S.Group(), cols = [], M = W.M, H = HALF;
     const rail = (x, z, len, rot) => {
       for (const y of [0.45, 0.95]) { const m = new Z.S.Mesh(boxGeo(len, 0.12, 0.08, 1), M.wood); m.position.set(x, y, z); m.rotation.set(0, rot, (r() - 0.5) * 0.04); m.castShadow = true; g.add(m); }
@@ -983,6 +987,7 @@ void main(){
     for (let x = -5.5; x <= 3; x += 3.2) for (let z = -5.5; z <= 5.5; z += 3.6) {
       if (r() < 0.15) continue; const tx = x + (r() - 0.5), tz = z + (r() - 0.5);
       const t = W.makeTree(r, 4.2 + r() * 1.8); t.position.set(tx, -0.2, tz); g.add(t); cols.push({ t: 'c', x: tx, z: tz, ...t.userData.col });
+      yield;
     }
     const sc = new Z.S.Group(); sc.position.set(5, 0, -4.5); g.add(sc);
     const pole = new Z.S.Mesh(boxGeo(0.1, 2.4, 0.1, 1), M.wood); pole.position.y = 1.2; sc.add(pole);
@@ -1122,7 +1127,7 @@ void main(){
     c.addCol = addCol;
     // fenced farm site
     if (inf.site) {
-      const s = inf.site, a = AREA[s.type](r);
+      const s = inf.site, a = yield* AREA[s.type](r);
       const lx = s.x - ox, lz = s.z - oz;
       a.group.position.set(lx, s.base, lz); a.group.rotation.y = s.theta; statics.add(a.group);
       const cth = Math.cos(s.theta), sth = Math.sin(s.theta);
@@ -1437,7 +1442,7 @@ void main(){
     W.buildings.push(...c.buildings);
     W.emitters.push(...c.emitters); W.fires.push(...c.fires);
     yield;
-    Z.Stations && Z.Stations.populateChunk(c, rng(hash(cx, cz, SEED) ^ 0x51ed27));
+    if (Z.Stations) yield* Z.Stations.populateChunkGen(c, rng(hash(cx, cz, SEED) ^ 0x51ed27));
     yield;
     Z.Physics && Z.Physics.populateChunk(c);
     return c;
@@ -1451,7 +1456,8 @@ void main(){
   W.stream = (px, pz, budget = 1, sliceMs) => {
     const pcx = Math.round(px / CH), pcz = Math.round(pz / CH);
     if (sliceMs == null) finishJob();
-    for (const [k, c] of W.chunks) if (Math.abs(c.cx - pcx) > LOAD_R + 1 || Math.abs(c.cz - pcz) > LOAD_R + 1) { unloadChunk(c); W.chunks.delete(k); }
+    // a chunk whose build job is still filling it in stays until the job is done; it goes on a later call
+    for (const [k, c] of W.chunks) if ((Math.abs(c.cx - pcx) > LOAD_R + 1 || Math.abs(c.cz - pcz) > LOAD_R + 1) && !(job && job.key === k)) { unloadChunk(c); W.chunks.delete(k); }
     const want = [];
     for (let i = -LOAD_R; i <= LOAD_R; i++) for (let j = -LOAD_R; j <= LOAD_R; j++) { const k = (pcx + i) + ',' + (pcz + j); if (!W.chunks.has(k) && !(job && job.key === k)) want.push([pcx + i, pcz + j, i * i + j * j]); }
     want.sort((a, b) => a[2] - b[2]);
