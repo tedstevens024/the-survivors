@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 15 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -153,7 +153,14 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Interface:** `game.js` adds `keys`, `mouse`, the viewmodel, `surfaceAt` and `tryJump` to `G._in`, and calls the new file's `bindInput` at boot. `kh` (held-key checks for movement) stays in `game.js`. The moved code reads the camera and renderer as `G.camera` and `G.renderer`; with those names put back it is identical to the old section line for line.
 - **New test:** `tests/input.cjs` (in `npm test`) drives the game with real key and mouse events: held keys, the flashlight and laser, crouch, the melee tool, the backpack and pause menus, building mode keys, mouse look, aiming, firing and clearing input. It passed on the code before the split and after it.
 
+**Step 16: the run director and pacing split out of `game.js`**
+
+- **`game_director.js`** (about 260 lines, loaded after `game_input.js`) now holds the spawn mix and spawn spots, screamer calls, game modes and Arcade presets, the pacing phases, day and night, the blood moon, the quiet zone round a base, the attention meter, timed events and bosses. `game.js` went from about 1,860 to about 1,610 lines.
+- **Interface:** the new file adds `director` to `G._in`, and `game.js` calls it each frame. The moved code reads the run as `I.R`; with that name put back it is identical to the old section line for line.
+- **Same play:** with the same seed, zombie positions every 5 seconds over 30 seconds of Survival match the code before the split exactly, and the seeded smoke test's draw counts match.
+- **New test:** `tests/director.cjs` (in `npm test`) checks modes and presets (old saves, clamped sliders), the grace spawn cap, a horde event ending in relief, dusk and the scheduled blood moon, and the quiet zone round a four-piece base. Its output is the same line for line before and after the split.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
-2. **Keep splitting `game.js`** (about 1,860 lines) the same way: the pacing director (modes, day and night, attention) could go next.
+2. **Keep splitting `game.js`** (about 1,610 lines) the same way if it helps: extraction, interaction (hold F) and the weapons section are the biggest pieces left.
