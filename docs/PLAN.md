@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 7 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 8 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -13,7 +13,7 @@ npm install
 npm test
 ```
 
-`npm test` takes about 4 to 5 minutes. First `tests/textures.cjs` checks that textures painted in background workers match the ones painted on the main thread. Then `tests/layout.cjs` checks that seed 11 still builds exactly the same world, in one go and in streaming slices (saves keep only the seed, so a changed layout would move old saves into a different world; `UPDATE_LAYOUT=1` rewrites the expected hash, only for a change meant to move things). Then `tests/smoke.cjs` boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
+`npm test` takes about 4 to 5 minutes. First `tests/textures.cjs` checks that textures painted in background workers match the ones painted on the main thread. Then `tests/layout.cjs` checks that seed 11 still builds exactly the same world, in one go and in streaming slices (saves keep only the seed, so a changed layout would move old saves into a different world; `UPDATE_LAYOUT=1` rewrites the expected hash, only for a change meant to move things). Then `tests/save.cjs` saves a Survival run to a slot, loads it back and checks it matches, then respawns and saves and exits. Then `tests/smoke.cjs` boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
 
 - script errors
 - NaN camera or uniform data
@@ -100,9 +100,15 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Result** (`npm run perf`, three runs of step 6 and step 7 side by side): longest frame 113, 140, 185 ms before and 104, 122, 112 ms after; frames over 100 ms 1, 5, 17 before and 1, 3, 3 after; frames over 50 ms 89, 98, 112 before and 75, 97, 81 after.
 - **Ruled out: caching tree and rock shapes.** Each tree and rock draws its shape from the chunk's random numbers, so reusing shapes would change every later random call and move things in every existing save.
 
+**Step 8: save and load split out of `game.js`**
+
+- **`game_save.js`** (about 260 lines, loaded right after `game.js`) now holds `saveSurvival`, `loadSurvival`, `respawnSurvival` and `exitSurvivalToMenu`. `game.js` went from 2,487 to about 2,240 lines.
+- **Small interface:** `game.js` gives the new file `G._in`, which reads and sets the run (`R`), resets the weapon timers, and passes on six helpers (`recomputeMods`, `applyGunMods`, `initSurvivalQuests`, `refreshTraderStock`, `setupExfils` and the build state). The moved code is otherwise unchanged: with those names put back it is identical to the old section line for line.
+- **New test:** `tests/save.cjs` (in `npm test`). It passed on the code before the split and after it.
+
 ## Next, in order
 
-1. **Check in a real browser** (`npm run dev`): the texture workers (step 4) and the culling (step 3) can't be seen in the headless tests.
-2. **Split `game.js`** (about 2,490 lines). The cleanest first cut is the save and load section (about 450 lines), but it reads a lot of the run state, so it needs its own small interface first.
+1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3) and streaming in small steps (steps 6 and 7) can't be fully seen in the headless tests.
+2. **Keep splitting `game.js`** (about 2,240 lines) the same way: the trader, quests and bounties section (about 180 lines) is next, then building mode.
 3. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates). Each tree has its own shape from the chunk's random numbers, so sharing shapes has to keep the same random calls, or `tests/layout.cjs` fails and old saves move.
 4. **Cache gun geometry** (`Guns.build`, up to 33 ms). Guns don't use the chunk's random numbers, so this one is safe for saves.
