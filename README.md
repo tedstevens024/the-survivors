@@ -11,7 +11,7 @@ Double-click `Start Game.bat` (or run `node launch.cjs`). It starts a zero-depen
 ```bash
 npm install
 npm run dev      # Dev server at http://127.0.0.1:5173/
-npm run check    # Syntax-checks all 36 modules in public/js/
+npm run check    # Syntax-checks all 37 modules in public/js/
 npm run build    # Builds production bundle into dist/
 ```
 
@@ -37,7 +37,7 @@ All 36 engine and gameplay modules live in `public/js/` and are loaded in order 
 | **Base Building & Physics** | `physics.js`, `structural.js`, `base.js`, `vehicles.js`, `heli.js` | True ballistic drop/penetration/ricochet, Valheim material support & collapse solver (`Wood → Stone → Concrete → Steel`), 22 buildable structures & traps (`1–9, 0, -, =, [, ], \, F1–F2, F5–F9`), 3D sagging power cables, drivable vehicles with 1st-person cockpits, trunk storage & roadkill ragdolls |
 | **4-Layer Zombie AI** | `zombie_body.js`, `zombie.js` | Seeded body generation and shared body prototypes (`zombie_body.js`); active Ragdoll + terrain-conforming 2-bone foot IK, locational leg crippling/crawlers, knockdown & push-up recovery, zero-omniscience sensory perception & cover prediction, Utility AI brain, 6 coordinated archetypes (`screamer`, `stalker`, `runner`, `bloater`, `juggernaut`, `spitter`) |
 | **80/15/5 Ecosystem, Factions & Human Nemesis System** | `ecosystem.js`, `nemesis.js`, `npcs.js`, `pois.js` | 80/15/5 Zombies/Wildlife/Humans threat budget, Global Acoustic/Heat field, 5 off-screen migrating hordes, 3-tier human faction reputation (`Hostile Raiders -100`, `Cautious Survivors 0`, `HELIOS Militia -25`), Shadow-of-Mordor Human Nemesis hierarchy (`Grunts → Lieutenants → Warlords`) with persistent memory, 3D bone-attached visual scars/adaptations, Sworn Allies, Blood-Feud betrayals, Nemesis Zombification, and Split Healthy vs. Infected Wildlife with live viral conversion |
-| **Weapons, Progression, Audio & UI** | `weapons.js`, `attach.js`, `progression.js`, `stations.js`, `campaign.js`, `audio.js`, `fx.js`, `map.js`, `settings.js`, `hub.js`, `game.js`, `game_save.js`, `ui.js` | 156 procedural firearms + 5 3D melee tools, 3D interactive weapon mod workbench, 26 crafting recipes, zero-asset procedural Web Audio DSP (3 room-size convolution reverbs + 4-stem adaptive music), `[P]` Tactical World Map & waypoints, `[F4]` Faction & Nemesis Hierarchy Overlay, full Settings & 22-action Keybind Remapper |
+| **Weapons, Progression, Audio & UI** | `weapons.js`, `attach.js`, `progression.js`, `stations.js`, `campaign.js`, `audio.js`, `fx.js`, `map.js`, `settings.js`, `hub.js`, `game.js`, `game_trader.js`, `game_save.js`, `ui.js` | 156 procedural firearms + 5 3D melee tools, 3D interactive weapon mod workbench, 26 crafting recipes, zero-asset procedural Web Audio DSP (3 room-size convolution reverbs + 4-stem adaptive music), `[P]` Tactical World Map & waypoints, `[F4]` Faction & Nemesis Hierarchy Overlay, full Settings & 22-action Keybind Remapper |
 
 ## Key Controls
 - `W A S D` / `Shift` / `Space` / `C` / `Q E`: Move, sprint, jump/vault, crouch/slide, lean

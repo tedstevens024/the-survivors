@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 8 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 9 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -106,9 +106,15 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Small interface:** `game.js` gives the new file `G._in`, which reads and sets the run (`R`), resets the weapon timers, and passes on six helpers (`recomputeMods`, `applyGunMods`, `initSurvivalQuests`, `refreshTraderStock`, `setupExfils` and the build state). The moved code is otherwise unchanged: with those names put back it is identical to the old section line for line.
 - **New test:** `tests/save.cjs` (in `npm test`). It passed on the code before the split and after it.
 
+**Step 9: the trader, quests and bounties split out of `game.js`**
+
+- **`game_trader.js`** (about 180 lines, loaded after `game.js`) now holds the story mission chain, the bounty board, trader stock, buying and selling, and picking up and repairing world guns. `game.js` went from about 2,240 to about 2,075 lines.
+- **Interface:** the new file adds `initSurvivalQuests` and `refreshTraderStock` to `G._in`, where `game.js` and `game_save.js` call them. The moved code is identical to the old section line for line.
+- **New test:** `tests/trader.cjs` (in `npm test`) claims a story mission, takes and claims a bounty, buys and sells at the trader, and picks up and repairs a broken gun. It passed on the code before the split and after it.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3) and streaming in small steps (steps 6 and 7) can't be fully seen in the headless tests.
-2. **Keep splitting `game.js`** (about 2,240 lines) the same way: the trader, quests and bounties section (about 180 lines) is next, then building mode.
+2. **Keep splitting `game.js`** (about 2,075 lines) the same way: building mode is next.
 3. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates). Each tree has its own shape from the chunk's random numbers, so sharing shapes has to keep the same random calls, or `tests/layout.cjs` fails and old saves move.
 4. **Cache gun geometry** (`Guns.build`, up to 33 ms). Guns don't use the chunk's random numbers, so this one is safe for saves.
