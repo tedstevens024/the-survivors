@@ -622,7 +622,8 @@
     mesh.add(bones[B.root]);
     const skeleton = new Z.S.Skeleton(bones, p.skeleton.boneInverses.map(m => m.clone()));
     mesh.bind(skeleton, p.mesh.bindMatrix);
-    mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false;
+    // culled against a widened bind-pose sphere (see engine_gl _inFrustum), so zombies behind you aren't drawn
+    mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = true;
     mesh.userData.sharedGeo = true;
     return { mesh, bones, skeleton, spec: Object.assign({}, p.spec), dims: p.dims, rest: p.rest.map(q => q.clone()), mats: p.mats.map(cl), variant: p };
   }

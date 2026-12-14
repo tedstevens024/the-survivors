@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 and 2 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 3 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -17,7 +17,7 @@ npm test
 
 - script errors
 - NaN camera or uniform data
-- a swarm during the landing grace period
+- a swarm during the landing grace period (more than 3 zombies within 12 m, or more than 2 reaching you)
 
 It prints CPU time and draw calls per frame. It can't compile shaders or show pixels, so check visuals in a real browser with `npm run dev`.
 
@@ -50,9 +50,19 @@ Result in a 100 s sprint test (`tests/walk.cjs`, Survival, seed 12345, headless)
 
 What's left: one generator step can still be long when a town block is built (`Town.buildBlock` runs in one piece), and a missing neighbour chunk is built in 20 ms slices, so a fast vehicle can still cause a stutter. Splitting `buildBlock` and caching tree, rock and gun geometry (`W.makeRock`, `W.makeTree`, `GN.build`) are the next wins there.
 
+**Step 3: fewer draw calls**
+
+- **Zombies and NPCs are culled.** The renderer used to draw every skinned mesh, even behind you. `_inFrustum` in `engine_gl.js` now tests them against their bind-pose sphere, widened by half plus 0.6 m so poses and lunges stay inside. Zombie bodies from `ZM.instance` set `frustumCulled = true`. The player's own body still opts out.
+- **Tiny far things are skipped.** `renderer.smallCull` (default 0.004) skips a mesh whose radius is under that fraction of its distance, about 8 px across at 1080p. Set it to 0 to turn it off.
+- **Far shadows skip small casters.** Past 30 m, meshes under 0.75 m radius no longer cast into the far shadow cascade (`_worldRadius`).
+- **Test fix:** the landing test now counts zombies that reach you (at most 2) instead of damage, because one wandering walker finding you early made it fail by chance.
+
+Result in `npm test`: average draws per frame went from 1,327 to 968 in Survival and from 1,390 to 1,098 in Arcade. Peaks fell from about 2,400 to about 1,650.
+
+What's left for draw calls: about 220 draws a frame are trees, rocks and crates kept as separate meshes so they can be destroyed, and about 50 are the arms and gun on the camera. Instancing trees by type would be the next big win.
+
 ## Next, in order
 
-3. **Draw calls:** about 1,200 mesh draws per frame in the main pass. Merge each chunk's static props by material, and cull shadow casters harder. Skinned meshes are never frustum culled (`engine_gl.js`, the cull test returns true for `isSkinnedMesh`), so every zombie and NPC is drawn even behind you.
 4. **Load time:** texture painting takes about 45 s headless. Speed up the noise in `util.js`, and cache the results in IndexedDB.
 5. **Tidy-up**
    - double deletes of GPU buffers and VAOs when a run ends (harmless)

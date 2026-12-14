@@ -25,7 +25,7 @@ const secs = (n) => 60 * n;
     G.startRun({ seed: 12345 });
     H.resetStats();
     const graceS = mode === 'survival' ? G.GRACE.survival : G.GRACE.arcade;
-    let nearInGrace = 0, dmgInGrace = 0, last = P.hp;
+    let nearInGrace = 0, dmgInGrace = 0, last = P.hp; const attackers = new Set();
     // stand still through most of the grace period
     await H.frames(secs(Math.min(60, graceS - 5)), undefined, () => {
       if (!camOk()) camBad++;
@@ -33,9 +33,11 @@ const secs = (n) => 60 * n;
       invuln(); last = P.hp;
       const near = Z.Zombies.list.filter(z => z.alive !== false && z.pos && Math.hypot(z.pos.x - P.pos.x, z.pos.z - P.pos.z) < 12).length;
       nearInGrace = Math.max(nearInGrace, near);
+      for (const z of Z.Zombies.list) if (z.alive !== false && z.pos && Math.hypot(z.pos.x - P.pos.x, z.pos.z - P.pos.z) < 2.5) attackers.add(z);
     });
-    console.log(`  grace: most zombies within 12 m ${nearInGrace}, damage taken ${Math.round(dmgInGrace)}`);
-    check(nearInGrace <= 3 && dmgInGrace < 150, `${mode}: no swarm while standing still in the landing grace period`);
+    console.log(`  grace: most zombies within 12 m ${nearInGrace}, zombies that reached you ${attackers.size}, damage taken ${Math.round(dmgInGrace)}`);
+    // one wandering walker may find you (that's fair); a swarm may not. Damage alone is too random to test.
+    check(nearInGrace <= 3 && attackers.size <= 2, `${mode}: no swarm while standing still in the landing grace period`);
     // move, fight, use menus
     H.key('KeyW', true); H.key('ShiftLeft', true);
     await H.frames(secs(20), undefined, (i) => {

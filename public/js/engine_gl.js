@@ -987,6 +987,7 @@ void main() {
       this._v3B = new M.Vector3();
       this._v3C = new M.Vector3();
       this._camPos = new M.Vector3();
+      this.smallCull = 0.004; // cull meshes whose radius is under this fraction of their distance (0 turns it off)
       this._camDir = new M.Vector3();
       this._opaque = [];
       this._transparent = [];
@@ -1057,8 +1058,17 @@ void main() {
       setP(20, m[3] - m[2], m[7] - m[6], m[11] - m[10], m[15] - m[14]);
     }
 
+    // world-space bounding radius of a mesh (geometry sphere times its largest scale)
+    _worldRadius(obj) {
+      const geo = obj.geometry; if (!geo) return Infinity;
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      const bs = geo.boundingSphere; if (!bs || !isFinite(bs.radius)) return Infinity;
+      const e = obj.matrixWorld.elements;
+      return bs.radius * Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+    }
+
     _inFrustum(obj) {
-      if (obj.frustumCulled === false || obj.isInstancedMesh || obj.isSkinnedMesh) return true;
+      if (obj.frustumCulled === false || obj.isInstancedMesh) return true;
       const geo = obj.geometry;
       if (!geo) return true;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -1069,7 +1079,12 @@ void main() {
       const sx = Math.hypot(e[0], e[1], e[2]);
       const sy = Math.hypot(e[4], e[5], e[6]);
       const sz = Math.hypot(e[8], e[9], e[10]);
-      const r = bs.radius * Math.max(sx, sy, sz);
+      let r = bs.radius * Math.max(sx, sy, sz);
+      if (obj.isSkinnedMesh) r = r * 1.5 + 0.6; // the bind-pose sphere doesn't follow the pose: leave room for limbs and lunges
+      else if (this.smallCull > 0) { // skip things too small to see from here (under about 8 px across at 1080p)
+        const cp = this._camPos, dx = c.x - cp.x, dy = c.y - cp.y, dz = c.z - cp.z;
+        if (r * r < this.smallCull * this.smallCull * (dx * dx + dy * dy + dz * dz)) return false;
+      }
       const p = this._planes;
       for (let i = 0; i < 24; i += 4) {
         if (p[i] * c.x + p[i + 1] * c.y + p[i + 2] * c.z + p[i + 3] < -r) return false;
@@ -1471,7 +1486,8 @@ void main() {
             const e = o.matrixWorld.elements;
             const dx = e[12] - camPos.x, dz = e[14] - camPos.z, d2 = dx * dx + dz * dz;
             if (!(ud && ud.castFarOnly) && (o.isInstancedMesh || o.frustumCulled === false || d2 < 25 * 25)) castersNear.push(o);
-            if (!o.isSkinnedMesh && !(ud && ud.noFarShadow) && (o.isInstancedMesh || d2 < 86 * 86)) castersFar.push(o);
+            // far cascade: small things past 30 m cast shadows too small to see there
+            if (!o.isSkinnedMesh && !(ud && ud.noFarShadow) && (o.isInstancedMesh || (d2 < 86 * 86 && (d2 < 30 * 30 || this._worldRadius(o) > 0.75)))) castersFar.push(o);
             if (doFlashSh && !(ud && ud.castFarOnly) && d2 < 38 * 38) castersFlash.push(o);
           }
           if (skipMainDraw) return;
