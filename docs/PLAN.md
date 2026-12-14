@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 5 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 6 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -13,14 +13,14 @@ npm install
 npm test
 ```
 
-`npm test` takes about 3 to 4 minutes. First `tests/textures.cjs` checks that textures painted in background workers match the ones painted on the main thread. Then `tests/smoke.cjs` boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
+`npm test` takes about 4 to 5 minutes. First `tests/textures.cjs` checks that textures painted in background workers match the ones painted on the main thread. Then `tests/layout.cjs` checks that seed 11 still builds exactly the same world, in one go and in streaming slices (saves keep only the seed, so a changed layout would move old saves into a different world; `UPDATE_LAYOUT=1` rewrites the expected hash, only for a change meant to move things). Then `tests/smoke.cjs` boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
 
 - script errors
 - NaN camera or uniform data
 - a swarm during the landing grace period (more than 3 zombies within 12 m, or more than 2 reaching you)
 - a GPU buffer or vertex array deleted twice
 
-It prints CPU time and draw calls per frame. It can't compile shaders or show pixels, so check visuals in a real browser with `npm run dev`.
+It prints CPU time and draw calls per frame. `npm run perf` (`tests/perf_walk.cjs`) moves the player in a straight line for 90 s and counts long frames, with chunk streaming given a real clock. It can't compile shaders or show pixels, so check visuals in a real browser with `npm run dev`.
 
 ## Done
 
@@ -82,9 +82,20 @@ What's left: a texture cache (IndexedDB) would make the second load almost insta
 
 To lint: `npx eslint public/js` with a flat config that sets `sourceType: 'script'`, the browser and worker globals, and `Z` and `THREE` as globals.
 
+**Step 6: town blocks build in small steps**
+
+- **Measured first.** Timing each world-building call during a 100 s sprint showed the worst single stall was `Town.buildBlock`: up to 182 ms headless, over 20 ms in 18 of 19 calls. Trees came next (up to 56 ms), then rocks, guns and pines.
+- **`Town.buildBlockGen`** is now a generator that pauses after each lot, after each furnished room, after each floor and before the roof shell, and chunk streaming runs it with `yield*`. It calls the chunk's random number generator in exactly the same order as before, so every seed still builds the same town. `Town.buildBlock` still builds a block in one go.
+- **Found a test blind spot.** The harness's clock stands still within a frame, so streaming's time slices never ran headless: each call built a whole chunk. `tests/walk.cjs` (step 2) ran that way; its numbers still compare runs, but `npm run perf` is now the better streaming test. The harness has `withRealClock` and a `realStreamClock` option for this.
+- **Result** (`npm run perf`, headless, 623 m in a straight line, old and new run side by side): frames over 100 ms went from 20 to 12, and the longest frame from 182 to 153 ms. No neighbouring chunk was ever missing. Another run of the same pair gave 15 to 3, so the runs are noisy, but every run went down.
+- **New tests:** `tests/layout.cjs` (above), whose expected hash came from the code before this step. A deliberate extra random call in a town lot made it fail, as it should.
+
+What's left in streaming, biggest first (headless ms, a browser is several times faster): the fenced farm sites (up to 93 ms in one go), the physics setup for a chunk (47), a parking lot, rubble lot or park (47), single rocks (45) and the terrain mesh (40).
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4) and the culling (step 3) can't be seen in the headless tests.
-2. **Split `game.js`** (about 2,490 lines). The cleanest first cut is the save and load section (about 450 lines), but it reads a lot of the run state, so it needs its own small interface first.
-3. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates).
-4. **Cache tree, rock and gun geometry** and split `Town.buildBlock`, for the last streaming stutters.
+2. **Split the farm site build and the lots into steps**, the same way as step 6, for the last big streaming stalls.
+3. **Split `game.js`** (about 2,490 lines). The cleanest first cut is the save and load section (about 450 lines), but it reads a lot of the run state, so it needs its own small interface first.
+4. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates). Each tree has its own shape from the chunk's random numbers, so sharing shapes has to keep the same random calls, or `tests/layout.cjs` fails and old saves move.
+5. **Cache gun geometry** (`Guns.build`, up to 33 ms).

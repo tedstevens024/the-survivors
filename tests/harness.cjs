@@ -185,8 +185,19 @@ function makeHarness(opts = {}) {
     const src = fs.readFileSync(path.join(JS, f), 'utf8');
     try { w.eval(src + '\n//# sourceURL=' + f); } catch (e) { errors.push('load ' + f + ': ' + e.stack); }
   }
+  // Game time stands still within a frame (performance.now only moves between frames). Code that limits its own work
+  // by the clock, like chunk streaming's time slices, needs a clock that moves: withRealClock lends it one.
+  const withRealClock = (fn) => {
+    const frozen = w.performance.now, f0 = frozen(), t0 = Number(process.hrtime.bigint()) / 1e6;
+    w.performance.now = () => f0 + (Number(process.hrtime.bigint()) / 1e6 - t0);
+    try { return fn(); } finally { w.performance.now = frozen; }
+  };
+  if (opts.realStreamClock && w.Z.World && w.Z.World.stream) {
+    const stream = w.Z.World.stream;
+    w.Z.World.stream = function (...a) { return withRealClock(() => stream.apply(this, a)); };
+  }
   const H = {
-    w, Z: w.Z, errors, consoleErrs, glIssues, glStats, live, audioStats, workerStats,
+    w, Z: w.Z, withRealClock, errors, consoleErrs, glIssues, glStats, live, audioStats, workerStats,
     get now() { return now; },
     async boot() { try { w.eval(inline); } catch (e) { errors.push('inline: ' + e.stack); } for (let i = 0; i < 200 && !(w.Z.Game && w.Z.Game.state === 'title') ; i++) await H.frames(1); },
     runTasks() { const n = tasks.length; for (let i = 0; i < n; i++) { const t = tasks.shift(); try { t(); } catch (e) { errors.push('task: ' + e.stack); } } for (const t of timers.slice()) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.splice(timers.indexOf(t), 1); try { t.cb(...(t.a || [])); } catch (e) { errors.push('timer: ' + e.stack); } } },

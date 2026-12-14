@@ -17,7 +17,8 @@ npm run build    # Builds production bundle into dist/
 
 ### Automated play-test
 ```bash
-npm test         # Checks the texture workers, then boots the game headlessly and plays Survival + Arcade (3 to 4 minutes)
+npm test         # Checks the texture workers and that seeds build the same world, then boots the game headlessly and plays Survival + Arcade (4 to 5 minutes)
+npm run perf     # Walks a straight line for 90 s and counts long frames while the world streams in
 ```
 See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [`docs/REVIEW.md`](docs/REVIEW.md) for the code review.
 

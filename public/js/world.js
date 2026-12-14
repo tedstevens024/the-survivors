@@ -1223,7 +1223,7 @@ void main(){
     yield;
     if (inf.roadEW || inf.roadNS) Z.Town.roads(c, inf, urban);
     yield;
-    if (urban) Z.Town.buildBlock(c, inf);
+    if (urban) yield* Z.Town.buildBlockGen(c, inf);
     yield;
     // Animated Reflective River Strip + Walkable/Drivable Road Bridges wherever this chunk intersects the river!
     const rX0 = W.riverCenterX(oz - CH * 0.5), rX1 = W.riverCenterX(oz), rX2 = W.riverCenterX(oz + CH * 0.5);

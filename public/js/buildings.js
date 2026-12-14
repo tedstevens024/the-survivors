@@ -109,7 +109,9 @@
   };
 
   // ---------------------------------------------------------------- city block: one lot per quadrant
-  T.buildBlock = (c, inf) => {
+  // A generator: each yield is a safe point where chunk streaming may pause until the next frame. The calls to r()
+  // happen in exactly the same order as a one-go build, so a seed always gives the same town.
+  T.buildBlockGen = function* (c, inf) {
     const Wd = W(), r = c.r, ox = c.ox, oz = c.oz, th = Wd.theme;
     c.cover = c.cover || [];
     const city = inf.biome === 'city';
@@ -134,7 +136,7 @@
         let bx = cxL, bz = czL;
         const depthHalf = Db / 2;
         if (faceX) bx = ox + sx * (lx0 + along + depthHalf); else bz = oz + sz * (lx0 + along + depthHalf);
-        const b = building(c, bx, bz, theta, Wb, Db, floors, style, r, city);
+        const b = yield* building(c, bx, bz, theta, Wb, Db, floors, style, r, city);
         c.buildings.push(b);
         c.avoid.push([bx, bz, Math.max(Wb, Db) * 0.72]);
       } else {
@@ -143,8 +145,10 @@
         else if (kind < 0.7) rubbleLot(c, cxL, czL, r);
         else park(c, cxL, czL, r);
       }
+      yield;
     }
   };
+  T.buildBlock = (c, inf) => { const g = T.buildBlockGen(c, inf); while (!g.next().done); };
 
   function parkingLot(c, x, z, r) {
     const Wd = W(), M = Wd.M;
@@ -212,7 +216,7 @@
   const WT = 0.26; // wall thickness
   const _bb = new Z.M.Box3();
 
-  function building(c, bx, bz, theta, Wb, Db, floors, style, r, city) {
+  function* building(c, bx, bz, theta, Wb, Db, floors, style, r, city) {
     const Wd = W(), M = Wd.M, S = STYLE[style], FH = S.FH;
     const g = new Z.S.Group();
     // the ground floor sits above the highest ground under the footprint, so the terrain never pokes through a floor;
@@ -530,6 +534,7 @@
         if (innerDoor[i]) doorPts.push([(innerDoor[i].a + innerDoor[i].b) / 2, z0]);
         if (innerDoor[i + 1]) doorPts.push([(innerDoor[i + 1].a + innerDoor[i + 1].b) / 2, z1]);
         furnishRoom(fx0, fx1, fz0, fz1, y + 0.06, f, i, shopFloor, { clear, wins, doorPts });
+        yield;
       }
       // partition wall between rooms and the hall (the hall is open to the shop on a city ground floor)
       if (!(f === 0 && city && style !== 'clapboard')) wall('z', hx0, -hd + WT, hd - WT, y, FH - 0.02, mergeOps(partitionOps), inMat, inMat, 1);
@@ -555,6 +560,7 @@
         // a solid block under the lane stops walking into the stair from the side below
         colBox(lane0, lane1, zr0 + (even ? 0 : len * 0.5), zr1 - (even ? len * 0.5 : 0), y + 0.06, y + 0.06 + FH * 0.5 - 0.2, 'stone');
       }
+      yield;
     }
     // roof (destructible & collapses when supporting walls fail!)
     const topY = floors * FH;
@@ -637,6 +643,7 @@
         mesh: roofGrp, cols: roofCols, chunk: c,
       });
     }
+    yield;
     // 60 FPS 3-Tier Building LOD: Single 1-Draw-Call Exterior Facade Shell rendered beyond 42m + casts far cascade shadows!
     if (Z.Destruct && c.keep) {
       const lodDens = outMat === M.brick ? 0.5 : outMat === M.concrete ? 0.33 : 0.45;
