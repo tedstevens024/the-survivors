@@ -101,7 +101,7 @@
     Z.Eco && Z.Eco.reset && Z.Eco.reset(); Z.Nemesis && Z.Nemesis.reset && Z.Nemesis.reset();
     if (preview) G.activeRuleset = G.getMode().ruleset || 'survival';
     for (const r of rockets) scene.remove(r.m); rockets.length = 0;
-    W.reset(seed);
+    W.reset(seed); Z.Zombies && Z.Zombies.resetNavCache && Z.Zombies.resetNavCache();
     const th = W.makeTheme(seed); W.applyTheme(th);
     G.theme = th;
     let n = 0; while (W.stream(0, 0, 1) > 0 && n < 40) n++;
@@ -2279,10 +2279,12 @@
   G.step = (dt) => {
     const W = Z.World;
     const t = (G.time = (G.time || 0) + dt);
-    if (G.state === 'title' || (G.state === 'over' && !R)) { titleCam(dt, t); render(dt, t); return; }
+    if (G.state === 'title' || (G.state === 'over' && !R)) { if (Z.Zombies && Z.Zombies.warmOne && !G.warmDone) G.warmDone = !Z.Zombies.warmOne(); titleCam(dt, t); render(dt, t); return; }
     const live = G.state === 'play';
     if (live && R) {
       R.t += dt;
+      // prebuild zombie bodies in small steps so spawns later cost almost nothing
+      if (!G.warmDone && Z.Zombies && Z.Zombies.warmOne && (R.warmT = (R.warmT || 0) - dt) <= 0) { G.warmDone = !Z.Zombies.warmOne(); R.warmT = G.inGrace() ? 0.3 : 1.5; }
       for (const k in R.power) R.power[k] = Math.max(0, R.power[k] - dt);
       R.rushT = Math.max(0, R.rushT - dt);
       G.noise = Math.max(0, G.noise - dt * 1.5);
@@ -2303,7 +2305,7 @@
       if (!inHeli) updateSurvival(dt);
       director(dt);
       updateExtraction(dt);
-      W.stream(P.pos.x, P.pos.z, 1);
+      W.stream(P.pos.x, P.pos.z, 1, 6); // build new ground in slices of about 6 ms a frame
       navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
       Z.Heli && Z.Heli.update(dt, camera, P, G);
       Z.Vehicles && Z.Vehicles.update(dt, keys, G, t);

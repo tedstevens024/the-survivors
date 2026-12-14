@@ -73,7 +73,7 @@
     const g = new Z.S.Group();
     const seed = (Math.random() * 1e9) | 0;
     const rigType = faction === 'militia' ? 'militia' : faction === 'survivors' ? 'ally' : 'raider';
-    const built = Z.Zombies.build(rigType, seed);
+    const built = Z.Zombies.instance ? Z.Zombies.instance(rigType, seed) : Z.Zombies.build(rigType, seed); // shared body, own bones
     const B = Z.Zombies.B;
     g.add(built.mesh);
 

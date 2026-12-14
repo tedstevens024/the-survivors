@@ -1014,6 +1014,7 @@ void main(){
   W.siteState = new Map();
 
   W.reset = (seed) => {
+    finishJob();
     SEED = seed; infoCache.clear();
     for (const c of W.chunks.values()) unloadChunk(c);
     W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear();
@@ -1063,7 +1064,8 @@ void main(){
     } catch (e) { tWorker = null; }
   };
 
-  function buildChunk(cx, cz) {
+  // buildChunk is a generator: each yield is a safe point where streaming can pause until the next frame
+  function* buildChunkGen(cx, cz) {
     if (!tWorker) W.initTerrainWorker();
     const inf = chunkInfo(cx, cz), r = rng(hash(cx, cz, SEED) ^ 0x9e3779b9), th = W.theme;
     const ox = cx * CH, oz = cz * CH;
@@ -1110,6 +1112,7 @@ void main(){
     }
     geo.setAttribute('color', new Z.S.BufferAttribute(col, 3));
     const ground = new Z.S.Mesh(geo, W.M.ground); ground.receiveShadow = true; c.group.add(ground); c.dispose.push(geo);
+    yield;
 
     const statics = new Z.S.Group(); c.group.add(statics);
     const avoid = [];
@@ -1217,8 +1220,11 @@ void main(){
       if (t.userData.burnt && r() < 0.5) { const y = gy + 1.0; c.fires.push(new Z.M.Vector3(x, y, z)); c.emitters.push({ x, y: y + 0.4, z, color: new Z.M.Color(0xff6a20), i: 2.2, d: 12, flick: 0.6 }); }
     };
     c.addVehicle = addVehicle;
+    yield;
     if (inf.roadEW || inf.roadNS) Z.Town.roads(c, inf, urban);
+    yield;
     if (urban) Z.Town.buildBlock(c, inf);
+    yield;
     // Animated Reflective River Strip + Walkable/Drivable Road Bridges wherever this chunk intersects the river!
     const rX0 = W.riverCenterX(oz - CH * 0.5), rX1 = W.riverCenterX(oz), rX2 = W.riverCenterX(oz + CH * 0.5);
     const rMinX = Math.min(rX0, rX1, rX2) - 12, rMaxX = Math.max(rX0, rX1, rX2) + 12;
@@ -1279,6 +1285,7 @@ void main(){
         addCol({ t: 'r', x0: rX1 + bLen * 0.5, x1: rX1 + bLen * 0.5 + 4.0, z0: oz - bWid * 0.5, z1: oz + bWid * 0.5, axis: 'x', dir: -1, ya: bankR, yb: deckY, mat: 'concrete' });
       }
     }
+    yield;
     // Guarantee 1 operational vehicle AND 1 broken repairable vehicle near starting chunk (0,0)
     if (cx === 0 && cz === 0 && Z.Vehicles) {
       const p1 = spot(3.6, 50); if (p1) addVehicle(p1[0], p1[1], r() * 6.28, 'drivable');
@@ -1301,7 +1308,9 @@ void main(){
       const pine = r() < th.pine;
       const t = pine ? W.makePine(r, 7 + r() * 8) : W.makeTree(r, 5 + r() * 6);
       addProp(t, p[0], p[1], t.userData.col, -0.2, null, 'tree');
+      yield;
     }
+    yield;
     if (!urban) {
       if (r() < 0.5) { const p = spot(1.5); if (p) { const b = W.makeBarrel(r); addProp(b, p[0], p[1], b.userData.col); const y = heightAt(p[0], p[1]) + 1.25; const coal = new Z.S.Mesh(Z.Geo.circle(0.36, 14), W.M.ember); coal.rotation.x = -Math.PI / 2; coal.position.set(p[0] - ox, y - 0.06, p[1] - oz); c.group.add(coal); c.dispose.push(coal.geometry); c.fires.push(new Z.M.Vector3(p[0], y, p[1])); c.emitters.push({ x: p[0], y: y + 0.5, z: p[1], color: new Z.M.Color(0xff7a2a), i: 2.6, d: 15, flick: 0.5 }); } }
       if (r() < 0.35 || (cx === 0 && cz === 0)) { const p = spot(1); if (p) { const lp = new Z.S.Group(); const pole = new Z.S.Mesh(boxGeo(0.16, 4.2, 0.16, 1), W.M.wood); pole.position.y = 2.1; lp.add(pole); const armm = new Z.S.Mesh(boxGeo(0.9, 0.1, 0.1, 1), W.M.wood); armm.position.set(0.4, 4.0, 0); lp.add(armm); const shade = new Z.S.Mesh(Z.Geo.cone(0.32, 0.22, 16, 1, true), W.M.iron); shade.position.set(0.8, 3.8, 0); lp.add(shade); const bulb = new Z.S.Mesh(Z.Geo.sphere(0.09, 10, 8), W.M.lampGlass); bulb.position.set(0.8, 3.7, 0); lp.add(bulb); lp.traverse(m => { if (m.isMesh) m.castShadow = true; }); W.mergeGroupByMat(lp); const em = { x: p[0] + 0.8, y: heightAt(p[0], p[1]) + 3.55, z: p[1], color: new Z.M.Color(0xffb066), i: 2.0, d: 18, flick: 0.04 }; c.emitters.push(em); addProp(lp, p[0], p[1], { r: 0.2, h: 4.2, mat: 'wood' }, 0, null, { kind: 'lamp', name: 'Wooden Lamp Post', emitter: em }); } }
@@ -1334,7 +1343,7 @@ void main(){
       }
       for (let i = 0, n = (r() * 4) | 0; i < n; i++) { const p = spot(1.4); if (!p) continue; const b = W.makeBale(r); b.rotation.y = r() * 6; addProp(b, p[0], p[1], b.userData.col, 0, null, 'bale'); }
     }
-    for (let i = 0, n = 1 + ((r() * (urban ? 2 : 5)) | 0); i < n; i++) { const p = spot(1.4); if (!p) continue; const m = W.makeRock(r, 0.4 + r() * 1.1); addProp(m, p[0], p[1], m.userData.col, 0, null, 'rock'); }
+    for (let i = 0, n = 1 + ((r() * (urban ? 2 : 5)) | 0); i < n; i++) { const p = spot(1.4); if (!p) continue; const m = W.makeRock(r, 0.4 + r() * 1.1); addProp(m, p[0], p[1], m.userData.col, 0, null, 'rock'); yield; }
     // Scatter realistic woodland ferns, bushes & field stones (baked into static chunk geometry = zero extra draw calls!)
     const nShrubs = Math.round((urban ? 3 : 10) + woods * 18);
     for (let i = 0; i < nShrubs; i++) {
@@ -1344,10 +1353,12 @@ void main(){
       sh.position.set(sx - ox, heightAt(sx, sz) - 0.04, sz - oz);
       sh.rotation.y = r() * 6.28;
       statics.add(sh);
+      if (i % 6 === 5) yield;
     }
     // dynamic props (barrels you can knock over) are registered with the physics module
     if (Z.Physics) for (let i = 0, n = (r() * (urban ? 4 : 3)) | 0; i < n; i++) { const p = spot(0.8); if (p) c.dyn.push({ kind: r() < 0.25 ? 'gascan' : 'barrel', x: p[0], z: p[1], rot: r() * 6 }); }
 
+    yield;
     // bake statics into per-material meshes (gates stay live)
     statics.updateMatrixWorld(true);
     c.group.updateMatrixWorld(true);
@@ -1364,6 +1375,7 @@ void main(){
     c.group.userData.cullRadius = 46;
     c.group.userData.cullY = 8;
 
+    yield;
     // grass
     const gN = Math.round(Z.quality.grass * (urban ? 350 : 900 - woods * 300) * (1 - th.snow * 0.6));
     if (gN > 0) {
@@ -1412,27 +1424,53 @@ void main(){
     W.fires = W.fires.filter(f => !c.fires.includes(f));
   }
 
-  W.stream = (px, pz, budget = 1) => {
+  function buildChunk(cx, cz) { const g = buildChunkGen(cx, cz); let r; while (!(r = g.next()).done); return r.value; }
+  // one chunk being built across frames (see W.stream's sliceMs)
+  let job = null;
+  function* chunkJob(cx, cz) {
+    const c = yield* buildChunkGen(cx, cz);
+    W.chunks.set(c.key, c); W.scene.add(c.group);
+    yield;
+    Z.POIs && Z.POIs.populateChunk && Z.POIs.populateChunk(c);
+    yield;
+    Z.NPCs && Z.NPCs.populateChunk && Z.NPCs.populateChunk(c);
+    if (c.site) W.sites.push(c.site);
+    W.buildings.push(...c.buildings);
+    W.emitters.push(...c.emitters); W.fires.push(...c.fires);
+    yield;
+    Z.Stations && Z.Stations.populateChunk(c, rng(hash(cx, cz, SEED) ^ 0x51ed27));
+    yield;
+    Z.Physics && Z.Physics.populateChunk(c);
+    return c;
+  }
+  const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const finishJob = () => { if (!job) return; const g = job.gen; job = null; while (!g.next().done); };
+  W.chunkJobKey = () => (job ? job.key : null);
+  // Loads chunks around (px, pz), nearest first, at most `budget` per call. Without sliceMs each chunk is built
+  // in one go (used while loading). With sliceMs a chunk is built in small steps and the call returns once it
+  // has used about that many milliseconds, so walking into new ground never freezes a frame for long.
+  W.stream = (px, pz, budget = 1, sliceMs) => {
     const pcx = Math.round(px / CH), pcz = Math.round(pz / CH);
+    if (sliceMs == null) finishJob();
     for (const [k, c] of W.chunks) if (Math.abs(c.cx - pcx) > LOAD_R + 1 || Math.abs(c.cz - pcz) > LOAD_R + 1) { unloadChunk(c); W.chunks.delete(k); }
     const want = [];
-    for (let i = -LOAD_R; i <= LOAD_R; i++) for (let j = -LOAD_R; j <= LOAD_R; j++) { const k = (pcx + i) + ',' + (pcz + j); if (!W.chunks.has(k)) want.push([pcx + i, pcz + j, i * i + j * j]); }
+    for (let i = -LOAD_R; i <= LOAD_R; i++) for (let j = -LOAD_R; j <= LOAD_R; j++) { const k = (pcx + i) + ',' + (pcz + j); if (!W.chunks.has(k) && !(job && job.key === k)) want.push([pcx + i, pcz + j, i * i + j * j]); }
     want.sort((a, b) => a[2] - b[2]);
-    let built = 0;
-    for (const [cx, cz] of want) {
-      if (built >= budget) break;
-      const c = buildChunk(cx, cz);
-      W.chunks.set(c.key, c); W.scene.add(c.group);
-      Z.POIs && Z.POIs.populateChunk && Z.POIs.populateChunk(c);
-      Z.NPCs && Z.NPCs.populateChunk && Z.NPCs.populateChunk(c);
-      if (c.site) W.sites.push(c.site);
-      W.buildings.push(...c.buildings);
-      W.emitters.push(...c.emitters); W.fires.push(...c.fires);
-      Z.Stations && Z.Stations.populateChunk(c, rng(hash(cx, cz, SEED) ^ 0x51ed27));
-      Z.Physics && Z.Physics.populateChunk(c);
-      built++;
+    const t0 = nowMs();
+    let built = 0, next = 0;
+    while (built < budget) {
+      if (!job) { if (next >= want.length) break; const [cx, cz] = want[next++]; job = { key: cx + ',' + cz, cx, cz, gen: chunkJob(cx, cz) }; }
+      // the chunk you stand in is never left half built; its neighbours and a backlog get bigger slices
+      const ring = Math.max(Math.abs(job.cx - pcx), Math.abs(job.cz - pcz));
+      if (sliceMs == null || ring === 0) { finishJob(); built++; continue; }
+      const slice = ring === 1 ? Math.max(sliceMs, 20) : want.length - next > 2 ? sliceMs * 1.5 : sliceMs;
+      let done = false;
+      do { done = job.gen.next().done; } while (!done && nowMs() - t0 < slice);
+      if (!done) break;
+      job = null; built++;
+      if (nowMs() - t0 >= slice) break;
     }
-    return want.length - built;
+    return want.length - next + (job ? 1 : 0);
   };
   W.chunkAt = (x, z) => W.chunks.get(Math.round(x / CH) + ',' + Math.round(z / CH));
   W.isLoaded = (x, z) => !!W.chunkAt(x, z);

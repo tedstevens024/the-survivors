@@ -596,6 +596,45 @@
     return { mesh, bones, skeleton, spec: s, dims: { legLen, thighL, shinL, uaL, faL, spineL, chestL, H, hs }, rest, mats: [skinMat, topMat, botMat] };
   }
   ZM.build = buildZombie;
+
+  // ---- shared body prototypes: building a body (sculpt + paint + merge) costs 50-100 ms, so each
+  // type keeps a few prebuilt bodies and every spawn reuses one: its own bones, skeleton and materials,
+  // the prototype's geometry. The cache fills lazily, and warmOne() fills it during quiet frames.
+  const VARIANTS = 8;
+  const _protos = new Map();
+  const protoSeed = (v) => 7919 * (v + 1) + 13;
+  function protoFor(type, v) {
+    const key = type + ':' + v;
+    let p = _protos.get(key);
+    if (!p) { p = buildZombie(type, protoSeed(v)); _protos.set(key, p); }
+    return p;
+  }
+  function instanceOf(p) {
+    const bones = p.bones.map(() => new Z.S.Bone());
+    p.bones.forEach((pb, i) => {
+      const b = bones[i]; b.position.copy(pb.position); b.quaternion.copy(pb.quaternion); b.scale.copy(pb.scale);
+      const pi = p.bones.indexOf(pb.parent); if (pi >= 0) bones[pi].add(b);
+    });
+    const cloned = new Map();
+    const cl = (m) => { if (!m || m === eyeMat) return m; let c = cloned.get(m); if (!c) { c = m.clone(); cloned.set(m, c); } return c; };
+    const mats = Array.isArray(p.mesh.material) ? p.mesh.material.map(cl) : cl(p.mesh.material);
+    const mesh = new Z.S.SkinnedMesh(p.mesh.geometry, mats);
+    mesh.add(bones[B.root]);
+    const skeleton = new Z.S.Skeleton(bones, p.skeleton.boneInverses.map(m => m.clone()));
+    mesh.bind(skeleton, p.mesh.bindMatrix);
+    mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false;
+    mesh.userData.sharedGeo = true;
+    return { mesh, bones, skeleton, spec: Object.assign({}, p.spec), dims: p.dims, rest: p.rest.map(q => q.clone()), mats: p.mats.map(cl), variant: p };
+  }
+  ZM.instance = (type, seed) => instanceOf(protoFor(type, ((seed >>> 0) % VARIANTS)));
+  // build one missing prototype for the most common types; call when a frame has room to spare
+  const WARM = ['walker', 'runner', 'crawler', 'screamer', 'spitter', 'stalker', 'bloater', 'climber', 'brute', 'raider', 'ally', 'militia'];
+  ZM.warmOne = () => {
+    for (let v = 0; v < VARIANTS; v++) for (const type of WARM) if (!_protos.has(type + ':' + v)) { protoFor(type, v); return true; }
+    return false;
+  };
+  ZM.protoCount = () => _protos.size;
+  ZM.isShared = (geo) => { for (const p of _protos.values()) if (p.mesh.geometry === geo) return true; return false; };
   ZM.SKIN_TONES = SKIN_TONES; ZM.TOPS = TOPS; ZM.BOTTOMS = BOTTOMS;
 
   // ---------------------------------------------------------------- types (Full Grounded Infected Ecosystem)
@@ -620,6 +659,15 @@
   const NAV = { size: 96, cell: 1, ox: 0, oz: 0, dist: null, blocked: null, dir: null, t: 0, upper: null };
   ZM.NAV = NAV;
   ZM.invalidateNav = () => { NAV.t = 0; };
+  // terrain height at a nav cell's centre, cached in a world-anchored ring (terrain never changes, and the
+  // noise behind heightAt is the slow part of rebuilding the nav field)
+  const HC = 128, hcVal = new Float32Array(HC * HC), hcKey = new Int32Array(HC * HC).fill(0x7fffffff);
+  function navHeight(x, z) {
+    const k = ((x & (HC - 1)) + (z & (HC - 1)) * HC), key = (x & 0xffff) | ((z & 0xffff) << 16);
+    if (hcKey[k] === key) return hcVal[k];
+    const h = Z.World.heightAt(x + 0.5, z + 0.5); hcKey[k] = key; hcVal[k] = h; return h;
+  }
+  ZM.resetNavCache = () => hcKey.fill(0x7fffffff);
   function rasterize(field, ox, oz, layerY, inBuilding) {
     const S = NAV.size, blocked = field.blocked;
     blocked.fill(0);
@@ -642,7 +690,7 @@
           const lx = dx * c.cos - dz * c.sin, lz = dx * c.sin + dz * c.cos;
           if (Math.abs(lx) > c.hx + pad + 0.35 || Math.abs(lz) > c.hz + pad + 0.35) continue;
         }
-        const ly = layerY == null ? W.heightAt(cx, cz) : layerY;
+        const ly = layerY == null ? navHeight(ox + i, oz + j) : layerY;
         if (c.y1 < ly + 0.35 || c.y0 > ly + 1.7) continue;
         blocked[i + j * S] = 1;
       }
@@ -983,7 +1031,7 @@
   ZM.spawn = (type, x, z, opts = {}) => {
     const W = Z.World, seed = (Math.random() * 1e9) | 0;
     const t = TYPES[type] || TYPES.walker;
-    const z0 = buildZombie(type, seed);
+    const z0 = ZM.instance(type, seed);
     const role = opts.role || assignRole(type);
     const bldg = W && W.buildingAt ? W.buildingAt(x, z) : null;
     const perched = type === 'stalker' && (!!opts.perch || !!bldg) && !opts.rise;
@@ -1870,8 +1918,8 @@
 
   ZM.remove = (zb, idx) => {
     ZM.scene.remove(zb.mesh);
-    if (Z.disposeObj) Z.disposeObj(zb.mesh);
-    else { zb.mesh.geometry.dispose(); if (zb.mesh.skeleton) zb.mesh.skeleton.dispose(); }
+    if (!zb.mesh.userData.sharedGeo) zb.mesh.geometry.dispose();
+    if (zb.mesh.skeleton) zb.mesh.skeleton.dispose();
     zb.mats.forEach(m => m.dispose());
     zb.alive = false; zb.pendingAtk = null;
     const i = idx != null ? idx : ZM.list.indexOf(zb); if (i >= 0) ZM.list.splice(i, 1);
@@ -1999,7 +2047,7 @@
     return rd;
   };
   function disposeCorpse(c) {
-    ZM.scene.remove(c.mesh); c.mesh.geometry.dispose(); c.zb.mats.forEach(m => m.dispose()); if (c.mesh.skeleton) c.mesh.skeleton.dispose();
+    ZM.scene.remove(c.mesh); if (!c.mesh.userData.sharedGeo) c.mesh.geometry.dispose(); c.zb.mats.forEach(m => m.dispose()); if (c.mesh.skeleton) c.mesh.skeleton.dispose();
     const i = ZM.corpses.indexOf(c); if (i >= 0) ZM.corpses.splice(i, 1);
   }
   ZM.explodeCorpse = (rd, impulse) => { for (const q of rd.pts) { q.o.addScaledVector(impulse, -1 / 60 * (0.6 + Math.random())); } rd.sleep = 0; };
