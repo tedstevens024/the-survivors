@@ -547,7 +547,7 @@
   function pauseMenu() {
     openModal('pause', box => {
       G.state = 'paused';
-      el('h1', 'logo small', 'HOLD THE YARD', box);
+      el('h1', 'logo small', 'THE SURVIVORS', box);
       const R = G.run;
       const surv = G.isSurvival && G.isSurvival();
       el('p', 'sub', surv
@@ -924,7 +924,7 @@
     const s = sv();
     hub.innerHTML = '';
     const top = el('div', 'hub-top', null, hub);
-    el('div', 'logo', 'HOLD THE YARD', top);
+    el('div', 'logo', 'THE SURVIVORS', top);
     const nav = el('div', 'hub-nav', null, top);
     for (const [id, name] of TABS) { const b = el('button', id === hubTab ? 'on' : '', name, nav); b.onclick = () => { click(); hubTab = id; drawHub(); }; }
     el('div', 'hub-wallet', `<span>SCRAP</span><b>${s.scrap.toLocaleString()}</b>`, top);

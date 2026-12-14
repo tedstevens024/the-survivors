@@ -1,5 +1,5 @@
 'use strict';
-// Zero-dependency standalone local launcher for Hold the Yard (Raw WebGL2 PBR Engine)
+// Zero-dependency standalone local launcher for The Survivors (Raw WebGL2 PBR Engine)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -80,7 +80,7 @@ function startServer(port) {
     const url = `http://127.0.0.1:${port}/`;
     console.log('');
     console.log('  ======================================================');
-    console.log('    HOLD THE YARD — Custom Raw WebGL2 PBR Engine');
+    console.log('    THE SURVIVORS — Custom Raw WebGL2 PBR Engine');
     console.log('  ======================================================');
     console.log(`    Game URL : ${url}`);
     console.log(`    Source   : ${SERVE_DIST ? 'Production build (dist/)' : 'Live workspace'}`);
@@ -104,7 +104,7 @@ if (process.argv.includes('--port')) {
     let body = '';
     res.on('data', (d) => { if (body.length < 4096) body += d.toString(); });
     res.on('end', () => {
-      if (res.statusCode === 200 && body.includes('Hold the Yard')) {
+      if (res.statusCode === 200 && (body.includes('The Survivors') || body.includes('Hold the Yard'))) {
         console.log('Game server is already running at http://127.0.0.1:5173/ — opening browser...');
         openBrowser('http://127.0.0.1:5173/');
       } else {

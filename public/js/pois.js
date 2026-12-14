@@ -646,7 +646,8 @@
         // Predator / Infected Wildlife (Healthy Wolf/Bear OR Infected Wolf/Bear/Raven):
         // Four-way target scan: Infected attacks Humans + Player + Healthy Prey; Healthy Predators hunt Prey & defend vs Zombies!
         let bestKind = null, bestObj = null, tx = 0, tz = 0, bestD = a.infected ? 28 : 20;
-        if ((a.infected || distP < 14) && !P.dead && distP < bestD) { bestKind = 'player'; bestObj = P; tx = P.pos.x; tz = P.pos.z; bestD = distP; }
+        const graceP = !!(G && G.inGrace && G.inGrace()); // predators leave a freshly landed player alone
+        if (!graceP && (a.infected || distP < 14) && !P.dead && distP < bestD) { bestKind = 'player'; bestObj = P; tx = P.pos.x; tz = P.pos.z; bestD = distP; }
         if (a.infected) {
           for (const u of NL) {
             if (!u.alive) continue;

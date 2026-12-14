@@ -1,4 +1,4 @@
-# Hold the Yard — Project Summary, Architecture & Complete Change Log
+# The Survivors — Project Summary, Architecture & Complete Change Log
 
 **Project:** The Survivors (Custom Raw WebGL2 PBR Engine)  
 **How to Launch:** Double-click **`Start Game.bat`** (runs `launch.cjs`, serves the offline production build in `dist/` cleanly on `127.0.0.1`, and opens your browser automatically).  
@@ -8,7 +8,7 @@
 
 ## What This Game Is
 
-**Hold the Yard** is a procedural open-world first-person zombie survival game combining **7 Days to Die**, **Valheim**, **Minecraft**, **DayZ**, **Rust**, **Battlefield / THE FINALS** destruction, **ARC Raiders** tactical enemy AI, and classic **Call of Duty: Zombies / Extraction** action across **two flagship modes**:
+**The Survivors** is a procedural open-world first-person zombie survival game combining **7 Days to Die**, **Valheim**, **Minecraft**, **DayZ**, **Rust**, **Battlefield / THE FINALS** destruction, **ARC Raiders** tactical enemy AI, and classic **Call of Duty: Zombies / Extraction** action across **two flagship modes**:
 
 ### 1. SURVIVAL MODE (`7DTD × Valheim × Minecraft × DayZ × Rust`)
 - **Soldier Helicopter Insertion Intro (`Operation: Blackroot`):** Every survival world begins at dawn (`06:30`) descending in a live 3D military transport helicopter (spinning main/tail rotors, synthesized blade-slap turbine audio, landing dust kick-up, radio briefing). You drop in as a soldier with **one sidearm (`Tallow 9` + 2 mags)** and basic field rations to uncover the cause of the outbreak.
@@ -20,7 +20,7 @@
 - **Base Utility & Crafting:** Place a **Bedroll (`]`)** to claim your respawn point (dying respawns you at your Bedroll with your fortress and chests intact) and build **Storage Chests (`\`)** with 8×5 Tetris transfer grids. Craft 17 survival items right from `[Tab]`, including a **Thornback Hunting Bow**, **Sawback Pipe Shotgun**, **Rivet Nailgun**, **Antibiotics**, **Purified Water**, **Vehicle Repair Kits**, **Bio-Distilled Fuel**, and **Turret Ammo Reloads**.
 
 ### 2. ARCADE MODE (`CoD Zombies × Extraction Shooter`)
-- Full action zombie shooter experience retaining **Hold the Yard's** exact clean HUD, Hideout Hub (Stash, Rig, 3D Gunsmith, Traders, Swap Board, Contracts, Character customizer, Upgrades), chalked wall-buys, weapon racks, 8 Perk Machines with jingles, Scavenger Mystery Caches, Pack-a-Punch Forge, CoD Power-Up drops, Points counter, and 45-minute extraction raids (`Radio Pickup`, `Toll Gate`, `Storm Drain`) with `Explorer / Standard / Hardcore` presets—**combined with** all custom WebGL2 PBR upgrades, Battlefield building destruction, Valheim structural base-building, drivable vehicles, and ARC Raiders AI.
+- Full action zombie shooter experience retaining the original Hold the Yard HUD, Hideout Hub (Stash, Rig, 3D Gunsmith, Traders, Swap Board, Contracts, Character customizer, Upgrades), chalked wall-buys, weapon racks, 8 Perk Machines with jingles, Scavenger Mystery Caches, Pack-a-Punch Forge, CoD Power-Up drops, Points counter, and 45-minute extraction raids (`Radio Pickup`, `Toll Gate`, `Storm Drain`) with `Explorer / Standard / Hardcore` presets—**combined with** all custom WebGL2 PBR upgrades, Battlefield building destruction, Valheim structural base-building, drivable vehicles, and ARC Raiders AI.
 
 ---
 

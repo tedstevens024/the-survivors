@@ -376,8 +376,11 @@
       // Enter streaming bubble (< 52m) -> Materialize into full 3D zombie horde!
       if (distP < 52 && h.cooldown <= 0 && W && W.isLoaded && W.isLoaded(h.x, h.z) && Z.Zombies && Z.Zombies.spawn) {
         const counts = Eco.getCounts();
-        const avail = Math.max(0, counts.caps.zombies - counts.zombies);
-        const toSpawn = Math.min(h.size, Math.max(3, avail));
+        // One shared budget with the game's spawn director (G.spawnCap), and nothing during the landing grace period
+        const inGrace = !!(G && G.inGrace && G.inGrace());
+        const sharedCap = (G && G.spawnCap != null) ? Math.min(counts.caps.zombies, G.spawnCap + 6) : counts.caps.zombies;
+        const avail = inGrace ? 0 : Math.max(0, sharedCap - counts.zombies);
+        const toSpawn = inGrace ? 0 : Math.min(h.size, Math.max(3, avail));
         if (toSpawn >= 3) {
           h.tier = Eco.zoneDangerTier(h.x, h.z, runT);
           const comp = buildHordeComposition(toSpawn, h.tier);

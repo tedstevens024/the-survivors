@@ -1,5 +1,5 @@
 @echo off
-title Hold the Yard — Launcher
+title The Survivors — Launcher
 cd /d "%~dp0"
 
 where node >nul 2>nul

@@ -20,6 +20,10 @@
   G.points = 0; G.perks = new Set(); G.perkSlots = 4; G.mods = null; G.grenades = 2; G.maxGrenades = 2; G.fireGrens = 0;
   G.guns = [null, null, null]; G.slot = 0; G.meleeTool = 'axe'; G.noise = 0; G.zombieSpeedMul = 1; G.zombieDmgMul = 1; G.flashlight = false; G.comfort = false;
   G.activeRuleset = 'survival';
+  // Landing grace: the first moments of a run stay calm so the player can get their bearings.
+  // Survival: 2 minutes after touchdown; Arcade: 45 seconds. Both spawners (director and ecosystem hordes) respect it.
+  G.GRACE = { survival: 120, arcade: 45 };
+  G.inGrace = () => !!(R && G.state === 'play' && R.t < (G.isSurvival() ? G.GRACE.survival : G.GRACE.arcade));
   G.isSurvival = () => (R && R.mode ? R.mode.ruleset === 'survival' : G.activeRuleset === 'survival');
   G.state = 'boot'; // boot, title, loading, play, paused, menu, over
   let R = null; // the current run
@@ -1668,7 +1672,7 @@
     G.killKick = damp(G.killKick || 0, 0, 14, dt);
     const sh = shakeAmt * shakeAmt * 0.02;
     const slideRoll = P.slideT > 0 ? 0.14 * (P.slideT / 0.56) : 0;
-    camera.rotation.set(P.pitch + (Math.random() - 0.5) * sh, P.yaw + (Math.random() - 0.5) * sh, -P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - G.strafeRoll + slideRoll + G.killKick * 0.018);
+    camera.rotation.set(P.pitch + (Math.random() - 0.5) * sh, P.yaw + (Math.random() - 0.5) * sh, -P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + G.killKick * 0.018);
     G.strafeRoll = damp(G.strafeRoll || 0, ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)) * 0.012, 6, dt);
     // aim zoom
     const w = G.weapon();
@@ -1896,6 +1900,8 @@
     if (e && e.type !== 'fog') cap += 14 * M.density;
     if (R.extract) cap += 12 * M.density;
     G.spawnWant = cap; // before the hardware limit
+    const grace = G.inGrace();
+    if (grace && !bigEvent) cap = Math.min(cap, G.isSurvival() ? 8 : 12);
     cap = Math.min(Z.quality.maxZ, Math.round(cap));
     G.spawnCap = cap;
     // nothing new during relief unless something is forcing it (still maintain minimum undead presence)
@@ -1905,14 +1911,16 @@
       const fastFill = ZL.length < 10 ? 0.45 : 1.0;
       R.spawnT = Math.max(0.28, (2.1 - te / 260) * fastFill) * (night > 0.5 ? 0.7 : 1.05) / Math.sqrt(M.density) * (R.attn > 40 ? 0.75 : 1);
       // days are mostly far wanderers; nights and peaks bring them close
-      const near = Math.random() < (phase === 'peak' ? 0.6 : 0.2 + night * 0.35);
+      const near = !grace && Math.random() < (phase === 'peak' ? 0.6 : 0.2 + night * 0.35);
       const sp = spawnSpot(near ? 18 : 30, near ? 30 : 55, P.pos, bigEvent ? null : R.base);
       const rise = near && (night > 0.5 || phase === 'peak') && !(quiet && !bigEvent) && Math.random() < 0.7;
-      if (sp) G.spawnZombie(pickType(te), sp[0], sp[1], { rise, wander: !near && Math.random() < (night > 0.5 ? 0.5 : 0.8) });
+      // during the landing grace period new arrivals are slow wanderers, not hunters sent straight at the player
+      let type = pickType(te); if (grace && type === 'runner') type = 'walker';
+      if (sp) G.spawnZombie(type, sp[0], sp[1], { rise, wander: grace || (!near && Math.random() < (night > 0.5 ? 0.5 : 0.8)) });
     }
     // wandering hordes cross the land; by day they pass by unless they notice you
     R.hordeT -= dt;
-    if (R.hordeT <= 0) {
+    if (R.hordeT <= 0 && !grace) {
       R.hordeT = (70 + Math.random() * 50) / M.escalation * (day > 0.5 ? 1.5 : 1);
       const sp = relief ? null : spawnSpot(55, 75, P.pos, R.base);
       if (sp && ZL.length < cap + 8) { const dir = Math.atan2(P.pos.z - sp[1], P.pos.x - sp[0]) + (Math.random() - 0.5) * (day > 0.5 ? 1.6 : 0.8); const n = Math.round((6 + Math.floor(te / 90)) * M.density * (day > 0.5 ? 0.6 : 1)); for (let i = 0; i < n; i++) G.spawnZombie(pickType(te), sp[0] + (Math.random() - 0.5) * 7, sp[1] + (Math.random() - 0.5) * 7, { wander: true, dir }); }

@@ -15,6 +15,12 @@ npm run check    # Syntax-checks all 33 modules in public/js/
 npm run build    # Builds production bundle into dist/
 ```
 
+### Automated play-test
+```bash
+npm test         # Boots the game headlessly and plays Survival + Arcade (about 4 minutes)
+```
+See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [`docs/REVIEW.md`](docs/REVIEW.md) for the code review.
+
 ## Two Game Modes
 1. **Survival Mode (`7 Days to Die × Valheim × DayZ × Rust`):** Dawn helicopter insertion (`Operation: Blackroot`), 156 scavenged world weapons (broken or low-ammo), daytime-only Trader Outpost (`06:00–22:00`), Quest/Bounty Credits, 5-Act Project HELIOS Story Campaign & Rescue Gunship Finale, 7-day Blood Moon cycles, Bedroll respawns, 3-slot Survival Save/Load, survival vitals (hunger, thirst, temperature, bleeding, broken legs, infection), and Valheim-style structural base building & power grids.
 2. **Arcade Mode (`CoD Zombies × Extraction Shooter`):** Hideout Hub, wall-buys, Perk Machines, Mystery Caches, Pack-a-Punch Forge, Points, and 45-minute extraction raids.
