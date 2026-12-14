@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 14 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 15 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -133,7 +133,7 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 **Step 12: building mode split out of `game.js`**
 
 - **`game_build.js`** (about 105 lines, loaded after `game_trader.js`) now holds turning building mode on and off, choosing a piece, the ghost that follows the crosshair (raycast, socket snap, stability colour), placing and demolishing. `game.js` went from about 2,075 to about 1,980 lines.
-- **Interface:** the build state stays in `game.js` as `G.build`, because its key handling reads it. The new file adds `updateBuild` to `G._in`, and `game.js` calls it each frame. The moved code reads the scene and camera as `G.scene` and `G.camera` and the run as `I.R`; with those names put back it is identical to the old section line for line.
+- **Interface:** the build state stays in `game.js` as `G.build`, because the frame loop and the key handling read it too. The new file adds `updateBuild` to `G._in`, and `game.js` calls it each frame. The moved code reads the scene and camera as `G.scene` and `G.camera` and the run as `I.R`; with those names put back it is identical to the old section line for line.
 - **New test:** `tests/build.cjs` (in `npm test`) waits for the helicopter drop, turns building mode on, checks the ghost and the "Not enough materials" refusal, places a foundation deck (materials used up, counted as built), turns it with R, demolishes it and turns building mode off. It passed on the code before the split and after it.
 
 **Step 13: the smoke test is repeatable**
@@ -143,8 +143,17 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Checked:** two runs on seed 1, side by side, gave the same output line for line, including draws (770 and 823) and triangles; only the CPU timings differ. Seeds 2 to 5 all pass. Seed 3 is the closest to the grace limit: in Arcade one zombie reached the player and did 71 damage, inside the limit.
 - **Use for speed work:** draw and triangle counts on a fixed seed are now exact, so a change can be compared without the run-to-run noise steps 10 and 11 had to average out.
 
+**Step 14: the walking test is seeded**
+
+- `npm run perf` now uses seed 1 (or `SEED=n`), so zombies and loot match run to run. Streaming still runs on a real clock, so frame times vary a little. First seeded run: 623 m, 47 frames over 50 ms, none over 100 ms, average 12.6 ms.
+
+**Step 15: keyboard and mouse handling split out of `game.js`**
+
+- **`game_input.js`** (about 130 lines, loaded after `game_build.js`) now holds the key handler (play, building, driving and the helicopter drop), mouse look, firing and aiming, the scroll wheel, mouse capture and clearing input. `game.js` went from about 1,980 to about 1,860 lines.
+- **Interface:** `game.js` adds `keys`, `mouse`, the viewmodel, `surfaceAt` and `tryJump` to `G._in`, and calls the new file's `bindInput` at boot. `kh` (held-key checks for movement) stays in `game.js`. The moved code reads the camera and renderer as `G.camera` and `G.renderer`; with those names put back it is identical to the old section line for line.
+- **New test:** `tests/input.cjs` (in `npm test`) drives the game with real key and mouse events: held keys, the flashlight and laser, crouch, the melee tool, the backpack and pause menus, building mode keys, mouse look, aiming, firing and clearing input. It passed on the code before the split and after it.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
-2. **Keep splitting `game.js`** (about 1,980 lines) the same way: the input handling or the pacing director could go next.
-3. **Walking test seeded** (step 14): `npm run perf` now uses seed 1 (or `SEED=n`), so zombies and loot match run to run; streaming still uses a real clock, so frame times vary a little. First seeded run: 623 m, 47 frames over 50 ms, none over 100 ms, average 12.6 ms.
+2. **Keep splitting `game.js`** (about 1,860 lines) the same way: the pacing director (modes, day and night, attention) could go next.
