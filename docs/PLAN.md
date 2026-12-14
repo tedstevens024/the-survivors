@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 9 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 10 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -112,9 +112,16 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Interface:** the new file adds `initSurvivalQuests` and `refreshTraderStock` to `G._in`, where `game.js` and `game_save.js` call them. The moved code is identical to the old section line for line.
 - **New test:** `tests/trader.cjs` (in `npm test`) claims a story mission, takes and claims a bounty, buys and sells at the trader, and picks up and repairs a broken gun. It passed on the code before the split and after it.
 
+**Step 10: each gun shape is built once and reused**
+
+- **`Guns.build`** in `weapons.js` now builds each look (gun, tier, finish, attachments) once and keeps it as a template. Every call gets its own copy of the template's objects, with its own moving parts, muzzle, ejection port and scope eyepiece, sharing the template's shapes and materials. At most 160 templates are kept, oldest out first. `Guns.buildFresh` still builds from scratch.
+- **Speed:** headless, a fresh build takes about 4.5 ms on average (up to about 30 ms for the biggest guns); a copy takes about 0.25 ms. This helps wall-buys and world guns while new ground loads, the mystery box spin (22 guns) and the menu pictures.
+- **Shared shapes are marked** (`geometry.userData.shared`, the same mark the world already uses), and the menu preview no longer frees them when it throws a copy away.
+- **Same look:** `tests/guns.cjs` (in `npm test`) checks all 156 guns at tiers 0 and 1: the copy matches a fresh build object for object (positions, rotations, shapes, materials, sight data), moving parts point into their own copy, and two copies share shapes but no objects. A gun with an attachment gets its own template.
+- **Checked:** draw counts are the same within run-to-run noise (two seeded runs each way overlapped).
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3) and streaming in small steps (steps 6 and 7) can't be fully seen in the headless tests.
 2. **Keep splitting `game.js`** (about 2,075 lines) the same way: building mode is next.
 3. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates). Each tree has its own shape from the chunk's random numbers, so sharing shapes has to keep the same random calls, or `tests/layout.cjs` fails and old saves move.
-4. **Cache gun geometry** (`Guns.build`, up to 33 ms). Guns don't use the chunk's random numbers, so this one is safe for saves.

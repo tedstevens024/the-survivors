@@ -32,7 +32,7 @@
     const holder = new Z.S.Group(); scene.add(holder);
     return (shared = { r, scene, holder });
   }
-  function disposeTree(o) { o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.skeleton) x.skeleton.dispose(); }); }
+  function disposeTree(o) { o.traverse(x => { if (x.geometry && !x.geometry.userData.shared) x.geometry.dispose(); if (x.skeleton) x.skeleton.dispose(); }); }
   class Preview {
     constructor(canvas) {
       this.canvas = canvas; this.ctx = canvas.getContext('2d');

@@ -266,7 +266,7 @@
     return g;
   }; // along -Z from z
   const bevel = (g) => { g.computeVertexNormals(); return g; };
-  GN.build = (def, tier = 0) => {
+  const buildFresh = (def, tier = 0) => {
     const L = def.look;
     const parts = { main: [], metal: [], dark: [], brass: [], glass: [] };
     const fin = finishMat(def.finish, tier), metal = metalMat(), dark = darkMat();
@@ -529,6 +529,38 @@
     const handL = L.hand === 'pistol' ? new Z.M.Vector3(-0.012, -0.02, recB - 0.02) : new Z.M.Vector3(0, boreY - 0.035, L.pump ? recF - 0.08 : Math.max(recF - 0.12, muzzleZ + 0.06));
     return { group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
   };
+
+  // Building a gun's shape takes up to about 30 ms, and the same gun is built again for every wall-buy, world gun,
+  // mystery box spin and menu picture. So each look is built once and kept as a template; every call gets its own
+  // copy of the template's objects, sharing the template's shapes and materials. The shapes are marked shared so
+  // code that throws a copy away doesn't free shapes that other copies still draw.
+  const buildCache = new Map();
+  const BUILD_CACHE_MAX = 160;
+  const buildKey = (def, tier) => def.id + '|' + tier + '|' + def.cls + '|' + (def.finish || '') + '|' + (def.zoom || '') + '|' + JSON.stringify(def.look);
+  function copyBuilt(t) {
+    const group = t.group.clone();
+    const map = new Map(), a = [], b = [];
+    t.group.traverse((o) => a.push(o)); group.traverse((o) => b.push(o));
+    for (let i = 0; i < a.length; i++) map.set(a[i], b[i]);
+    const moving = {};
+    for (const k in t.moving) moving[k] = map.get(t.moving[k]);
+    const scope = t.scope ? Object.assign({}, t.scope, { ocular: map.get(t.scope.ocular) }) : null;
+    return Object.assign({}, t, { group, moving, scope, muzzle: map.get(t.muzzle), eject: map.get(t.eject), handR: t.handR.clone(), handL: t.handL.clone() });
+  }
+  GN.build = (def, tier = 0) => {
+    const key = buildKey(def, tier);
+    let t = buildCache.get(key);
+    if (t) { buildCache.delete(key); buildCache.set(key, t); } // most recently used goes last
+    else {
+      t = buildFresh(def, tier);
+      t.group.traverse((o) => { if (o.geometry) o.geometry.userData.shared = true; });
+      buildCache.set(key, t);
+      if (buildCache.size > BUILD_CACHE_MAX) buildCache.delete(buildCache.keys().next().value);
+    }
+    return copyBuilt(t);
+  };
+  GN.buildFresh = buildFresh;
+  GN.buildCacheSize = () => buildCache.size;
 
   // ---------------------------------------------------------------- high-poly sculpted first-person arms & tactical hands
   let armMats = null;

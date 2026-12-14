@@ -17,7 +17,7 @@ npm run build    # Builds production bundle into dist/
 
 ### Automated play-test
 ```bash
-npm test         # Checks the texture workers, that seeds build the same world and that saves load back, then boots the game headlessly and plays Survival + Arcade (4 to 5 minutes)
+npm test         # Checks the texture workers, that seeds build the same world, that saves load back, that the trader and quests work and that copied gun shapes match fresh builds, then boots the game headlessly and plays Survival + Arcade (4 to 5 minutes)
 npm run perf     # Walks a straight line for 90 s and counts long frames while the world streams in
 ```
 See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [`docs/REVIEW.md`](docs/REVIEW.md) for the code review.
@@ -28,7 +28,7 @@ See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [
 
 ## Architecture & Module Map (`public/js/`)
 
-All 36 engine and gameplay modules live in `public/js/` and are loaded in order by `index.html`:
+All 37 engine and gameplay modules live in `public/js/` and are loaded in order by `index.html`:
 
 | Layer | Files | Responsibilities |
 |---|---|---|
