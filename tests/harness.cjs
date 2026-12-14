@@ -180,6 +180,12 @@ function makeHarness(opts = {}) {
     terminate() {}
   };
   w.localStorage.clear();
+  // opts.seed: the game's Math.random becomes a seeded generator (mulberry32) before any script loads, so a run can be
+  // replayed exactly. Each harness gets its own generator.
+  if (opts.seed != null) {
+    let a = (+opts.seed >>> 0) || 1;
+    w.Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
   // ---- load scripts
   for (const f of scripts) {
     const src = fs.readFileSync(path.join(JS, f), 'utf8');

@@ -17,7 +17,7 @@ npm run build    # Builds production bundle into dist/
 
 ### Automated play-test
 ```bash
-npm test         # Checks the texture workers, that seeds build the same world, that saves load back, that the trader and quests work, that building mode places and demolishes pieces, that copied gun shapes match fresh builds and that baked trees, rocks and crates still wake, fall and break, then boots the game headlessly and plays Survival + Arcade (4 to 5 minutes)
+npm test         # Checks the texture workers, that seeds build the same world, that saves load back, that the trader and quests work, that building mode places and demolishes pieces, that copied gun shapes match fresh builds and that baked trees, rocks and crates still wake, fall and break, then boots the game headlessly and plays Survival + Arcade with seeded random numbers, so a failure can be replayed with `SMOKE_SEED=n node tests/smoke.cjs` (4 to 5 minutes)
 npm run perf     # Walks a straight line for 90 s and counts long frames while the world streams in
 ```
 See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [`docs/REVIEW.md`](docs/REVIEW.md) for the code review.

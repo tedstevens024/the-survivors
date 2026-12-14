@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 12 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 13 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -136,8 +136,15 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Interface:** the build state stays in `game.js` as `G.build`, because its key handling reads it. The new file adds `updateBuild` to `G._in`, and `game.js` calls it each frame. The moved code reads the scene and camera as `G.scene` and `G.camera` and the run as `I.R`; with those names put back it is identical to the old section line for line.
 - **New test:** `tests/build.cjs` (in `npm test`) waits for the helicopter drop, turns building mode on, checks the ghost and the "Not enough materials" refusal, places a foundation deck (materials used up, counted as built), turns it with R, demolishes it and turns building mode off. It passed on the code before the split and after it.
 
+**Step 13: the smoke test is repeatable**
+
+- **Seeded random numbers:** `makeHarness({ seed })` swaps the game's `Math.random` for a seeded generator before any script loads. The game clock in the harness already only moves between frames, so a seed fixes the whole run.
+- **Smoke test:** uses seed 1 unless `SMOKE_SEED` says otherwise (`SMOKE_SEED=random` picks one). It prints the seed at the start, and on a failure it prints the line to replay it.
+- **Checked:** two runs on seed 1, side by side, gave the same output line for line, including draws (770 and 823) and triangles; only the CPU timings differ. Seeds 2 to 5 all pass. Seed 3 is the closest to the grace limit: in Arcade one zombie reached the player and did 71 damage, inside the limit.
+- **Use for speed work:** draw and triangle counts on a fixed seed are now exact, so a change can be compared without the run-to-run noise steps 10 and 11 had to average out.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
-2. **Seed the smoke test's random numbers** so a grace-period failure can be replayed.
-3. **Keep splitting `game.js`** (about 1,980 lines) the same way: the input handling or the pacing director could go next.
+2. **Keep splitting `game.js`** (about 1,980 lines) the same way: the input handling or the pacing director could go next.
+3. **Seed the walking test** (`npm run perf`) the same way, so its frame-time figures compare run to run.

@@ -1,5 +1,7 @@
 // npm test: boots the game headlessly, plays Survival then Arcade, and fails on script errors,
 // NaN camera/uniform data, or a swarm during the landing grace period. Prints CPU and draw-call stats.
+// The game's random numbers are seeded, so a run can be replayed: SMOKE_SEED=n node tests/smoke.cjs (default 1).
+// SMOKE_SEED=random picks a new seed and prints it.
 'use strict';
 const { makeHarness } = require('./harness.cjs');
 
@@ -9,7 +11,10 @@ const secs = (n) => 60 * n;
 
 (async () => {
   const t0 = Date.now();
-  const H = makeHarness();
+  const envSeed = process.env.SMOKE_SEED;
+  const seed = envSeed === 'random' ? (Math.random() * 2 ** 31) >>> 0 : envSeed ? +envSeed : 1;
+  console.log(`random seed ${seed} (replay with SMOKE_SEED=${seed})`);
+  const H = makeHarness({ seed });
   await H.boot();
   const Z = H.Z, G = Z.Game, P = G.P;
   console.log(`boot: ${((Date.now() - t0) / 1000).toFixed(1)}s (real time), state ${G.state}`);
@@ -66,6 +71,7 @@ const secs = (n) => 60 * n;
   check(serious.length === 0, `no WebGL misuse or NaN uniforms${serious.length ? '\n    ' + serious.join('\n    ') : ''}`);
   check(dbl.length === 0, `no GPU buffer deleted twice${dbl.length ? ': ' + dbl.join('; ') : ''}`);
   if (rep.consoleErrs.length) console.log('console errors/warnings:\n  ' + rep.consoleErrs.join('\n  '));
+  if (fails.length) console.log(`\nreplay this run with: SMOKE_SEED=${seed} node tests/smoke.cjs`);
   console.log(`\n${fails.length ? fails.length + ' check(s) failed' : 'all checks passed'} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   process.exit(fails.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
