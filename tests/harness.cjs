@@ -18,6 +18,7 @@ function makeHarness(opts = {}) {
   let now = 1000;
   const dom = new JSDOM(html, { url: 'http://127.0.0.1:5173/', runScripts: 'outside-only', pretendToBeVisual: false });
   const w = dom.window;
+  const shaderLog = new Set(); // every shader source the game hands to WebGL (tests/shaders.cjs compiles them)
   // ---- time
   w.performance.now = () => now;
   const realDateNow = Date.now; const t0 = realDateNow();
@@ -87,7 +88,7 @@ function makeHarness(opts = {}) {
       getParameter: (p) => { if (p === K('MAX_ANISO')) return 16; if (p === K('VERSION')) return 'WebGL 2.0 (fake)'; if (p === K('RENDERER') || p === K('VENDOR') || p === K('SHADING_LANGUAGE_VERSION')) return 'fake'; if (p === K('VIEWPORT') || p === K('SCISSOR_BOX')) return new Int32Array([0, 0, 1600, 900]); if (p === K('MAX_SAMPLES')) return 4; return 4096; },
       getError: () => 0,
       createShader: (type) => { const o = create('shader')(); o.type = type; return o; }, deleteShader: del('shader'),
-      shaderSource: (s, src) => { shaderSrc.set(s, src); s.src = src; },
+      shaderSource: (s, src) => { shaderSrc.set(s, src); s.src = src; shaderLog.add(src); },
       compileShader: () => {}, getShaderParameter: () => true, getShaderInfoLog: () => '',
       createProgram: create('program'), deleteProgram: del('program'),
       attachShader: (p, s) => { const a = progSrc.get(p) || []; a.push(s.src || ''); progSrc.set(p, a); },
@@ -203,7 +204,7 @@ function makeHarness(opts = {}) {
     w.Z.World.stream = function (...a) { return withRealClock(() => stream.apply(this, a)); };
   }
   const H = {
-    w, Z: w.Z, withRealClock, errors, consoleErrs, glIssues, glStats, live, audioStats, workerStats,
+    w, Z: w.Z, withRealClock, shaderLog, errors, consoleErrs, glIssues, glStats, live, audioStats, workerStats,
     get now() { return now; },
     async boot() { try { w.eval(inline); } catch (e) { errors.push('inline: ' + e.stack); } for (let i = 0; i < 200 && !(w.Z.Game && w.Z.Game.state === 'title') ; i++) await H.frames(1); },
     runTasks() { const n = tasks.length; for (let i = 0; i < n; i++) { const t = tasks.shift(); try { t(); } catch (e) { errors.push('task: ' + e.stack); } } for (const t of timers.slice()) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.splice(timers.indexOf(t), 1); try { t.cb(...(t.a || [])); } catch (e) { errors.push('timer: ' + e.stack); } } },

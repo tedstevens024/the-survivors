@@ -160,6 +160,44 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Same play:** with the same seed, zombie positions every 5 seconds over 30 seconds of Survival match the code before the split exactly, and the seeded smoke test's draw counts match.
 - **New test:** `tests/director.cjs` (in `npm test`) checks modes and presets (old saves, clamped sliders), the grace spawn cap, a horde event ending in relief, dusk and the scheduled blood moon, and the quiet zone round a four-piece base. Its output is the same line for line before and after the split.
 
+## The overhaul: 20 big upgrades (asked for on 2026-12-14)
+
+The owner played the game after step 16 and asked for 20 big engine and gameplay overhauls, aiming for the look and feel of a PS4-era big-budget game: graphics, realism, detail, physics and animation.
+
+**What this can and can't reach.** A PS4 title is built by a large team with artist-made models, photo-scanned materials and motion-captured animation. This game draws everything from code at load time, in a browser, so it won't match that asset quality. What it can reach is the *rendering and simulation* side of that era: physically based sky and light, soft stable shadows, temporal anti-aliasing, dense ground cover, weather, many dynamic lights, blended procedural animation, ragdolls and physics props. That's the target.
+
+**How each upgrade is made safe.**
+
+- Each one lands as its own tested step on `main`, like steps 1 to 16.
+- Every heavy graphics feature gets its own switch in Settings, on by default, so if something looks wrong it can be turned off without losing the rest.
+- `tests/shaders.cjs` compiles every shader with `glslangValidator`, so a shader typo fails a test instead of giving a black screen. The headless tests can't *see* the picture, so each round still needs a look in a real browser.
+- Nothing changes where things are in the world: new visuals take their random numbers from their own generators, so saves and `tests/layout.cjs` stay the same.
+
+**The 20, in order (biggest visible wins first):**
+
+1. **Physically based sky:** Rayleigh and Mie scattering for the sky, the sun's colour and the ambient light, so dawn, noon, sunset and twilight come from one model instead of hand-picked colours.
+2. **Aerial perspective and height fog:** fog that is thicker in hollows and thinner up high, coloured by the same sky model, glowing toward the sun.
+3. **Lit cloud layer:** clouds shaded by the sun with bright edges and dark bellies, drifting with the wind, and their shadows sweeping over the ground.
+4. **Real eye adaptation:** exposure follows the measured brightness of the picture (stepping out of a dark house into daylight), with a filmic curve tuned for day and night.
+5. **Dynamic resolution and an Ultra preset:** the render scale follows frame time so the heavier features below keep the frame rate steady.
+6. **Temporal anti-aliasing (TAA):** jittered frames blended over time for clean edges on grass, wires, fences and gun details, replacing the blurrier FXAA where it runs.
+7. **Stable, softer shadows:** cascades snapped to texels so they stop shimmering when you move, a third cascade for distance, and contact shadows for small detail.
+8. **Ground detail:** large-scale colour and height variation on the terrain to hide texture tiling, and denser grass, flowers and pebbles that fade out smoothly with distance.
+9. **Trees and foliage:** fuller procedural trees with layered branches and leaf cards that glow when the sun is behind them, and flat far-distance stand-ins for forests.
+10. **Water:** rivers with layered waves, reflections that fade with viewing angle, depth colour, foam at the banks and wet ground along the edges.
+11. **Rain and wind:** rain streaks and splashes, puddles that fill during rain and dry after, gusts that ripple through grass and trees.
+12. **Night lighting:** many more dynamic lights (muzzle flashes, fires, lamps, burning wrecks) at once, with flicker, so night fights are lit by the action.
+13. **Zombie animation:** blended walk, limp, run and crawl cycles with upper-body reaching and smooth turns, instead of single fixed cycles.
+14. **Hit reactions and ragdolls:** shots push zombies in the direction of the hit and make the struck limb flinch; on death the body blends from its last pose into the ragdoll.
+15. **First-person feel:** spring-based gun sway and inertia, a recoil pattern for each gun, smoother aiming and sprint transitions, and hands that move through reloads.
+16. **Physics props:** boxes, barrels, cans and bottles that tumble, stack, and are thrown by explosions and nudged by bullets.
+17. **Impacts and wounds:** effects and marks that match the surface (splinters on wood, dust on concrete, sparks on metal), and wounds that stay on zombies where they were hit.
+18. **Zombie senses:** sight that depends on light and cover, sound that carries, searching where you were last seen, and groups that spread out.
+19. **Player body:** carried weight slowing you, injuries to arms and legs affecting aim and movement, breathing and heartbeat when hurt.
+20. **Camera effects:** motion blur from camera movement, depth of field when aiming down sights and in menus, and lens effects when hurt, each with its own switch.
+
+**Rounds:** 1 to 4 first (sky, fog, clouds, exposure), then 5 to 7, then 8 to 12, then 13 to 16, then 17 to 20. Each round ends with a short report saying what to look for in the game.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
