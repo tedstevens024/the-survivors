@@ -118,7 +118,6 @@
     env(osc('sine', 52, 26, t, 0.45), t, 0.005, 0.65 * amt, 0.4).connect(master);
   };
   A.verbAmt = 1;
-  let budget = 0;
   // Ring-buffer sound polyphony governor (zero setTimeout closures during intense combat!)
   const _sndTs = [];
   const allow = () => {

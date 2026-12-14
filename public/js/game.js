@@ -3,9 +3,9 @@
 // extraction and the end-of-run summary. Menus and the HUD live in ui.js.
 (() => {
   const Z = window.Z;
-  const { clamp, lerp, damp, smooth, angDiff } = Z;
+  const { clamp, lerp, damp, smooth } = Z;
   const G = (Z.Game = {});
-  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _v3 = new Z.M.Vector3(), _q = new Z.M.Quaternion();
+  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _v3 = new Z.M.Vector3();
 
   // ---------------------------------------------------------------- quality presets
   const QUALITY = {
@@ -27,9 +27,9 @@
   G.isSurvival = () => (R && R.mode ? R.mode.ruleset === 'survival' : G.activeRuleset === 'survival');
   G.state = 'boot'; // boot, title, loading, play, paused, menu, over
   let R = null; // the current run
-  let renderer, scene, camera, composer, bloom, gradePass, vm, body, clock, T;
+  let renderer, scene, camera, composer, gradePass, vm, body, clock, T;
   const keys = {}, mouse = { l: false, r: false, dx: 0, dy: 0, lPressed: false };
-  let shakeAmt = 0, hitmarkT = 0, hitmarkKill = false, fireCd = 0, burstLeft = 0, reloadT = 0, reloadPhase = null, cycleT = 0, swapT = 0, meleeT = 0, meleeCd = 0, holdT = 0, holdTarget = null, adsHeld = false, lastFootT = 0, footPhase = 0, navT = 0, hudT = 0;
+  let shakeAmt = 0, hitmarkT = 0, hitmarkKill = false, fireCd = 0, burstLeft = 0, reloadT = 0, reloadPhase = null, cycleT = 0, swapT = 0, meleeT = 0, meleeCd = 0, holdT = 0, holdTarget = null, navT = 0, hudT = 0;
   const rockets = [];
   G.rockets = rockets;
 
@@ -63,7 +63,7 @@
     vm = new Z.Guns.Viewmodel(scene, camera);
     // post: our own chain (js/post.js): bloom and a grade (contrast, vignette, grain, damage and low-health colour)
     composer = new Z.Post(renderer, scene, camera, { bloom: Z.quality.bloom, strength: 0.32, radius: 0.55, threshold: 0.92 });
-    gradePass = composer.grade; bloom = composer;
+    gradePass = composer.grade;
     G.post = composer; G.renderer = renderer; G.cam = camera;
     if (Z.Settings) Z.Settings.apply();
     // the survivor's own body for looking down
@@ -863,7 +863,7 @@
   };
   function killZombie(zb, kind, imp, pos) {
     const head = kind === 'head', m = G.mods;
-    const rd = Z.Zombies.kill(zb, imp.clone ? imp.clone() : imp, pos);
+    Z.Zombies.kill(zb, imp.clone ? imp.clone() : imp, pos);
     Z.FX.bloodPool(zb.pos);
     if (!R) return;
     R.kills++; if (head) R.heads++; G.pacePush(2);
@@ -1865,7 +1865,7 @@
     if (R.bloodTonight && crossed(FULLDARK)) { R.bloodTonight = false; G.startEvent('bloodmoon'); }
   }
   function updateAttention(dt, night) {
-    const wx = R.wx, bz = R.base;
+    const wx = R.wx;
     const muffle = 1 - Math.min(0.5, wx.rain * 0.4 + wx.storm * 0.2); // rain and storms cover your noise
     let gain = G.noise * 14 * muffle;
     // lights at night: floodlights at the base, and fires

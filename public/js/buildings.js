@@ -2,7 +2,7 @@
 // buildings you can walk into: rooms, doorways, windows, stairs between floors, furniture, lights and loot spots.
 (() => {
   const Z = window.Z;
-  const { clamp, lerp } = Z;
+  const { clamp } = Z;
   const T = (Z.Town = {});
   const W = () => Z.World;
 
@@ -541,7 +541,7 @@
         const even = f % 2 === 0, lane0 = even ? hx0 : xm, lane1 = even ? xm : hx1;
         const steps = 14, len = zr1 - zr0;
         for (let s = 0; s < steps; s++) {
-          const t0 = s / steps, top = y + 0.06 + (s + 1) / steps * FH, zz = even ? zr0 + (s + 0.5) * len / steps : zr1 - (s + 0.5) * len / steps;
+          const top = y + 0.06 + (s + 1) / steps * FH, zz = even ? zr0 + (s + 0.5) * len / steps : zr1 - (s + 0.5) * len / steps;
           add(Wd.boxGeo(lane1 - lane0, top - y, len / steps + 0.01, 0.6), M.concrete, (lane0 + lane1) / 2, (top + y) / 2, zz);
           add(Wd.boxGeo(lane1 - lane0, 0.03, len / steps * 0.4, 0.6), M.steel, (lane0 + lane1) / 2, top + 0.01, zz + (even ? -1 : 1) * len / steps * 0.3);
         }

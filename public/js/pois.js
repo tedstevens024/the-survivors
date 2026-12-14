@@ -8,7 +8,7 @@
 (() => {
   'use strict';
   const Z = window.Z;
-  const { clamp, lerp, damp, rng, lc } = Z;
+  const { clamp, damp, lc } = Z;
   const POIs = (Z.POIs = {
     list: [],
     terminals: [],
@@ -35,7 +35,7 @@
   };
   POIs.DEFS = POI_DEFS;
 
-  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3();
+  const _v = new Z.M.Vector3();
 
   // Build one hand-crafted enterable Landmark POI inside chunk `c`
   POIs.populateChunk = (c) => {

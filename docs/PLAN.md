@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 4 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 5 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -18,6 +18,7 @@ npm test
 - script errors
 - NaN camera or uniform data
 - a swarm during the landing grace period (more than 3 zombies within 12 m, or more than 2 reaching you)
+- a GPU buffer or vertex array deleted twice
 
 It prints CPU time and draw calls per frame. It can't compile shaders or show pixels, so check visuals in a real browser with `npm run dev`.
 
@@ -72,10 +73,18 @@ The "45 s" from the review was mostly the test harness: in jsdom every lookup of
 
 What's left: a texture cache (IndexedDB) would make the second load almost instant, but it would store about 80 MB, so it isn't worth it yet. Check the worker path in a real browser: the headless tests can't run OffscreenCanvas.
 
+**Step 5: tidy-up**
+
+- **No more double GPU deletes.** A geometry's dispose listener in `engine_gl.js` (`_getGeo`, and `_bindInstanced` for instanced meshes) now removes itself and clears its record. Before, a geometry that was disposed twice, or drawn again after a dispose, deleted the same buffers twice and piled up listeners (190 buffers and 59 vertex arrays per test run). `npm test` now fails if it happens again.
+- **Unused code removed.** All 47 unused variables ESLint found are gone (unused helpers, scratch vectors, leftover locals such as `bloom`, `adsHeld`, `footPhase`), plus two unused noise generators in `terrain_worker.js`. Calls with side effects were kept. The only lint warnings left are four deliberate NaN checks in `math.js`.
+- **`zombie.js` split in two.** Body generation and the shared body prototypes (about 640 lines) moved to `zombie_body.js`, loaded just before `zombie.js`. `zombie.js` (about 1,490 lines) keeps spawning, animation, AI, navigation, hit tests and ragdolls. Nothing in the rest of the file used the body code's locals, so the split only moved code.
+- **Docs.** `README.md` lists 35 modules and the new files. `GAME_SUMMARY_AND_NOTES.md` now opens with a note that its test files and figures come from earlier sessions and were not re-checked; its history is kept as it was.
+
+To lint: `npx eslint public/js` with a flat config that sets `sourceType: 'script'`, the browser and worker globals, and `Z` and `THREE` as globals.
+
 ## Next, in order
 
-5. **Tidy-up**
-   - double deletes of GPU buffers and VAOs when a run ends (harmless)
-   - 47 unused variables
-   - split `game.js` and `zombie.js`
-   - trim `GAME_SUMMARY_AND_NOTES.md` to what's verified
+1. **Check in a real browser** (`npm run dev`): the texture workers (step 4) and the culling (step 3) can't be seen in the headless tests.
+2. **Split `game.js`** (about 2,490 lines). The cleanest first cut is the save and load section (about 450 lines), but it reads a lot of the run state, so it needs its own small interface first.
+3. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates).
+4. **Cache tree, rock and gun geometry** and split `Town.buildBlock`, for the last streaming stutters.

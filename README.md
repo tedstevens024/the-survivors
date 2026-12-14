@@ -11,13 +11,13 @@ Double-click `Start Game.bat` (or run `node launch.cjs`). It starts a zero-depen
 ```bash
 npm install
 npm run dev      # Dev server at http://127.0.0.1:5173/
-npm run check    # Syntax-checks all 33 modules in public/js/
+npm run check    # Syntax-checks all 35 modules in public/js/
 npm run build    # Builds production bundle into dist/
 ```
 
 ### Automated play-test
 ```bash
-npm test         # Boots the game headlessly and plays Survival + Arcade (about 4 minutes)
+npm test         # Checks the texture workers, then boots the game headlessly and plays Survival + Arcade (3 to 4 minutes)
 ```
 See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [`docs/REVIEW.md`](docs/REVIEW.md) for the code review.
 
@@ -27,14 +27,14 @@ See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [
 
 ## Architecture & Module Map (`public/js/`)
 
-All 33 engine and gameplay modules live in `public/js/` and are loaded in order by `index.html`:
+All 35 engine and gameplay modules live in `public/js/` and are loaded in order by `index.html`:
 
 | Layer | Files | Responsibilities |
 |---|---|---|
-| **Custom Raw WebGL2 PBR Engine** | `math.js`, `scene.js`, `engine_gl.js`, `geo.js`, `textures.js`, `post.js`, `util.js` | Cook-Torrance GGX PBR, 2-Cascade CSM + real-time flashlight shadows, 1024×1024 height-packed POM, SSR, SSAO, God Rays, Anamorphic Bloom, FXAA, 18-bone GPU skinning, instancing, frustum + 3-tier LOD culling, `renderQuad` fast-path, full GPU resource disposal (`Z.disposeObj`) |
+| **Custom Raw WebGL2 PBR Engine** | `math.js`, `scene.js`, `engine_gl.js`, `geo.js`, `textures.js`, `tex_worker.js`, `post.js`, `util.js` | Cook-Torrance GGX PBR, 2-Cascade CSM + real-time flashlight shadows, 1024×1024 height-packed POM, SSR, SSAO, God Rays, Anamorphic Bloom, FXAA, 18-bone GPU skinning, instancing, frustum + 3-tier LOD culling, `renderQuad` fast-path, full GPU resource disposal (`Z.disposeObj`) |
 | **Procedural World & Destruction** | `world.js`, `terrain_worker.js`, `buildings.js`, `destruct.js`, `pois.js` | Chunk-streamed infinite open world (off-thread Web Worker terrain), meandering rivers & bridges, 100%-enterable multi-story buildings, Battlefield-style wall breaching & cascading collapses, Story POIs (HELIOS Bio-Lab, Bravo Convoy, Gas Station, Hospital, Police, Firehouse, Radio Tower) |
 | **Base Building & Physics** | `physics.js`, `structural.js`, `base.js`, `vehicles.js`, `heli.js` | True ballistic drop/penetration/ricochet, Valheim material support & collapse solver (`Wood → Stone → Concrete → Steel`), 22 buildable structures & traps (`1–9, 0, -, =, [, ], \, F1–F2, F5–F9`), 3D sagging power cables, drivable vehicles with 1st-person cockpits, trunk storage & roadkill ragdolls |
-| **4-Layer Zombie AI** | `zombie.js` | Active Ragdoll + terrain-conforming 2-bone foot IK, locational leg crippling/crawlers, knockdown & push-up recovery, zero-omniscience sensory perception & cover prediction, Utility AI brain, 6 coordinated archetypes (`screamer`, `stalker`, `runner`, `bloater`, `juggernaut`, `spitter`) |
+| **4-Layer Zombie AI** | `zombie_body.js`, `zombie.js` | Seeded body generation and shared body prototypes (`zombie_body.js`); active Ragdoll + terrain-conforming 2-bone foot IK, locational leg crippling/crawlers, knockdown & push-up recovery, zero-omniscience sensory perception & cover prediction, Utility AI brain, 6 coordinated archetypes (`screamer`, `stalker`, `runner`, `bloater`, `juggernaut`, `spitter`) |
 | **80/15/5 Ecosystem, Factions & Human Nemesis System** | `ecosystem.js`, `nemesis.js`, `npcs.js`, `pois.js` | 80/15/5 Zombies/Wildlife/Humans threat budget, Global Acoustic/Heat field, 5 off-screen migrating hordes, 3-tier human faction reputation (`Hostile Raiders -100`, `Cautious Survivors 0`, `HELIOS Militia -25`), Shadow-of-Mordor Human Nemesis hierarchy (`Grunts → Lieutenants → Warlords`) with persistent memory, 3D bone-attached visual scars/adaptations, Sworn Allies, Blood-Feud betrayals, Nemesis Zombification, and Split Healthy vs. Infected Wildlife with live viral conversion |
 | **Weapons, Progression, Audio & UI** | `weapons.js`, `attach.js`, `progression.js`, `stations.js`, `campaign.js`, `audio.js`, `fx.js`, `map.js`, `settings.js`, `hub.js`, `game.js`, `ui.js` | 156 procedural firearms + 5 3D melee tools, 3D interactive weapon mod workbench, 26 crafting recipes, zero-asset procedural Web Audio DSP (3 room-size convolution reverbs + 4-stem adaptive music), `[P]` Tactical World Map & waypoints, `[F4]` Faction & Nemesis Hierarchy Overlay, full Settings & 22-action Keybind Remapper |
 

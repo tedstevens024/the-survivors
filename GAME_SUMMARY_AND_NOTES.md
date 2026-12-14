@@ -1,5 +1,7 @@
 # The Survivors — Project Summary, Architecture & Complete Change Log
 
+> **Note (2026-12-14):** this file is the history written during earlier AI sessions. Some test files and figures it mentions (for example `test_pillars_1_to_5.cjs` and the FPS numbers) are not in this repository and have not been re-checked. The current, verified state and the test commands are in [`docs/PLAN.md`](docs/PLAN.md); the code review is in [`docs/REVIEW.md`](docs/REVIEW.md).
+
 **Project:** The Survivors (Custom Raw WebGL2 PBR Engine)  
 **How to Launch:** Double-click **`Start Game.bat`** (runs `launch.cjs`, serves the offline production build in `dist/` cleanly on `127.0.0.1`, and opens your browser automatically).  
 **Zero Prebuilt Game Engines / Zero External CDNs:** Built 100% from scratch on a custom raw **WebGL2 PBR Rendering Engine** (`public/js/engine_gl.js`, `math.js`, `scene.js`, `geo.js`, `post.js`) and a custom **Procedural Web Audio DSP Synthesizer** (`public/js/audio.js`).

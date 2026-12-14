@@ -475,7 +475,6 @@
 
   VH.unloadChunk = (c) => {
     if (!c) return;
-    const W = Z.World;
     for (let i = VH.list.length - 1; i >= 0; i--) {
       const v = VH.list[i];
       if (v === VH.active || v.chunkKey !== c.key) continue;

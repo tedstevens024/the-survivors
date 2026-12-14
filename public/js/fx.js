@@ -5,7 +5,7 @@
   const Z = window.Z;
   const { clamp, lerp } = Z;
   const FX = (Z.FX = {});
-  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _q = new Z.M.Quaternion(), _m = new Z.M.Matrix4();
+  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3();
   let scene, cam;
 
   // ---------------------------------------------------------------- particles: one pool, two blend modes
@@ -86,7 +86,7 @@
   };
 
   // ---------------------------------------------------------------- tracers
-  let tracerMesh, tracerPool = [];
+  let tracerPool = [];
   function makeTracers() {
     const geo = Z.Geo.box(0.012, 0.012, 1); geo.translate(0, 0, -0.5); geo.userData.shared = true;
     const mat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(4, 2.8, 1.4), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });

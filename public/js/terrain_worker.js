@@ -24,12 +24,11 @@ function makeNoise(seed) {
     return lerp(lerp(g[a], g[b], u), lerp(g[c], g[d], u), v);
   };
 }
-const N1 = makeNoise(11), N2 = makeNoise(37), N3 = makeNoise(91);
+const N2 = makeNoise(37);
 const fbm = (x, y, oct, n) => { let v = 0, a = 0.5, f = 1, s = 0; for (let i = 0; i < oct; i++) { v += a * n(x * f, y * f); s += a; a *= 0.5; f *= 2.02; } return v / s; };
-const ridge = (x, y, oct, n) => { let v = 0, a = 0.5, f = 1, s = 0; for (let i = 0; i < oct; i++) { v += a * (1 - Math.abs(n(x * f, y * f) * 2 - 1)); s += a; a *= 0.5; f *= 2.03; } return v / s; };
 
 self.onmessage = (ev) => {
-  const { id, ox, oz, CH, seg, seed, urban, snow, heights } = ev.data;
+  const { id, ox, oz, CH, seg, urban, snow, heights } = ev.data;
   const verts = (seg + 1) * (seg + 1);
   const pos = new Float32Array(verts * 3);
   const nrm = new Float32Array(verts * 3);

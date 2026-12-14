@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   const Z = window.Z;
-  const { clamp, lerp } = Z;
+  const { clamp } = Z;
 
   const NM = (Z.Nemesis = {
     profiles: new Map(), // id -> NemesisProfile

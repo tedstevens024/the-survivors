@@ -1424,7 +1424,6 @@ void main(){
     W.fires = W.fires.filter(f => !c.fires.includes(f));
   }
 
-  function buildChunk(cx, cz) { const g = buildChunkGen(cx, cz); let r; while (!(r = g.next()).done); return r.value; }
   // one chunk being built across frames (see W.stream's sliceMs)
   let job = null;
   function* chunkJob(cx, cz) {

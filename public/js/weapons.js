@@ -3,7 +3,7 @@
 // material, and has its own handling, recoil pattern, ballistics and synthesised sound.
 (() => {
   const Z = window.Z;
-  const { clamp, lerp, damp, rng, lc } = Z;
+  const { clamp, damp, rng, lc } = Z;
   const GN = (Z.Guns = {});
 
   // ---------------------------------------------------------------- class templates
@@ -267,7 +267,7 @@
   }; // along -Z from z
   const bevel = (g) => { g.computeVertexNormals(); return g; };
   GN.build = (def, tier = 0) => {
-    const L = def.look, r = rng(def.seed);
+    const L = def.look;
     const parts = { main: [], metal: [], dark: [], brass: [], glass: [] };
     const fin = finishMat(def.finish, tier), metal = metalMat(), dark = darkMat();
     const accentPolymer = def.finish === 'wood' || def.finish === 'chrome';
@@ -733,7 +733,7 @@
       this.gun.group.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
       this.swap = 1;
       // hip and ADS placement: in ADS the sight line sits on the camera axis
-      const cls = w.def.cls, pistol = w.def.look.hand === 'pistol';
+      const pistol = w.def.look.hand === 'pistol';
       this.hip = new Z.M.Vector3(pistol ? 0.13 : 0.15, pistol ? -0.15 : -0.16, pistol ? -0.33 : -0.36 - this.gun.recB * 0.2);
       // ADS: the gun's sight line on the camera axis, the eye at the sight's own eye relief
       this.adsPos = new Z.M.Vector3(0, -this.gun.sightY, -this.gun.adsZ);

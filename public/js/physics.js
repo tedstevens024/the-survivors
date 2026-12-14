@@ -3,7 +3,7 @@
 // while the world streams in and out.
 (() => {
   const Z = window.Z;
-  const { clamp, lerp, damp, rand } = Z;
+  const { clamp } = Z;
   const PH = (Z.Physics = { bodies: [], shots: [] });
   const G = 9.81;
   const _v = new Z.M.Vector3(), _a = new Z.M.Vector3(), _q = new Z.M.Quaternion(), UP = new Z.M.Vector3(0, 1, 0);
@@ -133,7 +133,7 @@
 
   // ---------------------------------------------------------------- explosions
   PH.explode = (pos, radius, dmg, opts = {}) => {
-    const W = Z.World, game = Z.Game;
+    const game = Z.Game;
     Z.FX && Z.FX.explosion(pos, radius, opts);
     Z.Audio && Z.Audio.boom(pos, radius);
     // zombies

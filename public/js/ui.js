@@ -1010,7 +1010,6 @@
     const m = G.getMode(), box = el('div', 'modes', '<h4>GAME MODE</h4>', parent);
     const row = el('div', 'mrow', null, box);
     for (const id of Object.keys(G.MODES)) {
-      const md = G.MODES[id];
       const lbl = id === 'survival' ? 'SURVIVAL (7DTD × Valheim × DayZ)' : 'ARCADE (Zombie Shooter)';
       const b = el('button', 'sm' + (m.id === id ? ' on' : ''), lbl, row);
       b.onclick = () => { click(); G.setMode({ id }); drawHub(); };
@@ -1154,7 +1153,6 @@
     }
     if (!Hb.active().length) el('p', '', 'Every contract is done. Well played.', list);
   }
-  let charPrev = null;
   function tCharacter(b) {
     const s = sv(), L = s.look;
     const cols = el('div', 'charcols', null, b);

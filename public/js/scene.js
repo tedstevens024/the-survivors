@@ -38,7 +38,7 @@
   }
 
   // ---------- Object3D ----------
-  const _v1 = new Vector3(), _v2 = new Vector3(), _q1 = new Quaternion(), _m1 = new Matrix4(), _target = new Vector3(), _pos = new Vector3(), _scl = new Vector3(), _quat = new Quaternion();
+  const _v1 = new Vector3(), _q1 = new Quaternion(), _m1 = new Matrix4(), _target = new Vector3(), _pos = new Vector3(), _scl = new Vector3(), _quat = new Quaternion();
   const X_AXIS = new Vector3(1, 0, 0), Y_AXIS = new Vector3(0, 1, 0), Z_AXIS = new Vector3(0, 0, 1);
   const ADDED = { type: 'added' }, REMOVED = { type: 'removed' };
   class Object3D extends EventDispatcher {
@@ -365,7 +365,7 @@
     }
   }
   // ---------- raycasting (same results as three r128) ----------
-  const FRONT = 0, BACK = 1, DOUBLE = 2;
+  const BACK = 1, DOUBLE = 2; // FrontSide is 0
   const _rInv = new Matrix4(), _rRay = new Ray(), _rSph = new Sphere();
   const _vA = new Vector3(), _vB = new Vector3(), _vC = new Vector3(), _tA = new Vector3(), _tB = new Vector3(), _tC = new Vector3();
   const _mA = new Vector3(), _mB = new Vector3(), _mC = new Vector3(), _uvA = new Vector2(), _uvB = new Vector2(), _uvC = new Vector2();

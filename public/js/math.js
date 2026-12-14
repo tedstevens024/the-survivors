@@ -13,7 +13,7 @@
   const emod = (n, m) => ((n % m) + m) % m;
   const lerp = (a, b, t) => (1 - t) * a + t * b;
   let seed = 1234567;
-  const MathUtils = M.MathUtils = {
+  M.MathUtils = {
     DEG2RAD: Math.PI / 180, RAD2DEG: 180 / Math.PI,
     generateUUID() {
       const h = []; for (let i = 0; i < 16; i++) h.push(((Math.random() * 256) | 0).toString(16).padStart(2, '0'));

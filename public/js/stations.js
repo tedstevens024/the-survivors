@@ -3,7 +3,7 @@
 // loot spots to search, power-ups, supply drops and extraction points.
 (() => {
   const Z = window.Z;
-  const { clamp, rng, lc } = Z;
+  const { rng, lc } = Z;
   const S = (Z.Stations = { list: [], traders: [], opened: new Set(), searched: new Set(), pickups: [], extracts: [] });
   // 7DTD Trader Outpost hours: OPEN 06:00 (tod 0.25) to 21:55 (tod 0.91) — CLOSED & SHUTTERED AT NIGHT!
   S.isTraderOpen = () => {
@@ -405,7 +405,6 @@
     return best;
   };
   S.prompt = (st, game) => {
-    const pts = game.points;
     switch (st.kind) {
       case 'perk': return game.perks.has(st.perk.id) ? `${st.perk.name}: you have this` : game.perks.size >= game.perkSlots ? `${st.perk.name}: no free perk slots (${game.perkSlots})` : `Hold F to drink ${st.perk.name} [${game.price(st.cost)}]  ·  ${st.perk.desc}`;
       case 'rack': { const own = game.findGun(st.def.id); return own ? `Hold F for ${st.def.name} ammo [${game.price(Math.round(st.cost / 2))}]` : `Hold F to buy ${st.def.name} (${st.def.label}) [${game.price(st.cost)}]${st.wall ? ' · wall-buy' : ''}`; }

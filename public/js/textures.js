@@ -355,7 +355,7 @@
       const br = smooth(0.6, 0.75, fbm(u * 4 + 9 + off, v * 4, 4, N3, 4));
       mix3(o, o, bruise, br * 0.5);
       // wounds: cellular gashes
-      const [d1, d2, id] = cell(u, v, 5, 7 + seed);
+      const [d1, , id] = cell(u, v, 5, 7 + seed);
       const gash = id > 0.72 ? smooth(0.22, 0.08, d1 * (1 + N1(u * 40, v * 40, 40) * 0.6)) : 0;
       const rim = id > 0.72 ? smooth(0.3, 0.2, d1) - gash : 0;
       const wc = [0, 0, 0]; mix3(wc, wound, woundL, N2(u * 80, v * 80, 80));

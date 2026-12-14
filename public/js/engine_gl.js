@@ -1244,12 +1244,17 @@ void main() {
       if (!rec) {
         rec = { bufs: {}, idxBuf: null, idxType: gl.UNSIGNED_SHORT, idxCount: 0, ver: {}, vao: null };
         this._geoCache.set(geo, rec);
-        geo.addEventListener && geo.addEventListener('dispose', () => {
+        // Free this record's GPU objects once. The listener removes itself, so a geometry that is
+        // disposed twice, or drawn again after a dispose, never deletes the same buffer twice.
+        const onDispose = () => {
+          if (geo.removeEventListener) geo.removeEventListener('dispose', onDispose);
           if (rec.vao) gl.deleteVertexArray(rec.vao);
           for (const k in rec.bufs) gl.deleteBuffer(rec.bufs[k]);
           if (rec.idxBuf) gl.deleteBuffer(rec.idxBuf);
-          this._geoCache.delete(geo);
-        });
+          rec.vao = null; rec.bufs = {}; rec.idxBuf = null;
+          if (this._geoCache.get(geo) === rec) this._geoCache.delete(geo);
+        };
+        geo.addEventListener && geo.addEventListener('dispose', onDispose);
       }
       let dirty = false;
       let unboundVao = false;
@@ -1346,11 +1351,13 @@ void main() {
       if (!rec) {
         rec = { matBuf: gl.createBuffer(), colBuf: null, mVer: -1, cVer: -1 };
         this._instBufCache.set(obj, rec);
-        obj.addEventListener && obj.addEventListener('dispose', () => {
+        const onDispose = () => {
+          if (obj.removeEventListener) obj.removeEventListener('dispose', onDispose);
           if (rec.matBuf) { gl.deleteBuffer(rec.matBuf); rec.matBuf = null; }
           if (rec.colBuf) { gl.deleteBuffer(rec.colBuf); rec.colBuf = null; }
-          this._instBufCache.delete(obj);
-        });
+          if (this._instBufCache.get(obj) === rec) this._instBufCache.delete(obj);
+        };
+        obj.addEventListener && obj.addEventListener('dispose', onDispose);
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, rec.matBuf);
       if (rec.mVer !== obj.instanceMatrix.version) {
