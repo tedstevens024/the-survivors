@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 11 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 12 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -130,8 +130,14 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Result:** seeded headless runs, baking on vs off: draws 602 vs 650 and 564 vs 600 early in a run; in the full smoke test Survival averaged 724 draws (about 1,000 before) and Arcade 782 (about 1,060). Triangles drawn go up about 15% because a batch draws whole when its chunk is on screen. The walking test: average frame 15.1 vs 16.3 ms and 13.6 vs 17.8 ms, with the same number of long frames.
 - **Checked:** one smoke run had 3 zombies reach the player in the landing grace period, one more than the test allows. Fourteen seeded grace runs, seven with baking and seven without, had a zombie reach the player in two runs each way, so it's the smoke test's existing randomness, not this step. Seeding the smoke test (below) would make such a failure repeatable.
 
+**Step 12: building mode split out of `game.js`**
+
+- **`game_build.js`** (about 105 lines, loaded after `game_trader.js`) now holds turning building mode on and off, choosing a piece, the ghost that follows the crosshair (raycast, socket snap, stability colour), placing and demolishing. `game.js` went from about 2,075 to about 1,980 lines.
+- **Interface:** the build state stays in `game.js` as `G.build`, because its key handling reads it. The new file adds `updateBuild` to `G._in`, and `game.js` calls it each frame. The moved code reads the scene and camera as `G.scene` and `G.camera` and the run as `I.R`; with those names put back it is identical to the old section line for line.
+- **New test:** `tests/build.cjs` (in `npm test`) waits for the helicopter drop, turns building mode on, checks the ghost and the "Not enough materials" refusal, places a foundation deck (materials used up, counted as built), turns it with R, demolishes it and turns building mode off. It passed on the code before the split and after it.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
-2. **Keep splitting `game.js`** (about 2,075 lines) the same way: building mode is next.
-3. **Seed the smoke test's random numbers** so a grace-period failure can be replayed.
+2. **Seed the smoke test's random numbers** so a grace-period failure can be replayed.
+3. **Keep splitting `game.js`** (about 1,980 lines) the same way: the input handling or the pacing director could go next.
