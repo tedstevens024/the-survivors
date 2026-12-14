@@ -53,15 +53,16 @@
   const mix3 = (o, a, b, t) => { o[0] = lerp(a[0], b[0], t); o[1] = lerp(a[1], b[1], t); o[2] = lerp(a[2], b[2], t); };
   const hex3 = h => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
   // cellular (worley-ish) distance for pebbles/blotches, tileable at period P
+  const mfloor = Math.floor, msin = Math.sin, msqrt = Math.sqrt; // local aliases keep cell() fast in every host
   function cell(u, v, P, seed = 1) {
-    const x = u * P, y = v * P, xi = Math.floor(x), yi = Math.floor(y);
+    const x = u * P, y = v * P, xi = mfloor(x), yi = mfloor(y);
     let best = 9, best2 = 9, id = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const cx = xi + i, cy = yi + j;
       const wx = ((cx % P) + P) % P, wy = ((cy % P) + P) % P;
-      const hsh = Math.sin(wx * 127.1 + wy * 311.7 + seed * 74.7) * 43758.5453;
-      const fx = hsh - Math.floor(hsh), hs2 = Math.sin(wx * 269.5 + wy * 183.3 + seed * 12.9) * 43758.5453, fy = hs2 - Math.floor(hs2);
-      const dx = cx + fx - x, dy = cy + fy - y, dd = Math.sqrt(dx * dx + dy * dy);
+      const hsh = msin(wx * 127.1 + wy * 311.7 + seed * 74.7) * 43758.5453;
+      const fx = hsh - mfloor(hsh), hs2 = msin(wx * 269.5 + wy * 183.3 + seed * 12.9) * 43758.5453, fy = hs2 - mfloor(hs2);
+      const dx = cx + fx - x, dy = cy + fy - y, dd = msqrt(dx * dx + dy * dy);
       if (dd < best) { best2 = best; best = dd; id = fx; } else if (dd < best2) best2 = dd;
     }
     return [best, best2, id];
@@ -646,11 +647,84 @@
     T.skyline = tex(c, false); T.skyline.wrapT = THREE.ClampToEdgeWrapping; T.skyline.repeat.set(2, 1);
   });
 
-  // Run all jobs, yielding to the browser between them so the loading bar moves.
+  // ---------- running the jobs ----------
+  // Every job is independent: it paints its own canvases and only writes its own keys of T.
+  // So the jobs can run in parallel in background workers (js/tex_worker.js loads this same file
+  // and paints there). Anything the workers can't finish is painted here on the main thread.
+  Z.texJobNames = jobs.map(j => j[0]);
+  Z.runTexJob = (name) => { const j = jobs.find(q => q[0] === name); if (j) j[1](); };
+
+  // Rough cost of each job, so the heavy ones start first and the workers finish together.
+  const COST = { skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
+  const canUseWorkers = () => {
+    try {
+      if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return false;
+      if (typeof OffscreenCanvas.prototype.transferToImageBitmap !== 'function') return false;
+      return !!new OffscreenCanvas(1, 1).getContext('2d');
+    } catch (e) { return false; }
+  };
+  // Rebuild a worker's textures on the main thread: copy each bitmap onto a normal canvas so the
+  // engine uploads it exactly as before (same flipY and alpha handling as a painted canvas).
+  function adopt(data) {
+    const canv = data.bitmaps.map(b => {
+      const c = canvasOf(b.width, b.height);
+      c.getContext('2d').drawImage(b, 0, 0);
+      if (b.close) b.close();
+      return c;
+    });
+    for (const e of data.out) {
+      const t = tex(canv[e.img], e.srgb, e.rx, e.ry);
+      t.wrapS = e.wrapS === 'clamp' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      t.wrapT = e.wrapT === 'clamp' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      T[e.key] = t;
+    }
+  }
+  function paintInWorkers(onJob) {
+    const queue = Z.texJobNames.slice().sort((a, b) => (COST[b] || 1) - (COST[a] || 1));
+    const n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1, queue.length));
+    return new Promise((resolve) => {
+      const workers = []; let live = 0, finished = false, stall = null;
+      const finish = () => {
+        if (finished) return; finished = true; clearTimeout(stall);
+        for (const w of workers) { try { w.terminate(); } catch (e) { /* already gone */ } }
+        resolve();
+      };
+      // If nothing comes back for a long while, give up and let the main thread paint the rest.
+      const kick = () => { clearTimeout(stall); stall = setTimeout(finish, 20000); };
+      const feed = (w) => {
+        if (finished) return;
+        if (!queue.length) { w.busy = null; if (!workers.some(q => q.busy)) finish(); return; }
+        w.busy = queue.shift(); w.postMessage({ job: w.busy });
+      };
+      const drop = (w) => { if (w.dead) return; w.dead = true; live--; w.busy = null; try { w.terminate(); } catch (e) { /* gone */ } if (live <= 0 || !workers.some(q => q.busy)) finish(); };
+      for (let i = 0; i < n; i++) {
+        let w;
+        try { w = new Worker('/js/tex_worker.js'); } catch (e) { break; }
+        workers.push(w); live++;
+        w.onmessage = (ev) => {
+          const d = ev.data; kick();
+          if (d && d.job && !d.error) { try { adopt(d); onJob(d.job); } catch (e) { console.warn('texture worker result failed', d.job, e); } }
+          else if (d && d.error) console.warn('texture worker job failed', d.job, d.error);
+          feed(w);
+        };
+        w.onerror = (e) => { console.warn('texture worker stopped', e && e.message); if (e && e.preventDefault) e.preventDefault(); drop(w); };
+        feed(w);
+      }
+      if (!workers.length) finish(); else kick();
+    });
+  }
+
   Z.buildTextures = async (onProgress) => {
+    const done = new Set();
+    const report = (name) => { done.add(name); onProgress && onProgress(done.size / jobs.length, name); };
+    if (canUseWorkers()) {
+      try { await paintInWorkers(report); } catch (e) { console.warn('texture workers unavailable', e); }
+    }
+    // Paint whatever is left here, yielding between jobs so the loading bar moves.
     for (let i = 0; i < jobs.length; i++) {
+      if (done.has(jobs[i][0])) continue;
       jobs[i][1]();
-      onProgress && onProgress((i + 1) / jobs.length, jobs[i][0]);
+      report(jobs[i][0]);
       await new Promise(r => setTimeout(r, 0));
     }
     return T;

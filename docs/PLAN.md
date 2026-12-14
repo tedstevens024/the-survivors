@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 3 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 4 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -13,7 +13,7 @@ npm install
 npm test
 ```
 
-`npm test` takes about 4 minutes. It boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
+`npm test` takes about 3 to 4 minutes. First `tests/textures.cjs` checks that textures painted in background workers match the ones painted on the main thread. Then `tests/smoke.cjs` boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
 
 - script errors
 - NaN camera or uniform data
@@ -41,7 +41,7 @@ Result: standing still at the Survival drop zone, the first zombie now reaches y
 
 **Step 2: hitches**
 
-- **Zombie bodies are reused.** Building a body (sculpt, paint, merge) took 50 to 100 ms per spawn. `zombie.js` now keeps 8 prebuilt bodies per type (`protoFor`, `ZM.instance`). Each spawn gets its own bones, skeleton and materials, and shares the prototype's geometry. Shared geometry is never disposed (`mesh.userData.sharedGeo`). `ZM.warmOne()` fills the cache one body at a time: every frame on the title screen, then every 0.3 s during the landing grace period. NPC humanoids use the same cache, so their bodies no longer leak.
+- **Zombie bodies are reused.** Building a body (sculpt, paint, merge) took 50 to 100 ms per spawn. `zombie.js` now keeps 8 prebuilt bodies per type (`protoFor`, `ZM.instance`). Each spawn gets its own bones, skeleton and materials, and shares the prototype's geometry. Shared geometry is never disposed (`mesh.userData.sharedGeo`, and `geometry.userData.shared` for `Z.disposeObj`). `ZM.warmOne()` fills the cache one body at a time: every frame on the title screen, then every 0.3 s during the landing grace period. NPC humanoids use the same cache.
 - **New ground loads in slices.** `buildChunk` is now a generator (`buildChunkGen`) that yields between stages: terrain, roads, town block, river, each tree and rock, shrubs, baking and grass. `W.stream(px, pz, budget, sliceMs)` steps it for about `sliceMs` a frame (the game passes 6). The chunk you stand in is always built at once, its neighbours get 20 ms slices, and a backlog gets 1.5 times the slice. Without `sliceMs` (loading screens) chunks build in one go as before. `W.reset` finishes any half-built chunk first.
 - **Nav field is cheaper.** `updateNav` called the terrain noise for every blocked cell. A world-anchored height cache (`navHeight`) cut it from 30 to 60 ms to 4 to 7 ms. `ZM.resetNavCache()` runs on a new seed.
 - **Tests:** the harness now flags binding a deleted buffer or VAO, and `stats()` counts frames over 100 ms.
@@ -61,12 +61,21 @@ Result in `npm test`: average draws per frame went from 1,327 to 968 in Survival
 
 What's left for draw calls: about 220 draws a frame are trees, rocks and crates kept as separate meshes so they can be destroyed, and about 50 are the arms and gun on the camera. Instancing trees by type would be the next big win.
 
+**Step 4: faster loading**
+
+The "45 s" from the review was mostly the test harness: in jsdom every lookup of a global such as `Math` is slow. Painting all 121 textures in plain V8 takes about 7 s on one core, and that is what players were waiting on.
+
+- **Textures paint in parallel.** `js/tex_worker.js` loads `util.js` and `textures.js` in a background worker and runs one job per message. `Z.buildTextures` starts up to 6 workers (cores minus one), hands out the heaviest jobs first, and copies each returned bitmap onto a normal canvas, so the engine uploads it exactly as before. Any job a worker can't do (no OffscreenCanvas, an error, 20 s without a reply) is painted on the main thread as before. In a node test with real threads, 3 workers cut the painting from 6.5 s to 2.4 s.
+- **Noise is quicker.** `makeNoise` reads one flat 256×256 table and wraps power-of-two periods with a mask. Output is unchanged: a hash of every painted pixel is identical before and after. `Math` functions used in the hot loops are kept in local variables, which made the headless boot 4 times faster (texture painting 40 s to 10 s).
+- **Headless boot** went from about 50 s to 14 s, so `npm test` is faster too.
+- **New test:** `tests/textures.cjs` paints every texture both ways in plain node and checks the keys, pixels and settings match, including when a worker job fails.
+
+What's left: a texture cache (IndexedDB) would make the second load almost instant, but it would store about 80 MB, so it isn't worth it yet. Check the worker path in a real browser: the headless tests can't run OffscreenCanvas.
+
 ## Next, in order
 
-4. **Load time:** texture painting takes about 45 s headless. Speed up the noise in `util.js`, and cache the results in IndexedDB.
 5. **Tidy-up**
    - double deletes of GPU buffers and VAOs when a run ends (harmless)
-   - `Z.disposeObj` is called in several modules but never defined, so those meshes are never disposed
    - 47 unused variables
    - split `game.js` and `zombie.js`
    - trim `GAME_SUMMARY_AND_NOTES.md` to what's verified

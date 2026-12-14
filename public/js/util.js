@@ -28,14 +28,25 @@
     for (let i = 0; i < 512; i++) perm[i] = base[i & 255];
     const g = new Float32Array(256);
     for (let i = 0; i < 256; i++) g[i] = r();
-    const h = (X, Y) => g[perm[perm[X & 255] + (Y & 255)]];
+    // Flattened lattice table: G[(X << 8) | Y] holds exactly g[perm[perm[X] + Y]], so a lookup is one read.
+    const G = new Float32Array(65536);
+    for (let X = 0; X < 256; X++) for (let Y = 0; Y < 256; Y++) G[(X << 8) | Y] = g[perm[perm[X] + Y]];
+    const floor = Math.floor; // local alias: a global lookup per call is slow in some hosts (e.g. the test harness)
     return (x, y, P = 256) => {
-      const xi = Math.floor(x), yi = Math.floor(y);
+      const xi = floor(x), yi = floor(y);
       const xf = x - xi, yf = y - yi;
       const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-      const X0 = ((xi % P) + P) % P, Y0 = ((yi % P) + P) % P;
-      const X1 = (X0 + 1) % P, Y1 = (Y0 + 1) % P;
-      return lerp(lerp(h(X0, Y0), h(X1, Y0), u), lerp(h(X0, Y1), h(X1, Y1), u), v);
+      let X0, Y0, X1, Y1;
+      if (P > 0 && P <= 1073741824 && (P & (P - 1)) === 0 && P === (P | 0) && xi === (xi | 0) && yi === (yi | 0)) {
+        // Power-of-two period (the usual case): wrap with a mask, same result as the modulo below.
+        const m = P - 1; X0 = xi & m; Y0 = yi & m; X1 = (X0 + 1) & m; Y1 = (Y0 + 1) & m;
+      } else {
+        X0 = ((xi % P) + P) % P; Y0 = ((yi % P) + P) % P; X1 = (X0 + 1) % P; Y1 = (Y0 + 1) % P;
+      }
+      const x0 = (X0 & 255) << 8, x1 = (X1 & 255) << 8, y0 = Y0 & 255, y1 = Y1 & 255;
+      const a = G[x0 | y0], b = G[x1 | y0], c = G[x0 | y1], d = G[x1 | y1];
+      const top = a + (b - a) * u, bot = c + (d - c) * u;
+      return top + (bot - top) * v;
     };
   }
   const N1 = makeNoise(7), N2 = makeNoise(91), N3 = makeNoise(1234);
@@ -45,9 +56,10 @@
     return s / norm;
   }
   // ridged noise for cracks/veins
+  const mabs = Math.abs;
   function ridge(x, y, oct = 4, n = N2, P = 256) {
     let s = 0, a = 0.5, f = 1, norm = 0;
-    for (let i = 0; i < oct; i++) { s += a * (1 - Math.abs(n(x * f, y * f, P * f) * 2 - 1)); norm += a; f *= 2; a *= 0.5; }
+    for (let i = 0; i < oct; i++) { s += a * (1 - mabs(n(x * f, y * f, P * f) * 2 - 1)); norm += a; f *= 2; a *= 0.5; }
     return s / norm;
   }
 

@@ -606,7 +606,7 @@
   function protoFor(type, v) {
     const key = type + ':' + v;
     let p = _protos.get(key);
-    if (!p) { p = buildZombie(type, protoSeed(v)); _protos.set(key, p); }
+    if (!p) { p = buildZombie(type, protoSeed(v)); p.mesh.geometry.userData.shared = true; _protos.set(key, p); } // Z.disposeObj skips shared geometry
     return p;
   }
   function instanceOf(p) {

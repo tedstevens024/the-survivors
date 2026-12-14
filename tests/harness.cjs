@@ -52,6 +52,7 @@ function makeHarness(opts = {}) {
   // ---- fake 2D context
   const ctx2dProto = {
     createImageData(a, b) { const W = typeof a === 'object' ? a.width : a, H = typeof a === 'object' ? a.height : b; return { width: W, height: H, data: new Uint8ClampedArray(W * H * 4) }; },
+    putImageData(img) { if (globalThis.__putImageHook) globalThis.__putImageHook(img); }, // lets texture tests fingerprint painted pixels
     getImageData(x, y, W, H) { return { width: W, height: H, data: new Uint8ClampedArray(W * H * 4) }; },
     measureText(t) { return { width: String(t).length * 7, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }; },
     createLinearGradient() { return { addColorStop() {} }; }, createRadialGradient() { return { addColorStop() {} }; }, createConicGradient() { return { addColorStop() {} }; },

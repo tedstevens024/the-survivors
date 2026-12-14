@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "check": "node -e \"const fs=require('fs'),cp=require('child_process');for(const f of fs.readdirSync('public/js'))if(f.endsWith('.js'))cp.execFileSync(process.execPath,['--check','public/js/'+f]);console.log('All public/js modules valid');\"",
-    "test": "node tests/smoke.cjs"
+    "test": "node tests/textures.cjs && node tests/smoke.cjs"
   },
   "devDependencies": {
     "vite": "^6.0.11",
