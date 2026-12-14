@@ -1,11 +1,12 @@
 // Streaming test: moves the player in a straight line at sprint speed for 90 s of Survival (seed 12345) and counts
 // long frames, with chunk streaming given a real clock so its time slices work as in a browser. Also reports any
 // frame where a chunk next to the player was not built yet. Headless frames run several times slower than a
-// browser, so compare runs with each other, not with 60 fps. Run: node tests/perf_walk.cjs
+// browser, so compare runs with each other, not with 60 fps. The game's random numbers are seeded (SEED, default 1),
+// so zombies and loot are the same each run; streaming's real clock still varies a little. Run: node tests/perf_walk.cjs
 'use strict';
 const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + '/tests/harness.cjs' : './harness.cjs');
 (async () => {
-  const H = makeHarness({ realStreamClock: true }); await H.boot();
+  const H = makeHarness({ realStreamClock: true, seed: +(process.env.SEED || 1) }); await H.boot();
   const Z = H.Z, G = Z.Game, P = G.P, W = Z.World;
   G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 12345 });
   const speed = +(process.env.SPEED || 7), CH = W.CH, secs = +(process.env.SECS || 90);

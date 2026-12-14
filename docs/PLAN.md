@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 13 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 14 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -147,4 +147,4 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
 2. **Keep splitting `game.js`** (about 1,980 lines) the same way: the input handling or the pacing director could go next.
-3. **Seed the walking test** (`npm run perf`) the same way, so its frame-time figures compare run to run.
+3. **Walking test seeded** (step 14): `npm run perf` now uses seed 1 (or `SEED=n`), so zombies and loot match run to run; streaming still uses a real clock, so frame times vary a little. First seeded run: 623 m, 47 frames over 50 ms, none over 100 ms, average 12.6 ms.
