@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 10 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 11 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -120,8 +120,18 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 - **Same look:** `tests/guns.cjs` (in `npm test`) checks all 156 guns at tiers 0 and 1: the copy matches a fresh build object for object (positions, rotations, shapes, materials, sight data), moving parts point into their own copy, and two copies share shapes but no objects. A gun with an attachment gets its own template.
 - **Checked:** draw counts are the same within run-to-run noise (two seeded runs each way overlapped).
 
+**Step 11: trees, rocks, crates and bales drawn in shared batches**
+
+- **What changed** (`world.js`, `bakeSleepers`): destructible trees, rocks, crates and bales used to stay as their own objects (two draws per tree, plus shadows). They're now baked into a few meshes per chunk like the other props. Each keeps its own object and its range in the batch. On its first hit (`Destruct.damage` calls `d.wake`) the range is collapsed and the object goes back into the chunk where it stood, so shaking, felling and breaking work as before.
+- **Wind:** leaves carry their height in their own tree (`swayH`, a new vertex attribute in `engine_gl.js`), so the canopy sways exactly as before. Meshes without it read a constant and use their own height as before.
+- **Shadows:** a batch picks its shadow cascade by its nearest edge (`userData.shadowByBounds`), so trees near you keep sharp shadows.
+- **Same world:** the layout test now wakes every baked prop and sorts each chunk's list before hashing (the baked batches are left out). Its new expected hash was made from the step 10 code, and step 11 matches it whole and in slices. `W.bakeSleepers = false` turns baking off.
+- **New test:** `tests/sleepers.cjs` (in `npm test`).
+- **Result:** seeded headless runs, baking on vs off: draws 602 vs 650 and 564 vs 600 early in a run; in the full smoke test Survival averaged 724 draws (about 1,000 before) and Arcade 782 (about 1,060). Triangles drawn go up about 15% because a batch draws whole when its chunk is on screen. The walking test: average frame 15.1 vs 16.3 ms and 13.6 vs 17.8 ms, with the same number of long frames.
+- **Checked:** one smoke run had 3 zombies reach the player in the landing grace period, one more than the test allows. Fourteen seeded grace runs, seven with baking and seven without, had a zombie reach the player in two runs each way, so it's the smoke test's existing randomness, not this step. Seeding the smoke test (below) would make such a failure repeatable.
+
 ## Next, in order
 
-1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3) and streaming in small steps (steps 6 and 7) can't be fully seen in the headless tests.
+1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
 2. **Keep splitting `game.js`** (about 2,075 lines) the same way: building mode is next.
-3. **Instance trees by type** (about 220 draws a frame are trees, rocks and crates). Each tree has its own shape from the chunk's random numbers, so sharing shapes has to keep the same random calls, or `tests/layout.cjs` fails and old saves move.
+3. **Seed the smoke test's random numbers** so a grace-period failure can be replayed.

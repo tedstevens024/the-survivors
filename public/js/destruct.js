@@ -492,6 +492,7 @@
 
   DS.damage = (d, dmg, hitPoint, hitDir, opts = {}) => {
     if (!d || !d.alive) return false;
+    if (d.wake) { const wake = d.wake; d.wake = null; wake(); } // a baked prop becomes a live object on its first hit
     const game = Z.Game, W = Z.World;
     const effDmg = dmg * (opts.harvest ? 1.5 : opts.vehicle ? 2.4 : opts.blast ? 2.0 : opts.cascade ? 99 : 0.72);
     d.hp = Math.max(0, d.hp - effDmg);

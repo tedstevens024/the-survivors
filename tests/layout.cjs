@@ -23,7 +23,10 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
     for (const k of Object.keys(o).sort()) { if (SKIP.has(k) || typeof o[k] === 'function') continue; out[k] = clean(o[k], depth + 1); }
     return out;
   };
+  // Destructible props are baked into chunk meshes and only become their own objects when first hit (world.js,
+  // bakeSleepers). The hash wakes them all first and leaves out the baked batches, so it sees every prop either way.
   const meshes = (o, acc) => {
+    if (o.userData && o.userData.shadowByBounds) return;
     const g = o.geometry && o.geometry.attributes && o.geometry.attributes.position;
     acc.push([o.type || '', round(o.position.x), round(o.position.y), round(o.position.z), round(o.rotation.y), o.material && o.material.name, g ? g.count : 0].join(','));
     for (const ch of o.children || []) meshes(ch, acc);
@@ -35,10 +38,11 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
       if (sliced) H.withRealClock(() => { for (let i = 0; i < 3000; i++) W.stream(x, z, 1, 0.01); });
       W.stream(x, z, 99);
     }
+    for (const d of Z.Destruct.list) if (d.wake) { const wake = d.wake; delete d.wake; wake(); }
     const h = crypto.createHash('md5');
     for (const k of [...W.chunks.keys()].sort()) {
       const c = W.chunks.get(k), acc = []; meshes(c.group, acc);
-      h.update(k + '|' + JSON.stringify(clean(c.cols)) + JSON.stringify(clean(c.loot)) + JSON.stringify(clean(c.buildings)) + acc.join(';'));
+      h.update(k + '|' + JSON.stringify(clean(c.cols)) + JSON.stringify(clean(c.loot)) + JSON.stringify(clean(c.buildings)) + acc.sort().join(';'));
     }
     return W.chunks.size + ':' + h.digest('hex');
   };

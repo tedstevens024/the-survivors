@@ -191,6 +191,54 @@
     return out;
   }
 
+  // Destructible trees, rocks, crates and bales are baked too (one draw per material per chunk instead of one per
+  // prop), but each keeps its own object and its range in the baked meshes. When it's first hit its range is
+  // collapsed and the object goes back into the chunk, so shaking, felling and breaking work as before. Leaves keep
+  // the height they had in their own tree (swayH), so the canopy sways exactly as it did. W.bakeSleepers = false
+  // turns this off.
+  W.bakeSleepers = true;
+  const SLEEP_KINDS = new Set(['tree', 'rock', 'crate', 'bale']);
+  function canSleep(obj) {
+    let ok = true;
+    obj.traverse(o => { if (o === obj) return; if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) ok = false; });
+    if (obj.isMesh && (obj.isInstancedMesh || Array.isArray(obj.material))) ok = false;
+    return ok;
+  }
+  function bakeSleepers(list, parentInv) {
+    const buckets = new Map(), ranges = new Map();
+    for (const s of list) {
+      const rs = [];
+      s.traverse(o => {
+        if (!o.isMesh) return;
+        const g = norm(o.geometry), wind = !!o.material._canopyWind;
+        let sy = null;
+        if (wind) { const pa = g.attributes.position.array; sy = new Float32Array(pa.length / 3); for (let i = 0; i < sy.length; i++) sy[i] = pa[i * 3 + 1]; }
+        _m.multiplyMatrices(parentInv, o.matrixWorld); g.applyMatrix4(_m);
+        if (wind) g.setAttribute('swayH', new Z.S.BufferAttribute(sy, 1));
+        const key = o.material.uuid + (wind ? ':w' : '');
+        if (!buckets.has(key)) buckets.set(key, { mat: o.material, gs: [], shadow: o.castShadow, n: 0, mesh: null });
+        const b = buckets.get(key), cnt = g.attributes.position.count;
+        rs.push({ b, start: b.n, count: cnt });
+        b.gs.push(g); b.n += cnt;
+      });
+      ranges.set(s, rs);
+    }
+    const meshes = [];
+    for (const b of buckets.values()) {
+      const m = new Z.S.Mesh(merge(b.gs), b.mat); m.castShadow = b.shadow !== false; m.receiveShadow = true;
+      m.userData.shadowByBounds = true; // pick the shadow cascade by the nearest point of the batch, not its origin
+      b.gs.forEach(g => g.dispose()); b.gs = null; b.mesh = m; meshes.push(m);
+    }
+    for (const rs of ranges.values()) for (const rg of rs) { rg.mesh = rg.b.mesh; delete rg.b; }
+    return { meshes, ranges };
+  }
+  function collapseRange(rg) {
+    const a = rg.mesh.geometry.attributes.position, p = a.array, s = rg.start * 3;
+    for (let i = s + 3, e = (rg.start + rg.count) * 3; i < e; i += 3) { p[i] = p[s]; p[i + 1] = p[s + 1]; p[i + 2] = p[s + 2]; }
+    a.needsUpdate = true;
+  }
+  W._collapseRange = collapseRange;
+
   // ---------------------------------------------------------------- static scene (built once per page)
   W.buildStatic = (scene, T, quality) => {
     W.scene = scene; W.T = T;
@@ -1122,6 +1170,8 @@ void main(){
     const statics = new Z.S.Group(); c.group.add(statics);
     const avoid = [];
     const keep = [];
+    const sleepD = [];
+    const sleep = []; // destructible trees, rocks, crates and bales: baked with the rest, woken into a live object when first hit
     c.keep = keep;
     const addCol = (cl) => W.addCol(cl, c.cols);
     c.addCol = addCol;
@@ -1196,13 +1246,15 @@ void main(){
         }
       }
       if (destructKind && Z.Destruct && col) {
-        keep.push(obj);
         const dk = typeof destructKind === 'object' ? destructKind : { kind: destructKind };
-        Z.Destruct.register({
+        const sleeps = W.bakeSleepers && SLEEP_KINDS.has(dk.kind) && canSleep(obj);
+        (sleeps ? sleep : keep).push(obj);
+        const d = Z.Destruct.register({
           kind: dk.kind || 'prop', name: dk.name, mat: colInfo.mat, x, y: gy, z,
           w: colInfo.w || (colInfo.r || 0.6) * 2, h: colInfo.h, d: colInfo.d || (colInfo.r || 0.6) * 2,
           yaw: obj.rotation.y || 0, mesh: obj, col, chunk: c, emitter: dk.emitter || null,
         });
+        if (sleeps) obj.userData.sleepIdx = sleepD.push(d) - 1;
       }
       return col;
     };
@@ -1368,7 +1420,24 @@ void main(){
     statics.updateMatrixWorld(true);
     c.group.updateMatrixWorld(true);
     const inv = new Z.M.Matrix4().copy(c.group.matrixWorld).invert();
-    const baked = bake(statics, keep, inv);
+    const baked = bake(statics, keep.concat(sleep), inv);
+    if (sleep.length) {
+      const sb = bakeSleepers(sleep, inv);
+      for (const m of sb.meshes) { c.group.add(m); c.dispose.push(m.geometry); }
+      for (const s of sleep) {
+        const d = sleepD[s.userData.sleepIdx], rs = sb.ranges.get(s);
+        const wpos = new Z.M.Vector3(), wq = new Z.M.Quaternion(), ws = new Z.M.Vector3();
+        s.getWorldPosition(wpos); s.getWorldQuaternion(wq); s.getWorldScale(ws);
+        // on the first hit: hide this prop's part of the baked meshes and put the prop itself back in the chunk
+        d.wake = () => {
+          for (const rg of rs) collapseRange(rg);
+          c.group.add(s);
+          s.position.copy(wpos).sub(c.group.position); s.quaternion.copy(wq); s.scale.copy(ws);
+          s.updateMatrixWorld(true);
+        };
+        delete s.userData.sleepIdx;
+      }
+    }
     for (const k of keep) {
       const wpos = new Z.M.Vector3(), wq = new Z.M.Quaternion(), ws = new Z.M.Vector3();
       k.getWorldPosition(wpos); k.getWorldQuaternion(wq); k.getWorldScale(ws);

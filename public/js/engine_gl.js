@@ -287,6 +287,7 @@ layout(location = 7) in vec4 iCol1;
 layout(location = 8) in vec4 iCol2;
 layout(location = 9) in vec4 iCol3;
 layout(location = 10) in vec3 iColor;
+layout(location = 11) in float swayH; // canopy sway height for leaves baked into a chunk mesh; -10000 when absent
 
 uniform mat4 uModel;
 uniform mat4 uViewProj;
@@ -338,7 +339,7 @@ void main() {
     pos.z += cos(uTime * 1.2 + gw.z * 0.27) * 0.45 * gh * 0.9;
   } else if (uGrassWind == 2) {
     vec4 wp0 = modelMat * vec4(pos, 1.0);
-    float sway = clamp((pos.y - 1.2) * 0.12, 0.0, 0.22);
+    float sway = clamp(((swayH > -9000.0 ? swayH : pos.y) - 1.2) * 0.12, 0.0, 0.22);
     pos.x += sin(uTime * 1.35 + wp0.x * 0.25 + wp0.z * 0.19) * sway * 0.48;
     pos.z += cos(uTime * 1.05 + wp0.z * 0.22 - wp0.x * 0.16) * sway * 0.36;
   }
@@ -958,6 +959,7 @@ void main() {
       this._sprProg = this._compile(SPRITE_VS, SPRITE_FS, 'Sprite');
       this._customProgs = new WeakMap();
       this._geoCache = new WeakMap();
+      this.gl.vertexAttrib1f(11, -10000); // swayH when a mesh has none
       this._instBufCache = new WeakMap();
       this._shadowFbo = null;
       this._shadowTex = null;
@@ -1301,6 +1303,9 @@ void main() {
         setA(3, 'color', 3, 0);
         setA(4, 'skinIndex', 4, 0);
         setA(5, 'skinWeight', 4, 0);
+        // swayH: the height a leaf had in its own tree, kept when trees are baked into one chunk mesh. Without it the
+        // shader reads the constant -10000 and uses the vertex's own height, as before.
+        if (rec.bufs.swayH) setA(11, 'swayH', 1, 0); else { gl.disableVertexAttribArray(11); gl.vertexAttrib1f(11, -10000); }
         if (rec.idxBuf) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rec.idxBuf);
         gl.bindVertexArray(null);
       }
@@ -1491,7 +1496,13 @@ void main() {
           // 2-Cascade CSM + Flashlight Shadow Range Cull (skips 80-panel wall details in far cascade via noFarShadow!)
           if (o.castShadow && o.isMesh && !isTrans) {
             const e = o.matrixWorld.elements;
-            const dx = e[12] - camPos.x, dz = e[14] - camPos.z, d2 = dx * dx + dz * dz;
+            let dx = e[12] - camPos.x, dz = e[14] - camPos.z, d2 = dx * dx + dz * dz;
+            if (ud && ud.shadowByBounds) {
+              // a batch of baked props: measure from its nearest edge, so props near the camera keep near shadows
+              const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+              const bs = g.boundingSphere; dx = e[12] + bs.center.x - camPos.x; dz = e[14] + bs.center.z - camPos.z;
+              const dd = Math.max(0, Math.sqrt(dx * dx + dz * dz) - bs.radius); d2 = dd * dd;
+            }
             if (!(ud && ud.castFarOnly) && (o.isInstancedMesh || o.frustumCulled === false || d2 < 25 * 25)) castersNear.push(o);
             // far cascade: small things past 30 m cast shadows too small to see there
             if (!o.isSkinnedMesh && !(ud && ud.noFarShadow) && (o.isInstancedMesh || (d2 < 86 * 86 && (d2 < 30 * 30 || this._worldRadius(o) > 0.75)))) castersFar.push(o);
