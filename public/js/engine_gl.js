@@ -300,6 +300,9 @@ uniform int uSkinned;
 uniform int uHasColor;
 uniform int uGrassWind;
 uniform float uTime;
+uniform vec4 uWind;       // Overhaul 11: wind direction (x, z), strength 0..1, gust strength 0..1
+uniform vec3 uCameraPos;  // shared with the fragment shader
+uniform vec2 uGrassFade;  // Overhaul 8: grass shrinks into the ground between these distances
 uniform vec2 uUvRepeat;
 uniform vec2 uUvOffset;
 uniform mat4 uBindMatrix;
@@ -332,16 +335,32 @@ void main() {
 
   mat4 modelMat = uInstanced == 1 ? (uModel * mat4(iCol0, iCol1, iCol2, iCol3)) : uModel;
 
+  // Overhaul 11: one wind field for grass and trees. Gusts roll across the land as bands along the wind.
+  vec2 wDir = length(uWind.xy) > 0.01 ? normalize(uWind.xy) : vec2(0.8, 0.6);
+  float wStr = uWind.z, wAmp = 0.45 + wStr * 1.85;
+  if (uGrassWind == 1 || uGrassWind == 3) {
+    vec4 gw = modelMat * vec4(0.0, 0.0, 0.0, 1.0);
+    // Overhaul 8: shrink into the ground with distance (no hard edge where grass stops)
+    float fd = length(gw.xz - uCameraPos.xz);
+    vec2 fr = uGrassWind == 3 ? vec2(16.0, 26.0) : (uGrassFade.y > 0.0 ? uGrassFade : vec2(1e5, 2e5));
+    pos *= 1.0 - smoothstep(fr.x, fr.y, fd);
+  }
   if (uGrassWind == 1) {
     vec4 gw = modelMat * vec4(0.0, 0.0, 0.0, 1.0);
     float gh = pos.y * pos.y;
-    pos.x += (sin(uTime * 1.6 + gw.x * 0.31 + gw.z * 0.17) * 0.55 + sin(uTime * 3.7 + gw.x * 1.3) * 0.15) * gh * 0.9;
-    pos.z += cos(uTime * 1.2 + gw.z * 0.27) * 0.45 * gh * 0.9;
+    float band = sin(dot(gw.xz, wDir) * 0.075 - uTime * (1.4 + wStr * 1.6) + sin(dot(gw.xz, vec2(-wDir.y, wDir.x)) * 0.05) * 1.7) * 0.5 + 0.5;
+    float gust = smoothstep(0.35, 1.0, band) * uWind.w;
+    pos.x += (sin(uTime * 1.6 + gw.x * 0.31 + gw.z * 0.17) * 0.55 + sin(uTime * 3.7 + gw.x * 1.3) * 0.15) * gh * 0.9 * wAmp;
+    pos.z += cos(uTime * 1.2 + gw.z * 0.27) * 0.45 * gh * 0.9 * wAmp;
+    pos.xz += wDir * gh * (wStr * 0.35 + gust * 1.1) * (0.85 + 0.15 * sin(uTime * 6.0 + gw.x));
   } else if (uGrassWind == 2) {
     vec4 wp0 = modelMat * vec4(pos, 1.0);
     float sway = clamp(((swayH > -9000.0 ? swayH : pos.y) - 1.2) * 0.12, 0.0, 0.22);
-    pos.x += sin(uTime * 1.35 + wp0.x * 0.25 + wp0.z * 0.19) * sway * 0.48;
-    pos.z += cos(uTime * 1.05 + wp0.z * 0.22 - wp0.x * 0.16) * sway * 0.36;
+    float band = sin(dot(wp0.xz, wDir) * 0.045 - uTime * (0.9 + wStr * 1.1)) * 0.5 + 0.5;
+    float gust = smoothstep(0.4, 1.0, band) * uWind.w;
+    pos.x += sin(uTime * 1.35 + wp0.x * 0.25 + wp0.z * 0.19) * sway * 0.48 * wAmp;
+    pos.z += cos(uTime * 1.05 + wp0.z * 0.22 - wp0.x * 0.16) * sway * 0.36 * wAmp;
+    pos.xz += wDir * sway * (wStr * 0.5 + gust * 1.2);
   }
 
   vec4 wp = modelMat * vec4(pos, 1.0);
@@ -361,7 +380,7 @@ void main() {
 precision highp float;
 precision highp int;
 const float PI = 3.14159265359;
-const int MAX_PT = 12;
+const int MAX_PT = 24;
 
 uniform int uUnlit;
 uniform int uUseMap;
@@ -379,6 +398,8 @@ uniform int uHeadlightOn;
 uniform int uGrassWind;
 uniform int uTerrainSplat;
 uniform float uWetness;
+uniform float uRain;        // Overhaul 11: rain falling right now (ripples); uWetness is how wet things still are
+uniform vec4 uRiver;        // Overhaul 10: river centre-line parameters (on, seed phase) for wet banks
 uniform float uTime;
 uniform float uCloudCover;
 uniform vec3 uVehPos;
@@ -575,6 +596,7 @@ vec3 aces(vec3 x) {
 void main() {
   vec2 uv = vUv;
   float camDist0 = length(uCameraPos - vWorldPos);
+  bool foliage = uGrassWind == 1 || uGrassWind == 2;
   vec3 Ngeom0 = normalize((gl_FrontFacing || uGrassWind >= 1) ? vNormal : -vNormal);
   // Real 4-Step Steep Parallax Occlusion Mapping (POM) for 3D brick mortar, asphalt cracks, rock & bark relief!
   if (uPomScale > 0.001 && uUseMap == 1 && uUseNormalMap == 1 && uUnlit == 0 && camDist0 < 16.0) {
@@ -612,6 +634,11 @@ void main() {
 
   vec3 baseCol = texCol.rgb * uColor * vColor;
   vec3 color;
+  // Overhaul 9: trees aren't all one green. Slow colour drift across the land (fresher, darker, yellower stands)
+  if (uGrassWind == 2) {
+    float tv = vNoise2(vWorldPos.xz * 0.045 + 7.1), tv2 = vNoise2(vWorldPos.xz * 0.19 - 3.3);
+    baseCol *= mix(vec3(0.82, 0.88, 0.80), vec3(1.12, 1.06, 0.86), tv) * (0.9 + tv2 * 0.2);
+  }
 
   if (uUnlit == 1) {
     color = baseCol;
@@ -668,6 +695,16 @@ void main() {
         N = normalize(N + vec3(gx, 0.0, gz) * nf);
       }
     }
+    // Overhaul 10: wet, dark mud along the river's edge, whatever the weather
+    if (uTerrainSplat == 1 && uRiver.x > 0.5 && length(vWorldPos.xz) > 13.5) {
+      float az = abs(vWorldPos.z), m = smoothstep(8.0, 42.0, az);
+      float rcx = 22.5 + sin(vWorldPos.z * 0.013) * 14.0 * m + sin(vWorldPos.z * 0.0055 + uRiver.y) * 13.0 * m;
+      float rhw = 5.6 + sin(vWorldPos.z * 0.023 + 1.4) * 1.15;
+      float rd = abs(vWorldPos.x - rcx) - rhw;
+      float bank = (1.0 - smoothstep(-0.4, 3.2 + vNoise2(vWorldPos.xz * 0.6) * 1.4, rd)) * smoothstep(-1.5, 0.0, rd + 1.0);
+      baseCol *= mix(1.0, 0.58, bank);
+      rough = mix(rough, 0.32, bank * 0.85);
+    }
     // FIX #1: Rain wetness sheen ONLY creates mirror puddles on solid ground/asphalt/roofs — NEVER on tree leaves (uGrassWind >= 1)!
     if (uWetness > 0.05) {
       float upFace = smoothstep(0.35, 0.85, Ngeom.y);
@@ -676,17 +713,19 @@ void main() {
         baseCol *= mix(1.0, 0.84, uWetness * 0.7);
         rough = mix(rough, max(0.54, rough * 0.82), uWetness * upFace);
       } else {
-        float puddle = smoothstep(0.50, 0.72, vNoise2(vWorldPos.xz * 0.65)) * upFace * uWetness;
+        // Overhaul 11: puddles grow as the ground soaks up rain and shrink as it dries
+        float pn = vNoise2(vWorldPos.xz * 0.65) * 0.75 + vNoise2(vWorldPos.xz * 0.17 + 5.0) * 0.25;
+        float puddle = smoothstep(0.74 - uWetness * 0.24, 0.80 - uWetness * 0.14, pn) * upFace * min(1.0, uWetness * 1.6);
         rough = mix(rough, mix(max(0.14, rough * 0.42), 0.05, puddle), uWetness * upFace);
         baseCol *= mix(1.0, 0.76, uWetness * upFace);
-        if (puddle > 0.08 && camDist < 34.0) {
+        if (puddle > 0.08 && camDist < 34.0 && uRain > 0.03) {
           vec2 pCell = floor(vWorldPos.xz * 2.1);
           vec2 pFrac = fract(vWorldPos.xz * 2.1) - 0.5;
           float ph = fract(uTime * 1.45 + hash21(pCell) * 6.283);
           float dR = length(pFrac);
           float ring = sin((dR - ph * 0.52) * 38.0) * exp(-abs(dR - ph * 0.52) * 14.0) * (1.0 - ph);
           vec2 rDir = pFrac / max(dR, 0.001);
-          N = normalize(N + vec3(rDir.x, 0.0, rDir.y) * ring * puddle * 0.16 * (1.0 - smoothstep(14.0, 34.0, camDist)));
+          N = normalize(N + vec3(rDir.x, 0.0, rDir.y) * ring * puddle * 0.16 * min(1.0, uRain * 1.5) * (1.0 - smoothstep(14.0, 34.0, camDist)));
         }
       }
     }
@@ -714,10 +753,12 @@ void main() {
       float sunVis = (1.0 - sh * 0.86) * (i == 0 ? cloudSh : 1.0);
       Lo += sunVis * evalLight(N, V, L, uDirCol[i], baseCol, rough, metal, F0) * msComp;
       // Backlit foliage subsurface translucency & soft organic wrap (rich warm emerald-gold glow, never clips white!)
-      if (i == 0 && (uGrassWind >= 1 || (rough > 0.84 && metal < 0.05))) {
-        float backLit = pow(clamp(dot(V, -L), 0.0, 1.0), 3.2) * (1.0 - sh * 0.65) * cloudSh;
-        vec3 sssRad = min(uDirCol[0], vec3(2.0));
-        Lo += baseCol * sssRad * backLit * (uGrassWind >= 1 ? 0.19 : 0.09);
+      if (i == 0 && (foliage || (rough > 0.84 && metal < 0.05))) {
+        // Overhaul 9: leaves glow when the sun is behind them, most when it is low
+        float backLit = pow(clamp(dot(V, -L), 0.0, 1.0), foliage ? 2.4 : 3.2) * (1.0 - sh * 0.65) * cloudSh;
+        float lowSun = foliage ? 1.0 + (1.0 - clamp(L.y * 2.2, 0.0, 1.0)) * 0.8 : 1.0;
+        vec3 sssRad = min(uDirCol[0], vec3(2.0)) * (foliage ? vec3(1.0, 1.04, 0.72) : vec3(1.0));
+        Lo += baseCol * sssRad * backLit * lowSun * (foliage ? 0.26 : 0.09);
       }
     }
 
@@ -817,7 +858,7 @@ void main() {
     }
     vec3 specIBL = studioRefl * kS * msComp * pow(1.0 - rough, 1.55) * uEnvInt * cavityAO;
     // Physically grounded grazing rim: crisp metallic gleam, ZERO pale halo on foliage/grass!
-    float smoothK = (uGrassWind >= 1) ? 0.0 : pow(1.0 - rough, 2.2);
+    float smoothK = foliage ? 0.0 : pow(1.0 - rough, 2.2);
     float rim = pow(1.0 - NdotV, 3.4) * smoothK * (0.16 + metal * 0.48);
     vec3 rimCol = (horizonGlow * 0.9 + vec3(0.06, 0.08, 0.11)) * rim;
 
@@ -1038,8 +1079,9 @@ void main() {
       this._planes = new Float32Array(24); // 6 frustum planes (nx,ny,nz,d)
       this._dirPosBuf = new Float32Array(6);
       this._dirColBuf = new Float32Array(6);
-      this._ptPosBuf = new Float32Array(48);
-      this._ptColBuf = new Float32Array(48);
+      this._ptPosBuf = new Float32Array(96);
+      this._ptColBuf = new Float32Array(96);
+      this._ptScore = [];
       this._lightSpace = new M.Matrix4();
       this._lightSpaceFar = new M.Matrix4();
       this.info = { render: { calls: 0, culled: 0 } };
@@ -1667,7 +1709,22 @@ void main() {
         this._dirColBuf[i * 3 + 1] = dl.color.g * dl.intensity;
         this._dirColBuf[i * 3 + 2] = dl.color.b * dl.intensity;
       }
-      const pCount = Math.min(12, ptLights.length);
+      // Overhaul 12: up to 24 lights. Lights outside the view are dropped and the rest ranked by how much
+      // they light what the camera sees (bright and near first), so a fire across the map can't steal a slot.
+      {
+        const pl6 = this._planes, sc = this._ptScore; sc.length = 0;
+        for (const l of ptLights) {
+          const lp = l.getWorldPosition(this._v3A), rr = l.distance || 30;
+          let vis = true;
+          for (let k = 0; k < 24; k += 4) if (pl6[k] * lp.x + pl6[k + 1] * lp.y + pl6[k + 2] * lp.z + pl6[k + 3] < -rr) { vis = false; break; }
+          if (!vis) continue;
+          const d = Math.max(0, Math.hypot(lp.x - camPos.x, lp.y - camPos.y, lp.z - camPos.z) - rr * 0.5);
+          l._score = l.intensity * rr / (1 + d * d * 0.02); sc.push(l);
+        }
+        sc.sort((a, b) => b._score - a._score);
+        ptLights.length = 0; for (const l of sc) ptLights.push(l);
+      }
+      const pCount = Math.min(this.maxPointLights || 24, ptLights.length);
       for (let i = 0; i < pCount; i++) {
         const pl = ptLights[i];
         const lp = pl.getWorldPosition(this._v3A);
@@ -1691,6 +1748,11 @@ void main() {
       if (this._vehDir) gl.uniform3f(pr.u.uVehDir, this._vehDir.x, this._vehDir.y, this._vehDir.z);
       if (this._vehRight) gl.uniform3f(pr.u.uVehRight, this._vehRight.x, this._vehRight.y, this._vehRight.z);
       gl.uniform1f(pr.u.uWetness, this._wetness || 0);
+      gl.uniform1f(pr.u.uRain, this._rainNow != null ? this._rainNow : (this._wetness || 0));
+      const wd = this._wind;
+      gl.uniform4f(pr.u.uWind, wd ? wd.x : 0.8, wd ? wd.z : 0.6, wd ? wd.s : 0.3, wd ? wd.g : 0);
+      gl.uniform2f(pr.u.uGrassFade, this._grassFade ? this._grassFade[0] : 0, this._grassFade ? this._grassFade[1] : 0);
+      gl.uniform4f(pr.u.uRiver, this._river ? 1 : 0, this._river ? this._river.phase : 0, 0, 0);
       gl.uniform1f(pr.u.uCloudCover, this._cloudCover || 0);
       gl.uniform1i(pr.u.uSoftShadows, this._softShadows ? 1 : 0);
       gl.uniform1f(pr.u.uNoiseFrame, this._noiseFrame || 0);
@@ -1894,7 +1956,7 @@ void main() {
         this._activeMatId = mat.id;
         this._applyState(mat);
         gl.uniform1i(pr.u.uUnlit, mat.isMeshBasicMaterial ? 1 : 0);
-        gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : 0);
+        gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : 0);
         const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
         gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0);
         if (useSplat) {

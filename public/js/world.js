@@ -292,47 +292,70 @@
         uHorizonCol: { value: new Z.M.Color(0.75, 0.58, 0.45) },
         uFogCol: { value: new Z.M.Color(0.4, 0.45, 0.5) },
         uFogDensity: { value: 0.012 },
+        uRain: { value: 0 }, uPhase: { value: 0 },
       },
       vertexShader: `varying vec3 vWp; varying float vShore; attribute float aShore; uniform float uTime;
         void main(){
           vShore = aShore;
           vec3 p = position;
           vec4 wp = modelMatrix * vec4(p, 1.0);
-          wp.y += (sin(wp.x * 0.9 + uTime * 2.2) + cos(wp.z * 0.7 - uTime * 1.8)) * 0.028 * (1.0 - aShore);
+          wp.y += (sin(wp.x * 0.9 + uTime * 2.2) + cos(wp.z * 0.7 - uTime * 1.8) + sin(wp.z * 0.31 - uTime * 1.1) * 0.8) * 0.026 * (1.0 - aShore);
           vWp = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `varying vec3 vWp; varying float vShore;
-        uniform float uTime, uFogDensity; uniform vec3 uSunDir, uSunCol, uSkyCol, uHorizonCol, uFogCol;
+        uniform float uTime, uFogDensity, uRain, uPhase; uniform vec3 uSunDir, uSunCol, uSkyCol, uHorizonCol, uFogCol;
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
+        // Overhaul 10: layered waves that run downstream (faster mid-river), rain rings, sky and sun reflection
+        // that fade with the viewing angle, deep and shallow colour, light through the shallows, foam streaks.
+        vec2 flowDir(float z){ float m = smoothstep(8.0, 42.0, abs(z));
+          float dcx = cos(z * 0.013) * 0.182 * m + cos(z * 0.0055 + uPhase) * 0.0715 * m; return normalize(vec2(dcx, 1.0)); }
+        float waves(vec2 q, float sp){
+          float t = uTime * sp;
+          return vn(q * vec2(0.35, 0.55) - vec2(0.0, t * 0.9)) * 0.5
+               + vn(q * vec2(1.1, 1.4) - vec2(t * 0.1, t * 1.6)) * 0.28
+               + vn(q * 2.9 + vec2(t * 0.35, -t * 2.2)) * 0.14
+               + vn(q * 6.5 + vec2(uTime * 0.5, -uTime * 0.4)) * 0.08; }
         void main(){
-          vec2 p1 = vWp.xz * 0.42 + vec2(0.0, uTime * 0.62);
-          vec2 p2 = vWp.xz * 1.15 + vec2(uTime * 0.24, uTime * 0.95);
-          float w1 = vn(p1) * 0.6 + vn(p2) * 0.4;
-          float wx = (vn(p1 + vec2(0.12, 0.0)) - vn(p1 - vec2(0.12, 0.0))) + (vn(p2 + vec2(0.08, 0.0)) - vn(p2 - vec2(0.08, 0.0))) * 0.65;
-          float wz = (vn(p1 + vec2(0.0, 0.12)) - vn(p1 - vec2(0.0, 0.12))) + (vn(p2 + vec2(0.0, 0.08)) - vn(p2 - vec2(0.0, 0.08))) * 0.65;
-          vec3 N = normalize(vec3(wx * 1.4, 1.0, wz * 1.4));
+          vec2 f = flowDir(vWp.z), sd = vec2(-f.y, f.x);
+          vec2 q = vec2(dot(vWp.xz, sd), dot(vWp.xz, f));
+          float sp = 1.0 - vShore * 0.55;
+          float e = 0.07, h0 = waves(q, sp);
+          float ha = waves(q + vec2(e, 0.0), sp) - h0, hb = waves(q + vec2(0.0, e), sp) - h0;
+          vec2 g = (ha * sd + hb * f) / e;
+          vec3 N = normalize(vec3(-g.x * 0.16, 1.0, -g.y * 0.16));
           vec3 V = normalize(cameraPosition - vWp);
-          float nv = max(dot(N, V), 0.0);
-          float fres = clamp(0.04 + 0.92 * pow(1.0 - nv, 4.2), 0.04, 0.94);
-          vec3 R = reflect(-V, N);
-          vec3 refl = mix(uHorizonCol, uSkyCol, pow(clamp(R.y, 0.0, 1.0), 0.55));
-          vec3 deepCol = vec3(0.025, 0.075, 0.085);
-          vec3 shallowCol = vec3(0.075, 0.16, 0.14);
-          vec3 waterCol = mix(deepCol, shallowCol, vShore);
-          vec3 H = normalize(V + normalize(uSunDir));
-          float spec = pow(max(dot(N, H), 0.0), 220.0) * 2.8 + pow(max(dot(N, H), 0.0), 28.0) * 0.28;
-          vec3 col = mix(waterCol, refl, fres) + uSunCol * spec;
-          // Animated shoreline foam crest where river meets banks
-          float foam = smoothstep(0.62, 0.96, vShore + sin(vWp.z * 1.8 - uTime * 3.0 + w1 * 5.0) * 0.16);
-          col = mix(col, vec3(0.74, 0.80, 0.82) * max(0.35, uSkyCol.b + 0.2), foam * 0.58);
           float d = length(vWp - cameraPosition);
+          if (uRain > 0.02 && d < 40.0) {
+            vec2 c = vWp.xz * 1.6, cell = floor(c), fr = fract(c) - 0.5;
+            float ph = fract(uTime * 1.3 + h2(cell) * 7.0), dr = length(fr);
+            float ring = sin((dr - ph * 0.5) * 42.0) * exp(-abs(dr - ph * 0.5) * 16.0) * (1.0 - ph);
+            N = normalize(N + vec3(fr.x, 0.0, fr.y) / max(dr, 0.001) * ring * 0.22 * min(1.0, uRain * 1.4) * (1.0 - smoothstep(20.0, 40.0, d)));
+          }
+          float nv = max(dot(N, V), 0.0);
+          float fres = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+          vec3 R = reflect(-V, N); R.y = abs(R.y);
+          vec3 L = normalize(uSunDir);
+          vec3 refl = mix(uHorizonCol, uSkyCol, pow(clamp(R.y, 0.0, 1.0), 0.55));
+          float sdot = max(dot(R, L), 0.0);
+          vec3 glint = uSunCol * (pow(sdot, 900.0) * 9.0 + pow(sdot, 90.0) * 0.6 + pow(sdot, 12.0) * 0.05);
+          float amb = clamp(dot(uSkyCol, vec3(0.333)) * 1.7, 0.06, 1.3);
+          vec3 deepCol = vec3(0.022, 0.07, 0.08), shallowCol = vec3(0.07, 0.15, 0.12);
+          vec3 waterCol = mix(deepCol, shallowCol, vShore) * (0.55 + amb * 0.55);
+          float sunUp = clamp(L.y * 3.0, 0.0, 1.0);
+          float caust = pow(vn(q * 2.6 + vec2(uTime * 0.3, -uTime * 0.8)) * vn(q * 3.7 - vec2(uTime * 0.25, uTime * 0.5)), 2.0);
+          waterCol += uSunCol * caust * vShore * sunUp * 0.12;
+          vec3 col = mix(waterCol, refl, fres) + glint;
+          float foam = smoothstep(0.62, 0.96, vShore + sin(vWp.z * 1.8 - uTime * 3.0 + h0 * 5.0) * 0.16);
+          float streak = smoothstep(0.74, 0.92, vn(q * vec2(2.4, 0.3) - vec2(0.0, uTime * 1.3 * sp))) * smoothstep(0.35, 0.8, vShore) * 0.6;
+          foam = max(foam, streak);
+          col = mix(col, vec3(0.74, 0.80, 0.82) * max(0.08, amb * 0.75), foam * 0.58);
           float fogF = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
           col = mix(col, uFogCol, clamp(fogF, 0.0, 1.0));
           // Output LINEAR HDR so post.js bloom, SSR, ACES tone-mapping & sRGB gamma handle sun glints cleanly!
-          gl_FragColor = vec4(max(col, vec3(0.0)), clamp(mix(0.84, 0.48, vShore) + foam * 0.28 + fres * 0.14, 0.35, 0.96));
+          gl_FragColor = vec4(max(col, vec3(0.0)), clamp(mix(0.86, 0.5, vShore) + foam * 0.28 + fres * 0.14, 0.35, 0.97));
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     });
@@ -473,6 +496,7 @@ void main(){
     W.grassGeo = merge(blades);
     blades.forEach(g => g.dispose());
     W.grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.84 });
+    buildClutter();
     W.grassMat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = W.time;
       sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -481,6 +505,59 @@ void main(){
         transformed.x += (sin(uTime * 1.6 + gw.x * 0.31 + gw.z * 0.17) * 0.55 + sin(uTime * 3.7 + gw.x * 1.3) * 0.15) * gh * 0.9;
         transformed.z += cos(uTime * 1.2 + gw.z * 0.27) * 0.45 * gh * 0.9;`);
     };
+  };
+
+  // Overhaul 8: ground clutter (wild flowers and pebbles), built once and drawn instanced per chunk
+  W.clutterOn = true;
+  function buildClutter() {
+    const cr = rng(77), fv = [], fn = [], fc = [];
+    const tri = (A, B, C, n, cl) => { fv.push(...A, ...B, ...C); for (let i = 0; i < 3; i++) { fn.push(...n); fc.push(...cl); } };
+    const PAL = [[0.85, 0.62, 0.05], [0.78, 0.78, 0.74], [0.36, 0.12, 0.6], [0.85, 0.28, 0.04], [0.16, 0.24, 0.78], [0.8, 0.16, 0.12]];
+    for (let k = 0; k < 7; k++) {
+      const a = cr() * 6.28, rad = Math.sqrt(cr()) * 0.32, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      const h = 0.16 + cr() * 0.24, lx = (cr() - 0.5) * 0.08, lz = (cr() - 0.5) * 0.08, w = 0.007;
+      const stem = [0.03, 0.09, 0.02], top = [x + lx, h, z + lz];
+      tri([x - w, 0, z], [x + w, 0, z], top, [0.2, 0.95, 0], stem);
+      tri([x, 0, z - w], [x, 0, z + w], top, [0, 0.95, 0.2], stem);
+      const pc = PAL[(cr() * PAL.length) | 0], pr = 0.03 + cr() * 0.025, tilt = 0.25;
+      const ctr = [top[0], top[1] + 0.008, top[2]], petals = 5 + ((cr() * 2) | 0);
+      const P = (ang, rr) => [top[0] + Math.cos(ang) * rr, top[1] + Math.sin(ang) * rr * tilt, top[2] + Math.sin(ang) * rr];
+      for (let i = 0; i < petals; i++) {
+        const a0 = (i / petals) * 6.28, a1 = ((i + 0.5) / petals) * 6.28, a2 = ((i + 1) / petals) * 6.28;
+        tri(ctr, P(a0, pr * 0.45), P(a1, pr), [0, 1, 0], pc);
+        tri(ctr, P(a1, pr), P(a2, pr * 0.45), [0, 1, 0], pc);
+      }
+    }
+    const mk = (v, n, c) => {
+      const g = new Z.S.BufferGeometry();
+      g.setAttribute('position', new Z.S.BufferAttribute(new Float32Array(v), 3));
+      g.setAttribute('normal', new Z.S.BufferAttribute(new Float32Array(n), 3));
+      g.setAttribute('color', new Z.S.BufferAttribute(new Float32Array(c), 3));
+      return g;
+    };
+    W.flowerGeo = mk(fv, fn, fc);
+    const pv = [], pn = [], pcl = [];
+    for (let k = 0; k < 6; k++) {
+      const a = cr() * 6.28, rad = Math.sqrt(cr()) * 0.45, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      const r0 = 0.025 + cr() * cr() * 0.08, hh = r0 * (0.45 + cr() * 0.35), g0 = 0.16 + cr() * 0.14;
+      const cl = [g0 * (1.0 + cr() * 0.15), g0 * 0.96, g0 * (0.85 + cr() * 0.1)];
+      const ring = []; for (let i = 0; i < 6; i++) { const t = (i / 6) * 6.28 + cr() * 0.4, rr = r0 * (0.75 + cr() * 0.5); ring.push([x + Math.cos(t) * rr, hh * 0.25, z + Math.sin(t) * rr]); }
+      const T = [x + (cr() - 0.5) * r0 * 0.4, hh, z + (cr() - 0.5) * r0 * 0.4], B = [x, -hh * 0.4, z];
+      const face = (A, Bv, C, up) => {
+        const u = [Bv[0] - A[0], Bv[1] - A[1], Bv[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; n = n.map(q => q / l);
+        if ((up && n[1] < 0) || (!up && n[1] > 0)) n = n.map(q => -q);
+        pv.push(...A, ...Bv, ...C); for (let i = 0; i < 3; i++) { pn.push(...n); pcl.push(...cl); }
+      };
+      for (let i = 0; i < 6; i++) { const r1 = ring[i], r2 = ring[(i + 1) % 6]; face(T, r2, r1, true); face(B, r1, r2, false); }
+    }
+    W.pebbleGeo = mk(pv, pn, pcl);
+    W.flowerMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.72 }); W.flowerMat._grassWind = true;
+    W.pebbleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); W.pebbleMat._fadeClutter = true;
+  }
+  W.setClutter = (on) => {
+    W.clutterOn = !!on;
+    for (const c of W.chunks.values()) { if (c.flowers) c.flowers.visible = W.clutterOn; if (c.pebbles) c.pebbles.visible = W.clutterOn; }
   };
 
   // apply a run's theme to shared materials
@@ -691,6 +768,16 @@ void main(){
           const fq = new Z.M.Quaternion().setFromEuler(new Z.M.Euler(0.35 + (r() - 0.5) * 0.85, r() * 6.28, (r() - 0.5) * 0.7));
           const pos = tip.clone().add(new Z.M.Vector3((r() - 0.5) * 0.45, (r() - 0.5) * 0.35, (r() - 0.5) * 0.45));
           f.applyMatrix4(new Z.M.Matrix4().compose(pos, fq, new Z.M.Vector3(1, 1, 1)));
+          leafParts.push(norm(f)); f.dispose();
+        }
+        // Overhaul 9: one more inner card per main cluster for a fuller crown; its angle comes from a hash of
+        // its position, not from the chunk's random numbers, so trees stay where they were
+        if (depth === 2) {
+          const hh = (k) => { const v = Math.sin(tip.x * 12.9898 + tip.y * 78.233 + tip.z * 37.719 + k * 19.19) * 43758.5453; return v - Math.floor(v); };
+          const f = curvedFrond(cRad * 0.85, cRad * 0.8, 0.3, 0.2);
+          f.translate(0, -cRad * 0.55, 0);
+          const fq = new Z.M.Quaternion().setFromEuler(new Z.M.Euler(-0.2 + hh(1) * 0.5, hh(2) * 6.28, (hh(3) - 0.5) * 0.6));
+          f.applyMatrix4(new Z.M.Matrix4().compose(tip.clone().addScaledVector(dir, -len * 0.15), fq, new Z.M.Vector3(1, 1, 1)));
           leafParts.push(norm(f)); f.dispose();
         }
       }
@@ -1138,6 +1225,8 @@ void main(){
   W.reset = (seed) => {
     finishJob();
     SEED = seed; infoCache.clear();
+    W.riverPhase = (SEED & 255) * 0.025;
+    if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
     W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear();
   };
@@ -1545,6 +1634,40 @@ void main(){
       }
       gm.count = k; gm.receiveShadow = true; c.group.add(gm); c.grass = gm;
     }
+    // Overhaul 8: flowers in the meadows and pebbles on bare ground, from their own random numbers
+    // (nothing above takes a number less or more, so the world layout stays exactly the same)
+    if (W.flowerGeo) {
+      const cr = rng(hash(cx, cz, SEED) ^ 0x5eed0c1);
+      const free = (x, z) => {
+        if (c.site) { const [lx, lz] = c.site.toL(x, z); if (Math.abs(lx) < HALF + 0.4 && Math.abs(lz) < HALF + 0.4) return false; }
+        if (Z.Town.covered(c, x, z)) return false;
+        if (W.riverInfo) { const rv = W.riverInfo(x, z); if (rv.dist < rv.hw + 1.2) return false; }
+        const cs = colsAt(x, z);
+        if (cs) for (const cl of cs) {
+          if (cl.off) continue;
+          if (cl.t === 'c') { if (Math.hypot(x - cl.x, z - cl.z) < cl.r) return false; }
+          else if (cl.t === 'obb' || (cl.t === 'f' && cl.hx != null)) { const dx = x - cl.x, dz = z - cl.z; if (Math.abs(dx * cl.cos - dz * cl.sin) <= cl.hx && Math.abs(dx * cl.sin + dz * cl.cos) <= cl.hz) return false; }
+          else if (x > cl.x0 && x < cl.x1 && z > cl.z0 && z < cl.z1) return false;
+        }
+        return true;
+      };
+      const place = (geo, mat, n, test) => {
+        if (n <= 0) return null;
+        const im = new Z.S.InstancedMesh(geo, mat, n), o = new Z.S.Object3D(); let k = 0;
+        for (let t = 0; t < n * 4 && k < n; t++) {
+          const x = ox + (cr() - 0.5) * CH, z = oz + (cr() - 0.5) * CH, rs = cr(), ry = cr();
+          if (!test(x, z) || !free(x, z)) continue;
+          o.position.set(x - ox, heightAt(x, z) - 0.015, z - oz); o.rotation.set(0, ry * 6.28, 0);
+          const sc = 0.75 + rs * 0.6; o.scale.set(sc, sc, sc); o.updateMatrix(); im.setMatrixAt(k++, o.matrix);
+        }
+        im.count = k; im.receiveShadow = true; im.visible = W.clutterOn; im.userData.decor = true; c.group.add(im);
+        return im;
+      };
+      const q = Z.quality.grass || 0;
+      c.flowers = place(W.flowerGeo, W.flowerMat, Math.round(q * (urban ? 12 : 70 - woods * 40) * (1 - th.snow)),
+        (x, z) => fbm(x * 0.045 - 17, z * 0.045 + 9, 2, N2) > 0.52 && fbm(x * 0.08 + 3, z * 0.08, 3, N1) > 0.4);
+      c.pebbles = place(W.pebbleGeo, W.pebbleMat, Math.round(q * (urban ? 40 : 90 + woods * 40)), () => cr() < 0.85);
+    }
     return c;
   }
 
@@ -1553,6 +1676,8 @@ void main(){
     for (const g of c.dispose) g.dispose();
     for (const k of (c.site ? [c.site.keep] : [])) k.traverse(o => { if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     if (c.grass && c.grass.dispose) c.grass.dispose();
+    if (c.flowers && c.flowers.dispose) c.flowers.dispose();
+    if (c.pebbles && c.pebbles.dispose) c.pebbles.dispose();
     for (const cl of c.cols) W.removeCol(cl);
     if (c.site) { W.siteState.set(c.key, c.site.state); W.sites = W.sites.filter(s => s !== c.site); }
     if (c.buildings.length) W.buildings = W.buildings.filter(b => !c.buildings.includes(b));
@@ -1850,15 +1975,22 @@ void main(){
   W.updateLights = (px, pz, time, extra) => {
     _tmp.length = 0;
     const night = 1 - (W.dayness || 0) * 0.85;
-    for (const e of W.emitters) { const d = (e.x - px) ** 2 + (e.z - pz) ** 2; if (d < 50 * 50) _tmp.push([d, e]); }
-    if (extra) for (const e of extra) _tmp.push([(e.x - px) ** 2 + (e.z - pz) ** 2, e]);
-    _tmp.sort((a, b) => a[0] - b[0]);
+    // Overhaul 12: rank lights by how much they light where you are (bright, wide and near first), not only by distance
+    const score = (d, e) => d / Math.max(0.2, (e.i || 1) * (e.d || 10));
+    for (const e of W.emitters) { const d = (e.x - px) ** 2 + (e.z - pz) ** 2; if (d < 60 * 60) _tmp.push([d, e, score(d, e)]); }
+    if (extra) for (const e of extra) { const d = (e.x - px) ** 2 + (e.z - pz) ** 2; _tmp.push([d, e, score(d, e)]); }
+    _tmp.sort((a, b) => a[2] - b[2]);
     W.pool.forEach((l, i) => {
       const it = _tmp[i];
       if (!it) { l.intensity = 0; return; }
       const e = it[1];
       l.position.set(e.x, e.y, e.z); l.color.copy(e.color); l.distance = e.d;
-      const fl = e.flick ? 1 - e.flick * (0.5 + 0.5 * Math.sin(time * 17 + e.x) * Math.sin(time * 7.3 + e.z)) : 1;
+      // fires flicker like flame (several uneven waves) and their light dances a little; lamps just shimmer
+      const ph = e.x * 1.7 + e.z * 2.3;
+      const fl = e.flick ? 1 - e.flick * (e.flick >= 0.3
+        ? clamp(0.5 + 0.22 * Math.sin(time * 9.7 + ph) + 0.16 * Math.sin(time * 13.3 + ph * 1.3) + 0.12 * Math.sin(time * 23.1 + ph * 0.7) + 0.1 * Math.sin(time * 31.7 + ph * 2.1), 0, 1)
+        : 0.5 + 0.5 * Math.sin(time * 17 + e.x) * Math.sin(time * 7.3 + e.z)) : 1;
+      if (e.flick >= 0.3) l.position.set(e.x + Math.sin(time * 7.1 + ph) * 0.05, e.y + Math.sin(time * 11.3 + ph) * 0.06, e.z + Math.cos(time * 8.3 + ph) * 0.05);
       const dead = e.dead ? (Math.sin(time * 23 + e.x * 3) > 0.6 ? 1 : 0.05) : 1;
       l.intensity = e.i * fl * dead * clamp(1.5 - Math.sqrt(it[0]) / 40, 0, 1) * (e.always ? 1 : night);
     });

@@ -37,7 +37,7 @@
     if (!q) q = P.p[(P.cursor = ((P.cursor || 0) + 1) % P.max)];
     q.alive = true; q.x = o.x; q.y = o.y; q.z = o.z; q.vx = o.vx || 0; q.vy = o.vy || 0; q.vz = o.vz || 0; q.life = 0; q.max = o.life || 1;
     q.s0 = o.s0 != null ? o.s0 : 0.2; q.s1 = o.s1 != null ? o.s1 : q.s0; q.r = o.r != null ? o.r : 1; q.g = o.g != null ? o.g : 1; q.b = o.b != null ? o.b : 1; q.a = o.a != null ? o.a : 1;
-    q.rot = Math.random() * 6.28; q.vr = o.vr || 0; q.grav = o.grav || 0; q.drag = o.drag || 0; q.ground = !!o.ground; q.fadeIn = o.fadeIn || 0; q.decal = o.decal || null;
+    q.rot = o.rot != null ? o.rot : Math.random() * 6.28; q.vr = o.vr || 0; q.grav = o.grav || 0; q.drag = o.drag || 0; q.ground = !!o.ground; q.fadeIn = o.fadeIn || 0; q.decal = o.decal || null;
   }
   function stepPool(P, dt) {
     const pos = P.geo.attributes.position.array, col = P.geo.attributes.color.array, size = P.geo.attributes.size.array, rot = P.geo.attributes.rot.array;
@@ -187,7 +187,7 @@
     scene.add(add.pts, norm.pts);
     makeDecals(512); makeTracers(); makeTracks(); makeWeather(); makeBirds();
     FX.plumes = [];
-    FX.lights = []; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xff9040, 0, 20, 2); scene.add(l); FX.lights.push({ l, t: 0, max: 1, i: 0 }); }
+    FX.lights = []; for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xff9040, 0, 20, 2); scene.add(l); FX.lights.push({ l, t: 0, max: 1, i: 0 }); }
   };
   function flashLight(p, color, intensity, dur, dist = 20) { const L = FX.lights.reduce((a, b) => (a.t < b.t ? a : b)); L.l.position.copy(p); L.l.color.set(color); L.l.distance = dist; L.i = intensity; L.t = dur; L.max = dur; }
   const R = (a) => (Math.random() - 0.5) * 2 * a;
@@ -258,7 +258,8 @@
   FX.beam = (p, color) => { emit(add, { x: p.x, y: p.y + Math.random() * 6, z: p.z, vy: 3, life: 0.8, s0: 0.5, s1: 0.2, r: color.r * 2, g: color.g * 2, b: color.b * 2, a: 0.6 }); };
 
   // ---------------------------------------------------------------- weather around the camera
-  let rain, snow, flashT = 0;
+  let rain, snow, flashT = 0, splashAcc = 0, sSeed = 0x2545f491;
+  const srand = () => { sSeed ^= sSeed << 13; sSeed ^= sSeed >>> 17; sSeed ^= sSeed << 5; return ((sSeed >>> 0) % 1000003) / 1000003; };
   function makeWeather() {
     // Cinematic soft alpha-tapered volumetric rain ribbons (replaces jagged 1px aliased lines!)
     const N = 2600, geo = new Z.S.BufferGeometry();
@@ -326,6 +327,20 @@
   FX.weather = (dt, t, s, camPos) => {
     rain.material.uniforms.t.value = t; rain.material.uniforms.center.value.copy(camPos); rain.material.uniforms.amount.value = s.indoors ? 0 : s.rain;
     rain.material.uniforms.color.value.setRGB(0.35 + s.day * 0.35, 0.4 + s.day * 0.35, 0.5 + s.day * 0.35); rain.visible = s.rain > 0.01;
+    // Overhaul 11: rain splashes on the ground around you. They take their random numbers from their own
+    // generator, so the game's own random numbers (and seeded test runs) don't change when it rains.
+    if (s.rain > 0.05 && !s.indoors && Z.World.groundAt) {
+      splashAcc += dt * s.rain * 140;
+      while (splashAcc >= 1) {
+        splashAcc -= 1;
+        const a = srand() * 6.28, rr = 1.2 + Math.sqrt(srand()) * 10;
+        const x = camPos.x + Math.cos(a) * rr, z = camPos.z + Math.sin(a) * rr;
+        const y = Z.World.groundAt(x, z, camPos.y + 4);
+        if (!Number.isFinite(y)) continue;
+        const sp = 0.35 + srand() * 0.4, l = 0.45 + s.day * 0.4;
+        emit(norm, { x, y: y + 0.02, z, vx: (srand() - 0.5) * sp, vy: 0.9 + srand() * 0.8, vz: (srand() - 0.5) * sp, life: 0.22 + srand() * 0.12, s0: 0.03, s1: 0.012, r: l, g: l * 1.03, b: l * 1.1, a: 0.42, grav: 7, rot: srand() * 6.28 });
+      }
+    } else splashAcc = 0;
     snow.material.uniforms.t.value = t; snow.material.uniforms.center.value.copy(camPos);
     snow.material.uniforms.amount.value = s.indoors ? 0 : Math.max(s.snow, s.ash); snow.visible = s.snow + s.ash > 0.01;
     snow.material.uniforms.speed.value = s.ash > s.snow ? 0.6 : 1.4;

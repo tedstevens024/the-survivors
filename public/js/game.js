@@ -9,9 +9,9 @@
 
   // ---------------------------------------------------------------- quality presets
   const QUALITY = {
-    low: { scale: 0.75, shadow: 1024, grass: 0.45, lights: 5, terrainSeg: 40, corpses: 10, bloom: false, maxZ: 28, shadows: true },
-    medium: { scale: 1.0, shadow: 1536, grass: 0.78, lights: 7, terrainSeg: 52, corpses: 16, bloom: true, maxZ: 38, shadows: true },
-    high: { scale: 1.0, shadow: 2048, grass: 1.0, lights: 9, terrainSeg: 64, corpses: 22, bloom: true, maxZ: 48, shadows: true },
+    low: { scale: 0.75, shadow: 1024, grass: 0.45, lights: 6, terrainSeg: 40, corpses: 10, bloom: false, maxZ: 28, shadows: true },
+    medium: { scale: 1.0, shadow: 1536, grass: 0.78, lights: 10, terrainSeg: 52, corpses: 16, bloom: true, maxZ: 38, shadows: true },
+    high: { scale: 1.0, shadow: 2048, grass: 1.0, lights: 16, terrainSeg: 64, corpses: 22, bloom: true, maxZ: 48, shadows: true },
   };
   G.QUALITY = QUALITY;
 
@@ -1539,7 +1539,23 @@
       const intensity = R ? clamp(Z.Zombies.list.filter(z => z.alive && z.state === 'chase' && z.pos.distanceTo(P.pos) < 30).length / 14 + (R.event ? 0.3 : 0) + (R.boss ? 0.4 : 0), 0, 1) : 0.1;
       Z.Audio.music(dt, intensity, 90 + intensity * 40, R ? (R.blood || 0) : 0);
     }
-    renderer._wetness = R ? clamp((R.wx.rain || 0) + (R.wx.storm || 0) * 0.45, 0, 1) : 0;
+    // Overhaul 11: the ground soaks up rain over about a minute and dries over a few minutes (faster by day),
+    // so puddles grow while it rains and are still there for a while after it stops
+    const rainNow = R ? clamp((R.wx.rain || 0) + (R.wx.storm || 0) * 0.45, 0, 1) : 0;
+    if (!R || G.wetAcc == null || !Number.isFinite(G.wetAcc)) G.wetAcc = rainNow;
+    else if (rainNow > G.wetAcc) G.wetAcc += (rainNow - G.wetAcc) * Math.min(1, dt / 40);
+    else G.wetAcc = Math.max(rainNow, G.wetAcc - dt / (260 - day * 120));
+    renderer._wetness = G.wetAcc; renderer._rainNow = indoors ? 0 : rainNow;
+    if (W.waterMat && W.waterMat.uniforms.uRain) W.waterMat.uniforms.uRain.value = rainNow;
+    // Overhaul 11: one wind for grass, flowers and trees; gusts come and go and roll across the land
+    const wa = R && R.wx.wind != null ? R.wx.wind : 0.3;
+    const wd = renderer._wind || (renderer._wind = { x: 0.8, z: 0.6, s: 0.3, g: 0 });
+    const wang = 0.6 + Math.sin(W.time.value * 0.013) * 0.5 + (G.theme && G.theme.seed ? (G.theme.seed % 628) / 100 : 0);
+    wd.x = Math.cos(wang); wd.z = Math.sin(wang); wd.s = wa;
+    wd.g = clamp(wa * (0.4 + (0.5 + 0.3 * Math.sin(W.time.value * 0.37) + 0.2 * Math.sin(W.time.value * 0.91 + 1.3)) * 0.9), 0, 1.2);
+    // Overhaul 8: grass shrinks into the ground far away instead of stopping at a hard edge
+    renderer._grassFade = Z.quality.grass >= 0.9 ? [52, 72] : [40, 58];
+    renderer._river = { phase: W.riverPhase || 0 };
     renderer._cloudCover = R ? clamp(R.wx.cover || 0.3, 0, 1) : 0.3;
     // Overhaul 2: height fog follows the ground under you; morning mist pools in low ground on calm dawns
     const at = renderer._atmo || (renderer._atmo = { on: false, baseY: 0, mist: 0 });
