@@ -3,6 +3,9 @@
 // a generated soundtrack that rises with the danger, and an original jingle for every perk machine.
 (() => {
   const Z = window.Z;
+  // own random numbers: sounds are cosmetic, so they never draw from (and shift) the game's shared Math.random
+  let fseed = 0x5a0d1e;
+  const frand = () => { fseed = (fseed + 0x6d2b79f5) | 0; let x = Math.imul(fseed ^ (fseed >>> 15), 1 | fseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
   const A = (Z.Audio = { ready: false, vol: 0.8, musicVol: 0.45, zone: 'outdoor' });
   let ctx, master, sfx, sfxFilter, music, amb, verbOut, verbIn, verbSendOut, verbSendRoom, verbSendBunk, noiseBuf, pinkBuf, listener, driveCurve;
   const _v = new Z.M.Vector3(), _lPos = new Z.M.Vector3(), _oDir = new Z.M.Vector3();
@@ -13,7 +16,7 @@
       const d = ir.getChannelData(c);
       for (let i = 0; i < len; i++) {
         const t = i / len;
-        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * (i < 320 ? i / 320 : 1);
+        d[i] = (frand() * 2 - 1) * Math.pow(1 - t, decay) * (i < 320 ? i / 320 : 1);
       }
       if (earlyTaps) {
         for (const [ms, amp] of earlyTaps) {
@@ -53,8 +56,8 @@
     verbIn.connect(verbSendRoom); verbSendRoom.connect(convRoom); convRoom.connect(verbOut);
     verbIn.connect(verbSendBunk); verbSendBunk.connect(convBunk); convBunk.connect(verbOut);
     verbOut.connect(master);
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    pinkBuf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate); { const d = pinkBuf.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048; d[i] = (b0 + b1 + b2) * 2.2; } }
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = frand() * 2 - 1; }
+    pinkBuf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate); { const d = pinkBuf.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++) { const w = frand() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048; d[i] = (b0 + b1 + b2) * 2.2; } }
     listener = ctx.listener;
     A.ready = true;
     startAmbience(); startMusic();
@@ -64,7 +67,7 @@
 
   // ---------------------------------------------------------------- helpers
   const now = () => ctx.currentTime;
-  function noise(dur, t0 = now(), pink = false) { const s = ctx.createBufferSource(); s.buffer = pink ? pinkBuf : noiseBuf; s.loop = true; s.start(t0, Math.random() * 1.5); s.stop(t0 + dur + 0.05); return s; }
+  function noise(dur, t0 = now(), pink = false) { const s = ctx.createBufferSource(); s.buffer = pink ? pinkBuf : noiseBuf; s.loop = true; s.start(t0, frand() * 1.5); s.stop(t0 + dur + 0.05); return s; }
   function env(node, t0, a, peak, d, sustain = 0) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(Math.max(0.0001, sustain), t0 + a + d); node.connect(g); return g; }
   function filt(node, type, f, q = 0.7) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; node.connect(b); return b; }
   function osc(type, f0, f1, t0, dur) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur); o.start(t0); o.stop(t0 + dur + 0.05); return o; }
@@ -155,7 +158,7 @@
     if (!allow()) return;
     const s = (def && def.snd) || {}, t = now();
     const basePitch = s.pitch != null ? s.pitch : (s.f ? Math.max(0.45, Math.min(2.2, s.f / 220)) : 1.0);
-    const p = basePitch * (0.96 + Math.random() * 0.08), sup = !!(def && def.suppressed);
+    const p = basePitch * (0.96 + frand() * 0.08), sup = !!(def && def.suppressed);
     const crackV = s.crack != null ? s.crack : (s.punch != null ? s.punch : 0.9);
     const bodyV = s.body != null ? s.body : (s.punch != null ? s.punch : 0.9);
     const tailV = s.tail != null ? s.tail : 0.35;
@@ -180,10 +183,10 @@
     // tail: low rumble rolling away + subtle delayed brass casing clink
     if (!sup) env(filt(noise(1.2, t + 0.02, true), 'lowpass', 520 * p), t + 0.02, 0.03, 0.25 * tailV, 0.55 + tailV * 0.5).connect(o);
     if (!pos && def && def.projectile === 'bullet' && def.cls !== 'revolver' && def.cls !== 'breach') {
-      const ct = t + 0.36 + Math.random() * 0.14;
+      const ct = t + 0.36 + frand() * 0.14;
       const co = out(null, 0.16, 0.08);
-      env(osc('sine', 4200 + Math.random() * 900, 3900, ct, 0.045), ct, 0.001, 0.5, 0.04).connect(co);
-      env(osc('sine', 4800 + Math.random() * 700, 4400, ct + 0.075, 0.032), ct + 0.075, 0.001, 0.25, 0.03).connect(co);
+      env(osc('sine', 4200 + frand() * 900, 3900, ct, 0.045), ct, 0.001, 0.5, 0.04).connect(co);
+      env(osc('sine', 4800 + frand() * 700, 4400, ct + 0.075, 0.032), ct + 0.075, 0.001, 0.25, 0.03).connect(co);
     }
     if (tier) env(osc('sawtooth', 900, 1800, t, 0.12), t, 0.002, 0.08, 0.1).connect(o); // forged guns zap
     // mechanism
@@ -215,11 +218,18 @@
   };
   // ---------------------------------------------------------------- world sounds
   A.impact = (pos, mat) => {
-    if (!allow() || Math.random() < 0.3) return; const t = now(), o = out(pos, 0.5, 0.1);
+    if (!allow() || frand() < 0.3) return; const t = now(), o = out(pos, 0.5, 0.1);
     const f = { metal: 3500, glass: 5000, wood: 900, flesh: 400, dirt: 500, brick: 1200, concrete: 1400, asphalt: 1200, plaster: 1000 }[mat] || 1000;
-    env(filt(noise(0.12, t), 'bandpass', f * (0.8 + Math.random() * 0.4), mat === 'metal' ? 8 : 1.5), t, 0.001, mat === 'metal' ? 0.6 : 0.4, mat === 'metal' ? 0.15 : 0.06).connect(o);
-    if (mat === 'metal') env(osc('sine', 2400 + Math.random() * 1500, 2000, t, 0.3), t, 0.001, 0.08, 0.25).connect(o);
-    if (mat === 'glass') for (let i = 0; i < 5; i++) env(osc('sine', 3000 + Math.random() * 5000, 3000, t + i * 0.03, 0.1), t + i * 0.03, 0.001, 0.05, 0.08).connect(o);
+    env(filt(noise(0.12, t), 'bandpass', f * (0.8 + frand() * 0.4), mat === 'metal' ? 8 : 1.5), t, 0.001, mat === 'metal' ? 0.6 : 0.4, mat === 'metal' ? 0.15 : 0.06).connect(o);
+    if (mat === 'metal') env(osc('sine', 2400 + frand() * 1500, 2000, t, 0.3), t, 0.001, 0.08, 0.25).connect(o);
+    if (mat === 'glass') for (let i = 0; i < 5; i++) env(osc('sine', 3000 + frand() * 5000, 3000, t + i * 0.03, 0.1), t + i * 0.03, 0.001, 0.05, 0.08).connect(o);
+  };
+  // Overhaul 16: litter knocking about (no noise buffer, so no shared random numbers): a tin tink, a glass clink or a cardboard tap
+  A.clink = (pos, mat, k = 0.5) => {
+    if (!allow()) return; const t = now(), o = out(pos, 0.32 * k, 0.08);
+    if (mat === 'metal') { env(osc('triangle', 1900 + k * 600, 1500, t, 0.12), t, 0.001, 0.5, 0.11).connect(o); env(osc('sine', 3100, 2900, t, 0.08), t, 0.001, 0.25, 0.07).connect(o); }
+    else if (mat === 'glass') { env(osc('sine', 3600 + k * 900, 3500, t, 0.14), t, 0.001, 0.45, 0.13).connect(o); env(osc('sine', 5200, 5100, t + 0.01, 0.08), t + 0.01, 0.001, 0.2, 0.07).connect(o); }
+    else env(osc('sine', 180 + k * 60, 90, t, 0.07), t, 0.001, 0.7, 0.06).connect(o);
   };
   A.flesh = (pos, head) => {
     if (!allow()) return; const t = now(), o = out(pos, 0.95, 0.06);
@@ -234,7 +244,7 @@
   A.breath = (k = 0.5) => { if (!allow()) return; const t = now(), o = out(null, 0.16 * k, 0.02); env(filt(noise(0.52, t, true), 'bandpass', 620, 1.6), t, 0.09, 0.65, 0.42).connect(o); };
   A.hitmark = (kill, head) => { if (!A.ready) return; const t = now(), o = out(null, 0.25, 0); env(osc('square', head ? 2400 : 1700, head ? 2300 : 1600, t, 0.04), t, 0.001, 0.4, 0.035).connect(filt(o, 'highpass', 800)); if (kill) env(osc('triangle', 600, 300, t + 0.02, 0.12), t + 0.02, 0.002, 0.5, 0.1).connect(o); };
   A.thud = (pos, k = 1) => { if (!allow()) return; const t = now(), o = out(pos, 0.6 * k, 0.1); env(osc('sine', 110 / Math.sqrt(k), 45, t, 0.2), t, 0.002, 0.8, 0.18).connect(o); env(filt(noise(0.15, t), 'bandpass', 1500, 4), t, 0.001, 0.3, 0.1).connect(o); };
-  A.ricochet = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 0.55, 0.18); const f0 = 2600 + Math.random() * 1400; env(osc('sine', f0, f0 * 0.38, t, 0.22), t, 0.002, 0.65, 0.2).connect(o); env(filt(noise(0.08, t), 'highpass', 3000), t, 0.001, 0.35, 0.06).connect(o); };
+  A.ricochet = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 0.55, 0.18); const f0 = 2600 + frand() * 1400; env(osc('sine', f0, f0 * 0.38, t, 0.22), t, 0.002, 0.65, 0.2).connect(o); env(filt(noise(0.08, t), 'highpass', 3000), t, 0.001, 0.35, 0.06).connect(o); };
   // Pillar 5: Supersonic Bullet Whiz Crack (Doppler whip-snap when high-speed rounds pass close!)
   A.whiz = (pos) => {
     if (!allow()) return;
@@ -256,12 +266,12 @@
       return;
     }
     if (surf === 'wood' || surf === 'carpet') {
-      env(osc('triangle', 1850 + Math.random() * 350, 1420, t, 0.038), t, 0.001, 0.42, 0.032).connect(o);
+      env(osc('triangle', 1850 + frand() * 350, 1420, t, 0.038), t, 0.001, 0.42, 0.032).connect(o);
       env(osc('sine', 420, 290, t, 0.04), t, 0.001, 0.26, 0.035).connect(o);
       return;
     }
     // Hard concrete / asphalt / metal / tile: bright high-Q metallic brass double-bounce ping!
-    const f1 = (surf === 'metal' ? 5400 : 4500) + Math.random() * 800;
+    const f1 = (surf === 'metal' ? 5400 : 4500) + frand() * 800;
     env(osc('sine', f1, f1 * 0.94, t, 0.055), t, 0.0008, 0.55, 0.048).connect(o);
     env(osc('sine', f1 * 1.18, f1 * 1.12, t + 0.068, 0.036), t + 0.068, 0.0008, 0.28, 0.030).connect(o);
   };
@@ -309,7 +319,7 @@
     env(filt(noise(2.2, t, true), 'lowpass', 1200), t, 0.005, 1.0, 1.8).connect(o);
     env(osc('sine', 80, 22, t, 1.2), t, 0.004, 1.0, 1.0).connect(o);
     env(filt(noise(0.3, t), 'highpass', 1200), t, 0.001, 0.7, 0.2).connect(o);
-    for (let i = 0; i < 8; i++) { const tt = t + 0.3 + Math.random() * 1.2; env(filt(noise(0.1, tt), 'bandpass', 1500 + Math.random() * 3000, 4), tt, 0.001, 0.08, 0.06).connect(o); } // debris
+    for (let i = 0; i < 8; i++) { const tt = t + 0.3 + frand() * 1.2; env(filt(noise(0.1, tt), 'bandpass', 1500 + frand() * 3000, 4), tt, 0.001, 0.08, 0.06).connect(o); } // debris
   };
   A.thunder = (dist) => { if (!A.ready) return; const t = now() + dist / 340, o = out(null, 1.1 / (1 + dist / 600), 1.2); env(filt(noise(5, t, true), 'lowpass', 300 + 3000 / (1 + dist / 100)), t, 0.02 + dist / 4000, 1.0, 3.5).connect(o); env(osc('sine', 50, 25, t, 3), t, 0.05, 0.6, 2.5).connect(o); };
   // zombie voices: formant-filtered buzz, a little different per zombie
@@ -385,7 +395,7 @@
   A.step = (surf, run, pos, wet = 0) => {
     if (!A.ready) return; const t = now(), o = out(pos, pos ? 0.42 : (run ? 0.34 : 0.20), 0.06);
     const f = { grass: 2400, dirt: 920, mud: 780, wood: 520, metal: 2100, asphalt: 1380, concrete: 1580, stone: 1520, snow: 1900, tile: 2300, carpet: 580 }[surf] || 1100;
-    const jit = 0.86 + Math.random() * 0.28;
+    const jit = 0.86 + frand() * 0.28;
     // Heel strike + delayed toe push-off double transient
     env(filt(noise(0.11, t, surf !== 'grass' && surf !== 'snow'), 'bandpass', f * jit, surf === 'metal' ? 4.5 : 1.3), t, 0.003, 0.65, surf === 'grass' || surf === 'snow' ? 0.095 : 0.048).connect(o);
     env(filt(noise(0.08, t + 0.042, true), 'bandpass', f * 1.25 * jit, 1.6), t + 0.042, 0.004, 0.34, 0.045).connect(o);
@@ -414,7 +424,7 @@
   A.pickup = () => notes([0, 4, 7, 12], 0.05, 'triangle', 0.2, 660);
   A.levelUp = () => notes([0, 4, 7, 12, 16, 19, 24], 0.07, 'triangle', 0.25, 330);
   A.powerup = () => { notes([0, 7, 12, 7, 12, 19], 0.08, 'sawtooth', 0.12, 220); };
-  A.crate = () => { if (!A.ready) return; const t = now(), o = out(null, 0.3, 0.6); for (let i = 0; i < 14; i++) { const f = 300 + Math.random() * 900; env(osc('sine', f, f, t + i * 0.12, 0.1), t + i * 0.12, 0.004, 0.4, 0.1).connect(o); } };
+  A.crate = () => { if (!A.ready) return; const t = now(), o = out(null, 0.3, 0.6); for (let i = 0; i < 14; i++) { const f = 300 + frand() * 900; env(osc('sine', f, f, t + i * 0.12, 0.1), t + i * 0.12, 0.004, 0.4, 0.1).connect(o); } };
   A.alarm = () => notes([0, 5, 0, 5, 0, 5], 0.22, 'square', 0.14, 440);
   A.radio = () => { if (!A.ready) return; const t = now(), o = out(null, 0.35, 0.1); env(filt(noise(0.9, t), 'bandpass', 1600, 0.8), t, 0.02, 0.5, 0.8).connect(o); notes([0, 0, 12], 0.15, 'sine', 0.2, 1000); };
   // Tactical Military Radio Comms Voice Cadence (PTT squelch click + bandpass vocal formants + roger beep!)
@@ -484,7 +494,7 @@
     rainG.gain.setTargetAtTime(s.rain * 0.25, t, 1); rainF.frequency.setTargetAtTime(s.indoors ? 500 : 1200, t, 0.5);
     cricketG.gain.setTargetAtTime(s.night * (1 - s.rain) * 0.012, t, 2);
     birdT -= dt;
-    if (birdT <= 0 && s.day > 0.5 && s.rain < 0.3) { birdT = 2 + Math.random() * 7; const tt = now(), o = out(null, 0.06, 0.5), f = 2000 + Math.random() * 2500; for (let i = 0; i < 3 + Math.random() * 4; i++) env(osc('sine', f * (1 + Math.random() * 0.2), f * 0.8, tt + i * 0.11, 0.08), tt + i * 0.11, 0.005, 0.5, 0.07).connect(o); }
+    if (birdT <= 0 && s.day > 0.5 && s.rain < 0.3) { birdT = 2 + frand() * 7; const tt = now(), o = out(null, 0.06, 0.5), f = 2000 + frand() * 2500; for (let i = 0; i < 3 + frand() * 4; i++) env(osc('sine', f * (1 + frand() * 0.2), f * 0.8, tt + i * 0.11, 0.08), tt + i * 0.11, 0.005, 0.5, 0.07).connect(o); }
   };
 
   // ---------------------------------------------------------------- helicopter turbine & main rotor blade-slap synth
@@ -550,8 +560,8 @@
       const bar = (mus.step / 16) | 0, root = mus.root * Math.pow(2, PROG[bar % 8] / 12), s = mus.step % 16;
       const o = ctx.createGain(); o.gain.value = 1; o.connect(music);
       // Stem 1 (Exploration Ambient Chimes)
-      if (s === 0 && Math.random() < 0.65) {
-        const f = root * 8 * Math.pow(2, [0, 3, 7, 10, 14][(Math.random() * 5) | 0] / 12);
+      if (s === 0 && frand() < 0.65) {
+        const f = root * 8 * Math.pow(2, [0, 3, 7, 10, 14][(frand() * 5) | 0] / 12);
         env(osc('sine', f, f * 0.996, t, 2.4), t, 0.35, 0.048, 2.0).connect(o);
       }
       // Stem 2 (Tension Heartbeat Kick & Palm-Muted Sub Pulse)

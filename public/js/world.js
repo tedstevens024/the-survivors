@@ -558,6 +558,7 @@ void main(){
   W.setClutter = (on) => {
     W.clutterOn = !!on;
     for (const c of W.chunks.values()) { if (c.flowers) c.flowers.visible = W.clutterOn; if (c.pebbles) c.pebbles.visible = W.clutterOn; }
+    Z.Litter && Z.Litter.setOn(W.clutterOn);
   };
 
   // apply a run's theme to shared materials
@@ -1667,6 +1668,15 @@ void main(){
       c.flowers = place(W.flowerGeo, W.flowerMat, Math.round(q * (urban ? 12 : 70 - woods * 40) * (1 - th.snow)),
         (x, z) => fbm(x * 0.045 - 17, z * 0.045 + 9, 2, N2) > 0.52 && fbm(x * 0.08 + 3, z * 0.08, 3, N1) > 0.4);
       c.pebbles = place(W.pebbleGeo, W.pebbleMat, Math.round(q * (urban ? 40 : 90 + woods * 40)), () => cr() < 0.85);
+      // Overhaul 16: loose cans, bottles and cardboard boxes in towns and round sites (litter.js makes them bodies)
+      c.litter = [];
+      const nl = Math.round((urban ? 16 : c.site ? 7 : cr() < 0.3 ? 2 : 0) * (q > 0 ? 1 : 0.5));
+      for (let t = 0; t < nl * 4 && c.litter.length < nl; t++) {
+        const x = ox + (cr() - 0.5) * CH, z = oz + (cr() - 0.5) * CH, kr = cr(), yaw = cr() * 6.28, lr = cr();
+        if (!free(x, z)) continue;
+        const kind = kr < 0.45 ? 0 : kr < 0.75 ? 1 : 2;
+        c.litter.push({ x, z, kind, yaw, lie: lr < (kind === 0 ? 0.75 : 0.6) });
+      }
     }
     return c;
   }
@@ -1683,6 +1693,7 @@ void main(){
     if (c.buildings.length) W.buildings = W.buildings.filter(b => !c.buildings.includes(b));
     Z.Stations && Z.Stations.unloadChunk(c);
     Z.Physics && Z.Physics.unloadChunk(c);
+    Z.Litter && Z.Litter.unloadChunk(c);
     Z.Destruct && Z.Destruct.unloadChunk(c);
     Z.Vehicles && Z.Vehicles.unloadChunk(c);
     Z.POIs && Z.POIs.unloadChunk(c);
@@ -1708,6 +1719,7 @@ void main(){
     if (Z.Stations) yield* Z.Stations.populateChunkGen(c, rng(hash(cx, cz, SEED) ^ 0x51ed27));
     yield;
     Z.Physics && Z.Physics.populateChunk(c);
+    Z.Litter && Z.Litter.populateChunk(c);
     return c;
   }
   const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

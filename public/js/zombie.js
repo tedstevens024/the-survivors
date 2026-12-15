@@ -458,12 +458,84 @@
 
   // ---------------------------------------------------------------- Layer 1: Active Ragdoll Procedural Locomotion & Terrain-Conforming IK
   const E = (b, x, y, z) => b.rotation.set(x, y, z);
+  // Overhaul 13: poses blend into each other (falling, getting up, crouching, climbing, crawling) over a
+  // fraction of a second instead of snapping, the gait slides smoothly between shamble and run with speed,
+  // bodies lean into turns, and (overhaul 14) every hit kicks the struck body part with a spring that settles.
+  const NB = 18;
   function animate(zb, dt, moveAmt, t) {
+    const b = zb.bones;
+    const mode = zb.knockdownT > 0 ? 1 : zb.getupT > 0 ? 2 : zb.perched ? 3 : zb.climbing ? 4 : zb.state === 'dormant' ? 5 : zb.spec.legless ? 6 : 0;
+    if (zb.poseMode !== undefined && mode !== zb.poseMode) {
+      const sn = zb.poseSnap || (zb.poseSnap = new Float32Array(NB * 3 + 1));
+      for (let i = 0; i < NB; i++) { const r = b[i].rotation; sn[i * 3] = r.x; sn[i * 3 + 1] = r.y; sn[i * 3 + 2] = r.z; }
+      sn[NB * 3] = b[0].position.y;
+      zb.blendDur = mode === 1 ? 0.16 : mode === 2 ? 0.14 : 0.32; zb.blendT = zb.blendDur;
+    }
+    zb.poseMode = mode;
+    // how fast the body is turning (for leaning into turns)
+    const yr = zb._lastYaw == null ? 0 : angDiff(zb._lastYaw, zb.yaw) / Math.max(dt, 1e-3);
+    zb._lastYaw = zb.yaw;
+    zb.turnK = (zb.turnK || 0) + (clamp(yr, -4, 4) - (zb.turnK || 0)) * Math.min(1, dt * 6);
+    animatePose(zb, dt, moveAmt, t);
+    if (zb.blendT > 0) {
+      zb.blendT = Math.max(0, zb.blendT - dt);
+      const u = 1 - zb.blendT / zb.blendDur, k = u * u * (3 - 2 * u), sn = zb.poseSnap;
+      for (let i = 0; i < NB; i++) {
+        const r = b[i].rotation;
+        r.set(sn[i * 3] + angDiff(sn[i * 3], r.x) * k, sn[i * 3 + 1] + angDiff(sn[i * 3 + 1], r.y) * k, sn[i * 3 + 2] + angDiff(sn[i * 3 + 2], r.z) * k);
+      }
+      b[0].position.y = sn[NB * 3] + (b[0].position.y - sn[NB * 3]) * k;
+    }
+    if (zb.fl) applyFlinch(zb, dt);
+  }
+  // hit reactions: six springy zones (torso, head, arms, legs), each bent away from where the shot came from
+  const FK = 150, FC = 13;
+  ZM.hitReact = (zb, region, part, dir, strength = 1) => {
+    if (!zb || !zb.alive || !dir) return;
+    const fl = zb.fl || (zb.fl = new Float32Array(24));
+    const c = Math.cos(zb.yaw), sn = Math.sin(zb.yaw);
+    const lx = dir.x * c - dir.z * sn, lz = dir.x * sn + dir.z * c;
+    const left = part ? part.charAt(0) === 'l' : false;
+    const zone = region === 'head' ? 1 : region === 'arm' ? (left ? 2 : 3) : region === 'leg' ? (left ? 4 : 5) : 0;
+    const k = clamp(strength, 0.1, 1.6) * (zb.base && zb.base.heavy ? 3.5 : 7);
+    fl[zone * 4 + 2] += lz * k; fl[zone * 4 + 3] -= lx * k;
+    if (zone !== 0) { fl[2] += lz * k * 0.35; fl[3] -= lx * k * 0.35; }
+  };
+  function applyFlinch(zb, dt) {
+    const fl = zb.fl, b = zb.bones, n = dt > 1 / 50 ? 2 : 1, h = Math.min(dt, 1 / 20) / n;
+    let any = false;
+    for (let z = 0; z < 6; z++) {
+      const o = z * 4;
+      for (let it = 0; it < n; it++) {
+        fl[o + 2] += (-FK * fl[o] - FC * fl[o + 2]) * h; fl[o + 3] += (-FK * fl[o + 1] - FC * fl[o + 3]) * h;
+        fl[o] = clamp(fl[o] + fl[o + 2] * h, -0.75, 0.75); fl[o + 1] = clamp(fl[o + 1] + fl[o + 3] * h, -0.75, 0.75);
+      }
+      if (Math.abs(fl[o]) + Math.abs(fl[o + 1]) + Math.abs(fl[o + 2]) + Math.abs(fl[o + 3]) > 1e-3) any = true;
+      else fl[o] = fl[o + 1] = fl[o + 2] = fl[o + 3] = 0;
+    }
+    if (!any) return;
+    const R = (i) => b[i].rotation;
+    R(B.spine).x += fl[0] * 0.55; R(B.chest).x += fl[0] * 0.45; R(B.neck).x -= fl[0] * 0.3; R(B.spine).z += fl[1] * 0.5; R(B.chest).z += fl[1] * 0.4;
+    R(B.neck).x += fl[4] * 0.5; R(B.head).x += fl[4] * 0.8; R(B.head).z += fl[5] * 0.6; R(B.neck).z += fl[5] * 0.3;
+    R(B.lUA).x += fl[8] * 1.2; R(B.lUA).z += fl[9] * 0.8; R(B.lFA).x += fl[8] * 0.6;
+    R(B.rUA).x += fl[12] * 1.2; R(B.rUA).z += fl[13] * 0.8; R(B.rFA).x += fl[12] * 0.6;
+    R(B.lTh).x += fl[16] * 0.8; R(B.lSh).x += Math.abs(fl[16]) * 1.0; R(B.rTh).x += fl[20] * 0.8; R(B.rSh).x += Math.abs(fl[20]) * 1.0;
+    if (zb.poseMode === 0) b[B.root].position.y -= (Math.abs(fl[16]) + Math.abs(fl[20])) * 0.06 + Math.abs(fl[0]) * 0.03;
+  }
+  function animatePose(zb, dt, moveAmt, t) {
     const s = zb.spec, b = zb.bones, d = zb.dims, ik = zb.ik;
-    const run = zb.type === 'runner' || zb.type === 'stalker' || zb.type === 'boss' || zb.lungeT > 0 ? 1 : 0;
+    // gait: one smooth value from shamble (0) to run (1), and a smoothed speed so starts and stops ease in
+    const runType = zb.type === 'runner' || zb.type === 'stalker' || zb.type === 'boss';
+    const mRaw = clamp(moveAmt, 0, 1.6);
+    zb.moveK = zb.moveK == null ? mRaw : zb.moveK + (mRaw - zb.moveK) * Math.min(1, dt * 6);
+    const gaitT = zb.lungeT > 0 ? 1 : runType ? clamp((zb.moveK - 0.25) / 0.5, 0, 1) : clamp((zb.moveK - 1.0) / 0.35, 0, 1) * 0.5;
+    zb.gait = zb.gait == null ? gaitT : zb.gait + (gaitT - zb.gait) * Math.min(1, dt * 3.5);
+    const run = zb.gait;
     const frantic = zb.lungeT > 0 ? 1.45 : zb.evadeT > 0 ? 1.25 : zb.stumbleT > 0 ? 1.35 : 1.0;
-    zb.phase += dt * frantic * (moveAmt > 0.05 ? (run ? 8.8 : 4.8) * (0.6 + moveAmt * 0.5) * (zb.base.heavy ? 0.72 : 1) : 1.2);
-    const p = zb.phase, sw = Math.sin(p), cw = Math.cos(p), m = clamp(moveAmt, 0, 1);
+    const cyc = (4.8 + 4.0 * run) * (0.6 + Math.min(1.2, zb.moveK) * 0.5) * (zb.base.heavy ? 0.72 : 1);
+    zb.phase += dt * frantic * (1.2 + (cyc - 1.2) * clamp(zb.moveK / 0.1, 0, 1));
+    const p = zb.phase, sw = Math.sin(p), cw = Math.cos(p), m = clamp(zb.moveK, 0, 1);
+    const turnLean = clamp(zb.turnK || 0, -4, 4) * 0.045 * (0.4 + m);
     const jerk = s.jerk * Math.sin(t * 13 + zb.seed) * Math.sin(t * 7.1) * 0.12;
     const stag = zb.stagger;
     const hx = zb.hitDir.x, hz = zb.hitDir.z;
@@ -564,7 +636,7 @@
       E(b[B.lTh], 0.2, 0, 0.2); E(b[B.rTh], 0.2, 0, -0.2);
     } else {
       // 1F. Active Ragdoll Balance + Terrain-Conforming 2-Bone Foot IK + Limb-Damage Limp + Momentum Stumble!
-      const stride = s.stride * (run ? 1.28 : 1) * m * (zb.stumbleT > 0 ? 0.72 : 1);
+      const stride = s.stride * (1 + 0.28 * run) * m * (zb.stumbleT > 0 ? 0.72 : 1);
       const limpL = s.limp > 0 ? s.limp : 0, limpR = s.limp < 0 ? -s.limp : 0;
       // 2-Bone IK flexion lifts the uphill foot and plants the downhill foot cleanly on uneven rubble/slopes/stairs!
       const lLift = clamp(ik.lDelta + ik.pelvisDrop, 0, 0.42);
@@ -581,7 +653,7 @@
       E(b[B.lF], -0.1 + lsw * 0.3 - ik.slopePitch * 0.7, 0, -ik.slopeRoll * 0.5);
       E(b[B.rF], -0.1 + rsw * 0.3 - ik.slopePitch * 0.7, 0, -ik.slopeRoll * 0.5);
 
-      const bob = Math.abs(cw) * 0.055 * m * (run ? 1.6 : 1) + Math.abs(s.limp) * Math.max(0, sw) * 0.055 + stumbleK * 0.14;
+      const bob = Math.abs(cw) * 0.055 * m * (1 + 0.6 * run) + Math.abs(s.limp) * Math.max(0, sw) * 0.055 + stumbleK * 0.14;
       b[B.root].position.y = d.legLen - 0.03 - bob - ik.pelvisDrop + (zb.base.heavy ? -0.03 : 0);
 
       // Readable Biological Posture Telegraphs (Howl/Shriek, Spitter Throat-Retch, Juggernaut Windup, Investigate Alert!)
@@ -592,9 +664,9 @@
       const lungeK = zb.lungeT > 0 ? clamp(zb.lungeT / 0.45, 0, 1) : 0;
       const evadeLean = zb.evadeT > 0 ? zb.flankSide * 0.26 : 0;
       const comLean = clamp(ik.slopePitch * 0.45, -0.25, 0.32); // uphill lean forward / downhill lean back!
-      const lean = s.lean + comLean + (run ? 0.28 * m : 0) + lungeK * 0.42 + stumbleK * 0.52 + spitK * 0.40 - howlK * 0.58 - hurlK * 0.38 + stag * -0.6;
+      const lean = s.lean + comLean + 0.28 * m * run + lungeK * 0.42 + stumbleK * 0.52 + spitK * 0.40 - howlK * 0.58 - hurlK * 0.38 + stag * -0.6;
 
-      E(b[B.root], lungeK * 0.15 + stumbleK * 0.22, sw * 0.12 * m, s.limp * 0.09 + cw * 0.04 * m + evadeLean + ik.slopeRoll * 0.32 + missingArmBias * 0.35);
+      E(b[B.root], lungeK * 0.15 + stumbleK * 0.22, sw * 0.12 * m, s.limp * 0.09 + cw * 0.04 * m + evadeLean + ik.slopeRoll * 0.32 + missingArmBias * 0.35 + turnLean);
       E(b[B.spine], lean * 0.55 + jerk - hz * stag * 0.35, -sw * 0.16 * m + missingArmBias, -s.limp * 0.10 + hx * stag * 0.45 + evadeLean * 0.5);
       E(b[B.chest], lean * 0.45 - stag * 0.28 - howlK * 0.24 - alertSnap * 0.18, -sw * 0.1 * m + zb.headYaw * 0.18, jerk * 0.5 + hx * stag * 0.25);
       E(b[B.neck], -lean * 0.6 + s.headLoll * 0.5 - stag * 0.35 - howlK * 0.52 - spitK * 0.35, zb.headYaw * 0.35, 0);
@@ -610,7 +682,7 @@
         s.headTilt + alertSnap * 0.22 + Math.sin(t * 2.1) * 0.05);
 
       // Arms: reaching on chase/lunge, spread wide on shriek/stumble balance, overhead heave on Juggernaut rubble hurl!
-      const up = s.armsUp * (zb.state === 'chase' ? 1 : zb.state === 'investigate' ? 0.62 : 0.30) + (run ? 0.25 : 0) + lungeK * 0.85 + hurlK * 1.45;
+      const up = s.armsUp * (zb.state === 'chase' ? 1 : zb.state === 'investigate' ? 0.62 : 0.30) + 0.25 * run + lungeK * 0.85 + hurlK * 1.45;
       const atk = zb.attackT > 0 ? Math.sin((1 - zb.attackT / 0.55) * Math.PI) : 0;
       E(b[B.lUA], -up - sw * 0.25 * m * (1 - up * 0.5) - atk * 1.25 + s.armAsym * 0.3 + howlK * 0.45, 0.1, 0.12 + atk * 0.3 + howlK * 0.58 + stumbleK * 0.78 + lungeK * 0.22);
       E(b[B.rUA], -up + sw * 0.25 * m * (1 - up * 0.5) - atk * 1.55 - s.armAsym * 0.3 + howlK * 0.45, -0.1, -0.12 - atk * 0.4 - howlK * 0.58 - stumbleK * 0.78 - lungeK * 0.22);
@@ -1397,6 +1469,7 @@
   // ---------------------------------------------------------------- verlet ragdolls
   // particle indices: 0 pelvis, 1 chest, 2 head, 3 lShoulder, 4 lElbow, 5 lHand, 6 rShoulder, 7 rElbow, 8 rHand, 9 lHip, 10 lKnee, 11 lFoot, 12 rHip, 13 rKnee, 14 rFoot
   const RP = [B.root, B.neck, B.head, B.lUA, B.lFA, B.lH, B.rUA, B.rFA, B.rH, B.lTh, B.lSh, B.lF, B.rTh, B.rSh, B.rF];
+  const RMIN = [[0, 2, 0.75], [2, 11, 0.55], [2, 14, 0.55], [11, 14, 0.45], [10, 13, 0.45], [5, 8, 0.3], [2, 5, 0.3], [2, 8, 0.3]];
   const RC = [[0, 1], [1, 2], [1, 3], [1, 6], [3, 6], [0, 9], [0, 12], [9, 12], [3, 9], [6, 12], [3, 12], [6, 9], [3, 4], [4, 5], [6, 7], [7, 8], [9, 10], [10, 11], [12, 13], [13, 14], [0, 3], [0, 6], [2, 3], [2, 6]];
   ZM.kill = (zb, impulse, hitPoint) => {
     zb.alive = false;
@@ -1412,7 +1485,11 @@
       q.o.addScaledVector(impulse, -(0.35 + near * 0.9) / 60);
       q.o.addScaledVector(zb.vel, -1 / 60);
     }
-    const rd = { zb, pts, cons, t: 0, sleep: 0, mesh: zb.mesh, bones: zb.bones, rest: zb.rest, fade: 0 };
+    // Overhaul 14: limits that stop the body folding through itself (head into feet, legs crossing, arms collapsing)
+    for (const [a, b, f] of RMIN) cons.push([a, b, pts[a].p.distanceTo(pts[b].p) * f, true]);
+    // the pose at death, relative to the pelvis: held for a moment, then let go (no instant rag at the shot)
+    const pose = pts.map(q => q.p.clone().sub(pts[0].p));
+    const rd = { zb, pts, cons, pose, t: 0, sleep: 0, mesh: zb.mesh, bones: zb.bones, rest: zb.rest, fade: 0 };
     ZM.corpses.push(rd);
     while (ZM.corpses.length > (Z.quality ? Z.quality.corpses : 18)) disposeCorpse(ZM.corpses[0]);
     return rd;
@@ -1447,9 +1524,20 @@
         q.o.copy(q.p); q.p.x += vx; q.p.y += vy + g * (sdt / dt) * (sdt / dt); q.p.z += vz;
         motion += vx * vx + vy * vy + vz * vz;
       }
+      // muscle tone fading out over half a second: the body keeps its last pose and then goes limp
+      if (rd.pose && rd.t < 0.5) {
+        const w = (1 - rd.t / 0.5) * (1 - rd.t / 0.5) * 0.22, P0 = rd.pts[0].p;
+        for (let i = 1; i < rd.pts.length; i++) {
+          const q = rd.pts[i], tp = rd.pose[i];
+          const ex = (P0.x + tp.x - q.p.x) * w, ey = (P0.y + tp.y - q.p.y) * w, ez = (P0.z + tp.z - q.p.z) * w;
+          q.p.x += ex; q.p.y += ey; q.p.z += ez; q.o.x += ex; q.o.y += ey; q.o.z += ez;
+        }
+      }
       for (let it = 0; it < 7; it++) {
-        for (const [a, b, L] of rd.cons) {
-          const A = rd.pts[a].p, Bp = rd.pts[b].p, dx = Bp.x - A.x, dy = Bp.y - A.y, dz = Bp.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, k = (d - L) / d * 0.5;
+        for (const [a, b, L, lim] of rd.cons) {
+          const A = rd.pts[a].p, Bp = rd.pts[b].p, dx = Bp.x - A.x, dy = Bp.y - A.y, dz = Bp.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+          if (lim && d >= L) continue;
+          const k = (d - L) / d * 0.5;
           A.x += dx * k; A.y += dy * k; A.z += dz * k; Bp.x -= dx * k; Bp.y -= dy * k; Bp.z -= dz * k;
         }
         for (const q of rd.pts) {

@@ -706,6 +706,23 @@
   }
   GN.buildMeleeTool = buildMeleeTool;
 
+  // Overhaul 15: a spray pattern per gun, made from its name: the first shots climb nearly straight, then the
+  // muzzle drifts to one side and back in a slow wave with a small left-right flutter. Same gun, same pattern,
+  // so it can be learned. Values run from -0.5 to 0.5 like the old random side kick, with a similar average size.
+  GN.recoilPat = (def, n) => {
+    if (def.pattern) return def.pattern[n % def.pattern.length];
+    const id = def.id || def.label || 'gun';
+    let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+    const ph = ((h >>> 8) & 255) / 255 * 6.28, side = (h & 1) ? 1 : -1, rate = 0.3 + ((h >>> 16) & 255) / 255 * 0.35;
+    const ramp = Math.min(1, n / 4);
+    return clamp(side * (Math.sin(n * rate + ph) * 0.38 + 0.12) * (0.25 + 0.75 * ramp) + (n % 2 ? 0.07 : -0.07), -0.5, 0.5);
+  };
+  // springs: x moves toward target with stiffness K and damping C (slightly bouncy below C = 2*sqrt(K))
+  const spring = (o, kx, kv, target, K, C, dt) => {
+    const n = Math.min(4, Math.max(1, Math.ceil(dt * 120))), h = dt / n;
+    for (let i = 0; i < n; i++) { o[kv] += ((target - o[kx]) * K - o[kv] * C) * h; o[kx] += o[kv] * h; }
+  };
+
   // ---------------------------------------------------------------- viewmodel controller
   GN.Viewmodel = class {
     constructor(scene, camera) {
@@ -717,6 +734,7 @@
       this.armR = buildArm(1); this.armL = buildArm(-1);
       this.root.add(this.armR, this.armL);
       this.kick = 0; this.kickRot = 0; this.side = 0; this.ads = 0; this.swayX = 0; this.swayY = 0; this.reloadT = 0; this.reloadDur = 1; this.magDropped = false; this.cycleT = 0; this.swap = 0; this.sprint = 0; this.inspectT = 0; this.heat = 0; this.wallPull = 0;
+      this.kickV = 0; this.kickRotV = 0; this.sideV = 0; this.roll = 0; this.rollV = 0; this.swayXV = 0; this.swayYV = 0;
       this.flash = new Z.S.Sprite(new THREE.SpriteMaterial({ map: Z.T.flash, color: 0xffd8a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
       this.flash.visible = false; this.flash.renderOrder = 10;
       this.light = new THREE.PointLight(0xffb060, 0, 12, 2);
@@ -771,11 +789,13 @@
       this.adsPos = new Z.M.Vector3(0, -this.gun.sightY, -this.gun.adsZ);
       if (this.gun.scope) this.gun.scope.ocular.material = scopeLensMat();
     }
-    fire(recoilScale = 1) {
+    fire(recoilScale = 1, pat = 0) {
       const d = this.w.def;
-      this.kick += 0.035 * Math.min(2.5, d.recoil[0]) * recoilScale * (d.look.hand === 'pistol' ? 1.2 : 1);
-      this.kickRot += 0.06 * Math.min(3, d.recoil[0]) * recoilScale;
-      this.side += (Math.random() - 0.5) * 0.02 * d.recoil[1];
+      // a punch into the springs: back, muzzle up, sideways and a roll that follow the gun's spray pattern
+      this.kickV += 0.035 * Math.min(2.5, d.recoil[0]) * recoilScale * (d.look.hand === 'pistol' ? 1.2 : 1) * 24;
+      this.kickRotV += 0.06 * Math.min(3, d.recoil[0]) * recoilScale * 20;
+      this.sideV += pat * 0.02 * d.recoil[1] * 20;
+      this.rollV += pat * 0.08 * Math.min(2, d.recoil[1]) * recoilScale * 18;
       this.flashT = d.suppressed ? 0.03 : 0.05;
       this.flash.material.rotation = Math.random() * 6.28;
       const s = (d.suppressed ? 0.12 : 0.22) * (0.8 + Math.random() * 0.5) * (d.cls === 'pump' || d.cls === 'breach' || d.cls === 'sniper' ? 1.6 : 1);
@@ -811,9 +831,14 @@
       this.wallPull = damp(this.wallPull || 0, st.wallPull || 0, 14, dt);
       const wp = this.wallPull;
       this.swap = Math.max(0, this.swap - dt * 3.2);
-      this.kick = damp(this.kick, 0, 14, dt); this.kickRot = damp(this.kickRot, 0, 11, dt); this.side = damp(this.side, 0, 9, dt);
-      this.swayX = damp(this.swayX, clamp(-st.lookDX * 0.0009, -0.04, 0.04), 7, dt); this.swayY = damp(this.swayY, clamp(st.lookDY * 0.0009, -0.04, 0.04), 7, dt);
-      const a = this.ads * (1 - wp * 0.75), sp = this.sprint * (1 - a);
+      // Overhaul 15: recoil and sway run on springs, so the gun punches back, overshoots a touch and settles,
+      // and it lags behind turns, strafing and jumps (inertia) instead of sliding back at a fixed rate
+      spring(this, 'kick', 'kickV', 0, 260, 22, dt); spring(this, 'kickRot', 'kickRotV', 0, 200, 18, dt);
+      spring(this, 'side', 'sideV', 0, 180, 16, dt); spring(this, 'roll', 'rollV', 0, 160, 14, dt);
+      spring(this, 'swayX', 'swayXV', clamp(-st.lookDX * 0.0009 - (st.latV || 0) * 0.0035, -0.05, 0.05), 110, 11, dt);
+      spring(this, 'swayY', 'swayYV', clamp(st.lookDY * 0.0009 + clamp(st.vy || 0, -8, 8) * 0.0035, -0.05, 0.05), 110, 11, dt);
+      const aE = this.ads * this.ads * (3 - 2 * this.ads);
+      const a = aE * (1 - wp * 0.75), sp = this.sprint * (1 - a);
       const bobA = st.bob * (1 - a * 0.85);
       const pos = this.hip.clone().lerp(this.adsPos, a);
       const bT = st.breathT || 0;
@@ -827,7 +852,7 @@
       const steady = 1 - a * 0.95;
       let rx = this.kickRot * (1 - a * 0.5) + this.swayY * 2.2 * steady + this.swap * -0.8 + sp * 0.28 + wp * 0.36;
       let ry = this.swayX * 2.8 * steady + sp * 0.78 + wp * 0.55;
-      let rz = (Math.sin(st.bobPhase) * 0.024 * bobA + sp * 0.48 + st.lean * -0.25 + (st.strafe || 0) * -0.09) * steady + wp * 0.22;
+      let rz = (Math.sin(st.bobPhase) * 0.024 * bobA + sp * 0.48 + st.lean * -0.25 + (st.strafe || 0) * -0.09) * steady + wp * 0.22 + this.roll * (1 - a * 0.7) - this.swayX * 1.4 * steady;
       // Pass 28: Smooth Weapon Inspect [I] choreography (tilt across viewport to admire receiver, rails & bolt)
       if (this.inspectT > 0) {
         this.inspectT = Math.max(0, this.inspectT - dt);

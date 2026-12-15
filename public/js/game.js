@@ -60,7 +60,7 @@
     Z.World.buildStatic(scene, T, Z.quality);
     scene.environment = Z.makeEnv(renderer);
     Z.Zombies.init(scene, T); Z.FX.init(scene, camera); Z.Base.init();
-    vm = new Z.Guns.Viewmodel(scene, camera);
+    vm = G.vm = new Z.Guns.Viewmodel(scene, camera);
     // post: our own chain (js/post.js): bloom and a grade (contrast, vignette, grain, damage and low-health colour)
     composer = new Z.Post(renderer, scene, camera, { bloom: Z.quality.bloom, strength: 0.32, radius: 0.55, threshold: 0.92 });
     gradePass = composer.grade;
@@ -385,6 +385,7 @@
     else if (type === 'shock') { for (const zb of Z.Zombies.list.slice()) if (zb.alive && zb.pos.distanceTo(P.pos) < 25) G.damageZombie(zb, 99999, _v.subVectors(zb.pos, P.pos).normalize(), 'shock', _v2.copy(_v).multiplyScalar(6).setY(3), zb.pos); Z.FX.explosion(P.pos.clone().setY(P.pos.y + 1), 3, { color: new Z.M.Color(0.4, 0.7, 1) }); }
     else if (type === 'salvage') { for (let i = 0; i < 3; i++) { const it = G.pack.place(Z.Prog.rollItem(2, 0.5)); if (it) it.fir = true; } G.addPoints(400); }
   };
+  const _vmR = new Z.M.Vector3();
   G.shake = (k) => { shakeAmt = Math.min(1.5, shakeAmt + k); };
 
   // ---------------------------------------------------------------- damage to zombies
@@ -410,6 +411,8 @@
         G.msg && G.msg(`WEAK POINT SHATTERED on ${zb.type.toUpperCase()}!`);
       }
     }
+    // Overhaul 14: the struck body part flinches away from the shot
+    Z.Zombies.hitReact && Z.Zombies.hitReact(zb, zh.region, zh.part, dir, Math.min(1.5, d / 40));
     // Layer 1: Realistic locational limb damage -> asymmetric limping -> double-leg collapse to crawler!
     if (zh.region === 'leg' && Z.Zombies.damageLimb) {
       Z.Zombies.damageLimb(zb, zh.part, d);
@@ -436,6 +439,7 @@
     if (R && R.power.reaper > 0 && kind !== 'fire') dmg = zb.hp + 1;
     zb.hp -= dmg; zb.flash = 1;
     if (dir) { zb.hitDir.copy(dir); zb.stagger = Math.min(1, zb.stagger + dmg / (zb.base && zb.base.heavy ? 260 : 90)); }
+    if ((kind === 'melee' || kind === 'blast') && Z.Zombies.hitReact) Z.Zombies.hitReact(zb, 'torso', null, dir || _v3.subVectors(zb.pos, P.pos).normalize(), Math.min(1.6, dmg / 50));
     if (zb.hp > 0 && (kind === 'blast' || (kind === 'melee' && dmg > 120)) && Z.Zombies.knockdown) {
       Z.Zombies.knockdown(zb, dir || _v3.subVectors(zb.pos, P.pos).normalize(), kind === 'blast' ? 1.35 : 1.0);
     }
@@ -763,10 +767,13 @@
     }
     // recoil: a kick the camera partly recovers from
     const ads = vm.ads, rk = m.recoilMul * (1 - ads * 0.3) * (1 - P.crouch * 0.25) * (P.crouch > 0.5 && d.crouchRecoil ? d.crouchRecoil : 1);
-    const pat = d.pattern ? d.pattern[(R.shots - 1) % d.pattern.length] : (Math.random() - 0.5);
+    // Overhaul 15: each gun has its own learnable spray pattern, which starts over after a short pause
+    const tNow = G.time || 0; if (tNow - (G._sprayT || -9) > 0.32) G._sprayN = 0; G._sprayT = tNow;
+    const sprayN = (G._sprayN = (G._sprayN || 0) + 1) - 1;
+    const pat = Z.Guns.recoilPat ? Z.Guns.recoilPat(d, sprayN) : (Math.random() - 0.5);
     const up = d.recoil[0] * 0.0075 * rk, side = d.recoil[1] * 0.006 * rk * pat;
     P.pitch += up; P.yaw -= side; P.recoilP += up * 0.6; P.recoilY -= side * 0.4;
-    vm.fire(rk);
+    vm.fire(rk, pat);
     Z.Audio.gunshot(d, null, w.tier);
     Z.FX.muzzleSmoke(vm.gun.muzzle.getWorldPosition(_v3), fwd);
     G.noise = Math.max(G.noise, d.suppressed ? 0.25 : 1);
@@ -1473,7 +1480,7 @@
       vm.root.visible = !G._hideVm && !drivingNow && !heliNow;
       const vaultK = P.vault ? clamp(P.vault.t / Math.max(0.05, P.vault.dur), 0, 1) : 0;
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);
-      vm.update(dt, { adsMul: G.mods.adsMul, ads: mouse.r && !P.sprinting && reloadT <= 0 && !build.on && live, sprint: P.sprinting, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
+      _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul, ads: mouse.r && !P.sprinting && reloadT <= 0 && !build.on && live, sprint: P.sprinting, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
     }
     render(dt, t);
     hitmarkT = Math.max(0, hitmarkT - dt);

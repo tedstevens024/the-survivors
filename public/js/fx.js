@@ -3,6 +3,9 @@
 // ash, lightning) and flocks of birds.
 (() => {
   const Z = window.Z;
+  // own random numbers: effects are cosmetic, so they never draw from (and shift) the game's shared Math.random
+  let fseed = 0x0f7c5e;
+  const frand = () => { fseed = (fseed + 0x6d2b79f5) | 0; let x = Math.imul(fseed ^ (fseed >>> 15), 1 | fseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
   const { clamp, lerp } = Z;
   const FX = (Z.FX = {});
   const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3();
@@ -37,7 +40,7 @@
     if (!q) q = P.p[(P.cursor = ((P.cursor || 0) + 1) % P.max)];
     q.alive = true; q.x = o.x; q.y = o.y; q.z = o.z; q.vx = o.vx || 0; q.vy = o.vy || 0; q.vz = o.vz || 0; q.life = 0; q.max = o.life || 1;
     q.s0 = o.s0 != null ? o.s0 : 0.2; q.s1 = o.s1 != null ? o.s1 : q.s0; q.r = o.r != null ? o.r : 1; q.g = o.g != null ? o.g : 1; q.b = o.b != null ? o.b : 1; q.a = o.a != null ? o.a : 1;
-    q.rot = o.rot != null ? o.rot : Math.random() * 6.28; q.vr = o.vr || 0; q.grav = o.grav || 0; q.drag = o.drag || 0; q.ground = !!o.ground; q.fadeIn = o.fadeIn || 0; q.decal = o.decal || null;
+    q.rot = o.rot != null ? o.rot : frand() * 6.28; q.vr = o.vr || 0; q.grav = o.grav || 0; q.drag = o.drag || 0; q.ground = !!o.ground; q.fadeIn = o.fadeIn || 0; q.decal = o.decal || null;
   }
   function stepPool(P, dt) {
     const pos = P.geo.attributes.position.array, col = P.geo.attributes.color.array, size = P.geo.attributes.size.array, rot = P.geo.attributes.rot.array;
@@ -49,7 +52,7 @@
       q.vy -= q.grav * dt;
       if (q.drag > 0) { const dr = Math.pow(1 - q.drag, dt * 60); q.vx *= dr; q.vy *= dr; q.vz *= dr; }
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.rot += q.vr * dt;
-      if (q.ground && q.vy < 0) { const gy = W.heightAt(q.x, q.z); if (q.y < gy + 0.02) { q.y = gy + 0.02; if (q.decal) { FX.decal(_v.set(q.x, q.y, q.z), _v2.set(0, 1, 0), q.decal, 0.08 + Math.random() * 0.12); q.decal = null; q.alive = false; continue; } q.vy *= -0.3; q.vx *= 0.5; q.vz *= 0.5; } }
+      if (q.ground && q.vy < 0) { const gy = W.heightAt(q.x, q.z); if (q.y < gy + 0.02) { q.y = gy + 0.02; if (q.decal) { FX.decal(_v.set(q.x, q.y, q.z), _v2.set(0, 1, 0), q.decal, 0.08 + frand() * 0.12); q.decal = null; q.alive = false; continue; } q.vy *= -0.3; q.vx *= 0.5; q.vz *= 0.5; } }
       const k = q.life / q.max, fade = (1 - k) * (q.fadeIn ? Math.min(1, q.life / q.fadeIn) : 1);
       pos[n * 3] = q.x; pos[n * 3 + 1] = q.y; pos[n * 3 + 2] = q.z;
       col[n * 4] = q.r; col[n * 4 + 1] = q.g; col[n * 4 + 2] = q.b; col[n * 4 + 3] = q.a * fade;
@@ -79,7 +82,7 @@
   FX.decal = (p, n, kind, s) => {
     const D = decals[kind]; if (!D) return;
     _o.position.copy(p).addScaledVector(n, 0.01);
-    _o.lookAt(_v2.copy(p).add(n)); _o.rotateZ(Math.random() * 6.28); _o.scale.setScalar(s);
+    _o.lookAt(_v2.copy(p).add(n)); _o.rotateZ(frand() * 6.28); _o.scale.setScalar(s);
     _o.updateMatrix(); D.m.setMatrixAt(D.i, _o.matrix);
     D.i = (D.i + 1) % D.max; if (D.i === 0) D.full = true;
     D.m.count = D.full ? D.max : D.i; D.m.instanceMatrix.needsUpdate = true;
@@ -166,7 +169,7 @@
       seg.position.set((cx + nx) * 0.5, (cy + ny) * 0.5, (cz + nz) * 0.5);
       seg.lookAt(nx, ny, nz); seg.rotateX(Math.PI / 2);
       g.add(seg);
-      if (i > 2 && i < 9 && Math.random() < 0.45) {
+      if (i > 2 && i < 9 && frand() < 0.45) {
         const br = new Z.S.Mesh(Z.Geo.cylinder(0.06, 0.14, 8, 4), bMat);
         br.position.set(nx + R(2.5), ny - 3.5, nz + R(2.5));
         br.rotation.set(R(0.6), R(3), R(0.6)); g.add(br);
@@ -190,21 +193,21 @@
     FX.lights = []; for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xff9040, 0, 20, 2); scene.add(l); FX.lights.push({ l, t: 0, max: 1, i: 0 }); }
   };
   function flashLight(p, color, intensity, dur, dist = 20) { const L = FX.lights.reduce((a, b) => (a.t < b.t ? a : b)); L.l.position.copy(p); L.l.color.set(color); L.l.distance = dist; L.i = intensity; L.t = dur; L.max = dur; }
-  const R = (a) => (Math.random() - 0.5) * 2 * a;
+  const R = (a) => (frand() - 0.5) * 2 * a;
   FX.impact = (p, n, mat, w, exit) => {
     const metal = mat === 'metal', glass = mat === 'glass', soft = mat === 'dirt' || mat === 'grass' || mat === 'snow';
     // sparks on metal, chips and dust on everything
-    if (metal) for (let i = 0; i < 10; i++) emit(add, { x: p.x, y: p.y, z: p.z, vx: n.x * 3.5 + R(3.2), vy: n.y * 3.5 + R(3) + 1.2, vz: n.z * 3.5 + R(3.2), life: 0.25 + Math.random() * 0.35, s0: 0.035, s1: 0.005, r: 3.4, g: 1.9, b: 0.75, grav: 9.5, drag: 0.02 });
-    if (glass) for (let i = 0; i < 14; i++) emit(add, { x: p.x, y: p.y, z: p.z, vx: n.x * 2.5 + R(3.5), vy: n.y * 2 + Math.random() * 2.5, vz: n.z * 2.5 + R(3.5), life: 0.55 + Math.random() * 0.45, s0: 0.04, s1: 0.015, r: 1.4, g: 1.8, b: 2.1, a: 0.85, grav: 12, ground: true });
+    if (metal) for (let i = 0; i < 10; i++) emit(add, { x: p.x, y: p.y, z: p.z, vx: n.x * 3.5 + R(3.2), vy: n.y * 3.5 + R(3) + 1.2, vz: n.z * 3.5 + R(3.2), life: 0.25 + frand() * 0.35, s0: 0.035, s1: 0.005, r: 3.4, g: 1.9, b: 0.75, grav: 9.5, drag: 0.02 });
+    if (glass) for (let i = 0; i < 14; i++) emit(add, { x: p.x, y: p.y, z: p.z, vx: n.x * 2.5 + R(3.5), vy: n.y * 2 + frand() * 2.5, vz: n.z * 2.5 + R(3.5), life: 0.55 + frand() * 0.45, s0: 0.04, s1: 0.015, r: 1.4, g: 1.8, b: 2.1, a: 0.85, grav: 12, ground: true });
     const dc = soft ? [0.35, 0.28, 0.2] : glass ? [0.75, 0.85, 0.92] : mat === 'wood' ? [0.46, 0.35, 0.22] : [0.55, 0.53, 0.5];
-    for (let i = 0; i < (soft ? 7 : 5); i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 1.5 + R(0.9), vy: n.y * 1.5 + R(0.9) + 0.45, vz: n.z * 1.5 + R(0.9), life: 0.65 + Math.random() * 0.8, s0: 0.05, s1: 0.48 + Math.random() * 0.32, r: dc[0], g: dc[1], b: dc[2], a: 0.58, grav: soft ? 2 : 0.5, drag: 0.05 });
+    for (let i = 0; i < (soft ? 7 : 5); i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 1.5 + R(0.9), vy: n.y * 1.5 + R(0.9) + 0.45, vz: n.z * 1.5 + R(0.9), life: 0.65 + frand() * 0.8, s0: 0.05, s1: 0.48 + frand() * 0.32, r: dc[0], g: dc[1], b: dc[2], a: 0.58, grav: soft ? 2 : 0.5, drag: 0.05 });
     for (let i = 0; i < 5; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 4.2 + R(2.2), vy: n.y * 4 + R(2) + 1.5, vz: n.z * 4.2 + R(2.2), life: 0.65, s0: 0.028, s1: 0.02, r: dc[0] * 0.6, g: dc[1] * 0.6, b: dc[2] * 0.6, grav: 12, ground: true });
     if (!exit && !soft) FX.decal(p, n, 'hole', glass ? 0.08 : 0.055 + (w && w.dmg > 100 ? 0.035 : 0));
   };
   FX.electricArc = (p0, p1) => {
     for (let i = 0; i < 6; i++) {
       const t = (i + 0.5) / 6;
-      emit(add, { x: lerp(p0.x, p1.x, t) + R(0.08), y: lerp(p0.y, p1.y, t) + R(0.08), z: lerp(p0.z, p1.z, t) + R(0.08), vy: 0.2, life: 0.12 + Math.random() * 0.08, s0: 0.10, s1: 0.02, r: 0.8, g: 2.4, b: 4.5, a: 0.9 });
+      emit(add, { x: lerp(p0.x, p1.x, t) + R(0.08), y: lerp(p0.y, p1.y, t) + R(0.08), z: lerp(p0.z, p1.z, t) + R(0.08), vy: 0.2, life: 0.12 + frand() * 0.08, s0: 0.10, s1: 0.02, r: 0.8, g: 2.4, b: 4.5, a: 0.9 });
     }
   };
   // Battlefield / THE FINALS volumetric demolition dust wall plume
@@ -212,29 +215,29 @@
     const c = mat === 'wood' ? [0.46, 0.36, 0.24] : mat === 'metal' ? [0.35, 0.36, 0.38] : [0.58, 0.54, 0.48];
     const nCloud = Math.round(18 * k);
     for (let i = 0; i < nCloud; i++) {
-      const dx = (dir ? dir.x * (1.8 + Math.random() * 3.0) : 0) + R(2.6 * k);
-      const dy = (dir ? dir.y * 1.2 : 0) + 0.6 + Math.random() * 2.4;
-      const dz = (dir ? dir.z * (1.8 + Math.random() * 3.0) : 0) + R(2.6 * k);
-      emit(norm, { x: p.x + R(0.8 * k), y: p.y + R(0.7 * k), z: p.z + R(0.8 * k), vx: dx, vy: dy, vz: dz, life: 2.0 + Math.random() * 2.4, s0: 0.35 * k, s1: (1.6 + Math.random() * 1.2) * k, r: c[0], g: c[1], b: c[2], a: 0.62, grav: 0.45, drag: 0.045, fadeIn: 0.12, vr: R(0.8) });
+      const dx = (dir ? dir.x * (1.8 + frand() * 3.0) : 0) + R(2.6 * k);
+      const dy = (dir ? dir.y * 1.2 : 0) + 0.6 + frand() * 2.4;
+      const dz = (dir ? dir.z * (1.8 + frand() * 3.0) : 0) + R(2.6 * k);
+      emit(norm, { x: p.x + R(0.8 * k), y: p.y + R(0.7 * k), z: p.z + R(0.8 * k), vx: dx, vy: dy, vz: dz, life: 2.0 + frand() * 2.4, s0: 0.35 * k, s1: (1.6 + frand() * 1.2) * k, r: c[0], g: c[1], b: c[2], a: 0.62, grav: 0.45, drag: 0.045, fadeIn: 0.12, vr: R(0.8) });
     }
     const nSpark = Math.round(8 * k);
     for (let i = 0; i < nSpark; i++) {
-      emit(add, { x: p.x + R(0.5), y: p.y + R(0.5), z: p.z + R(0.5), vx: R(4.5), vy: 1.5 + Math.random() * 4.5, vz: R(4.5), life: 0.45 + Math.random() * 0.4, s0: 0.04, s1: 0.01, r: 2.8, g: 1.7, b: 0.7, grav: 10, ground: true });
+      emit(add, { x: p.x + R(0.5), y: p.y + R(0.5), z: p.z + R(0.5), vx: R(4.5), vy: 1.5 + frand() * 4.5, vz: R(4.5), life: 0.45 + frand() * 0.4, s0: 0.04, s1: 0.01, r: 2.8, g: 1.7, b: 0.7, grav: 10, ground: true });
     }
   };
   FX.blood = (p, dir, amount = 1, head = false) => {
-    for (let i = 0; i < 10 * amount; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: dir.x * 2 + R(1.4), vy: dir.y * 2 + R(1.2) + 0.5, vz: dir.z * 2 + R(1.4), life: 0.4 + Math.random() * 0.5, s0: 0.06, s1: 0.35, r: 0.32, g: 0.02, b: 0.02, a: 0.8, grav: 3, drag: 0.08 });
-    for (let i = 0; i < 6 * amount; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: dir.x * 4 + R(2), vy: dir.y * 3 + R(2) + 1.5, vz: dir.z * 4 + R(2), life: 1.4, s0: 0.035, s1: 0.03, r: 0.3, g: 0.01, b: 0.01, grav: 11, ground: true, decal: Math.random() < 0.5 ? 'blood' : null });
-    if (head) for (let i = 0; i < 6; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: R(3), vy: 2 + Math.random() * 3, vz: R(3), life: 1.2, s0: 0.05, s1: 0.05, r: 0.5, g: 0.35, b: 0.3, grav: 11, ground: true, decal: 'blood' });
+    for (let i = 0; i < 10 * amount; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: dir.x * 2 + R(1.4), vy: dir.y * 2 + R(1.2) + 0.5, vz: dir.z * 2 + R(1.4), life: 0.4 + frand() * 0.5, s0: 0.06, s1: 0.35, r: 0.32, g: 0.02, b: 0.02, a: 0.8, grav: 3, drag: 0.08 });
+    for (let i = 0; i < 6 * amount; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: dir.x * 4 + R(2), vy: dir.y * 3 + R(2) + 1.5, vz: dir.z * 4 + R(2), life: 1.4, s0: 0.035, s1: 0.03, r: 0.3, g: 0.01, b: 0.01, grav: 11, ground: true, decal: frand() < 0.5 ? 'blood' : null });
+    if (head) for (let i = 0; i < 6; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: R(3), vy: 2 + frand() * 3, vz: R(3), life: 1.2, s0: 0.05, s1: 0.05, r: 0.5, g: 0.35, b: 0.3, grav: 11, ground: true, decal: 'blood' });
   };
-  FX.bloodPool = (p) => { const gy = Z.World.groundAt(p.x, p.z, p.y + 0.5); FX.decal(_v.set(p.x, gy, p.z), _v2.set(0, 1, 0), 'blood', 0.8 + Math.random() * 0.7); };
-  FX.dirtBurst = (p, k = 1) => { for (let i = 0; i < 14 * k; i++) emit(norm, { x: p.x + R(0.4), y: p.y + 0.1, z: p.z + R(0.4), vx: R(1.5), vy: 1.5 + Math.random() * 2.5, vz: R(1.5), life: 0.9 + Math.random() * 0.6, s0: 0.1, s1: 0.7, r: 0.3, g: 0.24, b: 0.17, a: 0.7, grav: 5, drag: 0.03 }); };
-  FX.fireBurst = (p, k = 1) => { for (let i = 0; i < 3 * k; i++) emit(add, { x: p.x + R(0.2), y: p.y, z: p.z + R(0.2), vx: R(0.3), vy: 1.2 + Math.random(), vz: R(0.3), life: 0.5 + Math.random() * 0.4, s0: 0.3, s1: 0.05, r: 2.4, g: 1.0, b: 0.3, vr: R(2) }); };
+  FX.bloodPool = (p) => { const gy = Z.World.groundAt(p.x, p.z, p.y + 0.5); FX.decal(_v.set(p.x, gy, p.z), _v2.set(0, 1, 0), 'blood', 0.8 + frand() * 0.7); };
+  FX.dirtBurst = (p, k = 1) => { for (let i = 0; i < 14 * k; i++) emit(norm, { x: p.x + R(0.4), y: p.y + 0.1, z: p.z + R(0.4), vx: R(1.5), vy: 1.5 + frand() * 2.5, vz: R(1.5), life: 0.9 + frand() * 0.6, s0: 0.1, s1: 0.7, r: 0.3, g: 0.24, b: 0.17, a: 0.7, grav: 5, drag: 0.03 }); };
+  FX.fireBurst = (p, k = 1) => { for (let i = 0; i < 3 * k; i++) emit(add, { x: p.x + R(0.2), y: p.y, z: p.z + R(0.2), vx: R(0.3), vy: 1.2 + frand(), vz: R(0.3), life: 0.5 + frand() * 0.4, s0: 0.3, s1: 0.05, r: 2.4, g: 1.0, b: 0.3, vr: R(2) }); };
   FX.explosion = (p, r, opts = {}) => {
     flashLight(p, 0xff8a3a, 60, 0.45, r * 5);
-    for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, e = Math.random() * 1.5, sp = 3 + Math.random() * r * 1.4; emit(add, { x: p.x, y: p.y + 0.3, z: p.z, vx: Math.cos(a) * Math.cos(e) * sp, vy: Math.sin(e) * sp, vz: Math.sin(a) * Math.cos(e) * sp, life: 0.3 + Math.random() * 0.4, s0: r * 0.5, s1: r * 0.12, r: 3, g: 1.5, b: 0.5, drag: 0.12, vr: R(3) }); }
-    for (let i = 0; i < 28; i++) emit(norm, { x: p.x + R(r * 0.3), y: p.y + 0.5, z: p.z + R(r * 0.3), vx: R(2.5), vy: 1.5 + Math.random() * 3, vz: R(2.5), life: 2.5 + Math.random() * 2.5, s0: r * 0.3, s1: r * 1.2, r: 0.12, g: 0.11, b: 0.1, a: 0.75, drag: 0.04, fadeIn: 0.2, vr: R(0.5) });
-    for (let i = 0; i < 26; i++) emit(add, { x: p.x, y: p.y + 0.3, z: p.z, vx: R(9), vy: 3 + Math.random() * 9, vz: R(9), life: 0.8 + Math.random() * 1.2, s0: 0.05, s1: 0.02, r: 3, g: 1.6, b: 0.6, grav: 9.8, ground: true });
+    for (let i = 0; i < 40; i++) { const a = frand() * 6.28, e = frand() * 1.5, sp = 3 + frand() * r * 1.4; emit(add, { x: p.x, y: p.y + 0.3, z: p.z, vx: Math.cos(a) * Math.cos(e) * sp, vy: Math.sin(e) * sp, vz: Math.sin(a) * Math.cos(e) * sp, life: 0.3 + frand() * 0.4, s0: r * 0.5, s1: r * 0.12, r: 3, g: 1.5, b: 0.5, drag: 0.12, vr: R(3) }); }
+    for (let i = 0; i < 28; i++) emit(norm, { x: p.x + R(r * 0.3), y: p.y + 0.5, z: p.z + R(r * 0.3), vx: R(2.5), vy: 1.5 + frand() * 3, vz: R(2.5), life: 2.5 + frand() * 2.5, s0: r * 0.3, s1: r * 1.2, r: 0.12, g: 0.11, b: 0.1, a: 0.75, drag: 0.04, fadeIn: 0.2, vr: R(0.5) });
+    for (let i = 0; i < 26; i++) emit(add, { x: p.x, y: p.y + 0.3, z: p.z, vx: R(9), vy: 3 + frand() * 9, vz: R(9), life: 0.8 + frand() * 1.2, s0: 0.05, s1: 0.02, r: 3, g: 1.6, b: 0.6, grav: 9.8, ground: true });
     const gy = Z.World.groundAt(p.x, p.z, p.y + 0.5);
     FX.decal(_v.set(p.x, gy, p.z), _v2.set(0, 1, 0), 'scorch', r * 0.95);
     FX.dirtBurst(p, 1.5);
@@ -250,12 +253,12 @@
   FX.waterSplash = (p, amt = 1.0) => {
     const n = Math.round(8 * amt);
     for (let i = 0; i < n; i++) {
-      emit(norm, { x: p.x + R(0.35), y: p.y + 0.08, z: p.z + R(0.35), vx: R(1.8 * amt), vy: 1.2 + Math.random() * 2.2 * amt, vz: R(1.8 * amt), life: 0.45 + Math.random() * 0.35, s0: 0.09 * amt, s1: 0.28 * amt, r: 0.72, g: 0.84, b: 0.90, a: 0.55, grav: 9.2 });
+      emit(norm, { x: p.x + R(0.35), y: p.y + 0.08, z: p.z + R(0.35), vx: R(1.8 * amt), vy: 1.2 + frand() * 2.2 * amt, vz: R(1.8 * amt), life: 0.45 + frand() * 0.35, s0: 0.09 * amt, s1: 0.28 * amt, r: 0.72, g: 0.84, b: 0.90, a: 0.55, grav: 9.2 });
     }
   };
   FX.muzzleSmoke = (p, d) => { for (let i = 0; i < 2; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: d.x * 0.8 + R(0.2), vy: 0.3 + R(0.1), vz: d.z * 0.8 + R(0.2), life: 0.8, s0: 0.05, s1: 0.35, r: 0.6, g: 0.6, b: 0.6, a: 0.18, drag: 0.04 }); };
   FX.sparkle = (p, color, n = 2) => { for (let i = 0; i < n; i++) emit(add, { x: p.x + R(0.3), y: p.y + R(0.3), z: p.z + R(0.3), vy: 0.6, life: 0.8, s0: 0.08, s1: 0.0, r: color.r * 3, g: color.g * 3, b: color.b * 3 }); };
-  FX.beam = (p, color) => { emit(add, { x: p.x, y: p.y + Math.random() * 6, z: p.z, vy: 3, life: 0.8, s0: 0.5, s1: 0.2, r: color.r * 2, g: color.g * 2, b: color.b * 2, a: 0.6 }); };
+  FX.beam = (p, color) => { emit(add, { x: p.x, y: p.y + frand() * 6, z: p.z, vy: 3, life: 0.8, s0: 0.5, s1: 0.2, r: color.r * 2, g: color.g * 2, b: color.b * 2, a: 0.6 }); };
 
   // ---------------------------------------------------------------- weather around the camera
   let rain, snow, flashT = 0, splashAcc = 0, sSeed = 0x2545f491;
@@ -265,7 +268,7 @@
     const N = 2600, geo = new Z.S.BufferGeometry();
     const pos = new Float32Array(N * 18), uv = new Float32Array(N * 12), vid = new Float32Array(N * 6);
     for (let i = 0; i < N; i++) {
-      const x = R(24), y = Math.random() * 22, z = R(24);
+      const x = R(24), y = frand() * 22, z = R(24);
       const p = i * 18, u = i * 12, v = i * 6;
       const uvs = [[0, 1], [1, 1], [0, 0], [1, 1], [1, 0], [0, 0]];
       for (let k = 0; k < 6; k++) {
@@ -313,7 +316,7 @@
     rain = new Z.S.Mesh(geo, mat); rain.frustumCulled = false; rain.renderOrder = 6; scene.add(rain);
     // snow and ash share a point field
     const M = 4000, g2 = new Z.S.BufferGeometry(), p2 = new Float32Array(M * 3);
-    for (let i = 0; i < M; i++) p2.set([R(25), Math.random() * 20, R(25)], i * 3);
+    for (let i = 0; i < M; i++) p2.set([R(25), frand() * 20, R(25)], i * 3);
     g2.setAttribute('position', new Z.S.BufferAttribute(p2, 3));
     const vid2 = new Float32Array(M); for (let i = 0; i < M; i++) vid2[i] = i; g2.setAttribute('vid', new Z.S.BufferAttribute(vid2, 1));
     const m2 = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, center: { value: new Z.M.Vector3() }, amount: { value: 0 }, color: { value: new Z.M.Color(1, 1, 1) }, speed: { value: 1 }, map: { value: Z.T.soft } },
@@ -346,25 +349,25 @@
     snow.material.uniforms.speed.value = s.ash > s.snow ? 0.6 : 1.4;
     snow.material.uniforms.color.value.setRGB(s.ash > s.snow ? 0.35 : 0.9 * (0.3 + s.day * 0.7), s.ash > s.snow ? 0.33 : 0.92 * (0.3 + s.day * 0.7), s.ash > s.snow ? 0.32 : (0.3 + s.day * 0.7));
     // fires on wrecks and barrels near the camera
-    for (const f of Z.World.fires) { const d2 = (f.x - camPos.x) ** 2 + (f.z - camPos.z) ** 2; if (d2 < 1600 && Math.random() < dt * 22) { emit(add, { x: f.x + R(0.25), y: f.y, z: f.z + R(0.25), vx: R(0.2), vy: 0.8 + Math.random() * 0.8, vz: R(0.2), life: 0.5 + Math.random() * 0.4, s0: 0.45, s1: 0.08, r: 2.6, g: 1.05, b: 0.35, vr: R(2) }); if (Math.random() < 0.3) emit(norm, { x: f.x, y: f.y + 0.8, z: f.z, vx: R(0.3) + s.wind * 0.6, vy: 1 + Math.random(), vz: R(0.3), life: 3, s0: 0.3, s1: 1.6, r: 0.1, g: 0.09, b: 0.09, a: 0.4, fadeIn: 0.4 }); if (Math.random() < 0.15) emit(add, { x: f.x, y: f.y + 0.3, z: f.z, vx: R(0.6), vy: 2 + Math.random() * 2, vz: R(0.6), life: 1.5, s0: 0.03, s1: 0.01, r: 3, g: 1.4, b: 0.4 }); } }
+    for (const f of Z.World.fires) { const d2 = (f.x - camPos.x) ** 2 + (f.z - camPos.z) ** 2; if (d2 < 1600 && frand() < dt * 22) { emit(add, { x: f.x + R(0.25), y: f.y, z: f.z + R(0.25), vx: R(0.2), vy: 0.8 + frand() * 0.8, vz: R(0.2), life: 0.5 + frand() * 0.4, s0: 0.45, s1: 0.08, r: 2.6, g: 1.05, b: 0.35, vr: R(2) }); if (frand() < 0.3) emit(norm, { x: f.x, y: f.y + 0.8, z: f.z, vx: R(0.3) + s.wind * 0.6, vy: 1 + frand(), vz: R(0.3), life: 3, s0: 0.3, s1: 1.6, r: 0.1, g: 0.09, b: 0.09, a: 0.4, fadeIn: 0.4 }); if (frand() < 0.15) emit(add, { x: f.x, y: f.y + 0.3, z: f.z, vx: R(0.6), vy: 2 + frand() * 2, vz: R(0.6), life: 1.5, s0: 0.03, s1: 0.01, r: 3, g: 1.4, b: 0.4 }); } }
     // Upgrade #19: Ambient Floating Indoor Dust Motes, Daytime Sunlit Pollen & Nighttime Meadow Fireflies!
     if (s.indoors) {
-      if (Math.random() < dt * 11) {
-        emit(norm, { x: camPos.x + R(5.5), y: camPos.y + R(2.2), z: camPos.z + R(5.5), vx: R(0.08), vy: 0.03 + R(0.06), vz: R(0.08), life: 3.4 + Math.random() * 2.2, s0: 0.024, s1: 0.012, r: 0.78, g: 0.74, b: 0.64, a: 0.24, fadeIn: 0.6 });
+      if (frand() < dt * 11) {
+        emit(norm, { x: camPos.x + R(5.5), y: camPos.y + R(2.2), z: camPos.z + R(5.5), vx: R(0.08), vy: 0.03 + R(0.06), vz: R(0.08), life: 3.4 + frand() * 2.2, s0: 0.024, s1: 0.012, r: 0.78, g: 0.74, b: 0.64, a: 0.24, fadeIn: 0.6 });
       }
     } else if (s.rain < 0.25 && s.snow < 0.25) {
-      if (s.day < 0.35 && Math.random() < dt * 7) {
+      if (s.day < 0.35 && frand() < dt * 7) {
         // Bioluminescent warm twilight/night fireflies drifting over meadows & forest edges!
-        emit(add, { x: camPos.x + R(14), y: camPos.y - 0.6 + Math.random() * 2.8, z: camPos.z + R(14), vx: R(0.42), vy: 0.12 + R(0.28), vz: R(0.42), life: 2.6 + Math.random() * 2.4, s0: 0.055, s1: 0.02, r: 1.4, g: 2.2, b: 0.45, a: 0.85, fadeIn: 0.55 });
-      } else if (s.day > 0.45 && Math.random() < dt * 8) {
+        emit(add, { x: camPos.x + R(14), y: camPos.y - 0.6 + frand() * 2.8, z: camPos.z + R(14), vx: R(0.42), vy: 0.12 + R(0.28), vz: R(0.42), life: 2.6 + frand() * 2.4, s0: 0.055, s1: 0.02, r: 1.4, g: 2.2, b: 0.45, a: 0.85, fadeIn: 0.55 });
+      } else if (s.day > 0.45 && frand() < dt * 8) {
         // Sunlit floating woodland pollen specks
-        emit(norm, { x: camPos.x + R(9), y: camPos.y + R(2.6), z: camPos.z + R(9), vx: s.wind * 0.45 + R(0.18), vy: 0.06 + R(0.08), vz: R(0.18), life: 3.2 + Math.random() * 2.0, s0: 0.026, s1: 0.014, r: 0.92, g: 0.88, b: 0.74, a: 0.26, fadeIn: 0.5 });
+        emit(norm, { x: camPos.x + R(9), y: camPos.y + R(2.6), z: camPos.z + R(9), vx: s.wind * 0.45 + R(0.18), vy: 0.06 + R(0.08), vz: R(0.18), life: 3.2 + frand() * 2.0, s0: 0.026, s1: 0.014, r: 0.92, g: 0.88, b: 0.74, a: 0.26, fadeIn: 0.5 });
       }
     }
     // lightning in storms
     flashT -= dt;
-    if (s.storm > 0 && Math.random() < dt * 0.08 * s.storm) { flashT = 0.25; FX.lightning = 1; Z.Audio && Z.Audio.thunder(200 + Math.random() * 1500); }
-    FX.lightning = flashT > 0 ? (Math.random() < 0.6 ? 1 : 0.3) * (flashT / 0.25) : 0;
+    if (s.storm > 0 && frand() < dt * 0.08 * s.storm) { flashT = 0.25; FX.lightning = 1; Z.Audio && Z.Audio.thunder(200 + frand() * 1500); }
+    FX.lightning = flashT > 0 ? (frand() < 0.6 ? 1 : 0.3) * (flashT / 0.25) : 0;
   };
 
   // ---------------------------------------------------------------- birds: flocks circling, scattering at gunfire
@@ -376,7 +379,7 @@
     const mat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a, side: THREE.DoubleSide, fog: true });
     const N = 30; const m = new Z.S.InstancedMesh(geo, mat, N); m.frustumCulled = false; scene.add(m);
     birds = { m, list: [], N, scatter: 0 };
-    for (let i = 0; i < N; i++) birds.list.push({ a: Math.random() * 6.28, r: 18 + Math.random() * 20, h: 22 + Math.random() * 10, sp: 0.15 + Math.random() * 0.15, ph: Math.random() * 6, cx: 0, cz: 0, flock: i % 3 });
+    for (let i = 0; i < N; i++) birds.list.push({ a: frand() * 6.28, r: 18 + frand() * 20, h: 22 + frand() * 10, sp: 0.15 + frand() * 0.15, ph: frand() * 6, cx: 0, cz: 0, flock: i % 3 });
   }
   const FLOCK_OFF = [[40, -30], [-50, 20], [10, 60]];
   FX.scatterBirds = () => { birds.scatter = 4; };
@@ -408,9 +411,9 @@
         while (pl.acc >= 1) {
           pl.acc -= 1;
           const k = clamp(pl.t / pl.max, 0.2, 1);
-          emit(norm, { x: pl.x + R(0.45 * pl.scale), y: pl.y, z: pl.z + R(0.45 * pl.scale), vx: 0.55 + R(0.35), vy: 1.6 + Math.random() * 1.4, vz: 0.2 + R(0.35), life: 3.4 + Math.random() * 2.2, s0: 0.45 * pl.scale, s1: 2.8 * pl.scale, r: 0.09, g: 0.085, b: 0.085, a: 0.58 * k, fadeIn: 0.35, vr: R(0.6), drag: 0.015 });
-          if (pl.t > pl.max * 0.45 && Math.random() < 0.35) {
-            emit(add, { x: pl.x + R(0.35 * pl.scale), y: pl.y - 0.1, z: pl.z + R(0.35 * pl.scale), vx: R(0.5), vy: 1.8 + Math.random() * 1.8, vz: R(0.5), life: 0.7 + Math.random() * 0.5, s0: 0.24 * pl.scale, s1: 0.04, r: 2.6, g: 1.1, b: 0.25, a: 0.8 });
+          emit(norm, { x: pl.x + R(0.45 * pl.scale), y: pl.y, z: pl.z + R(0.45 * pl.scale), vx: 0.55 + R(0.35), vy: 1.6 + frand() * 1.4, vz: 0.2 + R(0.35), life: 3.4 + frand() * 2.2, s0: 0.45 * pl.scale, s1: 2.8 * pl.scale, r: 0.09, g: 0.085, b: 0.085, a: 0.58 * k, fadeIn: 0.35, vr: R(0.6), drag: 0.015 });
+          if (pl.t > pl.max * 0.45 && frand() < 0.35) {
+            emit(add, { x: pl.x + R(0.35 * pl.scale), y: pl.y - 0.1, z: pl.z + R(0.35 * pl.scale), vx: R(0.5), vy: 1.8 + frand() * 1.8, vz: R(0.5), life: 0.7 + frand() * 0.5, s0: 0.24 * pl.scale, s1: 0.04, r: 2.6, g: 1.1, b: 0.25, a: 0.8 });
           }
         }
       }

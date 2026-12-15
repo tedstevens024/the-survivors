@@ -146,6 +146,7 @@
     }
     // corpses get thrown
     if (Z.Zombies) for (const rd of Z.Zombies.corpses) { const d = rd.pts[0].p.distanceTo(pos); if (d < radius * 1.2) Z.Zombies.explodeCorpse(rd, _a.subVectors(rd.pts[0].p, pos).normalize().multiplyScalar(8 * (1 - d / (radius * 1.2))).setY(6)); }
+    Z.Litter && Z.Litter.explode(pos, radius);
     // props
     for (const b of PH.bodies) {
       if (b.gone) continue;
@@ -233,6 +234,7 @@
         if (Z.NPCs && Z.NPCs.rayHit) { nh = Z.NPCs.rayHit(_from, dirN, len); if (nh) nt = nh.t; }
         const wh = W.ray(_from, dirN, len);
         const wt = wh ? wh.t : Infinity;
+        if (Z.Litter && Z.Litter.list.length) Z.Litter.ray(_from, dirN, Math.min(len, wt, zt), s.w.force || 30, s.litHit || (s.litHit = new Set()));
         if (nh && nt < zt && nt < pt && nt < wt) {
           nh.kind = (s.w && s.w.kind === 'fire') ? 'fire' : (nh.region === 'head' ? 'head' : 'bullet');
           Z.NPCs.damageRaider(nh, s.dmg, dirN, game);
@@ -337,6 +339,6 @@
     }
   }
 
-  PH.update = (dt, P) => { updateBodies(dt, P); updateShots(dt); updateThrown(dt); };
+  PH.update = (dt, P) => { updateBodies(dt, P); updateShots(dt); updateThrown(dt); Z.Litter && Z.Litter.update(dt, P); };
   PH.clear = () => { PH.shots.length = 0; for (const t of PH.throwables) Z.World.scene.remove(t.m); PH.throwables.length = 0; };
 })();
