@@ -14,7 +14,7 @@
   }
   const rt = (w, h, depth, depthTex) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: !!depth, depthTexture: !!depthTex, stencilBuffer: false });
   const mat = (o) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, depthTest: false, depthWrite: false }, o));
-  const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir; varying vec2 vUv;
+  const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(269.5,183.3))) * 43758.5453); }
         float linDepth(float d){
@@ -167,6 +167,13 @@
             col = mix(col, trail, clamp(uSpeedK * r2 * 1.45, 0.0, 0.36));
           }
 
+          // Overhaul 4: night vision. In the dark the eye sees with rods: colour drains out of dim areas
+          // and what is left turns slightly blue, while lit areas (fires, flashlight) keep their colour.
+          if (uNightVis > 0.01) {
+            float lp = dot(col, vec3(0.299, 0.587, 0.114));
+            float scot = uNightVis * (1.0 - smoothstep(0.03, 0.32, lp));
+            col = mix(col, lp * vec3(0.74, 0.88, 1.14), scot * 0.5);
+          }
           // Filmic AAA Contrast S-Curve + Richer Teal-Shadow / Warm-Gold Highlight Split-Toning
           float l = dot(col, vec3(0.299, 0.587, 0.114));
           col = mix(vec3(l), col, 1.16 - uLow * 0.78);
@@ -183,6 +190,7 @@
           col += (h(uv * 900.0 + uTime) - 0.5) * 0.015 * uGrain;
           gl_FragColor = vec4(max(col, 0.0), 1.0);
         }`;
+  const LUM_W = 32, LUM_H = 18;
   const LEVELS = 5, KERNELS = [3, 5, 7, 9, 11], FACTORS = [1.0, 0.8, 0.6, 0.4, 0.2];
   function blurMat(radius) {
     const coef = []; for (let i = 0; i < radius; i++) coef.push(0.39894 * Math.exp(-0.5 * i * i / (radius * radius)) / radius);
@@ -205,7 +213,7 @@
       this.cam = new Z.S.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.quad = new Z.S.Mesh(fullTri(), null); this.quad.frustumCulled = false;
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
-      this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 } }, fragmentShader: GRADE_FS });
+      this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 } }, fragmentShader: GRADE_FS });
       this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr; varying vec2 vUv;
         void main(){ vec4 c = texture2D(tIn, vUv); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = c * smoothstep(uThr, uThr + 0.01, l); }` });
       this.blurs = KERNELS.map(blurMat);
@@ -240,6 +248,14 @@
           }`,
       });
       this.add = mat({ uniforms: { tIn: { value: null } }, transparent: true, blending: THREE.AdditiveBlending, fragmentShader: 'uniform sampler2D tIn; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tIn, vUv); }' });
+      // Overhaul 4: eye adaptation. The picture is shrunk to 32 x 18 brightness samples and read back
+      // without stalling the GPU (pixel buffer + fence); game.js steers exposure toward a target from it.
+      this.autoExp = false; this.lum = -1; this._lumN = 0; this._sync = null; this._pbo = null; this._px = new Uint8Array(LUM_W * LUM_H * 4);
+      this.lumRT = rt(LUM_W, LUM_H);
+      this.lumMat = mat({ uniforms: { tIn: { value: null } }, fragmentShader: `uniform sampler2D tIn; varying vec2 vUv;
+        void main(){ vec3 s = vec3(0.0);
+          for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) s += texture2D(tIn, vUv + (vec2(float(x), float(y)) - 1.0) * vec2(${(1 / (LUM_W * 3)).toFixed(5)}, ${(1 / (LUM_H * 3)).toFixed(5)})).rgb;
+          float l = dot(s / 9.0, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(l, l, l, 1.0); }` });
       this.sceneRT = rt(1, 1, true, true); this.brightRT = rt(1, 1); this.h = []; this.v = [];
       for (let i = 0; i < LEVELS; i++) { this.h.push(rt(1, 1)); this.v.push(rt(1, 1)); }
       this._s = new Z.M.Vector2();
@@ -260,10 +276,44 @@
       if (this.r.renderQuad) this.r.renderQuad(this.quad, m, this.cam);
       else this.r.render(this.quadScene, this.cam);
     }
+    // average brightness of the last finished sample (0..1, centre weighted), or -1 while none is ready
+    measure() {
+      const gl = this.r.gl;
+      if (!this.autoExp || !gl || !gl.fenceSync || !gl.getBufferSubData) { this.lum = -1; return; }
+      if (this._sync) {
+        const st = gl.clientWaitSync(this._sync, 0, 0);
+        if (st === gl.TIMEOUT_EXPIRED) return;
+        gl.deleteSync(this._sync); this._sync = null;
+        if (st === gl.WAIT_FAILED) return;
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo);
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this._px);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        let sum = 0, ws = 0;
+        for (let y = 0; y < LUM_H; y++) for (let x = 0; x < LUM_W; x++) {
+          const dx = (x + 0.5) / LUM_W - 0.5, dy = (y + 0.5) / LUM_H - 0.5;
+          const w = 1 + 1.5 * Math.max(0, 1 - Math.hypot(dx * 1.6, dy * 2) * 1.4);
+          sum += this._px[(y * LUM_W + x) * 4] * w; ws += w;
+        }
+        const m = sum / ws / 255;
+        this.lum = m > 0.004 ? m : -1; // an all-black read means no data (or a black screen): hold exposure
+      }
+      if ((this._lumN++ & 3) !== 0) return;
+      this.lumMat.uniforms.tIn.value = this.sceneRT.texture;
+      this.pass(this.lumMat, this.lumRT);
+      if (!this._pbo) {
+        this._pbo = gl.createBuffer();
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, LUM_W * LUM_H * 4, gl.STREAM_READ);
+      } else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo);
+      gl.readPixels(0, 0, LUM_W, LUM_H, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      this._sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
     render() {
       const r = this.r, auto = r.autoClear;
       r.setRenderTarget(this.sceneRT); r.clear(); r.render(this.scene, this.camera);
       r._sceneCalls = r.info.render.calls; r._sceneCulled = r.info.render.culled;
+      if (this.autoExp) { r.autoClear = true; this.measure(); }
       r.autoClear = false;
       if (this.bloomOn) {
         this.bright.uniforms.tIn.value = this.sceneRT.texture; this.bright.uniforms.uThr.value = this.threshold;

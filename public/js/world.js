@@ -345,12 +345,15 @@
         uTime: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 0 }, uSet: { value: 0 }, uCover: { value: 0.3 },
         uHorizon: { value: new Z.M.Color() }, uZenith: { value: new Z.M.Color() }, uMoonCol: { value: new Z.M.Color(2.2, 2.3, 2.6) },
         uBlood: { value: 0 }, uHaze: { value: new Z.M.Color(1, 1, 1) },
+        // physically based sky (overhaul 1) and lit, wind-driven clouds (overhaul 3)
+        uPhys: { value: 0 }, uCloudOff: { value: new Z.M.Vector2() }, uSunLit: { value: new Z.M.Color(1, 1, 1) }, uAmbSky: { value: new Z.M.Color(0.2, 0.3, 0.5) },
       },
       vertexShader: `precision highp float;
 attribute vec3 position; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; varying vec3 vDir;
 void main(){ vDir = position; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
       fragmentShader: `precision highp float;
-varying vec3 vDir; uniform vec3 uMoonDir, uSunDir, uHorizon, uZenith, uMoonCol, uHaze; uniform float uTime, uFlash, uDay, uSet, uCover, uBlood;
+varying vec3 vDir; uniform vec3 uMoonDir, uSunDir, uHorizon, uZenith, uMoonCol, uHaze, uSunLit, uAmbSky; uniform float uTime, uFlash, uDay, uSet, uCover, uBlood, uPhys; uniform vec2 uCloudOff;
+${Z.Atmo.GLSL}
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
@@ -360,22 +363,42 @@ void main(){
  float h = clamp(d.y, 0.0, 1.0);
  vec3 col = mix(uHorizon, uZenith, pow(h, 0.42));
  float sd = max(dot(d, uSunDir), 0.0), md = max(dot(d, uMoonDir), 0.0);
+ if (uPhys > 0.5) {
+  // Rayleigh + Mie single scattering; overcast skies lose the sun's colour and turn grey
+  vec3 p = atmoSky(vec3(d.x, max(d.y, 0.0), d.z), uSunDir) * mix(vec3(1.0), uHaze, 0.5);
+  float pl = dot(p, vec3(0.2126, 0.7152, 0.0722));
+  col += mix(p, vec3(pl) * 0.62, uCover * 0.62) * (1.0 - uBlood * 0.9);
+ } else {
  // sunset glow around the sun near the horizon
  col += vec3(1.4, 0.5, 0.18) * uHaze * pow(sd, 4.0) * exp(-h * 5.0) * uSet * 1.4;
  col += vec3(1.0, 0.8, 0.6) * pow(sd, 12.0) * 0.5 * uDay;
+ }
  col += uMoonCol * 0.02 * pow(md, 6.0) * (1.0 - uDay);
  vec2 suv = vec2(atan(d.z, d.x) / 6.2831853, acos(clamp(d.y, -1.0, 1.0)) / 3.14159) * vec2(900.0, 450.0);
  vec2 id = floor(suv); vec2 f = fract(suv) - 0.5;
  float r = hash(id);
  float star = step(0.986, r) * smoothstep(0.32, 0.0, length(f - (vec2(hash(id + 1.3), hash(id + 2.1)) - 0.5) * 0.5));
  star *= (0.55 + 0.45 * sin(uTime * (2.0 + r * 4.0) + r * 60.0)) * smoothstep(0.04, 0.3, d.y) * (1.0 - uDay) * (1.0 - uCover * 0.8);
- vec2 cp = d.xz / (d.y + 0.14) * 1.3 + vec2(uTime * 0.012, uTime * 0.005);
+ vec2 cp = d.xz / (d.y + 0.14) * 1.3 + (uPhys > 0.5 ? uCloudOff : vec2(uTime * 0.012, uTime * 0.005));
  float cn = fbm(cp);
- float c = smoothstep(0.62 - uCover * 0.45, 0.85 - uCover * 0.3, cn) * smoothstep(0.0, 0.18, d.y);
+ float cLo = 0.62 - uCover * 0.45, cHi = 0.85 - uCover * 0.3;
+ float c = smoothstep(cLo, cHi, cn) * smoothstep(0.0, 0.18, d.y);
  vec3 cloudNight = mix(vec3(0.012, 0.016, 0.022), vec3(0.09, 0.1, 0.13), pow(md, 4.0) * 0.8 + 0.2);
- vec3 cloudDay = mix(vec3(0.45, 0.46, 0.5), vec3(0.9, 0.9, 0.92), pow(sd, 3.0)) * (1.0 - uCover * 0.55);
+ vec3 cloudDay;
+ if (uPhys > 0.5) {
+  // light marched one step toward the sun: thick cloud in that direction means a dark belly,
+  // thin cloud means a bright edge; forward scattering gives the silver lining near the sun
+  vec2 toSun = normalize(uSunDir.xz + vec2(1e-4)) * 0.22;
+  float dS = smoothstep(cLo, cHi, fbm(cp + toSun)) * 0.7 + smoothstep(cLo, cHi, fbm(cp + toSun * 2.2)) * 0.3;
+  float beer = exp(-dS * 2.4) * 0.85 + 0.15;
+  float silver = pow(sd, 8.0) * 2.2 * (1.0 - c * 0.6);
+  cloudDay = uAmbSky * (0.75 + 0.25 * (1.0 - c)) + uSunLit * (beer * 0.62 + silver) * (1.0 - uCover * 0.5);
+  cloudDay = mix(cloudDay, vec3(dot(cloudDay, vec3(0.333))) * 0.8, uCover * 0.5);
+ } else {
+  cloudDay = mix(vec3(0.45, 0.46, 0.5), vec3(0.9, 0.9, 0.92), pow(sd, 3.0)) * (1.0 - uCover * 0.55);
+ }
  vec3 cloudLit = mix(cloudNight, cloudDay, uDay);
- cloudLit += vec3(0.8, 0.3, 0.12) * uHaze * uSet * pow(sd, 2.0) * 0.8;
+ cloudLit += vec3(0.8, 0.3, 0.12) * uHaze * uSet * pow(sd, 2.0) * 0.8 * (1.0 - uPhys);
  cloudLit = mix(cloudLit, vec3(0.09, 0.01, 0.01), uBlood);
  float disc = smoothstep(0.99935, 0.99955, md);
  float surf = 0.75 + 0.25 * fbm(d.xy * 260.0);
@@ -476,6 +499,8 @@ void main(){
   const cH = new Z.M.Color(), cZ = new Z.M.Color(), tmpC = new Z.M.Color();
   const NH = new Z.M.Color(0.015, 0.028, 0.048), NZ = new Z.M.Color(0.0015, 0.0032, 0.009);
   const DH = new Z.M.Color(0.58, 0.68, 0.82), DZ = new Z.M.Color(0.06, 0.19, 0.54);
+  const phH = [0, 0, 0], phZ = [0, 0, 0], phT = [0, 0, 0], ONE3 = [1, 1, 1];
+  W.sunTint = new Z.M.Color(1, 1, 1); W.cloudOff = new Z.M.Vector2(); W.physSky = true;
   const SH = new Z.M.Color(0.95, 0.42, 0.14), BH = new Z.M.Color(0.08, 0.008, 0.008), BZ = new Z.M.Color(0.008, 0.0008, 0.0012);
   W.setSky = (tod, blood, cover, fogDensity) => {
     const s = W.sky.material.uniforms, th = W.theme;
@@ -486,11 +511,48 @@ void main(){
     const day = smooth(-0.12, 0.2, sunY), set = smooth(-0.2, 0.04, sunY) * smooth(0.48, 0.06, sunY);
     s.uDay.value = day; s.uSet.value = set; s.uCover.value = cover; s.uBlood.value = blood;
     const dim = 1 - cover * 0.46;
-    cH.copy(NH).lerp(tmpC.copy(DH).multiplyScalar(dim), day).lerp(SH, set * 0.72);
-    cZ.copy(NZ).lerp(tmpC.copy(DZ).multiplyScalar(dim * dim), day);
-    if (th.haze) { cH.r *= lerp(1, th.haze[0], 0.5); cH.g *= lerp(1, th.haze[1], 0.5); cH.b *= lerp(1, th.haze[2], 0.5); }
-    cH.lerp(BH, blood); cZ.lerp(BZ, blood);
-    s.uHorizon.value.copy(cH); s.uZenith.value.copy(cZ);
+    const phys = !!(W.physSky && Z.Atmo);
+    s.uPhys.value = phys ? 1 : 0;
+    if (phys) {
+      // physically based sky: the shader adds scattering on top of a faint night gradient,
+      // and the same model colours the fog, the light and the water here
+      const sd = s.uSunDir.value, sx = sd.x, sy = sd.y, sz = sd.z;
+      const ax = -sx, az = -sz, al = Math.hypot(ax, az) || 1, px = ax / al, pz = az / al;
+      // horizon: away from the sun and both sides (the fog shader adds the glow toward the sun)
+      phH[0] = phH[1] = phH[2] = 0;
+      for (const [dx, dz] of [[px, pz], [-pz, px], [pz, -px]]) {
+        const hl = Math.hypot(dx, dz, 0.05);
+        Z.Atmo.sky(phT, dx / hl, 0.05 / hl, dz / hl, sx, sy, sz);
+        phH[0] += phT[0] / 3; phH[1] += phT[1] / 3; phH[2] += phT[2] / 3;
+      }
+      Z.Atmo.sky(phZ, px * 0.6, 0.8, pz * 0.6, sx, sy, sz);
+      const hz = th.haze || ONE3, bl = 1 - blood * 0.9;
+      const grey = (c, k) => { const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722; for (let i = 0; i < 3; i++) c[i] = lerp(c[i] * lerp(1, hz[i], 0.5), l * 0.62, k) * bl; };
+      grey(phH, cover * 0.62); grey(phZ, cover * 0.62);
+      // night and blood moon gradient underneath (fades as the sun comes up)
+      const nk = 1 - day;
+      cH.copy(NH).multiplyScalar(nk).lerp(BH, blood); cZ.copy(NZ).multiplyScalar(nk).lerp(BZ, blood);
+      s.uHorizon.value.copy(cH); s.uZenith.value.copy(cZ);
+      cH.r += phH[0]; cH.g += phH[1]; cH.b += phH[2];
+      cZ.r += phZ[0]; cZ.g += phZ[1]; cZ.b += phZ[2];
+      // sunlight colour after its trip through the air (white at noon, orange-red at sunset)
+      Z.Atmo.sunTransmittance(phT, Math.max(sy, 0.0));
+      const tm = Math.max(phT[0], phT[1], phT[2], 1e-4);
+      W.sunTint.setRGB(phT[0] / tm, Math.max(0.3, phT[1] / tm), Math.max(0.12, phT[2] / tm));
+      const sunLvl = smooth(-0.1, 0.35, sy) * 1.25;
+      s.uSunLit.value.copy(W.sunTint).multiplyScalar(sunLvl);
+      s.uAmbSky.value.setRGB(phZ[0] * 1.7 + 0.03, phZ[1] * 1.7 + 0.03, phZ[2] * 1.7 + 0.035);
+      // clouds drift with the wind
+      W.cloudOff.x += (W.cloudDt || 0) * (0.004 + (W.windAmt || 0.3) * 0.022);
+      W.cloudOff.y += (W.cloudDt || 0) * (0.0015 + (W.windAmt || 0.3) * 0.008);
+      s.uCloudOff.value.copy(W.cloudOff);
+    } else {
+      cH.copy(NH).lerp(tmpC.copy(DH).multiplyScalar(dim), day).lerp(SH, set * 0.72);
+      cZ.copy(NZ).lerp(tmpC.copy(DZ).multiplyScalar(dim * dim), day);
+      if (th.haze) { cH.r *= lerp(1, th.haze[0], 0.5); cH.g *= lerp(1, th.haze[1], 0.5); cH.b *= lerp(1, th.haze[2], 0.5); }
+      cH.lerp(BH, blood); cZ.lerp(BZ, blood);
+      s.uHorizon.value.copy(cH); s.uZenith.value.copy(cZ);
+    }
     s.uMoonCol.value.setRGB(lerp(2.4, 3.8, blood), lerp(2.6, 0.5, blood), lerp(3.1, 0.35, blood));
     if (W.scene.fog) { W.scene.fog.color.copy(cH).multiplyScalar(0.68); W.scene.fog.density = fogDensity; }
     if (W.waterMat && W.waterMat.uniforms) {
@@ -507,6 +569,8 @@ void main(){
     if (sunUp && W.lightDir.y < 0.14) { W.lightDir.y = 0.14; W.lightDir.normalize(); }
     if (sunUp) {
       W.moon.color.setRGB(1.0, lerp(0.52, 0.94, smooth(0.0, 0.38, sunY)), lerp(0.24, 0.82, smooth(0.0, 0.38, sunY)));
+      // physical sky: the light takes the colour of sunlight through the air, kept a touch warm
+      if (phys) W.moon.color.lerp(W.sunTint, 0.75);
       W.moon.intensity = lerp(1.1, 4.35, smooth(-0.05, 0.32, sunY)) * (1 - cover * 0.42);
     } else {
       W.moon.color.copy(lc(0x98b4ff));
@@ -522,6 +586,11 @@ void main(){
     }
     W.hemi.intensity = lerp(0.32, 0.78, day) * (1 - cover * 0.22) + lFlash * 1.4;
     W.hemi.color.copy(lc(0x4a6aa0)).lerp(tmpC.setRGB(0.62, 0.76, 0.98), day);
+    if (phys) {
+      // ambient light takes half its colour from the sky overhead (bluer at noon, warmer at dusk)
+      const zm = Math.max(phZ[0], phZ[1], phZ[2], 1e-4);
+      W.hemi.color.lerp(tmpC.setRGB(phZ[0] / zm * 0.98, phZ[1] / zm * 0.98, phZ[2] / zm * 0.98), 0.5 * day);
+    }
     W.hemi.groundColor.copy(lc(0x1b1610)).lerp(tmpC.setRGB(0.28, 0.24, 0.18), day);
     const silo = 0.0025 + day * 0.12;
     W.treeline.material.color.copy(cH).multiplyScalar(0.22).addScalar(0.002 * (1 - day));

@@ -1317,6 +1317,7 @@
       R.blood = damp(R.blood, R.event && R.event.type === 'bloodmoon' ? 1 : 0, 0.5, dt);
     }
     const x = R ? R.wx : { fog: th.fog, cover: 0.3 };
+    W.cloudDt = dt; W.windAmt = x.wind != null ? x.wind : 0.3;
     const silo = W.setSky(G.tod, R ? R.blood : 0, x.cover, x.fog);
     W.time.value += dt;
     return silo;
@@ -1540,6 +1541,17 @@
     }
     renderer._wetness = R ? clamp((R.wx.rain || 0) + (R.wx.storm || 0) * 0.45, 0, 1) : 0;
     renderer._cloudCover = R ? clamp(R.wx.cover || 0.3, 0, 1) : 0.3;
+    // Overhaul 2: height fog follows the ground under you; morning mist pools in low ground on calm dawns
+    const at = renderer._atmo || (renderer._atmo = { on: false, baseY: 0, mist: 0 });
+    at.on = !!W.physSky;
+    if (at.on) {
+      const gy = W.heightAt ? W.heightAt(cp.x, cp.z) : 0;
+      at.baseY = Number.isFinite(gy) ? damp(at.baseY || gy, gy, 0.6, dt) : at.baseY;
+      const calm = 1 - clamp(R ? (R.wx.wind || 0) : 0.3, 0, 1);
+      at.mist = smooth(0.19, 0.25, G.tod) * smooth(0.36, 0.29, G.tod) * (0.35 + calm * 0.65) * 0.6;
+      at.cx = W.cloudOff.x * 1.5; at.cz = W.cloudOff.y * 1.5;
+      at.tr = W.sunTint.r; at.tg = W.sunTint.g; at.tb = W.sunTint.b;
+    }
     const actV = Z.Vehicles && Z.Vehicles.active;
     renderer._flashlightOn = !!G.flashlight && !actV && G.state === 'play';
     // Upgrade #5: True Twin-Beam Automotive Headlights anchored to active vehicle bumper!
@@ -1552,7 +1564,19 @@
       renderer._vehRight.set(vs, 0, vc);
     }
     // Upgrade #11: Dynamic HDR Auto-Exposure Eye Adaptation (smoothly brightens dark interiors & recovers outdoors!)
-    G.adaptExp = damp(G.adaptExp || 1.0, (G.state === 'play' && indoors) ? 1.24 : 1.0, 1.35, dt);
+    const post = G.post;
+    if (post && post.autoExp && post.lum > 0) {
+      // Overhaul 4: real eye adaptation. Steer exposure so the picture's measured brightness heads for a
+      // target (lower at night, so nights stay dark). Eyes adjust to bright light fast and to the dark slowly.
+      const target = lerp(0.17, 0.4, day) * (indoors ? 0.9 : 1);
+      const err = Math.log2(target / post.lum);
+      if (Math.abs(err) > 0.07) G.autoEv = clamp((G.autoEv || 0) + err * (err < 0 ? 2.2 : 0.75) * dt, -0.32, 0.44);
+      G.adaptExp = Math.pow(2, G.autoEv || 0);
+    } else {
+      G.adaptExp = damp(G.adaptExp || 1.0, (G.state === 'play' && indoors) ? 1.24 : 1.0, 1.35, dt);
+      G.autoEv = Math.log2(G.adaptExp);
+    }
+    if (gradePass.uniforms.uNightVis) gradePass.uniforms.uNightVis.value = post && post.autoExp ? clamp(1 - day * 1.6, 0, 1) * (R && R.blood > 0.5 ? 0.4 : 1) : 0;
     renderer.toneMappingExposure = W.exposure * 1.34 * G.adaptExp * (1 + (Z.FX.lightning || 0) * 2);
     // Upgrade #10, #12, #20: Raindrops on lens, blast shockwave refraction ring, sprint/slide/driving speed streaks & directional hurt vignette!
     const wantRainLens = (!indoors && G.state === 'play' && R) ? clamp(R.wx.rain + R.wx.storm * 0.4, 0, 1) : 0;

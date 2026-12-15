@@ -415,6 +415,10 @@ uniform vec3 uCameraPos;
 uniform vec3 uCameraDir;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform int uAtmoOn;
+uniform float uFogBaseY, uMist;
+uniform vec2 uCloudOff;
+uniform vec3 uSunTint;
 
 uniform vec3 uHemiSky;
 uniform vec3 uHemiGround;
@@ -682,7 +686,7 @@ void main() {
     // Upgrade #8: Drifting procedural 3D cloud shadows across sunlit terrain & roofs
     float cloudSh = 1.0;
     if (uCloudCover > 0.08 && uDirCount > 0) {
-      vec2 cUv = vWorldPos.xz * 0.011 + vec2(uTime * 0.018, uTime * 0.007);
+      vec2 cUv = vWorldPos.xz * 0.011 + (uAtmoOn == 1 ? uCloudOff : vec2(uTime * 0.018, uTime * 0.007));
       float cn = vNoise2(cUv) * 0.62 + vNoise2(cUv * 2.15 + 3.7) * 0.38;
       cloudSh = mix(1.0, 0.58, smoothstep(0.68 - uCloudCover * 0.34, 0.88 - uCloudCover * 0.25, cn) * uCloudCover * 0.72);
     }
@@ -823,18 +827,34 @@ void main() {
     float effDens = uFogDensity * mix(0.76, 1.22, heightFactor);
     float f = 1.0 - exp(-effDens * effDens * d * d);
     vec3 fogCol = uFogColor;
+    vec3 f3 = vec3(f);
+    if (uAtmoOn == 1) {
+      // Overhaul 2: height fog and aerial perspective. Fog sits in hollows (thicker below the ground
+      // under you, thinner up hills), morning mist pools there, and the air takes out blue light
+      // a little faster than red, so far hills fade blue and the near air stays clear.
+      float yMid = 0.5 * (vWorldPos.y + uCameraPos.y) - uFogBaseY;
+      float hK = exp(-clamp(yMid, -8.0, 60.0) / 12.0);
+      float aDens = uFogDensity * clamp(mix(0.7, 1.05, min(hK, 1.5)) * (1.0 + uMist * min(hK, 1.6)), 0.55, 2.0);
+      vec3 ad = aDens * vec3(0.93, 1.0, 1.09) * d;
+      f3 = 1.0 - exp(-ad * ad);
+    }
     if (uDirCount > 0 && d > 10.0) {
       vec3 vd = toCam / d;
       float sunCos = max(dot(vd, normalize(uDirPos[0])), 0.0);
       float mie = pow(sunCos, 6.0) * 0.065 + pow(sunCos, 24.0) * 0.14;
       fogCol += min(uDirCol[0], vec3(1.55)) * mie * clamp((d - 10.0) / 72.0, 0.0, 1.0);
+      if (uAtmoOn == 1) {
+        // broad forward glow of sunlit haze, coloured by sunlight through the air (gold at dusk)
+        float g = 0.62, hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * sunCos, 1.5) * 0.0796;
+        fogCol += uSunTint * min(uDirCol[0].r, 1.5) * hg * 0.05 * clamp((d - 10.0) / 120.0, 0.0, 1.0) * (1.0 + uMist);
+      }
     }
     if (uFlashlightOn == 1 && d > 1.5 && d < 32.0) {
       vec3 vd = toCam / d;
       float beamHaze = smoothstep(0.86, 0.985, dot(vd, normalize(uCameraDir))) * (1.0 - d / 32.0);
       color += vec3(0.055, 0.06, 0.07) * beamHaze * clamp(uFogDensity * 28.0, 0.25, 1.0);
     }
-    color = mix(color, fogCol, clamp(f, 0.0, 1.0));
+    color = mix(color, fogCol, clamp(f3, 0.0, 1.0));
   }
 
   if (uToneMapped == 1) color = aces(color * uExposure);
@@ -1656,6 +1676,13 @@ void main() {
       if (this._vehRight) gl.uniform3f(pr.u.uVehRight, this._vehRight.x, this._vehRight.y, this._vehRight.z);
       gl.uniform1f(pr.u.uWetness, this._wetness || 0);
       gl.uniform1f(pr.u.uCloudCover, this._cloudCover || 0);
+      const at = this._atmo;
+      gl.uniform1i(pr.u.uAtmoOn, at && at.on ? 1 : 0);
+      if (at && at.on) {
+        gl.uniform1f(pr.u.uFogBaseY, at.baseY || 0); gl.uniform1f(pr.u.uMist, at.mist || 0);
+        gl.uniform2f(pr.u.uCloudOff, at.cx || 0, at.cz || 0);
+        gl.uniform3f(pr.u.uSunTint, at.tr != null ? at.tr : 1, at.tg != null ? at.tg : 1, at.tb != null ? at.tb : 1);
+      }
       gl.uniform3f(pr.u.uCameraPos, camPos.x, camPos.y, camPos.z);
       gl.uniform3f(pr.u.uCameraDir, camDir.x, camDir.y, camDir.z);
       if (scene.fog) {

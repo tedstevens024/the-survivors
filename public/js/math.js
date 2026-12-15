@@ -12,13 +12,16 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const emod = (n, m) => ((n % m) + m) % m;
   const lerp = (a, b, t) => (1 - t) * a + t * b;
-  let seed = 1234567;
+  let seed = 1234567, uuidN = 0;
   M.MathUtils = {
     DEG2RAD: Math.PI / 180, RAD2DEG: 180 / Math.PI,
+    // Ids only need to be unique, so they come from a counter and never touch Math.random: making a
+    // material or a render target must not change the game's random numbers (seeded runs stay comparable).
     generateUUID() {
-      const h = []; for (let i = 0; i < 16; i++) h.push(((Math.random() * 256) | 0).toString(16).padStart(2, '0'));
-      h[6] = '4' + h[6][1]; h[8] = ((parseInt(h[8], 16) & 0x3f) | 0x80).toString(16);
-      const s = h.join(''); return (s.slice(0, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16) + '-' + s.slice(16, 20) + '-' + s.slice(20)).toUpperCase();
+      const n = ++uuidN, mix = (x) => { x = Math.imul(x ^ (x >>> 16), 0x7feb352d); x = Math.imul(x ^ (x >>> 15), 0x846ca68b); return (x ^ (x >>> 16)) >>> 0; };
+      const hx = (v) => v.toString(16).padStart(8, '0');
+      const s = hx(mix(n)) + hx(mix(n + 0x9e3779b9)) + hx(mix(n ^ 0x51ed270b)) + hx(n >>> 0);
+      return (s.slice(0, 8) + '-' + s.slice(8, 12) + '-4' + s.slice(13, 16) + '-' + ((parseInt(s[16], 16) & 3) | 8).toString(16) + s.slice(17, 20) + '-' + s.slice(20)).toUpperCase();
     },
     clamp, euclideanModulo: emod, lerp,
     mapLinear: (x, a1, a2, b1, b2) => b1 + (x - a1) * (b2 - b1) / (a2 - a1),

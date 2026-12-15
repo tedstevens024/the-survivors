@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-14)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and round 1 of the overhaul (sky, fog, clouds, eye adaptation). Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -197,6 +197,17 @@ The owner played the game after step 16 and asked for 20 big engine and gameplay
 20. **Camera effects:** motion blur from camera movement, depth of field when aiming down sights and in menus, and lens effects when hurt, each with its own switch.
 
 **Rounds:** 1 to 4 first (sky, fog, clouds, exposure), then 5 to 7, then 8 to 12, then 13 to 16, then 17 to 20. Each round ends with a short report saying what to look for in the game.
+
+### Round 1 (overhauls 1 to 4): sky, fog, clouds, eye adaptation (done 2026-12-14)
+
+- **1. Physically based sky.** New `atmo.js`: Rayleigh, Mie and ozone single scattering with the Kasten-Young air mass (no ray marching, no lookup tables). The same numbers run in JavaScript and in the sky shader. JavaScript uses them for the fog colour, the sun's colour (white at noon, orange-red at sunset), the ambient light's colour and the water's sky colours. The sun's brightness is matched so the noon sky is about as bright as the old hand-picked one. The night and blood moon gradients sit underneath and fade as the sun rises.
+- **2. Height fog and aerial perspective.** The fog now thickens in hollows below the ground you stand on and thins up hills, blue light fades a little faster than red with distance, and sunlit haze glows in the sun's colour. Morning mist pools in low ground on calm dawns (fog up to about twice as thick there, never more).
+- **3. Lit clouds.** Each cloud pixel looks twice toward the sun: thick cloud that way gives a dark belly, thin cloud a bright edge, and there is a silver lining near the sun. Clouds and their shadows on the ground now drift with the wind.
+- **4. Eye adaptation.** `post.js` shrinks each 4th frame to 32 x 18 brightness samples and reads them back through a pixel buffer and a fence, so the GPU never stalls. `game.js` steers exposure toward a target brightness (lower at night), between -0.32 and +0.44 stops; eyes adjust to bright light faster than to the dark. At night, dim areas lose colour and turn slightly blue, as rod vision does. This replaces the old fixed +24% indoors.
+- Two new settings, both on: **Physically Based Sky & Height Fog** and **Eye Adaptation**. Off brings back the old sky and exposure exactly.
+- Tests: `tests/atmo.cjs` checks the sky model (blue overhead, pale horizon, orange low sun, blue overhead at dusk, dark at night) and plays a day with the settings on and off. `tests/shaders.cjs` compiles every shader.
+- Engine fix found on the way: object ids came from `Math.random`, so adding any material or render target changed the game's random numbers and every seeded test run. Ids now come from a counter. With that fix, a seeded Survival run plays identically before and after round 1 (same player and zombie positions), so the round changes only the picture.
+- Not checked: how it looks. The headless browser draws nothing, so the colours were matched by numbers, not by eye.
 
 ## Next, in order
 

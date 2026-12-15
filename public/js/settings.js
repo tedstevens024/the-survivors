@@ -72,6 +72,8 @@
       bloom: true,
       fxaa: true,
       flashShadow: true,
+      physSky: true,
+      autoExposure: true,
       // Audio
       masterVol: 0.82,
       sfxVol: 0.85,
@@ -158,8 +160,10 @@
       r.setPixelRatio(pr);
       if (G.post) G.post.setSize(window.innerWidth, window.innerHeight);
     }
+    if (Z.World) Z.World.physSky = !!d.physSky;
     if (G && G.post) {
       G.post.bloomOn = !!d.bloom;
+      G.post.autoExp = !!d.autoExposure;
       const u = G.post.grade && G.post.grade.uniforms;
       if (u) {
         if (u.uFxaaOn) u.uFxaaOn.value = d.fxaa ? 1 : 0;
@@ -232,6 +236,8 @@
         ${toggleRow('pom', 'Parallax Occlusion Mapping (POM)', d.pom, '3D micro-relief on 1024px brick mortar, asphalt & bark')}
         ${toggleRow('ssao', 'Hardware-Depth SSAO', d.ssao, 'Screen-space ambient occlusion contact shadows')}
         ${toggleRow('ssr', 'Screen-Space Reflections (SSR)', d.ssr, 'Reflective wet roads, puddles & flowing river water')}
+        ${toggleRow('physSky', 'Physically Based Sky & Height Fog', d.physSky, 'Real sky colours from scattering, lit clouds, mist in low ground')}
+        ${toggleRow('autoExposure', 'Eye Adaptation', d.autoExposure, 'Exposure follows how bright the view is; colour fades in the dark')}
         ${toggleRow('godRays', 'Volumetric Sun God Rays', d.godRays, 'Crepuscular light shafts through trees & buildings')}
         ${toggleRow('bloom', 'Anamorphic Cinema Bloom & Lens Dirt', d.bloom, 'Horizontal flares on headlights, fire & muzzle flashes')}
         ${toggleRow('fxaa', 'FXAA 3.11 Edge Anti-Aliasing', d.fxaa, 'Smooths polygon edges on weapons, foliage & architecture')}`;
