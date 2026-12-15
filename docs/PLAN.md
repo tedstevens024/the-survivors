@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-15)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15). Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -258,6 +258,16 @@ The owner played the game after step 16 and asked for 20 big engine and gameplay
 - **Hurt arm.** A zombie hit of 8 or more has a 15% chance to hurt an arm. Spread is 1.6 times wider (more when aiming down sights) and the aim trembles in a smooth, hand-like way. **HURT ARM** shows in the status line. A splint or a medkit fixes it, quick heal [X] reaches for them, and saves keep it (older saves load without it).
 - Tests: `tests/round6.cjs` checks bush and grass cover, that cover ignores the grass setting, that crouching hides you better and noise gives you away, that a zombie notices you about three times slower in cover, that a pack fans out around you in an open field, and the hurt arm's spread, tremble, HUD, save and load, splint and medkit. The world layout fingerprint is unchanged. Seeded runs no longer match round 5 move for move, because zombies now move and notice you differently.
 - Not checked: how it feels in a real browser. The ring may need tuning after playing (how wide it is, how soon they close in).
+
+### Round 7: the sun was too big and too bright (2026-12-15, from the owner's screenshot)
+
+The sun and its glow covered about a third of the screen and washed out the sky around it. Four things added up:
+- The sun disc was about 4 degrees across; the real sun is about half a degree. It is now about 0.75 degrees across, slightly bigger than real so it still reads at 1080p, with a thin rim of glow. Its brightness went from 30 to 24.
+- The bloom's bright pass took the disc at full strength, so it spread a huge halo. Very bright pixels are now capped at 4 before blurring (fires and muzzle flashes still bloom).
+- The haze's forward glow (Mie scattering) kept the sky above the bloom threshold out to 10 to 15 degrees from the sun. The sky now shows 45% of it (`Atmo.MIE_SKY`, used by the sky shader and the fog and light colours alike, so they still match).
+- The bright cloud edge near the sun reached out about 25 degrees; it is now tight around the sun with a faint wide part.
+- Tests: `tests/round7.cjs` checks the disc size, the narrow cloud edge, the sky glow near the sun at 15 and 45 degrees up, and the bloom cap.
+- Not checked: the look in a real browser.
 
 ## Next, in order
 

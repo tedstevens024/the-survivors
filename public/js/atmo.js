@@ -12,6 +12,9 @@
   const BO = [0.65e-3, 1.881e-3, 0.085e-3], OZ = 30.0;
   // Sun brightness in game units, matched so noon sky is as bright as the old hand-tuned sky
   const SUN_E = 20.0, MS = 0.05;
+  // Round 7: how much of the haze's forward glow the sky shows. At full strength the glow around the
+  // sun stayed brighter than the bloom threshold out to 10-15 degrees and read as a huge, close sun.
+  const MIE_SKY = 0.45;
   const R = BR.map(b => b * HR), M = BM * HM, O = BO.map(b => b * OZ);
 
   // air mass along a direction whose sine of elevation is mu (1 straight up, about 36 at the horizon)
@@ -42,7 +45,7 @@
     const k = 1 - 0.65 * Math.max(vy, 0);
     for (let i = 0; i < 3; i++) {
       const Ts = Math.exp(-((R[i] + M * 1.1) * k + O[i]) * msun);
-      const ins = (R[i] * PR + M * PM) / (R[i] + M) * (1 - Math.exp(-(R[i] + M) * mv));
+      const ins = (R[i] * PR + M * PM * MIE_SKY) / (R[i] + M) * (1 - Math.exp(-(R[i] + M) * mv));
       out[i] = SUN_E * Ts * (ins + R[i] * MS) * shadow;
     }
     return out;
@@ -60,12 +63,12 @@ vec3 atmoSky(vec3 v, vec3 s){
   float PR = 0.0596831 * (1.0 + c * c);
   float g2 = ${(G * G).toFixed(4)};
   float PM = 0.1193662 * (1.0 - g2) * (1.0 + c * c) / ((2.0 + g2) * pow(max(1.0 + g2 - ${(2 * G).toFixed(3)} * c, 1e-4), 1.5));
-  vec3 ins = (ATMO_R * PR + ATMO_M * PM) / (ATMO_R + ATMO_M) * (1.0 - exp(-(ATMO_R + ATMO_M) * atmoAirmass(v.y)));
+  vec3 ins = (ATMO_R * PR + ATMO_M * PM * ${MIE_SKY.toFixed(3)}) / (ATMO_R + ATMO_M) * (1.0 - exp(-(ATMO_R + ATMO_M) * atmoAirmass(v.y)));
   float k = 1.0 - 0.65 * max(v.y, 0.0);
   vec3 Ts = exp(-((ATMO_R + ATMO_M * 1.1) * k + ATMO_O) * atmoAirmass(s.y));
   return ${SUN_E.toFixed(1)} * Ts * (ins + ATMO_R * ${MS.toFixed(3)}) * smoothstep(-0.12, 0.02, s.y);
 }
 `;
 
-  Z.Atmo = { airmass, sky, sunTransmittance, GLSL, SUN_E };
+  Z.Atmo = { airmass, sky, sunTransmittance, GLSL, SUN_E, MIE_SKY };
 })();

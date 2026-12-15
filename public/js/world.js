@@ -414,7 +414,7 @@ void main(){
   vec2 toSun = normalize(uSunDir.xz + vec2(1e-4)) * 0.22;
   float dS = smoothstep(cLo, cHi, fbm(cp + toSun)) * 0.7 + smoothstep(cLo, cHi, fbm(cp + toSun * 2.2)) * 0.3;
   float beer = exp(-dS * 2.4) * 0.85 + 0.15;
-  float silver = pow(sd, 8.0) * 2.2 * (1.0 - c * 0.6);
+  float silver = (pow(sd, 40.0) * 1.6 + pow(sd, 6.0) * 0.3) * (1.0 - c * 0.6);
   cloudDay = uAmbSky * (0.75 + 0.25 * (1.0 - c)) + uSunLit * (beer * 0.62 + silver) * (1.0 - uCover * 0.5);
   cloudDay = mix(cloudDay, vec3(dot(cloudDay, vec3(0.333))) * 0.8, uCover * 0.5);
  } else {
@@ -428,7 +428,10 @@ void main(){
  col += star * vec3(0.9, 0.95, 1.1) * 1.6;
  col += uMoonCol * disc * surf * (1.0 - c * 0.85) * (1.0 - uDay * 0.7);
  col += uMoonCol * (pow(md, 900.0) * 0.4 + pow(md, 60.0) * 0.06) * (1.0 - uDay);
- col += vec3(30.0, 26.0, 20.0) * smoothstep(0.9993, 0.9996, sd) * (1.0 - c);
+ // Round 7: the sun at its real size (well under a degree across, close to how it looks from the ground) with a
+ // thin bright rim of glow, instead of a disc four times too wide
+ col += vec3(24.0, 21.0, 16.0) * smoothstep(0.999969, 0.999985, sd) * (1.0 - c);
+ col += vec3(1.0, 0.9, 0.75) * pow(sd, 3000.0) * 0.8 * uDay * (1.0 - c);
  col = mix(col, cloudLit, c * 0.92);
  col += uFlash * vec3(0.55, 0.6, 0.8) * (0.25 + c * 1.4);
  gl_FragColor = vec4(col, 1.0);

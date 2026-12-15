@@ -249,7 +249,7 @@
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
       this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
       this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr; varying vec2 vUv;
-        void main(){ vec4 c = texture2D(tIn, vUv); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = c * smoothstep(uThr, uThr + 0.01, l); }` });
+        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = c * smoothstep(uThr, uThr + 0.01, l); }` });
       this.blurs = KERNELS.map(blurMat);
       const tU = {}; for (let i = 0; i < LEVELS; i++) tU['t' + i] = { value: null };
       this.combine = mat({
