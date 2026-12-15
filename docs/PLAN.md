@@ -2,7 +2,7 @@
 
 Kept up to date by whoever works on the game next. Newest status first.
 
-## Status (2026-12-14)
+## Status (2026-12-15)
 
 The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and round 1 of the overhaul (sky, fog, clouds, eye adaptation). Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
@@ -208,6 +208,15 @@ The owner played the game after step 16 and asked for 20 big engine and gameplay
 - Tests: `tests/atmo.cjs` checks the sky model (blue overhead, pale horizon, orange low sun, blue overhead at dusk, dark at night) and plays a day with the settings on and off. `tests/shaders.cjs` compiles every shader.
 - Engine fix found on the way: object ids came from `Math.random`, so adding any material or render target changed the game's random numbers and every seeded test run. Ids now come from a counter. With that fix, a seeded Survival run plays identically before and after round 1 (same player and zombie positions), so the round changes only the picture.
 - Not checked: how it looks. The headless browser draws nothing, so the colours were matched by numbers, not by eye.
+
+### Round 2 (overhauls 5 to 7): steady frame rate, TAA, softer shadows (done 2026-12-15)
+
+- **5. Dynamic resolution and quality presets.** `post.js` watches real frame times in 1.5 s windows. Above about 19.6 ms a frame (under ~51 fps) the 3D picture drops 10% in size, down to 60% at most; below 17.6 ms it climbs back, but only 8 s after the last slow spell, so it doesn't flicker up and down. The menus and HUD stay sharp because only the 3D scene shrinks. Pauses and tab switches (frames over 250 ms) are ignored. New **Quality Preset** buttons: Low, Medium, High, Ultra. Ultra adds 4096 shadow maps.
+- **6. Temporal anti-aliasing.** The camera is nudged by a fraction of a pixel each frame (8 Halton positions) and each frame is blended with the last ones, moved to where they now sit on screen using the depth buffer and last frame's camera. Old colours outside the 3 x 3 colour range around each pixel are clipped (YCoCg), which stops ghosting. Things within 0.7 m of the camera (your gun and arms) aren't moved, and the blend speeds up when things move fast. FXAA is skipped while TAA is on, and the final sharpen is a little stronger to keep detail.
+- **7. Softer, steadier shadows.** On High and Ultra, shadows are now sharp where an object touches the ground and soften as they stretch away from it (a blocker search sets the blur width, 1 to 7 texels). The blur pattern turns each frame so TAA smooths it into a clean edge instead of a fixed grain.
+- Two new settings, both on: **Temporal Anti-Aliasing (TAA)** and **Dynamic Resolution**.
+- Tests: `tests/taa.cjs` checks the camera nudge never stays on the game's camera, the 8 positions cycle, the history buffers follow the scene size, dynamic resolution steps down and back up with made-up frame times and never below 60%, the shadow and preset settings, and FXAA switching. A seeded Survival run still plays identically to round 1, so this round changes only the picture.
+- Not checked: how it looks and the real frame rate. The headless browser draws nothing and has no GPU, so ghosting and shadow softness need a look in a real browser.
 
 ## Next, in order
 

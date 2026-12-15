@@ -1614,7 +1614,11 @@
         gradePass.uniforms.uSunVis.value = 0;
       }
     }
-    if (!G._skipDraw) { renderScope(); composer.render(); }
+    if (!G._skipDraw) {
+      // Overhaul 5: dynamic resolution steps on real frame time
+      const nowMs = performance.now(); composer.updateDynRes(nowMs - (G._lastFrameMs || nowMs)); G._lastFrameMs = nowMs;
+      renderScope(); composer.render();
+    }
   }
 
   // Run state and helpers that game_save.js needs (it is split out of this file)

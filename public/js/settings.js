@@ -71,6 +71,8 @@
       godRays: true,
       bloom: true,
       fxaa: true,
+      taa: true,
+      dynRes: true,
       flashShadow: true,
       physSky: true,
       autoExposure: true,
@@ -152,8 +154,9 @@
       r._csmEnabled = !!d.csm;
       r._pomEnabled = !!d.pom;
       r._flashShadowEnabled = !!d.flashShadow;
+      r._softShadows = d.shadows === 'high' || d.shadows === 'ultra';
       if (Z.World && Z.World.moon && Z.World.moon.shadow) {
-        const sz = d.shadows === 'low' ? 1024 : 2048;
+        const sz = d.shadows === 'low' ? 1024 : d.shadows === 'ultra' ? 4096 : 2048;
         Z.World.moon.shadow.mapSize.set(sz, sz);
       }
       const pr = Math.min(window.devicePixelRatio || 1, 2) * clampNum(d.renderScale, 0.7, 1.0);
@@ -164,9 +167,11 @@
     if (G && G.post) {
       G.post.bloomOn = !!d.bloom;
       G.post.autoExp = !!d.autoExposure;
+      G.post.taaOn = !!d.taa;
+      if (G.post.dyn) G.post.dyn.on = !!d.dynRes;
       const u = G.post.grade && G.post.grade.uniforms;
       if (u) {
-        if (u.uFxaaOn) u.uFxaaOn.value = d.fxaa ? 1 : 0;
+        if (u.uFxaaOn) u.uFxaaOn.value = d.fxaa && !d.taa ? 1 : 0; // TAA already smooths edges
         if (u.uSsaoOn) u.uSsaoOn.value = d.ssao ? 1 : 0;
         if (u.uSsrOn) u.uSsrOn.value = d.ssr ? 1 : 0;
         if (u.uGodRaysOn) u.uGodRaysOn.value = d.godRays ? 1 : 0;
@@ -178,6 +183,19 @@
   };
 
   function clampNum(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  // Overhaul 5: one-click quality presets (Ultra: 4096 shadow maps and everything on)
+  const PRESETS = {
+    low: { renderScale: 0.8, shadows: 'low', csm: false, pom: false, ssao: false, ssr: false, godRays: false, bloom: true, fxaa: true, taa: false, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
+    medium: { renderScale: 0.9, shadows: 'low', csm: true, pom: false, ssao: true, ssr: false, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
+    high: { renderScale: 1.0, shadows: 'high', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
+    ultra: { renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
+  };
+  S.PRESETS = PRESETS;
+  S.applyPreset = (name) => {
+    const p = PRESETS[name]; if (!p) return;
+    Object.assign(S.data, p); S.save(); S.apply(); if (S.open) renderModal();
+  };
 
   function ensureModal() {
     if (S._el || typeof document === 'undefined') return;
@@ -223,15 +241,23 @@
     let body = '';
     if (tab === 'graphics') {
       body = `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.07);">
+          <span style="font-size:16px;">Quality Preset</span>
+          <div style="display:flex;gap:6px;">
+            ${Object.keys(PRESETS).map(q => `<button data-preset="${q}" style="padding:4px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:#fff;cursor:pointer;text-transform:uppercase;font:600 13px 'Barlow Condensed',sans-serif;">${q}</button>`).join('')}
+          </div>
+        </div>
         ${sliderRow('fov', 'Field of View (FOV)', 60, 110, 1, d.fov, v => v + '°')}
         ${sliderRow('renderScale', 'Resolution Scale', 0.75, 1.0, 0.05, d.renderScale, v => Math.round(v * 100) + '%')}
         <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.07);">
           <span style="font-size:16px;">Shadow Map Quality</span>
           <div style="display:flex;gap:6px;">
-            ${['off', 'low', 'high'].map(q => `<button data-sh="${q}" style="padding:4px 12px;background:${d.shadows === q ? 'rgba(255,182,72,0.24)' : 'rgba(255,255,255,0.05)'};border:1px solid ${d.shadows === q ? '#ffb648' : 'rgba(255,255,255,0.15)'};color:#fff;cursor:pointer;text-transform:uppercase;font:600 13px 'Barlow Condensed',sans-serif;">${q}</button>`).join('')}
+            ${['off', 'low', 'high', 'ultra'].map(q => `<button data-sh="${q}" style="padding:4px 12px;background:${d.shadows === q ? 'rgba(255,182,72,0.24)' : 'rgba(255,255,255,0.05)'};border:1px solid ${d.shadows === q ? '#ffb648' : 'rgba(255,255,255,0.15)'};color:#fff;cursor:pointer;text-transform:uppercase;font:600 13px 'Barlow Condensed',sans-serif;">${q}</button>`).join('')}
           </div>
         </div>
         ${toggleRow('csm', '2-Cascade Shadow Maps (CSM)', d.csm, 'Razor-sharp near shadows + distant landscape shadows')}
+        ${toggleRow('taa', 'Temporal Anti-Aliasing (TAA)', d.taa, 'Clean, steady edges on grass, wires and fences (FXAA is skipped while on)')}
+        ${toggleRow('dynRes', 'Dynamic Resolution', d.dynRes, 'Lowers the 3D resolution a little when the frame rate drops below about 50')}
         ${toggleRow('flashShadow', 'Real-Time Flashlight Shadows', d.flashShadow, 'Dynamic perspective spotlight shadows inside bunkers & night')}
         ${toggleRow('pom', 'Parallax Occlusion Mapping (POM)', d.pom, '3D micro-relief on 1024px brick mortar, asphalt & bark')}
         ${toggleRow('ssao', 'Hardware-Depth SSAO', d.ssao, 'Screen-space ambient occlusion contact shadows')}
@@ -290,6 +316,7 @@
     S._el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S._tab = b.getAttribute('data-tab'); S._rebindAct = null; renderModal(); });
     S._el.querySelectorAll('[data-act="close"]').forEach(b => b.onclick = () => S.toggle(false));
     S._el.querySelectorAll('[data-act="reset"]').forEach(b => b.onclick = () => S.resetDefaults());
+    S._el.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => S.applyPreset(b.getAttribute('data-preset')));
     S._el.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { S.data.shadows = b.getAttribute('data-sh'); S.save(); S.apply(); renderModal(); });
     S._el.querySelectorAll('[data-num]').forEach(inp => {
       inp.oninput = () => {

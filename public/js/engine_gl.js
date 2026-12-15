@@ -416,6 +416,8 @@ uniform vec3 uCameraDir;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform int uAtmoOn;
+uniform int uSoftShadows;
+uniform float uNoiseFrame, uShadowDepthRange, uShadowWorldSize;
 uniform float uFogBaseY, uMist;
 uniform vec2 uCloudOff;
 uniform vec3 uSunTint;
@@ -499,8 +501,22 @@ const vec2 POISSON[8] = vec2[8](
 );
 
 float sampleShadowMap(sampler2D smap, vec3 pc, float bias, float spread) {
-  vec2 texel = spread / vec2(textureSize(smap, 0));
-  float ang = hash21(gl_FragCoord.xy) * 6.283185;
+  vec2 tsz = vec2(textureSize(smap, 0));
+  if (uSoftShadows == 1) {
+    // Overhaul 7: contact-hardening shadows. Find how far the blockers are above this point; the sun is
+    // half a degree wide, so the shadow edge widens by about 0.9 cm per metre of gap (sharp where an
+    // object meets the ground, soft at the end of a long tree shadow).
+    float bSum = 0.0, bN = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float d = texture(smap, pc.xy + POISSON[i * 2] * (4.0 / tsz)).r;
+      if (pc.z - bias > d) { bSum += d; bN += 1.0; }
+    }
+    if (bN < 0.5) return 0.0;
+    float gapM = max(pc.z - bSum / bN, 0.0) * uShadowDepthRange;
+    spread = clamp(gapM * 0.0093 / (uShadowWorldSize / tsz.x), 1.0, 7.0);
+  }
+  vec2 texel = spread / tsz;
+  float ang = hash21(gl_FragCoord.xy + vec2(uNoiseFrame * 7.13, uNoiseFrame * 3.71)) * 6.283185;
   mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
   float sh = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -1676,6 +1692,10 @@ void main() {
       if (this._vehRight) gl.uniform3f(pr.u.uVehRight, this._vehRight.x, this._vehRight.y, this._vehRight.z);
       gl.uniform1f(pr.u.uWetness, this._wetness || 0);
       gl.uniform1f(pr.u.uCloudCover, this._cloudCover || 0);
+      gl.uniform1i(pr.u.uSoftShadows, this._softShadows ? 1 : 0);
+      gl.uniform1f(pr.u.uNoiseFrame, this._noiseFrame || 0);
+      gl.uniform1f(pr.u.uShadowDepthRange, 219.0);
+      gl.uniform1f(pr.u.uShadowWorldSize, 42.0);
       const at = this._atmo;
       gl.uniform1i(pr.u.uAtmoOn, at && at.on ? 1 : 0);
       if (at && at.on) {
