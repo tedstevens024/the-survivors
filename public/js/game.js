@@ -16,7 +16,7 @@
   G.QUALITY = QUALITY;
 
   // ---------------------------------------------------------------- state
-  const P = (G.P = { pos: new Z.M.Vector3(), vel: new Z.M.Vector3(), yaw: 0, pitch: 0, onGround: true, crouch: 0, crouchWant: false, lean: 0, stamina: 100, hp: 100, maxHp: 100, dead: false, h: 1.75, bob: 0, bobPhase: 0, landDip: 0, hunger: 100, thirst: 100, temp: 37.0, infect: 0, slideT: 0, slideDir: new Z.M.Vector3(), bleed: 0, leg: false, lastHurt: -99, vault: null, sprinting: false, radius: 0.32, recoilP: 0, recoilY: 0, exhausted: false });
+  const P = (G.P = { pos: new Z.M.Vector3(), vel: new Z.M.Vector3(), yaw: 0, pitch: 0, onGround: true, crouch: 0, crouchWant: false, lean: 0, stamina: 100, hp: 100, maxHp: 100, dead: false, h: 1.75, bob: 0, bobPhase: 0, landDip: 0, hunger: 100, thirst: 100, temp: 37.0, infect: 0, slideT: 0, slideDir: new Z.M.Vector3(), bleed: 0, leg: false, arm: false, lastHurt: -99, vault: null, sprinting: false, radius: 0.32, recoilP: 0, recoilY: 0, exhausted: false });
   G.points = 0; G.perks = new Set(); G.perkSlots = 4; G.mods = null; G.grenades = 2; G.maxGrenades = 2; G.fireGrens = 0;
   G.guns = [null, null, null]; G.slot = 0; G.meleeTool = 'axe'; G.noise = 0; G.zombieSpeedMul = 1; G.zombieDmgMul = 1; G.flashlight = false; G.comfort = false;
   G.activeRuleset = 'survival';
@@ -194,7 +194,7 @@
     const sy = Z.World.groundAt(sx, sz);
     R.spawnPos = { x: sx, y: sy, z: sz };
     P.pos.set(sx, sy, sz); P.vel.set(0, 0, 0); P.yaw = Math.random() * 6.28; P.pitch = 0;
-    P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0;
+    P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0;
     G.flashlight = false; G.comfort = false; if (Z.Structural) Z.Structural.showOverlay = false;
     reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0;
     G.state = 'play';
@@ -521,6 +521,8 @@
     if (kind !== 'blast' && kind !== 'fall' && kind !== 'starve') {
       // claws open wounds — and in Survival mode can cause 7DTD/DayZ Infection!
       if (Math.random() < 0.3) { P.bleed = Math.min(3, P.bleed + 1); G.msg('You are bleeding. Use a bandage [X]'); }
+      // Round 6: a hard hit can hurt your arm, which shakes your aim until you splint it or use a medkit
+      if (!P.arm && dmg >= 8 && Math.random() < 0.15) { P.arm = true; G.msg('Your arm is hurt and your aim shakes. Use a splint or medkit'); }
       if (G.isSurvival() && Math.random() < 0.18) { P.infect = clamp((P.infect || 0) + 12, 0, 100); G.msg('Wound infected! Take Antibiotics [X] or craft them [Tab]'); }
       if (src && (G.perks.has('ember') || Math.random() < m.thorns)) for (const zb of Z.Zombies.list) if (zb.alive && zb.pos.distanceTo(src) < 0.5) zb.burn = 4;
     }
@@ -575,14 +577,15 @@
     if (d.heal) { P.hp = Math.min(P.maxHp, P.hp + d.heal * m.medMul); used = true; }
     if (d.bandage) { P.bleed = 0; used = true; }
     if (it.id === 'antib' || it.id === 'serum') { if (P.infect > 0) { P.infect = 0; G.msg('Infection cured!'); } used = true; }
-    if (d.splint) { if (!P.leg) { G.msg('Your legs are fine'); return false; } P.leg = false; used = true; }
+    if (d.splint) { if (!P.leg && !P.arm) { G.msg('Your arms and legs are fine'); return false; } P.leg = false; P.arm = false; used = true; }
+    if (it.id === 'medkit' && P.arm) { P.arm = false; used = true; }
     if (!used) { G.msg(`${d.name} is for trading or crafting`); return false; }
     G.pack.remove(it); Z.Audio.pickup(); G.msg(`Used ${d.name}`);
     return true;
   };
   G.dropItem = (it) => { G.pack.remove(it); };
   G.quickHeal = () => {
-    const order = P.bleed ? ['bandage', 'medkit', 'serum'] : P.infect > 5 ? ['antib', 'serum'] : P.leg ? ['splint'] : ['pills', 'medkit', 'antib', 'serum', 'bandage'];
+    const order = P.bleed ? ['bandage', 'medkit', 'serum'] : P.infect > 5 ? ['antib', 'serum'] : P.leg ? ['splint'] : P.arm ? ['splint', 'medkit'] : ['pills', 'medkit', 'antib', 'serum', 'bandage'];
     for (const id of order) { const it = G.pack.items.find(x => x.id === id); if (it) return G.useItem(it); }
     G.msg(P.bleed ? 'No bandages. Craft one from 2 cloth [Tab]' : P.infect > 5 ? 'No antibiotics. Craft from Painkillers + Water + Cloth [Tab]' : 'Nothing to heal with');
   };
@@ -738,6 +741,7 @@
     let s = lerp(d.spread[0], d.spread[1], a) * G.mods.spreadMul;
     const hs = Math.hypot(P.vel.x, P.vel.z);
     s *= 1 + hs * 0.12 * (1 - a * 0.7) + (P.onGround ? 0 : 1.5) - P.crouch * 0.2 + (P.sprinting ? 1.5 : 0);
+    if (P.arm) s *= 1.6 + a * 0.6;   // Round 6: a hurt arm can't hold the gun steady, even aiming down sights
     return s;
   }
   G.spreadNow = () => { const w = G.weapon(); return w ? spreadNow(w) : 0; };
@@ -1047,7 +1051,11 @@
     G.killKick = damp(G.killKick || 0, 0, 14, dt);
     const sh = shakeAmt * shakeAmt * 0.02;
     const slideRoll = P.slideT > 0 ? 0.14 * (P.slideT / 0.56) : 0;
-    camera.rotation.set(P.pitch + (Math.random() - 0.5) * sh, P.yaw + (Math.random() - 0.5) * sh, -P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + G.killKick * 0.018);
+    // Round 6: a hurt arm makes the aim tremble (smooth, so it reads as a shaking hand, not camera shake)
+    G.armShake = damp(G.armShake || 0, P.arm && !P.dead ? 1 : 0, 3, dt);
+    const tr = G.armShake * (0.005 + vm.ads * 0.005), tt = G.time || 0;
+    const trP = tr * (Math.sin(tt * 7.3) * 0.6 + Math.sin(tt * 12.9 + 1.1) * 0.4), trY = tr * (Math.sin(tt * 5.1 + 2.3) * 0.6 + Math.sin(tt * 11.7) * 0.4);
+    camera.rotation.set(P.pitch + trP + (Math.random() - 0.5) * sh, P.yaw + trY + (Math.random() - 0.5) * sh, -P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + G.killKick * 0.018);
     G.strafeRoll = damp(G.strafeRoll || 0, ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)) * 0.012, 6, dt);
     // aim zoom
     const w = G.weapon();

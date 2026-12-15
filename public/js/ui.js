@@ -377,12 +377,14 @@
     if (P.bleed) st.push(`<span class="bad">BLEEDING ×${P.bleed}</span>`);
     if (P.infect > 0) st.push(`<span class="bad">INFECTED ${Math.ceil(P.infect)}%</span>`);
     if (P.leg) st.push('<span class="bad">BROKEN LEG</span>');
+    if (P.arm) st.push('<span class="bad">HURT ARM</span>');
     if (G.overweight > 0) st.push(`<span class="warn">OVERWEIGHT</span>`);
     if (P.hunger <= 0) st.push('<span class="bad">STARVING</span>'); if (P.thirst <= 0) st.push('<span class="bad">DEHYDRATED</span>');
     if (P.temp != null && P.temp < 35.6) st.push(`<span class="warn">CHILLED ${P.temp.toFixed(1)}°C</span>`);
     if (Z.Base && Z.Base.bedroll) st.push('<span class="pw">BEDROLL SET</span>');
     if (G.comfort) st.push('<span class="pw">COMFORT</span>');
     if (G.flashlight) st.push('<span class="pw">LIGHT ON</span>');
+    if (Z.Zombies && Z.Zombies.playerConceal > 0.3) st.push('<span class="pw">HIDDEN</span>');
     if (Z.Structural && Z.Structural.showOverlay) st.push('<span class="pw">STABILITY VIEW</span>');
     for (const k in R.power) if (R.power[k] > 0) st.push(`<span class="pw">${Z.Stations.POWERS[k].name.toUpperCase()} ${Math.ceil(R.power[k])}</span>`);
     setHTML(H.status, st.join(''));

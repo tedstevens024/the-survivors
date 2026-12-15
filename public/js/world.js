@@ -1565,7 +1565,8 @@ void main(){
     for (let i = 0; i < nShrubs; i++) {
       const sx = ox + (r() - 0.5) * (CH - 2), sz = oz + (r() - 0.5) * (CH - 2);
       if (!free(sx, sz, 0.5) || Z.Town.covered(c, sx, sz)) continue;
-      const sh = W.makeShrub(r, 0.72 + r() * 0.75);
+      const shS = 0.72 + r() * 0.75, sh = W.makeShrub(r, shS);
+      (c.shrubs || (c.shrubs = [])).push(sx, sz, 0.85 * shS);
       sh.position.set(sx - ox, heightAt(sx, sz) - 0.04, sz - oz);
       sh.rotation.y = r() * 6.28;
       statics.add(sh);
@@ -1753,6 +1754,29 @@ void main(){
     return want.length - next + (job ? 1 : 0);
   };
   W.chunkAt = (x, z) => W.chunks.get(Math.round(x / CH) + ',' + Math.round(z / CH));
+  // Round 6: how well tall grass and bushes hide someone standing at (x, z), 0 (open) to 1 (deep in a bush).
+  // Grass cover follows the same patches the grass is drawn in, but never the grass quality setting,
+  // so zombies see you the same way on every graphics preset.
+  W.coverAt = (x, z) => {
+    const c = W.chunkAt(x, z);
+    if (!c) return 0;
+    let cov = 0;
+    const sb = c.shrubs;
+    if (sb) for (let i = 0; i < sb.length; i += 3) {
+      const d = Math.hypot(x - sb[i], z - sb[i + 1]), rr = sb[i + 2];
+      if (d < rr) cov = Math.max(cov, 1 - 0.35 * (d / rr));
+    }
+    if (cov >= 1 || c.biome === 'town' || c.biome === 'city') return cov;
+    if (Z.Town.covered(c, x, z) || (W.riverInfo && W.riverInfo(x, z).inWater)) return cov;
+    if (c.site && (c.site.type === 'barn' || c.site.type === 'junkyard')) {
+      const [lx, lz] = c.site.toL(x, z);
+      if (Math.abs(lx) < HALF + 0.4 && Math.abs(lz) < HALF + 0.4) return cov;
+    }
+    const snow = (W.theme && W.theme.snow) || 0;
+    const patch = fbm(x * 0.08 + 3, z * 0.08, 3, N1);
+    const g = smooth(0.42, 0.62, patch) * 0.65 * (1 - snow * 0.6);
+    return Math.max(cov, g);
+  };
   W.isLoaded = (x, z) => !!W.chunkAt(x, z);
 
   // ---------------------------------------------------------------- queries

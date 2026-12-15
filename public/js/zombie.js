@@ -135,6 +135,7 @@
   // Layer 4: 6 Coordinated Grounded Infected Archetypes (Screamer, Stalker, Runner, Bloater, Juggernaut, Spitter)
   // ----------------------------------------------------------------
   const sepGrid = new Map();
+  let ringT = 0; const ringList = [];   // Round 6: surround ring
   const PACK = (ZM.pack = {
     lastAlertT: -99,
     lastKnown: new Z.M.Vector3(),
@@ -434,7 +435,7 @@
       stumbleT: 0, knockdownT: 0, getupT: 0, perched, climbing: false,
       // Layer 2 & 3: Sensory Perception, Target Velocity Prediction & Utility AI
       thinkT: Math.random() * 0.28, utilityScores: null, packSurging: false, weakTarget: null,
-      flankSide: Math.random() < 0.5 ? -1 : 1,
+      flankSide: Math.random() < 0.5 ? -1 : 1, ringAng: null, _ang: 0,
       flankShiftT: 4 + Math.random() * 5,
       hasLos: false, losT: Math.random() * 0.35, lostLosT: 0,
       lastSeen: new Z.M.Vector3(x, startY, z), lastTargetVel: new Z.M.Vector3(), memoryT: opts.wander || dormant ? 0 : 12,
@@ -712,6 +713,15 @@
     const activeVeh = Z.Vehicles && Z.Vehicles.active;
     const lightOn = !!(game && game.flashlight) || !!(activeVeh && activeVeh.lights);
     const bigEvent = !!(game && game.run && game.run.event && (game.run.event.type === 'bloodmoon' || game.run.event.type === 'siege'));
+    // Round 6: tall grass and bushes hide you (crouching hides you much better); noise gives you away
+    let pCover = 0;
+    if (!activeVeh && W.coverAt && Math.abs(P.pos.y - W.groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5)) < 0.6) {
+      pCover = W.coverAt(P.pos.x, P.pos.z) * (1 - clamp(((game && game.noise) || 0) * 2.2, 0, 1));
+    }
+    const pHidden = P.crouch > 0.5 && !lightOn;
+    const ringOpen = !activeVeh && !W.buildingAt(P.pos.x, P.pos.z);   // packs only fan out around you in the open
+    const coverK = pCover * (pHidden ? 0.75 : 0.35);
+    ZM.playerCover = pCover; ZM.playerConceal = coverK;
 
     // Spatial separation & pack density grid
     sepGrid.clear();
@@ -723,6 +733,35 @@
       let a = sepGrid.get(k); if (!a) sepGrid.set(k, (a = [])); a.push(zb);
     }
     PACK.spottersActive = spotters;
+
+    // Round 6: packs surround you. Every half second, three or more zombies chasing you in the open
+    // are given evenly spread places on a ring around you, in the order they already stand, so they
+    // fan out and come at you from every side instead of queueing up in one line.
+    ringT -= dt;
+    if (ringT <= 0) {
+      ringT = 0.5;
+      ringList.length = 0;
+      for (const zb of ZM.list) {
+        zb.ringAng = null;
+        if (!zb.alive || zb.state !== 'chase' || zb.perched || zb.spec.legless) continue;
+        if (zb.type === 'spitter' || zb.type === 'screamer' || zb.intent === 'siege_weak') continue;
+        const dx = zb.pos.x - P.pos.x, dz = zb.pos.z - P.pos.z, d2 = dx * dx + dz * dz;
+        if (d2 < 3.5 * 3.5 || d2 > 26 * 26 || Math.abs(zb.pos.y - P.pos.y) > 2.2) continue;
+        zb._ang = Math.atan2(dx, dz);
+        ringList.push(zb);
+      }
+      const n = ringList.length;
+      if (n >= 3) {
+        ringList.sort((a, b) => a._ang - b._ang);
+        const step = (Math.PI * 2) / n;
+        // turn the evenly spaced ring so it sits as close as it can to where they already are
+        let sx = 0, sz = 0;
+        for (let k = 0; k < n; k++) { const o = ringList[k]._ang - k * step; sx += Math.sin(o); sz += Math.cos(o); }
+        const base = Math.atan2(sx, sz);
+        for (let k = 0; k < n; k++) ringList[k].ringAng = base + k * step;
+      }
+      ZM.surrounding = n >= 3 ? n : 0;
+    }
 
     for (let idx = ZM.list.length - 1; idx >= 0; idx--) {
       const zb = ZM.list[idx];
@@ -806,9 +845,9 @@
         const inPlayerBeam = lightOn && ((-toPX * pFwd.x - toPZ * pFwd.z) > 0.85) && dist < 35;
         const stealthMul = (P.crouch > 0.5 && !lightOn) ? 0.50 : 1.0;
         const baseVis = (zb.type === 'screamer' || zb.role === 'spotter' ? 34 : zb.type === 'spitter' ? 30 : 24);
-        const visRange = (baseVis * lerp(0.68, 1.15, day) + (inPlayerBeam ? 13 : 0)) * stealthMul;
+        const visRange = (baseVis * lerp(0.68, 1.15, day) + (inPlayerBeam ? 13 : 0)) * stealthMul * (1 - coverK);
         const coneLimit = zb.state === 'dormant' ? 0.45 : zb.state === 'investigate' || zb.state === 'search' ? -0.05 : -0.18;
-        const inCone = (dist < 4.0) || (facingDot > coneLimit && dist < visRange) || inPlayerBeam;
+        const inCone = (dist < 4.0 * (1 - coverK * 0.6)) || (facingDot > coneLimit && dist < visRange) || inPlayerBeam;
         if (inCone) {
           zEye.set(zb.pos.x, zb.pos.y + (zb.perched ? -0.35 : zb.dims.H * 0.82), zb.pos.z);
           rayDir.set(P.pos.x - zEye.x, (P.pos.y + P.h * 0.72) - zEye.y, P.pos.z - zEye.z);
@@ -843,9 +882,9 @@
 
       // Gradual recognition & alert state machine (NO instant omniscient tracking from afar in darkness!)
       const loudDist = 9 + ((game && game.noise) || 0) * 38;
-      const sensedClose = dist < (P.crouch > 0.5 ? 2.2 : 4.2) && Math.abs(dy) < 2.2;
+      const sensedClose = dist < (P.crouch > 0.5 ? 2.2 : 4.2) * (1 - coverK * 0.5) && Math.abs(dy) < 2.2;
       if (zb.hasLos) {
-        const gainRate = dist < 11 ? 4.5 : (P.crouch > 0.5 && !lightOn ? 1.15 : 2.6);
+        const gainRate = (dist < 11 ? 4.5 : (P.crouch > 0.5 && !lightOn ? 1.15 : 2.6)) * (1 - coverK * 0.9);
         zb.suspicion = clamp(zb.suspicion + dt * gainRate, 0, 1);
         zb.lostLosT = 0;
       } else {
@@ -1121,8 +1160,18 @@
         if (!ok) steer.copy(toP).normalize();
         if (dist < 6 && Math.abs(dy) < 1.0) steer.lerp(tmp2.copy(toP).normalize(), 0.5).normalize();
 
-        // Utility AI Flanking Curve: circle around buildings/windows into player's blind spot!
-        if ((zb.intent === 'flank' || zb.role === 'flanker') && dist > 4.6 && dist < 24 && Math.abs(dy) < 2.2) {
+        // Round 6: take your place on the ring around the survivor, then close in from there
+        if (zb.ringAng != null && ringOpen && dist > 4.6 && dist < 24 && Math.abs(dy) < 2.2 && !upstairs && !W.buildingAt(zb.pos.x, zb.pos.z)) {
+          // walk around the survivor toward its place first, and only close in once it is nearly there
+          const cur = Math.atan2(zb.pos.x - P.pos.x, zb.pos.z - P.pos.z);
+          let err = zb.ringAng - cur; err = Math.atan2(Math.sin(err), Math.cos(err));
+          const k = clamp(Math.abs(err) / 0.6, 0, 1), sg = err >= 0 ? 1 : -1;
+          const inK = (1 - 0.8 * k) * clamp((dist - 3.5) / 3, 0.35, 1);
+          const nav = 0.3 * (1 - 0.7 * k);
+          steer.x = steer.x * nav + (toP.x / dist) * inK + Math.cos(cur) * sg * k * 1.15;
+          steer.z = steer.z * nav + (toP.z / dist) * inK - Math.sin(cur) * sg * k * 1.15;
+          steer.normalize();
+        } else if ((zb.intent === 'flank' || zb.role === 'flanker') && dist > 4.6 && dist < 24 && Math.abs(dy) < 2.2) {
           zb.flankShiftT -= dt;
           if (zb.flankShiftT <= 0) { zb.flankShiftT = 4.2 + Math.random() * 4; if (Math.random() < 0.35) zb.flankSide = -zb.flankSide; }
           const perpX = -toP.z / dist * zb.flankSide, perpZ = toP.x / dist * zb.flankSide;

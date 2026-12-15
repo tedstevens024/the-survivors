@@ -49,7 +49,7 @@
         x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch,
         hp: P.dead ? Math.round(P.maxHp * 0.75) : P.hp, maxHp: P.maxHp,
         stamina: P.stamina, hunger: P.hunger, thirst: P.thirst,
-        temp: P.temp, infect: P.infect || 0, bleed: P.bleed || 0, leg: !!P.leg,
+        temp: P.temp, infect: P.infect || 0, bleed: P.bleed || 0, leg: !!P.leg, arm: !!P.arm,
       },
       tree: JSON.parse(JSON.stringify(I.R.tree)),
       boonIds: (I.R.boons || []).map(b => b.id),
@@ -183,7 +183,7 @@
     P.hunger = sp.hunger != null ? sp.hunger : 80;
     P.thirst = sp.thirst != null ? sp.thirst : 80;
     P.temp = sp.temp != null ? sp.temp : 37.0;
-    P.infect = sp.infect || 0; P.bleed = sp.bleed || 0; P.leg = !!sp.leg;
+    P.infect = sp.infect || 0; P.bleed = sp.bleed || 0; P.leg = !!sp.leg; P.arm = !!sp.arm;
     P.dead = false; P.crouch = 0; P.lean = 0; P.slideT = 0; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0;
     I.resetWeaponTimers();
 
@@ -239,7 +239,7 @@
     P.pos.set(tx, ty, tz); P.vel.set(0, 0, 0);
     P.hp = Math.round(P.maxHp * 0.75); P.stamina = 100;
     P.hunger = Math.max(P.hunger, 70); P.thirst = Math.max(P.thirst, 70);
-    P.bleed = 0; P.leg = false; P.infect = 0; P.dead = false;
+    P.bleed = 0; P.leg = false; P.arm = false; P.infect = 0; P.dead = false;
     P.crouch = 0; P.slideT = 0; P.lastHurt = I.R.t || 0;
     G.hurtFlash = 0; G.lowHp = 0;
     G.state = 'play';

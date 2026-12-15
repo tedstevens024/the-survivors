@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-15)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). Overhauls 18 (zombie senses) and 19 (player body) were already in the game and were left as they are; a tougher version is the owner's choice. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15). Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -250,6 +250,14 @@ The owner played the game after step 16 and asked for 20 big engine and gameplay
   - **Lens Effects:** colour fringes toward the edges (more when hurt, after a blast and at speed) and a doubled, swimming image when badly hurt. The red damage edge stays on even with this off, because it tells you where hits come from.
 - Tests: `tests/round5.cjs` checks that impacts on every surface draw none of the game's shared random numbers, that a shot leaves a wound where the bullet hit, that it moves with the bone, that wounds are capped and stay on the corpse, that the three switches reach the shader, the presets, the motion blur shutter and matrices, and that menus blur the world and clear again. The layout fingerprint is unchanged, and a seeded Survival run plays exactly like round 4.
 - Not checked: how it looks in a real browser. Motion blur and depth of field add up to 14 texture reads per pixel where they are active.
+
+### Round 6: tougher zombie senses and injuries (2026-12-15, the owner chose "Make them tougher")
+
+- **Cover.** `World.coverAt(x, z)` says how well you are hidden: bushes (their spots are now recorded per chunk) hide you fully, tall grass patches partly. Grass cover follows the noise the grass is planted by, not the grass quality setting, so every preset plays the same. In cover, zombies see you from a shorter distance, take longer to make you out and sense you up close later. Crouching without a light counts about twice as much as standing. Shooting or other noise cancels the cover at once. **HIDDEN** shows in the status line when it is working.
+- **Packs surround you.** Every half second, when three or more zombies chase you in the open (not in or around buildings, not in a car), they are given evenly spread places on a ring around you in the order they already stand. Each one walks around you toward its place and only then closes in, so they come from several sides instead of one line. Spitters and screamers keep their own ranges. No random numbers are drawn for this.
+- **Hurt arm.** A zombie hit of 8 or more has a 15% chance to hurt an arm. Spread is 1.6 times wider (more when aiming down sights) and the aim trembles in a smooth, hand-like way. **HURT ARM** shows in the status line. A splint or a medkit fixes it, quick heal [X] reaches for them, and saves keep it (older saves load without it).
+- Tests: `tests/round6.cjs` checks bush and grass cover, that cover ignores the grass setting, that crouching hides you better and noise gives you away, that a zombie notices you about three times slower in cover, that a pack fans out around you in an open field, and the hurt arm's spread, tremble, HUD, save and load, splint and medkit. The world layout fingerprint is unchanged. Seeded runs no longer match round 5 move for move, because zombies now move and notice you differently.
+- Not checked: how it feels in a real browser. The ring may need tuning after playing (how wide it is, how soon they close in).
 
 ## Next, in order
 
