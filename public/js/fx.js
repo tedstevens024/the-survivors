@@ -202,6 +202,13 @@
     const dc = soft ? [0.35, 0.28, 0.2] : glass ? [0.75, 0.85, 0.92] : mat === 'wood' ? [0.46, 0.35, 0.22] : [0.55, 0.53, 0.5];
     for (let i = 0; i < (soft ? 7 : 5); i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 1.5 + R(0.9), vy: n.y * 1.5 + R(0.9) + 0.45, vz: n.z * 1.5 + R(0.9), life: 0.65 + frand() * 0.8, s0: 0.05, s1: 0.48 + frand() * 0.32, r: dc[0], g: dc[1], b: dc[2], a: 0.58, grav: soft ? 2 : 0.5, drag: 0.05 });
     for (let i = 0; i < 5; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 4.2 + R(2.2), vy: n.y * 4 + R(2) + 1.5, vz: n.z * 4.2 + R(2.2), life: 0.65, s0: 0.028, s1: 0.02, r: dc[0] * 0.6, g: dc[1] * 0.6, b: dc[2] * 0.6, grav: 12, ground: true });
+    // Overhaul 17: what each surface throws out. Wood splinters, a dust cloud that hangs off stone and concrete,
+    // a hot flash where metal is struck, clods out of soft ground, straw out of hay.
+    if (mat === 'wood') for (let i = 0; i < 7; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 3 + R(2.4), vy: n.y * 3 + R(2) + 1.4, vz: n.z * 3 + R(2.4), life: 0.8 + frand() * 0.6, s0: 0.026, s1: 0.02, r: 0.74, g: 0.58, b: 0.38, grav: 11, ground: true, vr: R(16) });
+    if (mat === 'stone' || mat === 'concrete' || mat === 'brick') for (let i = 0; i < 3; i++) emit(norm, { x: p.x + n.x * 0.1, y: p.y + n.y * 0.1, z: p.z + n.z * 0.1, vx: n.x * 0.7 + R(0.35), vy: n.y * 0.6 + 0.12 + R(0.12), vz: n.z * 0.7 + R(0.35), life: 1.8 + frand() * 1.2, s0: 0.12, s1: 0.85 + frand() * 0.4, r: 0.64, g: 0.62, b: 0.58, a: 0.32, grav: -0.04, drag: 0.09, fadeIn: 0.1 });
+    if (metal) emit(add, { x: p.x + n.x * 0.01, y: p.y + n.y * 0.01, z: p.z + n.z * 0.01, life: 0.1, s0: 0.11, s1: 0.03, r: 4.2, g: 2.4, b: 0.9 });
+    if (soft) for (let i = 0; i < 6; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 2 + R(1.4), vy: 1.8 + frand() * 1.8, vz: n.z * 2 + R(1.4), life: 0.9, s0: 0.035, s1: 0.03, r: mat === 'snow' ? 0.9 : 0.2, g: mat === 'snow' ? 0.92 : 0.15, b: mat === 'snow' ? 0.95 : 0.1, grav: 12, ground: true });
+    if (mat === 'hay') for (let i = 0; i < 8; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 1.6 + R(1.6), vy: 1 + frand() * 1.5, vz: n.z * 1.6 + R(1.6), life: 1.4, s0: 0.03, s1: 0.025, r: 0.82, g: 0.7, b: 0.38, grav: 3, drag: 0.12, ground: true, vr: R(8) });
     if (!exit && !soft) FX.decal(p, n, 'hole', glass ? 0.08 : 0.055 + (w && w.dmg > 100 ? 0.035 : 0));
   };
   FX.electricArc = (p0, p1) => {

@@ -1342,6 +1342,7 @@
     }
 
     ZM.updateRagdolls(dt);
+    updateWounds(P && P.pos);
     // Update detached flying 3D gibs (heads/limbs arcing with gravity & blood trails!)
     if (ZM.gibs && ZM.gibs.length) {
       for (let i = ZM.gibs.length - 1; i >= 0; i--) {
@@ -1382,6 +1383,47 @@
     ['lUA', B.lUA, B.lFA, 0.07, 'arm'], ['lFA', B.lFA, B.lH, 0.06, 'arm'], ['rUA', B.rUA, B.rFA, 0.07, 'arm'], ['rFA', B.rFA, B.rH, 0.06, 'arm'],
     ['lTh', B.lTh, B.lSh, 0.09, 'leg'], ['lSh', B.lSh, B.lF, 0.07, 'leg'], ['rTh', B.rTh, B.rSh, 0.09, 'leg'], ['rSh', B.rSh, B.rF, 0.07, 'leg'],
   ];
+  // Overhaul 17: wounds that stay where a zombie was shot. Each wound is kept in the space of the bone that
+  // was hit, so it moves with the limb, stays on the corpse and goes with a severed part. All wounds are drawn
+  // as one instanced mesh of small, wet, slightly raised marks, rebuilt each frame from the bones.
+  const WCAP = 600, WPER = 10;
+  const PART_BONE = {}; for (const c of CAPS) PART_BONE[c[0]] = c[1];
+  let woundMesh = null;
+  const _wm = new Z.M.Matrix4(), _wq = new Z.M.Quaternion(), _ws = new Z.M.Vector3(), _wz = new Z.M.Vector3(0, 0, 1), _wp = new Z.M.Vector3();
+  ZM.addWound = (zb, part, point, dir, size = 1) => {
+    const bi = PART_BONE[part]; if (bi == null || !zb.bones || !point || !dir) return;
+    const bone = zb.bones[bi];
+    zb.mesh.updateMatrixWorld(true);
+    const n = _wp.copy(dir).negate(); if (n.lengthSq() < 1e-8) return; n.normalize();
+    _wq.setFromUnitVectors(_wz, n);
+    const r = Math.min(0.06, 0.028 + 0.012 * size);
+    _wm.compose(_ws.copy(point).addScaledVector(n, -0.012), _wq, _wp.set(r, r, r * 0.38));
+    const local = new Z.M.Matrix4().copy(bone.matrixWorld).invert().multiply(_wm);
+    const list = zb.wounds || (zb.wounds = []);
+    if (list.length >= WPER) list.shift();
+    list.push({ bi, local });
+  };
+  function buildWounds() {
+    const geo = Z.Geo.sphere(1, 8, 6);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x3d0606, roughness: 0.22, metalness: 0.0 });
+    mat.name = 'zombieWound';
+    woundMesh = new Z.S.InstancedMesh(geo, mat, WCAP); woundMesh.count = 0; woundMesh.frustumCulled = false; woundMesh.userData.decor = true;
+    ZM.scene.add(woundMesh);
+  }
+  ZM.woundCount = () => (woundMesh ? woundMesh.count : 0);
+  function updateWounds(camPos) {
+    let n = 0;
+    const put = (zb, mesh) => {
+      if (!zb.wounds || !zb.wounds.length || !mesh || !mesh.visible || n >= WCAP) return;
+      if (camPos && mesh.position.distanceToSquared(camPos) > 70 * 70) return;
+      if (!woundMesh) buildWounds();
+      mesh.updateMatrixWorld(true);
+      for (const w of zb.wounds) { if (n >= WCAP) break; _wm.multiplyMatrices(zb.bones[w.bi].matrixWorld, w.local); woundMesh.setMatrixAt(n++, _wm); }
+    };
+    for (const zb of ZM.list) put(zb, zb.mesh);
+    for (const c of ZM.corpses) put(c.zb, c.mesh);
+    if (woundMesh) { woundMesh.count = n; if (n) woundMesh.instanceMatrix.needsUpdate = true; }
+  }
   const pa = new Z.M.Vector3(), pb = new Z.M.Vector3();
   function raySegDist(o, d, a, b, out) {
     // closest distance between ray o+t d and segment ab; returns [dist, t]

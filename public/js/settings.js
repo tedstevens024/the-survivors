@@ -69,6 +69,9 @@
       ssao: true,
       ssr: true,
       godRays: true,
+      motionBlur: true,
+      dof: true,
+      lensFx: true,
       bloom: true,
       fxaa: true,
       taa: true,
@@ -177,6 +180,9 @@
         if (u.uSsaoOn) u.uSsaoOn.value = d.ssao ? 1 : 0;
         if (u.uSsrOn) u.uSsrOn.value = d.ssr ? 1 : 0;
         if (u.uGodRaysOn) u.uGodRaysOn.value = d.godRays ? 1 : 0;
+        if (u.uMotionOn) u.uMotionOn.value = d.motionBlur ? 1 : 0;
+        if (u.uDofOn) u.uDofOn.value = d.dof ? 1 : 0;
+        if (u.uLensOn) u.uLensOn.value = d.lensFx ? 1 : 0;
       }
     }
     if (Z.Audio && Z.Audio.setVolume) {
@@ -188,10 +194,10 @@
 
   // Overhaul 5: one-click quality presets (Ultra: 4096 shadow maps and everything on)
   const PRESETS = {
-    low: { groundDetail: false, renderScale: 0.8, shadows: 'low', csm: false, pom: false, ssao: false, ssr: false, godRays: false, bloom: true, fxaa: true, taa: false, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
-    medium: { groundDetail: true, renderScale: 0.9, shadows: 'low', csm: true, pom: false, ssao: true, ssr: false, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
-    high: { groundDetail: true, renderScale: 1.0, shadows: 'high', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
-    ultra: { groundDetail: true, renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
+    low: { motionBlur: false, dof: false, lensFx: true, groundDetail: false, renderScale: 0.8, shadows: 'low', csm: false, pom: false, ssao: false, ssr: false, godRays: false, bloom: true, fxaa: true, taa: false, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
+    medium: { motionBlur: false, dof: true, lensFx: true, groundDetail: true, renderScale: 0.9, shadows: 'low', csm: true, pom: false, ssao: true, ssr: false, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
+    high: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'high', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
+    ultra: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
   };
   S.PRESETS = PRESETS;
   S.applyPreset = (name) => {
@@ -268,6 +274,9 @@
         ${toggleRow('physSky', 'Physically Based Sky & Height Fog', d.physSky, 'Real sky colours from scattering, lit clouds, mist in low ground')}
         ${toggleRow('autoExposure', 'Eye Adaptation', d.autoExposure, 'Exposure follows how bright the view is; colour fades in the dark')}
         ${toggleRow('godRays', 'Volumetric Sun God Rays', d.godRays, 'Crepuscular light shafts through trees & buildings')}
+        ${toggleRow('motionBlur', 'Motion Blur', d.motionBlur, 'Blur from turning and moving the camera (the gun stays sharp)')}
+        ${toggleRow('dof', 'Depth of Field', d.dof, 'Aiming focuses on the target and softens what is behind it; menus blur the world')}
+        ${toggleRow('lensFx', 'Lens Effects', d.lensFx, 'Colour fringes at the edges, and a blurred double image when badly hurt')}
         ${toggleRow('bloom', 'Anamorphic Cinema Bloom & Lens Dirt', d.bloom, 'Horizontal flares on headlights, fire & muzzle flashes')}
         ${toggleRow('fxaa', 'FXAA 3.11 Edge Anti-Aliasing', d.fxaa, 'Smooths polygon edges on weapons, foliage & architecture')}`;
     } else if (tab === 'audio') {

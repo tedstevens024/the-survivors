@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-15)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and round 1 of the overhaul (sky, fog, clouds, eye adaptation). Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). Overhauls 18 (zombie senses) and 19 (player body) were already in the game and were left as they are; a tougher version is the owner's choice. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -13,7 +13,7 @@ npm install
 npm test
 ```
 
-`npm test` takes about 4 to 5 minutes. First `tests/textures.cjs` checks that textures painted in background workers match the ones painted on the main thread. Then `tests/layout.cjs` checks that seed 11 still builds exactly the same world, in one go and in streaming slices (saves keep only the seed, so a changed layout would move old saves into a different world; `UPDATE_LAYOUT=1` rewrites the expected hash, only for a change meant to move things). Then `tests/save.cjs` saves a Survival run to a slot, loads it back and checks it matches, then respawns and saves and exits. Then `tests/smoke.cjs` boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
+`npm test` takes about 10 minutes. First `tests/textures.cjs` checks that textures painted in background workers match the ones painted on the main thread. Then `tests/layout.cjs` checks that seed 11 still builds exactly the same world, in one go and in streaming slices (saves keep only the seed, so a changed layout would move old saves into a different world; `UPDATE_LAYOUT=1` rewrites the expected hash, only for a change meant to move things). Then `tests/save.cjs` saves a Survival run to a slot, loads it back and checks it matches, then respawns and saves and exits. Then `tests/smoke.cjs` boots the real game headlessly in jsdom, with fake WebGL2, canvas, audio and worker, then plays Survival and Arcade. It fails on:
 
 - script errors
 - NaN camera or uniform data
@@ -238,6 +238,18 @@ The owner played the game after step 16 and asked for 20 big engine and gameplay
 - Sounds and effects now use their own random numbers. Before, a sound or a spark drew from the game's shared random numbers, so a corpse landing a little differently (a thud) changed what zombies decided next. With that fixed, a seeded Survival run of round 4 plays exactly like main on seeds 1 and 2.
 - Tests: `tests/round4.cjs` checks the pose blend on a fall, the gait rising smoothly, flinches by zone that settle, a real head hit, ragdolls that keep their shape and don't fold, spray patterns (range, the same per gun, different between guns, average size), the gun's spring settling, and litter (resting on the ground, landing flat, coming to rest, a blast, a bullet, a kick, no shared random numbers, the setting, unloading). The layout fingerprint is unchanged.
 - Not checked: how it looks and feels in a real browser. Overhaul 15 asked for hands through reloads; the reload hand animation was already there, so this round only adds the springs to it.
+
+### Round 5 (overhauls 17 to 20): impacts and wounds, zombie senses, player body, camera effects (done 2026-12-15)
+
+- **17. Impacts and wounds.** Bullets throw out what the surface is made of: splinters from wood, a dust cloud that hangs off stone and concrete, a hot flash where metal is struck (on top of the sparks), clods from dirt and grass, puffs from snow, straw from hay. Every shot that hits a zombie leaves a small wet wound where it hit. Wounds are kept in the space of the bone that was hit, so they move with the limb, stay on the corpse, and go with a severed part (up to 10 per zombie, all drawn as one instanced mesh, within 70 m).
+- **18. Zombie senses.** Already in the game before this round: sight cones that shrink in the dark and when you crouch without a light, a flashlight beam that gives you away, line-of-sight checks against walls, hearing with loudness and distance, memory of where you were last seen and searching there with a lead on your movement, and packs passing on where you are. Nothing was changed this round, because making them sharper (cover in grass and bushes hiding you, groups spreading out to surround you) would make the game noticeably harder. That is a choice for the owner.
+- **19. Player body.** Also already there: carried weight slowing you and stopping sprints, a broken leg that stops sprinting, bleeding, infection, and a heartbeat and heavy breathing when hurt or tired. Left as it is for the same reason: injured arms shaking your aim, or weight slowing you more, would change how the game plays.
+- **20. Camera effects, each with its own switch** (Settings, Graphics):
+  - **Motion Blur:** blur from the camera's own movement and turning. Each pixel is put back where the camera saw it in the last frame, using depth and the two view-projection matrices, and the colour is smeared along that path. The shutter is half of what the camera moves in 1/60 s at any frame rate, and the gun stays sharp. Off on the Low and Medium presets.
+  - **Depth of Field:** aiming focuses on what is under the sights; the view's edges and everything well behind the target soften. The world blurs behind menus (inventory, crafting, pause, game over).
+  - **Lens Effects:** colour fringes toward the edges (more when hurt, after a blast and at speed) and a doubled, swimming image when badly hurt. The red damage edge stays on even with this off, because it tells you where hits come from.
+- Tests: `tests/round5.cjs` checks that impacts on every surface draw none of the game's shared random numbers, that a shot leaves a wound where the bullet hit, that it moves with the bone, that wounds are capped and stay on the corpse, that the three switches reach the shader, the presets, the motion blur shutter and matrices, and that menus blur the world and clear again. The layout fingerprint is unchanged, and a seeded Survival run plays exactly like round 4.
+- Not checked: how it looks in a real browser. Motion blur and depth of field add up to 14 texture reads per pixel where they are active.
 
 ## Next, in order
 

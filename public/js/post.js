@@ -14,7 +14,7 @@
   }
   const rt = (w, h, depth, depthTex) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: !!depth, depthTexture: !!depthTex, stencilBuffer: false });
   const mat = (o) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, depthTest: false, depthWrite: false }, o));
-  const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis, uTaaOn; varying vec2 vUv;
+  const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis, uTaaOn; uniform mat4 uMbInvVP, uMbPrevVP; uniform float uMotionOn, uMbScale, uDofOn, uMenuBlur, uLensOn; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(269.5,183.3))) * 43758.5453); }
         float linDepth(float d){
@@ -69,7 +69,32 @@
             float lB = dot(rgbB, lumaW);
             col = (lB < lMin || lB > lMax) ? rgbA : rgbB;
           }
-          float ca = 0.0005 + uHurt * 0.0075 + uBlastWave * 0.012 + uSpeedK * 0.0032 + r2 * 0.0010;
+          // Overhaul 20: camera motion blur. Each pixel is put back where the camera saw it last frame
+          // (depth and the two view-projection matrices), and the colour is smeared along that path. Only
+          // the camera's own movement and turning blur; the gun (closer than 1.3 m) stays sharp.
+          if (uMotionOn > 0.5 && uMbScale > 0.0 && linD > 1.3) {
+            vec4 wp = uMbInvVP * vec4(uv * 2.0 - 1.0, min(rawD, 0.99995) * 2.0 - 1.0, 1.0); wp /= wp.w;
+            vec4 pp = uMbPrevVP * wp;
+            vec2 vel = (uv - (pp.xy / max(pp.w, 0.0001) * 0.5 + 0.5)) * uMbScale;
+            float vl = length(vel);
+            if (pp.w > 0.0 && vl > 0.0015) {
+              vel *= min(1.0, 0.035 / vl);
+              vec3 acc = col; float wsum = 1.0;
+              for (int i = 0; i < 6; i++) {
+                vec2 su = clamp(uv + vel * ((float(i) + h(gl_FragCoord.xy + uTime) ) / 6.0 - 0.5), vec2(0.002), vec2(0.998));
+                float w = step(1.3, linDepth(texture2D(tDepth, su).r));
+                acc += texture2D(tDiffuse, su).rgb * w; wsum += w;
+              }
+              col = acc / wsum;
+            }
+          }
+          // lens: colour fringes toward the edges (more when hurt, after a blast or at speed), and a doubled,
+          // swimming image when badly hurt. The lens switch turns these off; the red damage edge stays.
+          float ca = (0.0005 + uHurt * 0.0075 + uBlastWave * 0.012 + uSpeedK * 0.0032 + r2 * 0.0010 + uLow * 0.004) * uLensOn;
+          if (uLensOn > 0.5 && uLow > 0.05) {
+            vec2 go = vec2(sin(uTime * 1.3), cos(uTime * 0.9)) * (0.004 + 0.004 * uLow);
+            col = mix(col, texture2D(tDiffuse, uv + go).rgb, 0.3 * uLow);
+          }
           if (ca > 0.0012) {
             col.r = mix(col.r, texture2D(tDiffuse, uv + c * ca).r, 0.65);
             col.b = mix(col.b, texture2D(tDiffuse, uv - c * ca).b, 0.65);
@@ -126,16 +151,25 @@
           }
 
           // REAL ADS DEPTH-OF-FIELD (soft peripheral bokeh blur around razor-sharp sights when aiming!)
-          if (uAds > 0.08 && r2 > 0.025) {
-            float coc = uAds * smoothstep(0.025, 0.24, r2) * (linD < 1.3 ? 0.85 : 0.65);
-            vec2 o1 = uInvSize * (2.6 * coc);
-            vec3 dof = (
-              texture2D(tDiffuse, uv + vec2(o1.x, o1.y)).rgb +
-              texture2D(tDiffuse, uv + vec2(-o1.x, o1.y)).rgb +
-              texture2D(tDiffuse, uv + vec2(o1.x, -o1.y)).rgb +
-              texture2D(tDiffuse, uv + vec2(-o1.x, -o1.y)).rgb
-            ) * 0.25;
-            col = mix(col, dof, clamp(coc * 0.72, 0.0, 0.68));
+          // Overhaul 20: depth of field. Aiming focuses on whatever is under the sights: the edges of the view
+          // and everything well behind the target soften, the sights stay sharp. Menus blur the whole world.
+          float coc = 0.0;
+          if (uDofOn > 0.5) {
+            if (uAds > 0.08) {
+              float focus = linDepth(texture2D(tDepth, vec2(0.5)).r);
+              float behind = linD > 1.3 ? smoothstep(focus * 1.35 + 1.5, focus * 3.0 + 8.0, linD) : 0.0;
+              coc = uAds * max(smoothstep(0.025, 0.24, r2) * (linD < 1.3 ? 0.85 : 0.65), behind * 0.8);
+            }
+            coc = max(coc, uMenuBlur);
+          }
+          if (coc > 0.02) {
+            float rad = 2.6 * coc + uMenuBlur * 4.0;
+            vec3 dof = vec3(0.0); float a0 = h(gl_FragCoord.xy) * 6.2832;
+            for (int i = 0; i < 8; i++) {
+              float fi = float(i), a = a0 + fi * 2.39996, rr = sqrt((fi + 0.5) / 8.0) * rad;
+              dof += texture2D(tDiffuse, clamp(uv + vec2(cos(a), sin(a)) * uInvSize * rr, vec2(0.002), vec2(0.998))).rgb;
+            }
+            col = mix(col, dof * 0.125, clamp(coc * 0.85, 0.0, 0.85));
           } else {
             // Surface-only Contrast-Adaptive Sharpening (suppressed on FXAA edges so textures stay razor-crisp & silhouettes stay silky smooth!)
             vec3 blur4 = (rgbNW + rgbNE + rgbSW + rgbSE) * 0.25;
@@ -213,7 +247,7 @@
       this.cam = new Z.S.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.quad = new Z.S.Mesh(fullTri(), null); this.quad.frustumCulled = false;
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
-      this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
+      this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
       this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr; varying vec2 vUv;
         void main(){ vec4 c = texture2D(tIn, vUv); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = c * smoothstep(uThr, uThr + 0.01, l); }` });
       this.blurs = KERNELS.map(blurMat);
@@ -394,6 +428,16 @@
         this.copy.uniforms.tIn.value = cur.texture; r.autoClear = false; this.pass(this.copy, this.sceneRT);
         this._vpPrev.copy(this._vpCur); this._taaI ^= 1; this._taaReset = false;
       } else this._taaReset = true;
+      // camera motion blur: this frame's and last frame's view-projection (without the TAA nudge)
+      if (cam.projectionMatrix && this.grade.uniforms.uMbInvVP) {
+        const U = this.grade.uniforms, cur = this._mbCur || (this._mbCur = new Z.M.Matrix4());
+        cur.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+        U.uMbInvVP.value.copy(cur).invert();
+        if (!this._mbHave) { U.uMbPrevVP.value.copy(cur); this._mbHave = true; }
+        // shutter: half of what the camera moved in 1/60 s, whatever the frame rate
+        const fdt = this.frameDt > 0 ? this.frameDt : 1 / 60;
+        U.uMbScale.value = this.motionScale != null ? this.motionScale : 0.5 * Math.min(2, Math.max(0.25, (1 / 60) / fdt));
+      }
       if (this.autoExp) { r.autoClear = true; this.measure(); }
       r.autoClear = false;
       if (this.bloomOn) {
@@ -417,6 +461,7 @@
       if (this.grade.uniforms.uNear) this.grade.uniforms.uNear.value = this.camera.near || 0.08;
       if (this.grade.uniforms.uFar) this.grade.uniforms.uFar.value = this.camera.far || 650.0;
       r.autoClear = true; this.pass(this.grade, null);
+      if (this._mbCur) this.grade.uniforms.uMbPrevVP.value.copy(this._mbCur);
       r.autoClear = auto;
     }
   }

@@ -399,6 +399,7 @@
     const d = dmg * mul;
     Z.FX.blood(zh.point, dir, Math.min(2.6, d / 38), isCritSpot);
     Z.Audio.flesh(zh.point, isCritSpot);
+    if (zh.region !== 'weakpoint') Z.Zombies.addWound(zb, zh.part, zh.point, dir, Math.min(2, d / 50));
     if (!turret) { hitmarkT = 0.18; hitmarkKill = false; Z.Audio.hitmark(false, isCritSpot); if (!G.isSurvival()) G.addPoints(10); }
     // Destructible Juggernaut / Apex weak-point nodules shatter under concentrated fire!
     if (zh.region === 'weakpoint' && zh.wp && !zh.wp.broken) {
@@ -1617,6 +1618,10 @@
     if (gradePass.uniforms.uSpeedK) gradePass.uniforms.uSpeedK.value = G.speedK;
     if (gradePass.uniforms.uHurtDir) gradePass.uniforms.uHurtDir.value = G.hurtDir || 0;
     if (gradePass.uniforms.uAds) gradePass.uniforms.uAds.value = (vm && G.state === 'play') ? (vm.ads || 0) : 0;
+    // Overhaul 20: the world blurs behind menus (inventory, crafting, pause), and motion blur knows the frame time
+    G.menuBlur = damp(G.menuBlur || 0, G.state === 'menu' || G.state === 'over' ? 1 : 0, 9, dt);
+    if (gradePass.uniforms.uMenuBlur) gradePass.uniforms.uMenuBlur.value = G.menuBlur > 0.01 ? G.menuBlur : 0;
+    if (post) post.frameDt = dt;
     if (gradePass.uniforms.uWetness) gradePass.uniforms.uWetness.value = renderer._wetness || 0;
     if (gradePass.uniforms.uNearWater && W.riverInfo) {
       const rvp = W.riverInfo(cp.x, cp.z);
