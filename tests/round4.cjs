@@ -61,9 +61,12 @@ const fin = (...a) => a.every(Number.isFinite);
   console.log('\nragdolls:');
   const rd = ZM.kill(zb, new Z.M.Vector3(0, 1, 4), zb.pos.clone().setY(zb.pos.y + 1));
   const h0 = rd.pts[2].p.distanceTo(rd.pts[11].p);
+  // shape = every joint's place relative to the pelvis; with no muscle tone the body drifts ~0.21 m from its pose in
+  // 6 frames, with it ~0.13 m. (Head to one foot alone depends on whether that foot was planted when the shot landed.)
+  const pose0 = rd.pts.map(q => q.p.clone().sub(rd.pts[0].p));
   await H.frames(6, undefined, keep);
-  const h1 = rd.pts[2].p.distanceTo(rd.pts[11].p);
-  ok(h1 > h0 * 0.8, `the body keeps its shape for a moment after death (head to foot ${h0.toFixed(2)} m, then ${h1.toFixed(2)} m)`);
+  const drift = Math.sqrt(rd.pts.reduce((s, q, i) => s + q.p.clone().sub(rd.pts[0].p).sub(pose0[i]).lengthSq(), 0) / rd.pts.length);
+  ok(drift < 0.17, `the body keeps its shape for a moment after death (joints drift ${drift.toFixed(2)} m from the death pose; limp would be about 0.21 m)`);
   await H.frames(240, undefined, keep);
   const minHF = Math.min(rd.pts[2].p.distanceTo(rd.pts[11].p), rd.pts[2].p.distanceTo(rd.pts[14].p));
   ok(rd.pts.every(q => fin(q.p.x, q.p.y, q.p.z)) && minHF > h0 * 0.5, `it ends up lying, not folded in half (head to nearest foot ${minHF.toFixed(2)} m)`);
