@@ -86,9 +86,30 @@
     return { g, mesh: built.mesh, bones: built.bones, dims: built.dims, riflePivot };
   }
 
-  function animateNPC(npc, dt, moveSpd, aiming, crouching) {
+  // people in deep water: chest deep they swim, head up, with the rifle slung
+  const NSWIM = { h: 1.78, swimAt: 1.35, float: 1.3, swimK: 0.45, wadeK: 0.55, size: 0.6, near: false, speed: 0 };
+  function swimNPC(npc, dt, moveSpd, b, d, B) {
+    npc.phase += dt * (1.6 + clamp(moveSpd / 2, 0, 1) * 1.8);
+    const p = npc.phase, sw = Math.sin(p), cw = Math.cos(p);
+    b[B.root].position.y = d.legLen - 0.05 + Math.sin(p * 2) * 0.03;
+    b[B.root].rotation.set(0.95, 0, 0);
+    b[B.spine].rotation.set(0.05, 0, 0); b[B.chest].rotation.set(0, 0, 0);
+    b[B.neck].rotation.set(-0.75, 0, 0); b[B.head].rotation.set(-0.35, 0, 0);
+    // breaststroke: arms sweep out and back together, then glide forward
+    const pull = Math.max(0, sw);
+    b[B.lUA].rotation.set(-2.2 + pull * 1.1, 0, 0.3 + pull * 0.9); b[B.rUA].rotation.set(-2.2 + pull * 1.1, 0, -0.3 - pull * 0.9);
+    b[B.lFA].rotation.set(-0.3 - pull * 0.8, 0, 0); b[B.rFA].rotation.set(-0.3 - pull * 0.8, 0, 0);
+    b[B.lH].rotation.set(0, 0, 0); b[B.rH].rotation.set(0, 0, 0);
+    const kick = Math.max(0, -cw);
+    b[B.lTh].rotation.set(-0.2 - kick * 0.6, 0, 0.15 + kick * 0.3); b[B.rTh].rotation.set(-0.2 - kick * 0.6, 0, -0.15 - kick * 0.3);
+    b[B.lSh].rotation.set(0.3 + kick * 1.1, 0, 0); b[B.rSh].rotation.set(0.3 + kick * 1.1, 0, 0);
+    b[B.lF].rotation.set(0.5, 0, 0); b[B.rF].rotation.set(0.5, 0, 0);
+  }
+  function animateNPC(npc, dt, moveSpd, aiming, crouching, swimming) {
     const b = npc.bones, d = npc.dims, B = Z.Zombies.B;
     if (!b || !B) return;
+    if (npc.riflePivot) npc.riflePivot.visible = !swimming;
+    if (swimming) { swimNPC(npc, dt, moveSpd, b, d, B); return; }
     npc.crouchBlend = damp(npc.crouchBlend || 0, crouching ? 1 : 0, 9, dt);
     npc.recoil = Math.max(0, (npc.recoil || 0) - dt * 6.5);
     npc.phase += dt * (moveSpd * 2.9 + 1.4);
@@ -597,6 +618,7 @@
       u.lastTargetKind = tgt ? tgt.kind : null;
 
       let moveSpd = 0;
+      const px = u.pos.x, pz = u.pos.z;
       if (u.recruited) {
         // Companion Follow / Guard movement
         const goalX = u.order === 'guard' ? u.guardX : P.pos.x - Math.sin(P.yaw + 0.6) * 3.8;
@@ -636,9 +658,23 @@
         }
       }
 
+      // ---- WATER: wading slows them, deep water makes them swim; only companions following you go in deep,
+      // everyone else stops at the bank rather than wade in past their chest
+      const mdx = u.pos.x - px, mdz = u.pos.z - pz, md = Math.hypot(mdx, mdz);
+      if (md > 1e-5 && md < 3 && Z.Water) {
+        const k = u.wet ? u.wet.k : 1;
+        u.pos.x = px + mdx * k; u.pos.z = pz + mdz * k; moveSpd *= k;
+        if (!u.recruited && !(u.wet && u.wet.swim)) {
+          const dNew = Z.Water.depthAt(u.pos.x, u.pos.z);
+          // never step deeper than chest deep; already that deep, they may still walk back out
+          if (dNew > NSWIM.swimAt - 0.2 && dNew > Z.Water.depthAt(px, pz) + 1e-4) { u.pos.x = px; u.pos.z = pz; moveSpd = 0; }
+        }
+      }
+      const swimming = !!(u.wet && u.wet.swim);
+
       // ---- WEAPON FIRE + NEMESIS TRAITS + GLOBAL HEAT/NOISE ATTRACTION ----
       const maxRange = hasSharp ? 56 : 42;
-      if (tgt && u.fireCd <= 0 && tgt.dist < maxRange) {
+      if (tgt && !swimming && u.fireCd <= 0 && tgt.dist < maxRange) {
         const isBurst = u.faction === 'raiders' || u.faction === 'militia' || hasSuppress;
         const cdScale = hasSuppress ? 0.72 : 1.0;
         u.fireCd = ((isBurst && u.burstLeft > 0) ? 0.14 : (u.recruited ? u.fireRate : (1.05 + Math.random() * 0.85))) * cdScale;
@@ -686,10 +722,12 @@
       }
 
       W.pushOut(u.pos, 0.36, u.pos.y, 1.5);
-      u.pos.y = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
+      const gyN = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
+      if (Z.Water) { NSWIM.near = dP < 30; NSWIM.speed = moveSpd; Z.Water.creature(u, W.heightAt(u.pos.x, u.pos.z), dt, NSWIM); }
+      if (!(u.wet && u.wet.swim)) u.pos.y = gyN;
       u.mesh.position.copy(u.pos);
       u.mesh.rotation.y = u.yaw;
-      animateNPC(u, dt, moveSpd, !!(tgt || u.warnT > 0), u.crouchT > 0);
+      animateNPC(u, dt, moveSpd, !!(tgt || u.warnT > 0) && !(u.wet && u.wet.swim), u.crouchT > 0, u.wet && u.wet.swim);
     }
   };
 

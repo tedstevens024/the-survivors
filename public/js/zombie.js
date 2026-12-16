@@ -405,6 +405,8 @@
     const t = TYPES[type] || TYPES.walker;
     const z0 = ZM.instance(type, seed);
     const role = opts.role || assignRole(type);
+    // roaming and sleeping zombies start on dry land (or in shallows), never floating mid-lake
+    if (opts.wander && !opts.rise && Z.Water && Z.Water.dryNear) { const d = Z.Water.dryNear(x, z, 0.9, 24); if (d) { x = d.x; z = d.z; } }
     const bldg = W && W.buildingAt ? W.buildingAt(x, z) : null;
     const perched = type === 'stalker' && (!!opts.perch || !!bldg) && !opts.rise;
     const dormant = perched || (!!opts.wander && !opts.rise && (type === 'walker' || type === 'stalker') && Math.random() < 0.28);
@@ -463,9 +465,26 @@
   // fraction of a second instead of snapping, the gait slides smoothly between shamble and run with speed,
   // bodies lean into turns, and (overhaul 14) every hit kicks the struck body part with a spring that settles.
   const NB = 18;
+  // a roaming zombie turns away from deep water ahead (one chasing you still wades and flounders in after you)
+  function avoidDeep(zb) {
+    const WT = Z.Water; if (!WT) return;
+    if ((zb._deepT = (zb._deepT || 0) - 1) > 0) return; // look every few frames
+    zb._deepT = 6;
+    const ax = zb.pos.x + Math.cos(zb.wanderDir) * 3, az = zb.pos.z + Math.sin(zb.wanderDir) * 3;
+    if (!WT.deeper(ax, az, 0.9)) return;
+    // try turning either way, then back the way it came
+    for (const turn of [1.2, -1.2, 2.4, -2.4, Math.PI]) {
+      const d = zb.wanderDir + turn * (zb.flankSide || 1);
+      if (!WT.deeper(zb.pos.x + Math.cos(d) * 3, zb.pos.z + Math.sin(d) * 3, 0.9)) { zb.wanderDir = d; zb.wanderT = Math.max(zb.wanderT, 2); return; }
+    }
+  }
+  // how zombies take to deep water: chest deep they lose their footing and flounder along with their heads out
+  const ZSWIM = { h: 1.75, swimAt: 1.3, float: 1.2, swimK: 0.32, wadeK: 0.55, size: 0.7, near: false };
+  const ZSWIM_HEAVY = { h: 2.2, swimAt: 1.7, float: 1.55, swimK: 0.22, wadeK: 0.45, size: 1.1, near: false };
   function animate(zb, dt, moveAmt, t) {
     const b = zb.bones;
-    const mode = zb.knockdownT > 0 ? 1 : zb.getupT > 0 ? 2 : zb.perched ? 3 : zb.climbing ? 4 : zb.state === 'dormant' ? 5 : zb.spec.legless ? 6 : 0;
+    const swim = zb.wet && zb.wet.swim;
+    const mode = zb.knockdownT > 0 ? 1 : zb.getupT > 0 ? 2 : swim ? 7 : zb.perched ? 3 : zb.climbing ? 4 : zb.state === 'dormant' ? 5 : zb.spec.legless ? 6 : 0;
     if (zb.poseMode !== undefined && mode !== zb.poseMode) {
       const sn = zb.poseSnap || (zb.poseSnap = new Float32Array(NB * 3 + 1));
       for (let i = 0; i < NB; i++) { const r = b[i].rotation; sn[i * 3] = r.x; sn[i * 3 + 1] = r.y; sn[i * 3 + 2] = r.z; }
@@ -477,7 +496,7 @@
     const yr = zb._lastYaw == null ? 0 : angDiff(zb._lastYaw, zb.yaw) / Math.max(dt, 1e-3);
     zb._lastYaw = zb.yaw;
     zb.turnK = (zb.turnK || 0) + (clamp(yr, -4, 4) - (zb.turnK || 0)) * Math.min(1, dt * 6);
-    animatePose(zb, dt, moveAmt, t);
+    if (mode === 7) swimPose(zb, dt, moveAmt, t); else animatePose(zb, dt, moveAmt, t);
     if (zb.blendT > 0) {
       zb.blendT = Math.max(0, zb.blendT - dt);
       const u = 1 - zb.blendT / zb.blendDur, k = u * u * (3 - 2 * u), sn = zb.poseSnap;
@@ -488,6 +507,23 @@
       b[0].position.y = sn[NB * 3] + (b[0].position.y - sn[NB * 3]) * k;
     }
     if (zb.fl) applyFlinch(zb, dt);
+  }
+  // floundering in deep water: tipped forward, clawing at the surface with alternating arms, legs kicking slowly
+  function swimPose(zb, dt, moveAmt, t) {
+    const b = zb.bones, s = zb.spec;
+    zb.phase += dt * (2.6 + clamp(moveAmt, 0, 1) * 2.4) * (zb.base.heavy ? 0.7 : 1);
+    const p = zb.phase, sw = Math.sin(p), cw = Math.cos(p), bob = Math.sin(t * 2.3 + zb.seed) * 0.04;
+    b[B.root].position.y = zb.dims ? zb.dims.legLen - 0.05 + bob : 0.9;
+    E(b[B.root], 0.75 + sw * 0.05, sw * 0.12, 0);
+    E(b[B.spine], 0.1, 0, sw * 0.08); E(b[B.chest], 0.05, -sw * 0.1, 0);
+    E(b[B.neck], -0.62, 0, 0); E(b[B.head], -0.35 + Math.sin(t * 5 + zb.seed) * 0.06, Math.sin(t * 1.7 + zb.seed) * 0.3, 0);
+    E(b[B.jaw], 0.25 + Math.max(0, Math.sin(t * 3 + zb.seed)) * 0.3, 0, 0);
+    // arms reach out and drag back through the water in turn
+    if (!s.missingL) { E(b[B.lUA], -1.6 - sw * 0.9, 0.2, 0.35 + cw * 0.25); E(b[B.lFA], -0.4 - Math.max(0, cw) * 0.7, 0, 0); E(b[B.lH], 0.2, 0, 0); }
+    if (!s.missingR) { E(b[B.rUA], -1.6 + sw * 0.9, -0.2, -0.35 + cw * 0.25); E(b[B.rFA], -0.4 - Math.max(0, -cw) * 0.7, 0, 0); E(b[B.rH], 0.2, 0, 0); }
+    E(b[B.lTh], -0.35 + Math.sin(p * 1.4) * 0.35, 0, 0.12); E(b[B.rTh], -0.35 - Math.sin(p * 1.4) * 0.35, 0, -0.12);
+    E(b[B.lSh], 0.5 + Math.max(0, Math.cos(p * 1.4)) * 0.4, 0, 0); E(b[B.rSh], 0.5 + Math.max(0, -Math.cos(p * 1.4)) * 0.4, 0, 0);
+    E(b[B.lF], 0.4, 0, 0); E(b[B.rF], 0.4, 0, 0);
   }
   // hit reactions: six springy zones (torso, head, arms, legs), each bent away from where the shot came from
   const FK = 150, FC = 13;
@@ -1102,6 +1138,7 @@
         speed *= 1.40;
         steer.copy(zb.evadeDir).addScaledVector(tmp2.copy(toP).normalize(), 0.45).normalize();
       } else if (zb.state === 'wander') {
+        avoidDeep(zb);
         steer.set(Math.cos(zb.wanderDir), 0, Math.sin(zb.wanderDir));
         speed *= 0.42;
       } else if (zb.state === 'investigate') {
@@ -1112,6 +1149,7 @@
         speed *= 0.24;
         zb.wanderT -= dt;
         if (zb.wanderT <= 0) { zb.wanderT = 1.4 + Math.random() * 1.4; zb.wanderDir += (Math.random() - 0.5) * 2.8; }
+        avoidDeep(zb);
         steer.set(Math.cos(zb.wanderDir), 0, Math.sin(zb.wanderDir));
       } else if (zb.intent === 'siege_weak' && zb.weakTarget && zb.weakTarget.hp > 0) {
         steer.set(zb.weakTarget.x - zb.pos.x, 0, zb.weakTarget.z - zb.pos.z);
@@ -1285,7 +1323,8 @@
       const moving = zb.attackT > 0 ? 0.15 : zb.stumbleT > 0 ? 0.55 : 1;
       if (steer.lengthSq() > 1e-6) steer.normalize();
       // Round 9: wading through the river slows them (knee deep a little, chest deep to under half speed)
-      const wadeK = zb.wDep > 0.15 ? 1 - 0.55 * clamp((zb.wDep - 0.15) / 1.05, 0, 1) : 1;
+      // and in deep water they flounder along at a crawl, head and shoulders out
+      const wadeK = zb.wet ? zb.wet.k : 1;
       const v = speed * moving * (1 - zb.stagger * 0.8) * wadeK;
       zb.vel.x = damp(zb.vel.x, steer.x * v, 8, dt); zb.vel.z = damp(zb.vel.z, steer.z * v, 8, dt);
       const zRad = zb.base.heavy ? 0.5 : 0.32;
@@ -1295,16 +1334,19 @@
         zb.pos.x += zmx / zSub; zb.pos.z += zmz / zSub;
         W.pushOut(zb.pos, zRad, zb.pos.y, 1.6);
       }
-      if (!zb.climbing) {
+      if (!zb.climbing && !(zb.wet && zb.wet.swim)) {
         const gy = W.groundAt(zb.pos.x, zb.pos.z, zb.pos.y);
         if (gy < zb.pos.y - 0.05) { zb.vy = (zb.vy || 0) - 20 * dt; zb.pos.y = Math.max(gy, zb.pos.y + zb.vy * dt); }
         else { zb.vy = 0; zb.pos.y = damp(zb.pos.y, gy, 18, dt); }
       }
       // how deep the water is where it stands, and rings on the surface as it pushes through (only close by,
       // so the few ripple slots go to what you can see)
-      { const wyz = dist < 70 && W.waterAt ? W.waterAt(zb.pos.x, zb.pos.z) : null;
-        zb.wDep = wyz != null ? Math.max(0, wyz - zb.pos.y) : 0;
-        if (zb.wDep > 0.1 && dist < 30 && Z.Water && (zb.ripT = (zb.ripT || 0) - dt) <= 0 && Math.hypot(zb.vel.x, zb.vel.z) > 0.5) { zb.ripT = 0.7; Z.Water.ripple(zb.pos.x, zb.pos.z, clamp(zb.wDep, 0.2, 0.6)); } }
+      if (Z.Water && !zb.climbing) {
+        const o = zb.base.heavy ? ZSWIM_HEAVY : ZSWIM; o.near = dist < 30;
+        const wet = Z.Water.creature(zb, W.heightAt(zb.pos.x, zb.pos.z), dt, o);
+        zb.wDep = wet.dep;
+        if (wet.swim) zb.vy = 0;
+      }
 
       // Layer 1: Staggered Terrain-Conforming Foot IK (every ~65ms with smooth damping) + Momentum Stumble!
       zb.ikT = (zb.ikT || 0) - dt;

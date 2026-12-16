@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-16)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Round 9b fixed the silent crash (graphics memory leaking while travelling) and added a crash log. Next: water for every creature, the desktop app with ready-to-play downloads, then rounds 10, 10b (one AI for every creature, faction camps), 11 to 14. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Round 9b fixed the silent crash (graphics memory leaking while travelling) and added a crash log. Round 9c made water reach every creature, and the desktop app (Electron) now builds ready-to-play Windows downloads on GitHub Releases. Next: rounds 10, 10b (one AI for every creature, faction camps), 11 to 14. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -303,6 +303,14 @@ Cause: only the 5 x 5 chunks around you (about 100 m) exist, so the fog was made
 - `npm run desktop` runs it, `npm run dist:win` builds a portable .exe and a .zip into `release/`.
 - `.github/workflows/desktop.yml`: on every push to main, GitHub builds the Windows app and publishes a release (v1.0.N) with both files; the newest is marked Latest and only the 5 newest are kept. The repository is public, so anyone can download these.
 - Self-test: `SURVIVORS_SELFTEST=<seconds> npm run desktop` (with `xvfb-run` on Linux) plays a Survival run in real Chromium, hops 160 m every 10 s, and reports GL errors, lost context, memory and graphics use; `SURVIVORS_SHOT=<folder>` saves screenshots. Its first run found a real engine bug the headless tests couldn't: the distant trees and houses were never drawn in a browser (their colour buffers were sized for 0 instances, so Chromium dropped each draw). Fixed in `scene.js`, and the renderer now never draws more instances than its buffers hold.
+
+### Round 9c: water for every creature (owner, 2026-12-16: "the animals and zombies and npcs ... right now they act like it doesnt even exist")
+
+- `water.js`: `Z.Water.creature(o, ground, dt, opts)` is one shared rule for anything that walks: it slows the creature by how deep it stands (`o.wet.k`), floats it with its head out once it is out of its depth (`o.wet.swim`, with a little hysteresis so it doesn't flicker), splashes when it runs in and leaves ripples as it moves. `depthAt`, `deeper`, `shoreYaw` (the way to the nearest shallows) and `dryNear` (a dry spot to spawn on) help creatures decide.
+- Zombies wade, then flounder along swimming (their own pose: tipped forward, clawing, kicking); wanderers turn away from deep water; roaming and sleeping zombies never spawn mid-river. Chasing zombies still follow you in.
+- People wade slower and swim breaststroke with the rifle slung (no shooting while swimming). Strangers stop at chest depth; companions follow you in.
+- Animals: rabbits never go in; deer, boar, wolves and bears keep out of deep water while grazing or prowling but swim across when fleeing or chasing, with paddling legs. Ravens fly over.
+- `tests/round9c.cjs` checks all of it.
 
 ### Round 10b: one AI for every creature (owner, 2026-12-16, with a written spec)
 

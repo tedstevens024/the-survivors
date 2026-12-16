@@ -8,7 +8,7 @@
 (() => {
   'use strict';
   const Z = window.Z;
-  const { clamp, damp, lc } = Z;
+  const { clamp, damp, lc, angDiff } = Z;
   const POIs = (Z.POIs = {
     list: [],
     terminals: [],
@@ -590,7 +590,7 @@
       wildSpawnT = 8 + Math.random() * 6;
       const ang = Math.random() * 6.28, d = 26 + Math.random() * 28;
       const sx = P.pos.x + Math.cos(ang) * d, sz = P.pos.z + Math.sin(ang) * d;
-      if (!W.riverInfo || !W.riverInfo(sx, sz).inWater) {
+      if ((!W.riverInfo || !W.riverInfo(sx, sz).inWater) && !(Z.Water && Z.Water.deeper(sx, sz, 0.05))) {
         const r = Math.random();
         const sp = r < 0.28 ? 'deer' : r < 0.44 ? 'rabbit' : r < 0.56 ? 'boar'
           : r < 0.68 ? 'wolf' : r < 0.74 ? 'bear'
@@ -697,6 +697,39 @@
         }
       }
 
+      if (role !== 'flyer' && Z.Water) {
+        // Water: rabbits never go in; the rest keep out of deep water while grazing or prowling,
+        // but deer, boar, wolves and bears swim across when fleeing or chasing.
+        const hurry = a.state === 'flee' || a.state === 'attack';
+        const avoid = a.kind === 'rabbit' ? 0.08 : hurry ? null : a.def.h * 0.6;
+        if (avoid != null) {
+          // look ahead every few frames; a turn it finds holds for half a second on top of whatever
+          // heading the animal wants (fleeing resets its heading every frame)
+          if ((a.wChk = (a.wChk || 0) + 1) % 4 === 0) {
+            const Wt = Z.Water, here = Wt.depthAt(a.pos.x, a.pos.z), ahead = 1.2 + spd * 0.45;
+            const wet = (yw) => Wt.deeper(a.pos.x + Math.sin(yw) * ahead, a.pos.z + Math.cos(yw) * ahead, Math.max(avoid, here + 0.02));
+            a.wOff = 0;
+            if (here > avoid) {
+              // already out of its depth with no reason to be there: head for the nearest shallows
+              a.wOff = angDiff(a.yaw, Wt.shoreYaw(a.pos.x, a.pos.z, 6)); a.wOffT = 0.5;
+            } else if (wet(a.yaw)) {
+              const side = (a.wSide = a.wSide || (Math.random() < 0.5 ? 1 : -1));
+              a.wOff = Math.PI;
+              for (const off of [0.8, 1.6, 2.4]) {
+                if (!wet(a.yaw + off * side)) { a.wOff = off * side; break; }
+                if (!wet(a.yaw - off * side)) { a.wOff = -off * side; break; }
+              }
+              a.wOffT = 0.5;
+            } else if (Math.random() < 0.05) a.wSide = 0;
+          }
+          if ((a.wOffT = (a.wOffT || 0) - dt) > 0 && a.wOff) {
+            a.yaw += a.wOff;
+            // a grazer or prowler keeps its new heading; a fleeing animal gets its heading back next frame
+            if (a.state !== 'flee' && a.state !== 'attack') { a.wOff = 0; a.timer = Math.max(a.timer, 1.5); }
+          }
+        }
+        spd *= a.wet ? a.wet.k : 1;
+      }
       a.pos.x += Math.sin(a.yaw) * spd * dt;
       a.pos.z += Math.cos(a.yaw) * spd * dt;
       if (role === 'flyer') {
@@ -711,10 +744,14 @@
         if (a.wings && a.wings.length >= 2) { a.wings[0].rotation.z = flap; a.wings[1].rotation.z = -flap; }
       } else {
         W.pushOut(a.pos, a.def.rad * 0.8, a.pos.y, 1.0);
-        a.pos.y = W.heightAt(a.pos.x, a.pos.z);
-        a.mesh.position.copy(a.pos); a.mesh.rotation.set(0, a.yaw, 0);
-        a.phase += dt * spd * (a.kind === 'rabbit' ? 4.2 : 2.8);
-        const sw = Math.sin(a.phase) * clamp(spd / 4, 0.2, 0.88);
+        const gy = W.heightAt(a.pos.x, a.pos.z), hh = a.def.h;
+        const wet = Z.Water ? Z.Water.creature(a, gy, dt, { h: hh, swimAt: hh * 0.85, float: hh * 0.62, swimK: a.kind === 'rabbit' ? 0.3 : 0.42, wadeK: 0.5, size: a.def.rad, near: distP < 30, speed: spd }) : null;
+        const swim = !!(wet && wet.swim);
+        if (!swim) a.pos.y = gy;
+        a.mesh.position.copy(a.pos); a.mesh.rotation.set(swim ? -0.12 : 0, a.yaw, 0);
+        // paddling legs churn faster and shorter than a walk
+        a.phase += dt * (swim ? 9 : spd * (a.kind === 'rabbit' ? 4.2 : 2.8));
+        const sw = Math.sin(a.phase) * (swim ? 0.55 : clamp(spd / 4, 0.2, 0.88));
         if (a.legs.length >= 4) {
           a.legs[0].rotation.x = sw; a.legs[1].rotation.x = -sw; a.legs[2].rotation.x = -sw; a.legs[3].rotation.x = sw;
         }
