@@ -440,6 +440,13 @@ uniform int uAtmoOn;
 uniform int uSoftShadows;
 uniform float uNoiseFrame, uShadowDepthRange, uShadowWorldSize;
 uniform float uFogBaseY, uMist;
+// Round 8: the haze fades things toward the sky's own colour at the horizon in that direction
+uniform vec3 uSkySun, uSkyNight, uSkyHaze;
+uniform vec2 uSkyCB;     // cloud cover, blood moon
+uniform float uFarEnd;   // camera far plane: everything has melted into the horizon by here
+uniform vec4 uFarHole;   // distant land only: (centre chunk x, z, chunk size, on); with uFarMask, the 5 x 5 chunks drawn up close
+uniform int uFarMask;    // bit (row * 5 + col) set where that loaded chunk is drawn, so the distant land leaves a hole there
+//@ATMO
 uniform vec2 uCloudOff;
 uniform vec3 uSunTint;
 
@@ -594,6 +601,10 @@ vec3 aces(vec3 x) {
 }
 
 void main() {
+  if (uFarHole.w > 0.5) {
+    vec2 fq = floor((vWorldPos.xz - uFarHole.xy) / uFarHole.z + 2.5);
+    if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x < 5.0 && fq.y < 5.0 && ((uFarMask >> (int(fq.y) * 5 + int(fq.x))) & 1) != 0) discard;
+  }
   vec2 uv = vUv;
   float camDist0 = length(uCameraPos - vWorldPos);
   bool foliage = uGrassWind == 1 || uGrassWind == 2;
@@ -879,31 +890,33 @@ void main() {
   if (uUseFog == 1 && uFogDensity > 0.0) {
     vec3 toCam = vWorldPos - uCameraPos;
     float d = length(toCam);
-    float relH = clamp((vWorldPos.y - uCameraPos.y + 3.0) * 0.055, -0.35, 1.25);
-    float heightFactor = exp(-max(0.0, relH) * 0.65);
-    float effDens = uFogDensity * mix(0.76, 1.22, heightFactor);
-    float f = 1.0 - exp(-effDens * effDens * d * d);
     vec3 fogCol = uFogColor;
-    vec3 f3 = vec3(f);
+    vec3 f3;
     if (uAtmoOn == 1) {
-      // Overhaul 2: height fog and aerial perspective. Fog sits in hollows (thicker below the ground
-      // under you, thinner up hills), morning mist pools there, and the air takes out blue light
-      // a little faster than red, so far hills fade blue and the near air stays clear.
+      // Round 8: haze instead of a wall. The air takes a share of the view per metre (about a fifth at 100 m on a
+      // clear day, far more in fog), so far land fades gradually, and it fades toward the sky's own colour at the
+      // horizon in that direction (the same sky model the dome uses), so hills melt into the sky behind them and
+      // nothing turns brighter than the sky. Haze still pools in hollows and in dawn mist (overhaul 2), and the air
+      // takes out blue a little faster than red. By the far plane everything has become horizon.
+      vec3 vd = toCam / max(d, 1e-3);
+      vec3 p = atmoSky(vec3(vd.x, max(vd.y, 0.0), vd.z), uSkySun) * mix(vec3(1.0), uSkyHaze, 0.5);
+      float pl = dot(p, vec3(0.2126, 0.7152, 0.0722));
+      fogCol = uSkyNight + mix(p, vec3(pl) * 0.62, uSkyCB.x * 0.62) * (1.0 - uSkyCB.y * 0.9);
       float yMid = 0.5 * (vWorldPos.y + uCameraPos.y) - uFogBaseY;
       float hK = exp(-clamp(yMid, -8.0, 60.0) / 12.0);
-      float aDens = uFogDensity * clamp(mix(0.7, 1.05, min(hK, 1.5)) * (1.0 + uMist * min(hK, 1.6)), 0.55, 2.0);
-      vec3 ad = aDens * vec3(0.93, 1.0, 1.09) * d;
-      f3 = 1.0 - exp(-ad * ad);
-    }
-    if (uDirCount > 0 && d > 10.0) {
-      vec3 vd = toCam / d;
-      float sunCos = max(dot(vd, normalize(uDirPos[0])), 0.0);
-      float mie = pow(sunCos, 6.0) * 0.065 + pow(sunCos, 24.0) * 0.14;
-      fogCol += min(uDirCol[0], vec3(1.55)) * mie * clamp((d - 10.0) / 72.0, 0.0, 1.0);
-      if (uAtmoOn == 1) {
-        // broad forward glow of sunlit haze, coloured by sunlight through the air (gold at dusk)
-        float g = 0.62, hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * sunCos, 1.5) * 0.0796;
-        fogCol += uSunTint * min(uDirCol[0].r, 1.5) * hg * 0.05 * clamp((d - 10.0) / 120.0, 0.0, 1.0) * (1.0 + uMist);
+      float k = uFogDensity * 0.25 * clamp(mix(0.75, 1.1, min(hK, 1.5)) * (1.0 + uMist * min(hK, 1.6) * 1.5), 0.6, 2.6);
+      f3 = 1.0 - exp(-k * vec3(0.9, 1.0, 1.12) * d);
+      f3 = max(f3, vec3(smoothstep(uFarEnd * 0.7, uFarEnd * 0.97, d)));
+    } else {
+      float relH = clamp((vWorldPos.y - uCameraPos.y + 3.0) * 0.055, -0.35, 1.25);
+      float heightFactor = exp(-max(0.0, relH) * 0.65);
+      float effDens = uFogDensity * mix(0.76, 1.22, heightFactor);
+      f3 = vec3(1.0 - exp(-effDens * effDens * d * d));
+      if (uDirCount > 0 && d > 10.0) {
+        vec3 vd = toCam / d;
+        float sunCos = max(dot(vd, normalize(uDirPos[0])), 0.0);
+        float mie = pow(sunCos, 6.0) * 0.065 + pow(sunCos, 24.0) * 0.14;
+        fogCol += min(uDirCol[0], vec3(1.55)) * mie * clamp((d - 10.0) / 72.0, 0.0, 1.0);
       }
     }
     if (uFlashlightOn == 1 && d > 1.5 && d < 32.0) {
@@ -1031,7 +1044,9 @@ void main() {
       this._maxAniso = this._anisoExt ? Math.min(8, gl.getParameter(this._anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1) : 1;
       this.capabilities = { getMaxAnisotropy: () => this._maxAniso };
 
-      this._pbrProg = this._compile(PBR_VS, PBR_FS, 'PBR');
+      // Round 8: the haze uses the sky model from atmo.js (loaded after this file, before the renderer is made)
+      const atmoGLSL = (typeof Z !== 'undefined' && Z.Atmo && Z.Atmo.GLSL) || 'vec3 atmoSky(vec3 v, vec3 s){ return vec3(0.0); }\n';
+      this._pbrProg = this._compile(PBR_VS, PBR_FS.replace('//@ATMO', atmoGLSL), 'PBR');
       this._shProg = this._compile(SHADOW_VS, SHADOW_FS, 'Shadow');
       this._sprProg = this._compile(SPRITE_VS, SPRITE_FS, 'Sprite');
       this._customProgs = new WeakMap();
@@ -1764,7 +1779,15 @@ void main() {
         gl.uniform1f(pr.u.uFogBaseY, at.baseY || 0); gl.uniform1f(pr.u.uMist, at.mist || 0);
         gl.uniform2f(pr.u.uCloudOff, at.cx || 0, at.cz || 0);
         gl.uniform3f(pr.u.uSunTint, at.tr != null ? at.tr : 1, at.tg != null ? at.tg : 1, at.tb != null ? at.tb : 1);
+        const sk = at.sky;
+        if (sk) {
+          gl.uniform3f(pr.u.uSkySun, sk.sun[0], sk.sun[1], sk.sun[2]);
+          gl.uniform3f(pr.u.uSkyNight, sk.night[0], sk.night[1], sk.night[2]);
+          gl.uniform3f(pr.u.uSkyHaze, sk.haze[0], sk.haze[1], sk.haze[2]);
+          gl.uniform2f(pr.u.uSkyCB, sk.cover, sk.blood);
+        } else { gl.uniform3f(pr.u.uSkySun, 0, 1, 0); gl.uniform3f(pr.u.uSkyNight, 0, 0, 0); gl.uniform3f(pr.u.uSkyHaze, 1, 1, 1); gl.uniform2f(pr.u.uSkyCB, 0, 0); }
       }
+      gl.uniform1f(pr.u.uFarEnd, (Z.Farland && Z.Farland.farEnd) ? Z.Farland.farEnd((camera && camera.far) || 650) : ((camera && camera.far) || 650));
       gl.uniform3f(pr.u.uCameraPos, camPos.x, camPos.y, camPos.z);
       gl.uniform3f(pr.u.uCameraDir, camDir.x, camDir.y, camDir.z);
       if (scene.fog) {
@@ -1981,6 +2004,9 @@ void main() {
         gl.uniform1f(pr.u.uEnvInt, mat.envMapIntensity !== undefined ? mat.envMapIntensity : 0.85);
         gl.uniform1i(pr.u.uToneMapped, mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
         gl.uniform1i(pr.u.uUseFog, scene.fog && mat.fog !== false ? 1 : 0);
+        const fh = mat._farHole;
+        gl.uniform4f(pr.u.uFarHole, fh ? fh[0] : 0, fh ? fh[1] : 0, fh ? fh[2] : 0, fh && fh[3] ? 1 : 0);
+        gl.uniform1i(pr.u.uFarMask, fh ? (fh[4] | 0) : 0);
 
         const bindT = (unit, texObj, flagU) => {
           if (texObj) {

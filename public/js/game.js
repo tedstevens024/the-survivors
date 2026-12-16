@@ -62,7 +62,7 @@
     Z.Zombies.init(scene, T); Z.FX.init(scene, camera); Z.Base.init();
     vm = G.vm = new Z.Guns.Viewmodel(scene, camera);
     // post: our own chain (js/post.js): bloom and a grade (contrast, vignette, grain, damage and low-health colour)
-    composer = new Z.Post(renderer, scene, camera, { bloom: Z.quality.bloom, strength: 0.32, radius: 0.55, threshold: 0.92 });
+    composer = new Z.Post(renderer, scene, camera, { bloom: Z.quality.bloom, strength: 0.24, radius: 0.5, threshold: 0.97 }); // round 8: only the sun and real highlights glow
     gradePass = composer.grade;
     G.post = composer; G.renderer = renderer; G.cam = camera;
     if (Z.Settings) Z.Settings.apply();
@@ -105,6 +105,7 @@
     const th = W.makeTheme(seed); W.applyTheme(th);
     G.theme = th;
     let n = 0; while (W.stream(0, 0, 1) > 0 && n < 40) n++;
+    if (Z.Farland) { Z.Farland.reset(); Z.Farland.update(0, 0); } // distant land out to the horizon, built whole while loading
     G.tod = th.startTod;
     G.preview = !!preview;
     return th;
@@ -1441,6 +1442,7 @@
       G._in.director(dt);
       updateExtraction(dt);
       W.stream(P.pos.x, P.pos.z, 1, 6); // build new ground in slices of about 6 ms a frame
+      Z.Farland && Z.Farland.update(P.pos.x, P.pos.z, 2.5); // distant land: rebuilt in 2.5 ms slices when you walk far
       navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
       Z.Heli && Z.Heli.update(dt, camera, P, G);
       Z.Vehicles && Z.Vehicles.update(dt, keys, G, t);
@@ -1583,6 +1585,7 @@
       at.mist = smooth(0.19, 0.25, G.tod) * smooth(0.36, 0.29, G.tod) * (0.35 + calm * 0.65) * 0.6;
       at.cx = W.cloudOff.x * 1.5; at.cz = W.cloudOff.y * 1.5;
       at.tr = W.sunTint.r; at.tg = W.sunTint.g; at.tb = W.sunTint.b;
+      at.sky = W.skyState;
     }
     const actV = Z.Vehicles && Z.Vehicles.active;
     renderer._flashlightOn = !!G.flashlight && !actV && G.state === 'play';

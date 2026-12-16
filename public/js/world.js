@@ -352,7 +352,7 @@
           float streak = smoothstep(0.74, 0.92, vn(q * vec2(2.4, 0.3) - vec2(0.0, uTime * 1.3 * sp))) * smoothstep(0.35, 0.8, vShore) * 0.6;
           foam = max(foam, streak);
           col = mix(col, vec3(0.74, 0.80, 0.82) * max(0.08, amb * 0.75), foam * 0.58);
-          float fogF = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
+          float fogF = 1.0 - exp(-uFogDensity * 0.25 * d); // Round 8: same light haze as the rest of the world
           col = mix(col, uFogCol, clamp(fogF, 0.0, 1.0));
           // Output LINEAR HDR so post.js bloom, SSR, ACES tone-mapping & sRGB gamma handle sun glints cleanly!
           gl_FragColor = vec4(max(col, vec3(0.0)), clamp(mix(0.86, 0.5, vShore) + foam * 0.28 + fres * 0.14, 0.35, 0.97));
@@ -430,8 +430,8 @@ void main(){
  col += uMoonCol * (pow(md, 900.0) * 0.4 + pow(md, 60.0) * 0.06) * (1.0 - uDay);
  // Round 7: the sun at its real size (well under a degree across, close to how it looks from the ground) with a
  // thin bright rim of glow, instead of a disc four times too wide
- col += vec3(24.0, 21.0, 16.0) * smoothstep(0.999969, 0.999985, sd) * (1.0 - c);
- col += vec3(1.0, 0.9, 0.75) * pow(sd, 3000.0) * 0.8 * uDay * (1.0 - c);
+ col += vec3(24.0, 21.0, 16.0) * smoothstep(0.999984, 0.999991, sd) * (1.0 - c);
+ col += vec3(1.0, 0.9, 0.75) * pow(sd, 9000.0) * 0.45 * uDay * (1.0 - c);
  col = mix(col, cloudLit, c * 0.92);
  col += uFlash * vec3(0.55, 0.6, 0.8) * (0.25 + c * 1.4);
  gl_FragColor = vec4(col, 1.0);
@@ -582,6 +582,7 @@ void main(){
   const DH = new Z.M.Color(0.58, 0.68, 0.82), DZ = new Z.M.Color(0.06, 0.19, 0.54);
   const phH = [0, 0, 0], phZ = [0, 0, 0], phT = [0, 0, 0], ONE3 = [1, 1, 1];
   W.sunTint = new Z.M.Color(1, 1, 1); W.cloudOff = new Z.M.Vector2(); W.physSky = true;
+  W.skyState = { sun: [0, 1, 0], night: [0, 0, 0], haze: [1, 1, 1], cover: 0, blood: 0 };
   const SH = new Z.M.Color(0.95, 0.42, 0.14), BH = new Z.M.Color(0.08, 0.008, 0.008), BZ = new Z.M.Color(0.008, 0.0008, 0.0012);
   W.setSky = (tod, blood, cover, fogDensity) => {
     const s = W.sky.material.uniforms, th = W.theme;
@@ -614,6 +615,12 @@ void main(){
       const nk = 1 - day;
       cH.copy(NH).multiplyScalar(nk).lerp(BH, blood); cZ.copy(NZ).multiplyScalar(nk).lerp(BZ, blood);
       s.uHorizon.value.copy(cH); s.uZenith.value.copy(cZ);
+      // Round 8: what the haze in the world shader needs to work out the horizon colour in any direction
+      const ss = W.skyState;
+      ss.sun[0] = sx; ss.sun[1] = sy; ss.sun[2] = sz;
+      ss.night[0] = cH.r; ss.night[1] = cH.g; ss.night[2] = cH.b;
+      ss.haze[0] = hz[0]; ss.haze[1] = hz[1]; ss.haze[2] = hz[2];
+      ss.cover = cover; ss.blood = blood;
       cH.r += phH[0]; cH.g += phH[1]; cH.b += phH[2];
       cZ.r += phZ[0]; cZ.g += phZ[1]; cZ.b += phZ[2];
       // sunlight colour after its trip through the air (white at noon, orange-red at sunset)
@@ -635,13 +642,15 @@ void main(){
       s.uHorizon.value.copy(cH); s.uZenith.value.copy(cZ);
     }
     s.uMoonCol.value.setRGB(lerp(2.4, 3.8, blood), lerp(2.6, 0.5, blood), lerp(3.1, 0.35, blood));
-    if (W.scene.fog) { W.scene.fog.color.copy(cH).multiplyScalar(0.68); W.scene.fog.density = fogDensity; }
+    // Round 8: with the physical sky the haze fades toward the horizon colour itself (the world shader works it out
+    // per direction; this average is for the water and particles)
+    if (W.scene.fog) { W.scene.fog.color.copy(cH).multiplyScalar(phys ? 0.95 : 0.68); W.scene.fog.density = fogDensity; }
     if (W.waterMat && W.waterMat.uniforms) {
       W.waterMat.uniforms.uSunDir.value.copy(W.lightDir);
       W.waterMat.uniforms.uSunCol.value.copy(W.moon.color).multiplyScalar(Math.min(1.6, W.moon.intensity * 0.45));
       W.waterMat.uniforms.uSkyCol.value.copy(cZ).multiplyScalar(1.35).addScalar(0.05);
       W.waterMat.uniforms.uHorizonCol.value.copy(cH).multiplyScalar(1.1);
-      W.waterMat.uniforms.uFogCol.value.copy(cH).multiplyScalar(0.68);
+      W.waterMat.uniforms.uFogCol.value.copy(cH).multiplyScalar(phys ? 0.95 : 0.68);
       W.waterMat.uniforms.uFogDensity.value = fogDensity;
     }
     // High-contrast AAA directional sun/moon lighting against deep cool-shadowed hemisphere bounce!

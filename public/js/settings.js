@@ -79,6 +79,7 @@
       groundDetail: true,
       flashShadow: true,
       physSky: true,
+      farLand: true,
       autoExposure: true,
       // Audio
       masterVol: 0.82,
@@ -168,6 +169,7 @@
       if (G.post) G.post.setSize(window.innerWidth, window.innerHeight);
     }
     if (Z.World) Z.World.physSky = !!d.physSky;
+    if (Z.Farland) Z.Farland.on = d.farLand !== false;
     if (Z.World && Z.World.setClutter) Z.World.setClutter(d.groundDetail !== false);
     if (G && G.post) {
       G.post.bloomOn = !!d.bloom;
@@ -194,10 +196,10 @@
 
   // Overhaul 5: one-click quality presets (Ultra: 4096 shadow maps and everything on)
   const PRESETS = {
-    low: { motionBlur: false, dof: false, lensFx: true, groundDetail: false, renderScale: 0.8, shadows: 'low', csm: false, pom: false, ssao: false, ssr: false, godRays: false, bloom: true, fxaa: true, taa: false, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
-    medium: { motionBlur: false, dof: true, lensFx: true, groundDetail: true, renderScale: 0.9, shadows: 'low', csm: true, pom: false, ssao: true, ssr: false, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: false, physSky: true, autoExposure: true },
-    high: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'high', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
-    ultra: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true },
+    low: { motionBlur: false, dof: false, lensFx: true, groundDetail: false, renderScale: 0.8, shadows: 'low', csm: false, pom: false, ssao: false, ssr: false, godRays: false, bloom: true, fxaa: true, taa: false, dynRes: true, flashShadow: false, physSky: true, autoExposure: true, farLand: true },
+    medium: { motionBlur: false, dof: true, lensFx: true, groundDetail: true, renderScale: 0.9, shadows: 'low', csm: true, pom: false, ssao: true, ssr: false, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: false, physSky: true, autoExposure: true, farLand: true },
+    high: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'high', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true, farLand: true },
+    ultra: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true, farLand: true },
   };
   S.PRESETS = PRESETS;
   S.applyPreset = (name) => {
@@ -272,6 +274,7 @@
         ${toggleRow('ssao', 'Hardware-Depth SSAO', d.ssao, 'Screen-space ambient occlusion contact shadows')}
         ${toggleRow('ssr', 'Screen-Space Reflections (SSR)', d.ssr, 'Reflective wet roads, puddles & flowing river water')}
         ${toggleRow('physSky', 'Physically Based Sky & Height Fog', d.physSky, 'Real sky colours from scattering, lit clouds, mist in low ground')}
+        ${toggleRow('farLand', 'Distant Land', d.farLand, 'Hills, woods and towns drawn out to about 640 m instead of fog')}
         ${toggleRow('autoExposure', 'Eye Adaptation', d.autoExposure, 'Exposure follows how bright the view is; colour fades in the dark')}
         ${toggleRow('godRays', 'Volumetric Sun God Rays', d.godRays, 'Crepuscular light shafts through trees & buildings')}
         ${toggleRow('motionBlur', 'Motion Blur', d.motionBlur, 'Blur from turning and moving the camera (the gun stays sharp)')}

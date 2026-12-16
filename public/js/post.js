@@ -190,9 +190,13 @@
               }
               decay *= 0.86;
             }
-            float sunProx = exp(-length((uv - uSunPos) * vec2(1.4, 1.0)) * 1.55);
+            // Round 8: shafts only show where the sunlight is partly blocked (through branches, past a roof edge).
+            // Open sky gets nothing, so the sky around the sun is no longer washed into a white glow.
+            float open = shaft / 5.562;
+            float broken = clamp(open * (1.0 - open) * 4.0, 0.0, 1.0);
+            float sunProx = exp(-length((uv - uSunPos) * vec2(1.4, 1.0)) * 2.6);
             vec3 rayTint = clamp(uSunCol, vec3(0.1), vec3(1.15, 0.84, 0.52));
-            col += rayTint * (shaft * 0.032) * uSunVis * (0.38 + sunProx * 0.75);
+            col += rayTint * broken * 0.085 * uSunVis * sunProx;
           }
 
           // Peripheral Sprint / Tactical Slide Motion Pull
@@ -243,13 +247,13 @@
   class Post {
     constructor(renderer, scene, camera, o = {}) {
       this.r = renderer; this.scene = scene; this.camera = camera;
-      this.bloomOn = o.bloom !== false; this.strength = o.strength ?? 0.32; this.radius = o.radius ?? 0.55; this.threshold = o.threshold ?? 0.92;
+      this.bloomOn = o.bloom !== false; this.strength = o.strength ?? 0.24; this.radius = o.radius ?? 0.5; this.threshold = o.threshold ?? 0.97;
       this.cam = new Z.S.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.quad = new Z.S.Mesh(fullTri(), null); this.quad.frustumCulled = false;
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
       this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
       this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr; varying vec2 vUv;
-        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = c * smoothstep(uThr, uThr + 0.01, l); }` });
+        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + 0.02, l), c.a); }` });
       this.blurs = KERNELS.map(blurMat);
       const tU = {}; for (let i = 0; i < LEVELS; i++) tU['t' + i] = { value: null };
       this.combine = mat({
@@ -274,7 +278,7 @@
               texture2D(t2, clamp(vUv + vec2( 0.08, 0.0), 0.0, 1.0)).rgb +
               texture2D(t3, clamp(vUv + vec2(-0.15, 0.0), 0.0, 1.0)).rgb +
               texture2D(t3, clamp(vUv + vec2( 0.15, 0.0), 0.0, 1.0)).rgb
-            ) * (1.0 / 6.0) * vec3(0.82, 0.94, 1.18) * 0.34;
+            ) * (1.0 / 6.0) * vec3(0.82, 0.94, 1.18) * 0.15;
             // Subtle optical lens dirt illuminated only by strong bloom highlights
             float dirt = lensDirt(vUv);
             vec3 outC = uStr * (base + flare + texture2D(t4, vUv).rgb * dirt * 0.42);

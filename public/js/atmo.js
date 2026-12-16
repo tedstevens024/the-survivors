@@ -14,7 +14,7 @@
   const SUN_E = 20.0, MS = 0.05;
   // Round 7: how much of the haze's forward glow the sky shows. At full strength the glow around the
   // sun stayed brighter than the bloom threshold out to 10-15 degrees and read as a huge, close sun.
-  const MIE_SKY = 0.45;
+  const MIE_SKY = 0.3; // round 8: a smaller bright patch of sky around the sun
   const R = BR.map(b => b * HR), M = BM * HM, O = BO.map(b => b * OZ);
 
   // air mass along a direction whose sine of elevation is mu (1 straight up, about 36 at the horizon)

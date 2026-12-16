@@ -597,12 +597,12 @@
       const kd = Z.Geo.sphere(0.0062, 10, 8); kd.translate(side * 0.027, 0.022 - k * 0.0155, -0.025);
       arm.add(new Z.S.Mesh(kd, darkMat()));
     }
-    // Detailed tactical wristwatch on left arm (22-seg bezel, knurled crown, luminous green dial & strap)
+    // Detailed tactical wristwatch on left arm (22-seg bezel, knurled crown, dark glass dial with a faint green glow, round 8)
     if (side < 0) {
       const band = Z.Geo.cylinder(0.0265, 0.0265, 0.021, 22, 2); band.rotateX(Math.PI / 2); band.translate(0, -0.004, 0.036); arm.add(new Z.S.Mesh(band, darkMat()));
       const dial = Z.Geo.cylinder(0.014, 0.015, 0.008, 22); dial.translate(0, 0.024, 0.036); arm.add(new Z.S.Mesh(dial, metalMat()));
       const bezel = Z.Geo.torus(0.0128, 0.0020, 8, 22); bezel.rotateX(Math.PI / 2); bezel.translate(0, 0.0285, 0.036); arm.add(new Z.S.Mesh(bezel, darkMat()));
-      const face = Z.Geo.circle(0.0110, 20); face.rotateX(-Math.PI / 2); face.translate(0, 0.0288, 0.036); arm.add(new Z.S.Mesh(face, new THREE.MeshBasicMaterial({ color: 0x165e3b })));
+      const face = Z.Geo.circle(0.0110, 20); face.rotateX(-Math.PI / 2); face.translate(0, 0.0288, 0.036); arm.add(new Z.S.Mesh(face, new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.25, metalness: 0.1, emissive: 0x0e3a26, emissiveIntensity: 0.35 })));
     }
     // High-poly articulated fingers (10x14 toruses) + sculpted thumb with joint tip
     for (let i = 0; i < 4; i++) {

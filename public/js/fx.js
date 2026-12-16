@@ -22,7 +22,7 @@
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: tex }, scale: { value: 600 }, fogColor: { value: new Z.M.Color() }, fogDensity: { value: 0.01 } },
       vertexShader: `attribute float size; attribute float rot; attribute vec4 color; varying vec4 vC; varying float vR; varying float vFog; uniform float scale; uniform float fogDensity;
-        void main(){ vC = color; vR = rot; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; gl_PointSize = size * scale / max(0.1, -mv.z); float d = -mv.z; vFog = 1.0 - exp(-fogDensity*fogDensity*d*d); }`,
+        void main(){ vC = color; vR = rot; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; gl_PointSize = size * scale / max(0.1, -mv.z); float d = -mv.z; vFog = 1.0 - exp(-fogDensity * 0.25 * d); }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 fogColor; varying vec4 vC; varying float vR; varying float vFog;
         void main(){ vec2 p = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); p = vec2(c*p.x - s*p.y, s*p.x + c*p.y) + 0.5; vec4 t = texture2D(map, p);
         vec4 o = vec4(vC.rgb, vC.a * t.a); ${additive ? 'o.rgb *= t.rgb * (1.0 - vFog);' : 'o.rgb = mix(o.rgb * mix(vec3(1.0), t.rgb, 0.5), fogColor, vFog);'} if (o.a < 0.004) discard; gl_FragColor = o; }`,

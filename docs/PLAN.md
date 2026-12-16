@@ -2,9 +2,9 @@
 
 Kept up to date by whoever works on the game next. Newest status first.
 
-## Status (2026-12-15)
+## Status (2026-12-16)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Rounds 9 to 14 below are the owner's next asks, in order. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -268,6 +268,65 @@ The sun and its glow covered about a third of the screen and washed out the sky 
 - The bright cloud edge near the sun reached out about 25 degrees; it is now tight around the sun with a faint wide part.
 - Tests: `tests/round7.cjs` checks the disc size, the narrow cloud edge, the sky glow near the sun at 15 and 45 degrees up, and the bloom cap.
 - Not checked: the look in a real browser.
+
+### Round 8: white wall on the horizon, sun glare, washed-out trees (2026-12-16, from six screenshots)
+
+Cause: only the 5 x 5 chunks around you (about 100 m) exist, so the fog was made thick (exp-squared, 79% at 100 m) to hide where the world ends. The fog colour and the horizon sky both sat above the bloom threshold, and the god rays and the fog's sun glow added more, so everything past about 60 m melted into a bright white wall.
+- **Distant land** (`public/js/farland.js`): a coarse terrain grid from the same height function out to 640 m (20 m spacing to 320 m, then 40 m), low-poly pines and leafy trees where the woods are, house and tower blocks where the towns and cities are, and the river. It is rebuilt in 2.5 ms slices when you walk more than 80 m from its centre. The main shader cuts a hole in it with one bit per finished near chunk (`uFarHole`, `uFarMask`), so the two never overlap; half-built chunks and leftovers outside the 5 x 5 are hidden while the distant land shows there. Setting: Graphics, Distant Land (on in every preset).
+- **Haze**: light, Beer-Lambert, coloured from the sky in that direction (`atmoSky` in the main shader) and greyed by cloud cover; 25% at 100 m and 57% at 300 m on a clear day in the foggiest region, reaching full only at the far end of the view. The fog's own sun glow is gone (the sky already has it). With Distant Land off the haze closes in at about 150 m to hide the chunk edge.
+- **Glow**: bloom threshold 0.92 to 0.97 with a soft knee, strength 0.32 to 0.24, horizontal flare cut by more than half. Sun shafts now only appear where the light is partly blocked, never over open sky.
+- **Sun**: disc about 0.56 degrees across (the real size), its tight halo and the sky's bright patch around it smaller (`MIE_SKY` 0.45 to 0.3).
+- The dark band below the horizon (screenshot 2) was the painted treeline ring; it and the skyline ring are hidden when the distant land is on.
+- The watch face on the left wrist was an unlit neon-green disc; it is now dark glass with a faint glow.
+- Tests: `tests/round8.cjs`.
+- Not checked: the look in a real browser, the frame rate cost of the distant land on a weak GPU, the gun and hand placement in the screenshots (no change made), the overpass and river look (round 9).
+
+### Round 9 (next): water (owner, 2026-12-16: "hella janky, no real fluid or water physics")
+
+- Looks: small moving waves in the vertex shader along the flow, world-space texture coordinates (no stretching), foam and wet sand at the shoreline, sky-coloured Fresnel reflection, darker deep water, ripple rings where things touch the water. Fill the river in site chunks too (today their riverbed is dry).
+- Behaviour: one `W.waterAt(x, z)` for the surface height. Player wades (slower by depth), swims past chest depth (floats at the surface, slow, uses stamina, gun lowered), can dive and hold breath (blue tint, muffled sound). Splashes and sounds on entering and while moving. Physics objects, ragdolls and dead bodies float and drift with drag; zombies wade slowly; vehicles stall in deep water.
+- Tests: buoyancy settles a crate at the surface, a body floats, wading and swimming speeds, no errors.
+
+### Round 10: realistic object placement
+
+- Every prop rests on the ground: sample the terrain under its footprint, sit it on the lowest corner or tilt small items to the slope, sink posts and fences, skip spots that are too steep, in the river or on a road.
+- No overlaps: a per-chunk footprint grid so props, trees, cars and buildings never clip into each other.
+- Sensible groups: junk and crates around buildings and yards, rocks in clusters, fallen logs at forest edges, cars along roads lined up with the lanes, farm gear near barns.
+- Tests: every placed object's base within 0.15 m of the ground, no footprint overlaps, nothing in the river or on the road surface that shouldn't be.
+
+### Round 11: world generation overhaul
+
+- Biomes from moisture and temperature noise that blend across chunk borders instead of one biome per chunk; hills and valleys with real shapes; lakes and ponds along the river.
+- A road network that links towns, follows the land and crosses the river on bridges; towns laid out in streets and blocks; field edges, fences and hedgerows; forest edges with undergrowth.
+- The distant land follows the same rules.
+- Existing saves keep the old generator (a generator version is stored in the save), so nothing moves in them.
+
+### Round 12: animation overhaul
+
+- Zombies and the player body: blended walk and run cycles matched to ground speed (no foot sliding), feet placed on slopes and steps, turning in place, layered hit reactions, smoother transitions into and out of ragdoll.
+- First person: weapon sway and inertia, hands that stay on the gun through reloads, smoother aim in and out.
+
+### Round 13: graphics overhaul (owner, 2026-12-16: reference screenshots of hand-made AAA games)
+
+The owner sent four screenshots of shipped games as a quality bar: clean, well-sculpted, hand-made looking world and characters, warm dusty light, long views over rocky land. They are a bar only: every design stays original (no characters, outfits, logos or layouts from them).
+
+What the current code-built geometry can reach (everything here is made in code, from boxes, cylinders and procedural textures):
+- Bodies: zombies and people with more shape (shoulders, hands, faces with brows and jaws, torn clothing layers), skin and cloth textures painted in code with wounds and dirt, smooth-shaded joints. They will still read as stylised, not sculpted.
+- World: rock outcrops and mesas made from noise-shaped meshes, cracked dry ground and dust textures, ruined walls with broken edges, better trees (cut-out leaf cards), a large-scale ground texture so it doesn't tile, contact shadows, warm colour grading per region, light through haze.
+- Long views: the distant land from round 8 can carry mesas, hills and landmarks out to 640 m and more.
+
+What needs real 3D model files (made in a tool like Blender or bought from an asset store) to truly match those screenshots:
+- Sculpted characters and creatures with detailed faces, muscles and clothing folds, with matching skeletons and animations.
+- Detailed guns and hands in first person, vehicles, and hand-built buildings and props with baked texture detail.
+- The engine can be taught to load a standard model format (glTF) without any outside library; the models themselves would have to be made or bought. Not started: the owner decides.
+
+Plan: do the code-built part first (bodies, rocks and ground, trees, lighting and grade), then ask the owner about model files.
+
+### Round 14: realistic collisions (owner, 2026-12-16)
+
+- Player and zombies: swept capsule against boxes and terrain so nothing passes through at speed, step-up and slope limits, zombies pushing each other and the player instead of overlapping.
+- Ragdolls, litter and thrown objects: proper contacts with friction and bounce, resting without jitter.
+- Vehicles: crashes push and damage both sides; bullets go through thin materials and stop in thick ones.
 
 ## Next, in order
 
