@@ -370,7 +370,10 @@
     // vitals
     H.hpBar.style.width = Math.max(0, P.hp / P.maxHp * 100) + '%'; H.hpEm.textContent = Math.ceil(P.hp);
     H.hpBox.classList.toggle('low', P.hp < P.maxHp * 0.3);
-    H.stBar.style.width = P.stamina + '%'; H.stBox.classList.toggle('ex', P.exhausted);
+    // round 9: while you hold your breath the stamina bar shows how much air you have left, in blue
+    const air = P.underwater || (P.breath != null && P.breath < 0.995);
+    H.stBar.style.width = (air ? P.breath * 100 : P.stamina) + '%'; H.stBox.classList.toggle('ex', !air && P.exhausted);
+    H.stBar.style.background = air ? (P.breath < 0.25 ? '#e0574a' : '#4aa8e0') : '';
     H.huBar.style.width = P.hunger + '%'; H.thBar.style.width = P.thirst + '%';
     H.huBox.classList.toggle('low', P.hunger < 20); H.thBox.classList.toggle('low', P.thirst < 20);
     const st = [];

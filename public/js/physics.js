@@ -80,8 +80,23 @@
       }
       if (b.sleep > 1.5) continue;
       // gravity and ground contact
-      const gy = W.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3);
+      b.col.off = true; const gy = W.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3); b.col.off = false; // not its own top
       b.vel.y -= G * dt;
+      // Round 9: in the river a barrel or a gas can floats (empty drums high, cans a bit lower), tips onto its side,
+      // is slowed by the water and drifts with the current; it settles once it reaches still water by the bank
+      const wy = W.waterAt ? W.waterAt(b.pos.x, b.pos.z, gy) : null;
+      if (wy != null && b.pos.y < wy && Z.Water) {
+        const ht = b.down ? b.r * 2 : b.h, sub = Z.Water.submerged(b.pos.y, ht, wy);
+        if (!b.wet && b.vel.y < -1.5) Z.Water.splash(b.pos, wy, -b.vel.y, b.kind === 'gascan' ? 0.4 : 0.9);
+        b.wet = true;
+        b.vel.y += Z.Water.lift(b.pos.y, ht, wy + W.waveAt(b.pos.x, b.pos.z, W.time.value, wy - gy) * 0.6, b.kind === 'gascan' ? 0.55 : 0.4, G) * dt;
+        W.flowAt(b.pos.x, b.pos.z, _a);
+        const k = Math.min(1, dt * 1.6 * sub);
+        b.vel.x += (_a.x - b.vel.x) * k; b.vel.z += (_a.z - b.vel.z) * k; b.vel.y *= 1 - Math.min(1, dt * 2.5 * sub);
+        if (!b.down && sub > 0.3) { const crit = Math.atan2(b.r, b.h * 0.5); if (b.tilt < crit) { b.tilt = crit + 0.02; b.tiltV = Math.max(b.tiltV, 0.5); b.tiltDir = Math.atan2(-_a.z, _a.x); } }
+        if (b.down) b.rollV *= 1 - Math.min(1, dt * 1.5);
+        if (sub > 0.05) b.sleep = 0;
+      } else b.wet = false;
       b.pos.addScaledVector(b.vel, dt);
       if (b.pos.y <= gy) { b.pos.y = gy; if (b.vel.y < -2) { Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.4 : 0.9); } b.vel.y = Math.max(0, -b.vel.y * 0.25); b.vel.x *= Math.pow(b.down ? 0.4 : 0.05, dt); b.vel.z *= Math.pow(b.down ? 0.4 : 0.05, dt); }
       // tip over: an inverted pendulum that falls once past its balance angle

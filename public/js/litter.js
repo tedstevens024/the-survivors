@@ -122,9 +122,24 @@
   }
 
   // ---------------------------------------------------------------- simulation
+  // how each kind floats: a fraction of its size under water (empty cans and bottles high, wet cardboard lower)
+  const DENS = { can: 0.35, bottle: 0.5, box: 0.6 };
   function step(b, h) {
     const W = Z.World, k = b.k;
     b.v.y -= G * h;
+    // Round 9: in the river pieces bob on the surface, are slowed by the water and drift with the current
+    b.floating = false;
+    const wyW = W.waterAt ? W.waterAt(b.p.x, b.p.z) : null;
+    if (wyW != null && b.p.y - k.rad < wyW && Z.Water) {
+      const sub = Z.Water.submerged(b.p.y - k.rad, k.rad * 2, wyW);
+      if (!b.wet && b.v.y < -2) Z.Water.splash(b.p, wyW, -b.v.y, 0.25);
+      b.wet = true; b.floating = sub > 0.02;
+      b.v.y += Z.Water.lift(b.p.y - k.rad, k.rad * 2, wyW + W.waveAt(b.p.x, b.p.z, W.time.value) * 0.6, DENS[k.id], G) * h;
+      W.flowAt(b.p.x, b.p.z, _c);
+      const dr = Math.min(1, h * 2 * sub);
+      b.v.x += (_c.x - b.v.x) * dr; b.v.z += (_c.z - b.v.z) * dr; b.v.y *= 1 - Math.min(1, h * 7 * sub);
+      b.w.multiplyScalar(1 - Math.min(1, h * 2 * sub));
+    } else b.wet = false;
     b.p.addScaledVector(b.v, h);
     // orientation: q += 0.5 * (0, w) * q * h
     const wx = b.w.x, wy = b.w.y, wz = b.w.z, q = b.q;
@@ -179,7 +194,7 @@
       if (_t.lengthSq() > 1e-8) { _t.normalize(); const vn = b.v.dot(_t); if (vn < 0) { b.v.addScaledVector(_t, -vn * (1 + k.bounce)); if (-vn > 1) clink(b, -vn / 5); } }
     }
     // sleep once it has stopped
-    if (contacts && b.v.lengthSq() < 0.012 && b.w.lengthSq() < 0.2) { b.rest += h; if (b.rest > 0.4) { b.sleep = 1; b.v.set(0, 0, 0); b.w.set(0, 0, 0); } }
+    if ((contacts || (b.floating && b.v.lengthSq() < 0.004)) && b.v.lengthSq() < 0.012 && b.w.lengthSq() < 0.2) { b.rest += h; if (b.rest > 0.4) { b.sleep = 1; b.v.set(0, 0, 0); b.w.set(0, 0, 0); } }
     else b.rest = 0;
     if (b.p.y < gy0 - 2) { b.p.y = gy0 + k.he[1]; b.v.set(0, 0, 0); b.w.set(0, 0, 0); }
   }

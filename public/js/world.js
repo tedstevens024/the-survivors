@@ -115,6 +115,24 @@
     const depth = carve * 2.15;
     return { cx, hw, dist, waterY, carve, depth, inWater: dist < hw + 0.5 };
   };
+  // Round 9: the water itself. The river surface reaches out to where the bank rises above it.
+  W.WATER_REACH = 4.5;
+  // swell on the surface at (x, z) and time t, the same sum of waves the water's vertex shader adds
+  W.waveAt = (x, z, t, depth = 2) => (Math.sin(x * 0.9 + t * 2.2) + Math.cos(z * 0.7 - t * 1.8) + Math.sin(z * 0.31 - t * 1.1) * 0.8) * 0.045 * clamp(depth / 1.2, 0, 1);
+  // the water surface height at (x, z), or null on dry ground; pass the ground height when you already have it
+  W.waterAt = (x, z, ground) => {
+    const rv = W.riverInfo(x, z);
+    if (rv.dist > rv.hw + W.WATER_REACH) return null;
+    const g = ground != null ? ground : heightAt(x, z);
+    return g < rv.waterY ? rv.waterY : null;
+  };
+  // the river's current at (x, z) in m/s (downstream along the bed, fastest mid-river, still at the banks)
+  W.flowAt = (x, z, out) => {
+    const cx = W.riverCenterX(z), e = 0.5, dcx = (W.riverCenterX(z + e) - W.riverCenterX(z - e)) / (2 * e);
+    const l = Math.hypot(dcx, 1), hw = W.riverHalfW(z), k = 0.75 * clamp(1 - Math.abs(x - cx) / (hw + 2), 0, 1);
+    out.x = dcx / l * k; out.y = 0; out.z = 1 / l * k;
+    return out;
+  };
 
   function heightAt(x, z) {
     const big = bigH(x, z);
@@ -293,18 +311,24 @@
         uFogCol: { value: new Z.M.Color(0.4, 0.45, 0.5) },
         uFogDensity: { value: 0.012 },
         uRain: { value: 0 }, uPhase: { value: 0 },
+        // Round 9: up to 8 ripple rings (x, z, start time, strength) from things moving in or falling into the water
+        uRip: { value: new Float32Array(32) },
       },
-      vertexShader: `varying vec3 vWp; varying float vShore; attribute float aShore; uniform float uTime;
+      // Round 9: each vertex carries the water depth there (aDepth, metres from the surface down to the riverbed),
+      // so the shallows, foam and the soft edge follow the real shoreline instead of a fixed strip
+      vertexShader: `varying vec3 vWp; varying float vShore; varying float vDepth; attribute float aDepth; uniform float uTime;
         void main(){
-          vShore = aShore;
+          vDepth = aDepth;
+          vShore = clamp(1.0 - aDepth / 1.6, 0.0, 1.0);
           vec3 p = position;
           vec4 wp = modelMatrix * vec4(p, 1.0);
-          wp.y += (sin(wp.x * 0.9 + uTime * 2.2) + cos(wp.z * 0.7 - uTime * 1.8) + sin(wp.z * 0.31 - uTime * 1.1) * 0.8) * 0.026 * (1.0 - aShore);
+          // the same swell as W.waveAt, so floating things bob with the surface you see
+          wp.y += (sin(wp.x * 0.9 + uTime * 2.2) + cos(wp.z * 0.7 - uTime * 1.8) + sin(wp.z * 0.31 - uTime * 1.1) * 0.8) * 0.045 * clamp(aDepth / 1.2, 0.0, 1.0);
           vWp = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
-      fragmentShader: `varying vec3 vWp; varying float vShore;
-        uniform float uTime, uFogDensity, uRain, uPhase; uniform vec3 uSunDir, uSunCol, uSkyCol, uHorizonCol, uFogCol;
+      fragmentShader: `varying vec3 vWp; varying float vShore; varying float vDepth;
+        uniform float uTime, uFogDensity, uRain, uPhase; uniform float uRip[32]; uniform vec3 uSunDir, uSunCol, uSkyCol, uHorizonCol, uFogCol;
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -334,6 +358,19 @@
             float ring = sin((dr - ph * 0.5) * 42.0) * exp(-abs(dr - ph * 0.5) * 16.0) * (1.0 - ph);
             N = normalize(N + vec3(fr.x, 0.0, fr.y) / max(dr, 0.001) * ring * 0.22 * min(1.0, uRain * 1.4) * (1.0 - smoothstep(20.0, 40.0, d)));
           }
+          // ripple rings spreading from where things move in or fall into the water
+          float ripFoam = 0.0;
+          for (int i = 0; i < 8; i++) {
+            float st = uRip[i * 4 + 3];
+            if (st <= 0.0) continue;
+            float age = uTime - uRip[i * 4 + 2];
+            if (age < 0.0 || age > 3.0) continue;
+            vec2 dv = vWp.xz - vec2(uRip[i * 4], uRip[i * 4 + 1]);
+            float dr = length(dv), rad = 0.25 + age * 1.7, x = dr - rad;
+            float w = exp(-x * x * 9.0) * exp(-age * 1.3) * st;
+            N = normalize(N + vec3(dv.x, 0.0, dv.y) / max(dr, 0.01) * cos(x * 14.0) * w * 0.55);
+            ripFoam += w * smoothstep(0.6, 0.0, age) * 0.6;
+          }
           float nv = max(dot(N, V), 0.0);
           float fres = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
           vec3 R = reflect(-V, N); R.y = abs(R.y);
@@ -351,11 +388,16 @@
           float foam = smoothstep(0.62, 0.96, vShore + sin(vWp.z * 1.8 - uTime * 3.0 + h0 * 5.0) * 0.16);
           float streak = smoothstep(0.74, 0.92, vn(q * vec2(2.4, 0.3) - vec2(0.0, uTime * 1.3 * sp))) * smoothstep(0.35, 0.8, vShore) * 0.6;
           foam = max(foam, streak);
+          // lapping foam right at the waterline, and the ripple crests
+          foam = max(foam, smoothstep(0.22, 0.03, vDepth) * (0.55 + 0.45 * sin(vWp.x * 3.1 + vWp.z * 2.3 - uTime * 2.4)));
+          foam = max(foam, clamp(ripFoam, 0.0, 1.0));
           col = mix(col, vec3(0.74, 0.80, 0.82) * max(0.08, amb * 0.75), foam * 0.58);
           float fogF = 1.0 - exp(-uFogDensity * 0.25 * d); // Round 8: same light haze as the rest of the world
           col = mix(col, uFogCol, clamp(fogF, 0.0, 1.0));
           // Output LINEAR HDR so post.js bloom, SSR, ACES tone-mapping & sRGB gamma handle sun glints cleanly!
-          gl_FragColor = vec4(max(col, vec3(0.0)), clamp(mix(0.86, 0.5, vShore) + foam * 0.28 + fres * 0.14, 0.35, 0.97));
+          // fade out over the last few centimetres so the water meets the bank softly instead of along a hard line
+          float edge = smoothstep(-0.02, 0.18, vDepth);
+          gl_FragColor = vec4(max(col, vec3(0.0)), clamp(mix(0.86, 0.5, vShore) + foam * 0.28 + fres * 0.14, 0.35, 0.97) * edge);
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     });
@@ -1456,18 +1498,23 @@ void main(){
     // Animated Reflective River Strip + Walkable/Drivable Road Bridges wherever this chunk intersects the river!
     const rX0 = W.riverCenterX(oz - CH * 0.5), rX1 = W.riverCenterX(oz), rX2 = W.riverCenterX(oz + CH * 0.5);
     const rMinX = Math.min(rX0, rX1, rX2) - 12, rMaxX = Math.max(rX0, rX1, rX2) + 12;
-    if (rMaxX > ox - CH * 0.5 && rMinX < ox + CH * 0.5 && !inf.site && !(cx === 0 && cz === 0)) {
-      const zSteps = 16, xSteps = 6;
+    // Round 9: every chunk the river crosses gets water (farm sites and the start area too, where the riverbed used
+    // to be dry), wide enough to reach the real bank; the terrain hides the part over dry ground
+    if (rMaxX > ox - CH * 0.5 && rMinX < ox + CH * 0.5) {
+      const zSteps = 20, xSteps = 14;
       const wPos = [], wShore = [], wIdx = [];
       for (let iz = 0; iz <= zSteps; iz++) {
         const wz = oz - CH * 0.5 + (iz / zSteps) * CH;
         const rv = W.riverInfo(W.riverCenterX(wz), wz);
-        const span = rv.hw + 0.45;
+        const span = rv.hw + W.WATER_REACH;
         for (let ix = 0; ix <= xSteps; ix++) {
           const u = ix / xSteps;
-          const wx = rv.cx + (u * 2 - 1) * span;
-          wPos.push(wx - ox, rv.waterY, wz - oz);
-          wShore.push(Math.abs(u * 2 - 1));
+          const wx = rv.cx + (u * 2 - 1) * span, gw = heightAt(wx, wz), edge = ix === 0 || ix === xSteps;
+          // where low flat ground runs on past the reach, the edge of the sheet dips under the ground and fades out,
+          // so there is no hard step of water hanging in the air
+          const sink = edge && gw < rv.waterY;
+          wPos.push(wx - ox, sink ? gw - 0.12 : rv.waterY, wz - oz);
+          wShore.push(sink ? 0 : rv.waterY - gw);
         }
       }
       for (let iz = 0; iz < zSteps; iz++) {
@@ -1478,11 +1525,11 @@ void main(){
       }
       const wg = new Z.S.BufferGeometry();
       wg.setAttribute('position', new Z.S.Float32BufferAttribute(wPos, 3));
-      wg.setAttribute('aShore', new Z.S.Float32BufferAttribute(wShore, 1));
+      wg.setAttribute('aDepth', new Z.S.Float32BufferAttribute(wShore, 1));
       wg.setIndex(wIdx);
       wg.computeVertexNormals();
       const wm = new Z.S.Mesh(wg, W.waterMat);
-      wm.renderOrder = 2; wm.receiveShadow = false; wm.castShadow = false;
+      wm.name = 'riverWater'; wm.renderOrder = 2; wm.receiveShadow = false; wm.castShadow = false;
       c.group.add(wm); c.dispose.push(wg);
       // If an East-West road crosses the river in this chunk, build a solid timber-and-steel river bridge!
       if (inf.roadEW && Math.abs(rX1 - ox) < CH * 0.48) {

@@ -149,7 +149,7 @@
     }
     // Authentic muffled bass inside closed vehicle cabins (while preserving concussion sweeps!)
     if (sfxFilter && t > _concussEnd) {
-      sfxFilter.frequency.setTargetAtTime(z === 'cabin' ? 2600 : 20000, t, 0.12);
+      sfxFilter.frequency.setTargetAtTime(z === 'cabin' ? 2600 : z === 'underwater' ? 480 : 20000, t, 0.12); // round 9: muffled under water
     }
   };
 

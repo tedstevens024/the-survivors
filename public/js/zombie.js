@@ -1284,7 +1284,9 @@
       // Movement integration + sub-stepped collision + terrain slope/obstacle stumble check
       const moving = zb.attackT > 0 ? 0.15 : zb.stumbleT > 0 ? 0.55 : 1;
       if (steer.lengthSq() > 1e-6) steer.normalize();
-      const v = speed * moving * (1 - zb.stagger * 0.8);
+      // Round 9: wading through the river slows them (knee deep a little, chest deep to under half speed)
+      const wadeK = zb.wDep > 0.15 ? 1 - 0.55 * clamp((zb.wDep - 0.15) / 1.05, 0, 1) : 1;
+      const v = speed * moving * (1 - zb.stagger * 0.8) * wadeK;
       zb.vel.x = damp(zb.vel.x, steer.x * v, 8, dt); zb.vel.z = damp(zb.vel.z, steer.z * v, 8, dt);
       const zRad = zb.base.heavy ? 0.5 : 0.32;
       const zmx = zb.vel.x * dt, zmz = zb.vel.z * dt, zmd = Math.hypot(zmx, zmz);
@@ -1298,6 +1300,11 @@
         if (gy < zb.pos.y - 0.05) { zb.vy = (zb.vy || 0) - 20 * dt; zb.pos.y = Math.max(gy, zb.pos.y + zb.vy * dt); }
         else { zb.vy = 0; zb.pos.y = damp(zb.pos.y, gy, 18, dt); }
       }
+      // how deep the water is where it stands, and rings on the surface as it pushes through (only close by,
+      // so the few ripple slots go to what you can see)
+      { const wyz = dist < 70 && W.waterAt ? W.waterAt(zb.pos.x, zb.pos.z) : null;
+        zb.wDep = wyz != null ? Math.max(0, wyz - zb.pos.y) : 0;
+        if (zb.wDep > 0.1 && dist < 30 && Z.Water && (zb.ripT = (zb.ripT || 0) - dt) <= 0 && Math.hypot(zb.vel.x, zb.vel.z) > 0.5) { zb.ripT = 0.7; Z.Water.ripple(zb.pos.x, zb.pos.z, clamp(zb.wDep, 0.2, 0.6)); } }
 
       // Layer 1: Staggered Terrain-Conforming Foot IK (every ~65ms with smooth damping) + Momentum Stumble!
       zb.ikT = (zb.ikT || 0) - dt;
@@ -1601,6 +1608,7 @@
     bone.parent.getWorldQuaternion(qP); bone.quaternion.copy(qP.invert().multiply(qW));
     bone.updateMatrixWorld(true);
   }
+  const _fl = new Z.M.Vector3();
   ZM.updateRagdolls = (dt) => {
     const W = Z.World, g = -16 * dt * dt;
     const sdt = Math.min(dt, 1 / 30);
@@ -1614,6 +1622,23 @@
         const vx = (q.p.x - q.o.x) * 0.972, vy = (q.p.y - q.o.y) * 0.978, vz = (q.p.z - q.o.z) * 0.972;
         q.o.copy(q.p); q.p.x += vx; q.p.y += vy + g * (sdt / dt) * (sdt / dt); q.p.z += vz;
         motion += vx * vx + vy * vy + vz * vz;
+      }
+      // Round 9: bodies in the river float low (the chest and head a little higher than the legs), are slowed by
+      // the water and drift downstream with the current until they catch on the bank
+      if (W.waterAt) {
+        const rv = W.riverInfo(rd.pts[0].p.x, rd.pts[0].p.z);
+        if (rv.dist < rv.hw + W.WATER_REACH + 2) {
+          for (let i = 0; i < rd.pts.length; i++) {
+            const q = rd.pts[i], wy = W.waterAt(q.p.x, q.p.z);
+            if (wy == null || q.p.y >= wy) continue;
+            const sub = clamp((wy - q.p.y) / 0.25, 0, 1), dens = i <= 2 ? 0.75 : 0.96;
+            if (!rd.wet && q.o.y - q.p.y > 0.05 && Z.Water) { rd.wet = true; Z.Water.splash(q.p, wy, (q.o.y - q.p.y) / sdt, 0.8); }
+            q.p.y += sub * 16 / dens * sdt * sdt;
+            W.flowAt(q.p.x, q.p.z, _fl);
+            const dr = Math.min(1, sdt * 2.4 * sub), fx = q.p.x - q.o.x, fy = q.p.y - q.o.y, fz = q.p.z - q.o.z;
+            q.o.x = q.p.x - (fx * (1 - dr) + _fl.x * sdt * dr); q.o.y = q.p.y - fy * (1 - dr); q.o.z = q.p.z - (fz * (1 - dr) + _fl.z * sdt * dr);
+          }
+        }
       }
       // muscle tone fading out over half a second: the body keeps its last pose and then goes limp
       if (rd.pose && rd.t < 0.5) {

@@ -14,7 +14,7 @@
   }
   const rt = (w, h, depth, depthTex) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: !!depth, depthTexture: !!depthTex, stencilBuffer: false });
   const mat = (o) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, depthTest: false, depthWrite: false }, o));
-  const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis, uTaaOn; uniform mat4 uMbInvVP, uMbPrevVP; uniform float uMotionOn, uMbScale, uDofOn, uMenuBlur, uLensOn; varying vec2 vUv;
+  const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater, uUnder; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis, uTaaOn; uniform mat4 uMbInvVP, uMbPrevVP; uniform float uMotionOn, uMbScale, uDofOn, uMenuBlur, uLensOn; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(269.5,183.3))) * 43758.5453); }
         float linDepth(float d){
@@ -212,6 +212,16 @@
             float scot = uNightVis * (1.0 - smoothstep(0.03, 0.32, lp));
             col = mix(col, lp * vec3(0.74, 0.88, 1.14), scot * 0.5);
           }
+          // Round 9: under water. The view wobbles, turns murky green-blue and fades out a few metres away.
+          if (uUnder > 0.01) {
+            vec2 wo = vec2(sin(uv.y * 38.0 + uTime * 2.1), cos(uv.x * 31.0 + uTime * 1.7)) * 0.004 * uUnder;
+            vec3 uw = texture2D(tDiffuse, uv + wo).rgb;
+            float zd = texture2D(tDepth, uv).r;
+            float lin = linDepth(zd);
+            vec3 murk = vec3(0.03, 0.12, 0.13);
+            uw = mix(uw * vec3(0.45, 0.82, 0.86), murk, clamp(1.0 - exp(-lin * 0.32), 0.0, 0.94));
+            col = mix(col, uw, clamp(uUnder, 0.0, 1.0));
+          }
           // Filmic AAA Contrast S-Curve + Richer Teal-Shadow / Warm-Gold Highlight Split-Toning
           float l = dot(col, vec3(0.299, 0.587, 0.114));
           col = mix(vec3(l), col, 1.16 - uLow * 0.78);
@@ -251,7 +261,7 @@
       this.cam = new Z.S.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.quad = new Z.S.Mesh(fullTri(), null); this.quad.frustumCulled = false;
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
-      this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
+      this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uUnder: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
       this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr; varying vec2 vUv;
         void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + 0.02, l), c.a); }` });
       this.blurs = KERNELS.map(blurMat);

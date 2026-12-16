@@ -5,7 +5,7 @@
   const Z = window.Z;
   const { clamp, lerp, damp, smooth } = Z;
   const G = (Z.Game = {});
-  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _v3 = new Z.M.Vector3();
+  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _v3 = new Z.M.Vector3(), _flow = new Z.M.Vector3();
 
   // ---------------------------------------------------------------- quality presets
   const QUALITY = {
@@ -195,7 +195,7 @@
     const sy = Z.World.groundAt(sx, sz);
     R.spawnPos = { x: sx, y: sy, z: sz };
     P.pos.set(sx, sy, sz); P.vel.set(0, 0, 0); P.yaw = Math.random() * 6.28; P.pitch = 0;
-    P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0;
+    P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
     G.flashlight = false; G.comfort = false; if (Z.Structural) Z.Structural.showOverlay = false;
     reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0;
     G.state = 'play';
@@ -752,7 +752,7 @@
     if (w.broken) { Z.Audio.reload(d, 'empty'); fireCd = 0.35; G.msg(`${w.name} is BROKEN — repair in Pack [Tab] or at the Trader Outpost!`); return; }
     if (reloadT > 0) { if (d.reloadKind === 'shell' && w.mag > 0) reloadT = 0; else return; }
     if (cycleT > 0 || swapT > 0 || meleeT > 0 || fireCd > 0 || P.vault) return;
-    if (P.sprinting) return;
+    if (P.sprinting || P.swimming) return; // no shooting while swimming
     if (w.mag <= 0) { Z.Audio.reload(d, 'empty'); fireCd = 0.25; if (w.reserve > 0) G.reload(); return; }
     if (!(Math.random() < m.freeShot)) w.mag--;
     fireCd = 60 / (d.rpm * m.rpmMul);
@@ -911,7 +911,8 @@
     const kg = carriedKg();
     const over = Math.max(0, kg - G.carryCap());
     G.overweight = over;
-    const wantSprint = kh('sprint', 'ShiftLeft') && f > 0 && !P.leg && P.crouch < 0.3 && !mouse.r;
+    const wdep = P.waterDepth || 0; // how deep the water is at your feet (last frame), 0 on dry ground
+    const wantSprint = kh('sprint', 'ShiftLeft') && f > 0 && !P.leg && P.crouch < 0.3 && !mouse.r && wdep < 0.8;
     const tireless = G.perks.has('fleetfoot');
     P.sprinting = wantSprint && (P.stamina > 0 || tireless) && !P.exhausted && over < 10;
     let speed = 4.2 * m.moveMul;
@@ -922,9 +923,13 @@
     speed *= clamp(1 - over * 0.035, 0.45, 1);
     if (R.rushT > 0) speed *= 1.25;
     { const w = G.weapon(); if (w && w.def.moveMul) speed *= w.def.moveMul; }
+    // Round 9: wading gets harder the deeper it is; swimming is slow, faster with sprint (costs more stamina)
+    if (P.swimming) speed = (kh('sprint', 'ShiftLeft') && P.stamina > 5 && !P.exhausted ? 3.3 : 2.2) * m.moveMul * (P.leg ? 0.7 : 1);
+    else if (wdep > 0.1) speed *= lerp(1, 0.42, smooth(0.15, 1.2, wdep));
     // stamina (Campfire Comfort accelerates stamina recovery by +55%)
     const stamRec = (P.exhausted ? 12 : 22) * (G.comfort ? 1.55 : 1);
     if (P.sprinting && !tireless) { P.stamina -= dt * 17 / m.staminaMul; if (P.stamina <= 0) { P.exhausted = true; } }
+    else if (P.swimming && !tireless) { P.stamina -= dt * (kh('sprint', 'ShiftLeft') ? 14 : 3) / m.staminaMul; if (P.stamina <= 0) { P.stamina = 0; P.exhausted = true; } }
     else P.stamina = Math.min(100, P.stamina + dt * stamRec);
     if (P.exhausted && P.stamina > 35) P.exhausted = false;
     // input to velocity (or tactical slide momentum)
@@ -936,10 +941,10 @@
       P.vel.z = damp(P.vel.z, P.slideDir.z * slideSpd, 10, dt);
     } else {
       let wx = -sin * f + cos * s, wz = -cos * f - sin * s; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
-      const acc = P.onGround ? 11 : 1.8;
+      const acc = P.swimming ? 2.6 : P.onGround ? 11 : 1.8;
       P.vel.x = damp(P.vel.x, wx * speed, acc, dt); P.vel.z = damp(P.vel.z, wz * speed, acc, dt);
     }
-    P.vel.y -= 20 * dt;
+    if (!P.swimming) P.vel.y -= 20 * dt; // in deep water buoyancy takes over (below)
     // Anti-tunneling sub-stepped movement with smooth wall sliding
     const h = lerp(1.75, 1.15, P.crouch); P.h = h;
     const moveX = P.vel.x * dt, moveZ = P.vel.z * dt;
@@ -970,19 +975,32 @@
     const gy = W.groundAt(P.pos.x, P.pos.z, prevY);
     const ceil = W.ceilingAt(P.pos.x, P.pos.z, prevY);
     if (P.pos.y + h > ceil && P.vel.y > 0) { P.vel.y = 0; P.pos.y = ceil - h; }
-    // River wading & buoyant swimming physics
-    const rvP = W.riverInfo ? W.riverInfo(P.pos.x, P.pos.z) : null;
-    const subDepth = (rvP && rvP.inWater) ? (rvP.waterY - P.pos.y) : -1;
-    P.inWater = subDepth > 0.08;
-    P.swimming = subDepth > 0.92;
-    if (P.swimming) {
-      const floatY = rvP.waterY - 0.95;
-      if (P.pos.y < floatY) { P.pos.y = damp(P.pos.y, floatY, 7, dt); P.vel.y = Math.max(0, P.vel.y); }
-      P.vel.x *= Math.pow(0.84, dt * 10); P.vel.z *= Math.pow(0.84, dt * 10);
-      if (keys.Space) P.vel.y = Math.max(P.vel.y, 2.2);
-      P.onGround = true;
-    } else if (P.inWater) {
-      P.vel.x *= Math.pow(0.92, dt * 10); P.vel.z *= Math.pow(0.92, dt * 10);
+    // Round 9: water. Wade, swim at the surface, dive with crouch, come up with jump; the current carries you.
+    {
+      const wy = W.waterAt ? W.waterAt(P.pos.x, P.pos.z, gy) : null, wasIn = P.inWater, wasSwim = P.swimming;
+      const subDepth = wy != null ? wy - P.pos.y : -1, tw = W.time.value;
+      P.waterDepth = Math.max(0, subDepth);
+      P.inWater = subDepth > 0.08;
+      P.swimming = wy != null && wy - gy > 1.25 && (subDepth > 1.15 || (wasSwim && subDepth > 0.95));
+      if (P.swimming) {
+        const floatY = wy - 1.45 + W.waveAt(P.pos.x, P.pos.z, tw) * 0.8; // eyes just above the surface
+        const dive = P.crouchWant && !keys.Space;
+        if (dive) P.vel.y = damp(P.vel.y, -1.7, 3, dt);
+        else if (keys.Space) P.vel.y = damp(P.vel.y, 1.9, 4, dt);
+        else P.vel.y = damp(P.vel.y, clamp((floatY - P.pos.y) * 3.2, -2.5, 2.5), 4, dt);
+        if (P.pos.y < gy) { P.pos.y = gy; P.vel.y = Math.max(0, P.vel.y); }
+        W.flowAt(P.pos.x, P.pos.z, _flow); P.pos.x += _flow.x * dt; P.pos.z += _flow.z * dt;
+        P.onGround = false;
+      } else if (wasSwim && P.vel.y < 0) P.vel.y = 0;
+      // under water: hold your breath (about 30 s), then you start to drown
+      const eyeY = P.pos.y + h - 0.12;
+      P.underwater = wy != null && eyeY < wy - 0.05;
+      if (P.breath == null) P.breath = 1;
+      if (P.underwater) { P.breath = Math.max(0, P.breath - dt / 30); if (P.breath <= 0) G.hurtPlayer(10 * dt, null, 'drown'); }
+      else P.breath = Math.min(1, P.breath + dt / 4);
+      // splashes going in, ripples while moving
+      if (P.inWater && !wasIn && Z.Water) Z.Water.splash(P.pos, wy, Math.max(1.5, -P.vel.y), 1);
+      if (P.inWater && Z.Water && Math.hypot(P.vel.x, P.vel.z) > 0.6 && Z.Water.ripple(P.pos.x, P.pos.z, P.swimming ? 0.55 : clamp(P.waterDepth, 0.2, 0.7), 'player', P.swimming ? 0.7 : 0.32) && P.swimming) Z.Audio.step('water', false, P.pos, 0); // swim strokes
     }
     if (P.pos.y <= gy || (P.onGround && P.vel.y <= 0 && P.pos.y - gy < 0.45 && !P.swimming)) {
       if (!P.onGround) {
@@ -1491,7 +1509,7 @@
       vm.root.visible = !G._hideVm && !drivingNow && !heliNow;
       const vaultK = P.vault ? clamp(P.vault.t / Math.max(0.05, P.vault.dur), 0, 1) : 0;
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);
-      _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul, ads: mouse.r && !P.sprinting && reloadT <= 0 && !build.on && live, sprint: P.sprinting, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
+      _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul, ads: mouse.r && !P.sprinting && !P.swimming && reloadT <= 0 && !build.on && live, sprint: P.sprinting || P.swimming, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
     }
     render(dt, t);
     hitmarkT = Math.max(0, hitmarkT - dt);
@@ -1551,7 +1569,7 @@
     if (G.state === 'play' || G.state === 'title') {
       const inBunker = Z.POIs && Z.POIs.list && Z.POIs.list.some(p => (p.kind === 'bunker' || p.kind === 'police' || p.kind === 'hospital' || p.kind === 'firehouse') && Math.hypot(p.x - cp.x, p.z - cp.z) < 9.5);
       const inCabin = !!(Z.Vehicles && Z.Vehicles.active && Z.Vehicles.camMode === 1 && Z.Vehicles.active.kind !== 'atv');
-      const acZone = inCabin ? 'cabin' : inBunker ? 'bunker' : indoors ? 'room' : 'outdoor';
+      const acZone = P.underwater ? 'underwater' : inCabin ? 'cabin' : inBunker ? 'bunker' : indoors ? 'room' : 'outdoor';
       Z.Audio.updateListener(camera, indoors, acZone);
       Z.Audio.weather(dt, { wind: x.wind, rain: x.rain + x.storm * 0.3, indoors: indoors || inBunker || inCabin, night: 1 - day, day });
       const intensity = R ? clamp(Z.Zombies.list.filter(z => z.alive && z.state === 'chase' && z.pos.distanceTo(P.pos) < 30).length / 14 + (R.event ? 0.3 : 0) + (R.boss ? 0.4 : 0), 0, 1) : 0.1;
@@ -1634,6 +1652,7 @@
     if (gradePass.uniforms.uMenuBlur) gradePass.uniforms.uMenuBlur.value = G.menuBlur > 0.01 ? G.menuBlur : 0;
     if (post) post.frameDt = dt;
     if (gradePass.uniforms.uWetness) gradePass.uniforms.uWetness.value = renderer._wetness || 0;
+    if (gradePass.uniforms.uUnder) gradePass.uniforms.uUnder.value = damp(gradePass.uniforms.uUnder.value, G.state === 'play' && P.underwater ? 1 : 0, 14, dt);
     if (gradePass.uniforms.uNearWater && W.riverInfo) {
       const rvp = W.riverInfo(cp.x, cp.z);
       gradePass.uniforms.uNearWater.value = clamp(1 - Math.max(0, rvp.dist - rvp.hw) / 22, 0, 1);

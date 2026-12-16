@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-16)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Rounds 9 to 14 below are the owner's next asks, in order. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Rounds 10 to 14 below are the owner's next asks, in order. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -281,11 +281,13 @@ Cause: only the 5 x 5 chunks around you (about 100 m) exist, so the fog was made
 - Tests: `tests/round8.cjs`.
 - Not checked: the look in a real browser, the frame rate cost of the distant land on a weak GPU, the gun and hand placement in the screenshots (no change made), the overpass and river look (round 9).
 
-### Round 9 (next): water (owner, 2026-12-16: "hella janky, no real fluid or water physics")
+### Round 9: water (done 2026-12-16; owner: "hella janky, no real fluid or water physics")
 
-- Looks: small moving waves in the vertex shader along the flow, world-space texture coordinates (no stretching), foam and wet sand at the shoreline, sky-coloured Fresnel reflection, darker deep water, ripple rings where things touch the water. Fill the river in site chunks too (today their riverbed is dry).
-- Behaviour: one `W.waterAt(x, z)` for the surface height. Player wades (slower by depth), swims past chest depth (floats at the surface, slow, uses stamina, gun lowered), can dive and hold breath (blue tint, muffled sound). Splashes and sounds on entering and while moving. Physics objects, ragdolls and dead bodies float and drift with drag; zombies wade slowly; vehicles stall in deep water.
-- Tests: buoyancy settles a crate at the surface, a body floats, wading and swimming speeds, no errors.
+- One surface for everything: `W.waterAt(x, z)` (surface height or null), `W.waveAt` (the swell, which fades out in the shallows) and `W.flowAt` (the current, 0.75 m/s mid-river, still at the banks). The drawn water uses the same wave formula, so what floats matches what you see.
+- Looks: the water sheet now reaches the real bank in every chunk the river crosses (it stopped about 1.5 m short before, and the farm site by the start had a dry riverbed); where flat land runs on below the water level, the sheet's edge dips into the ground and fades instead of hanging in the air. Waves only where it's deep, foam along the shoreline, soft edges, and up to 8 ripple rings at once (`public/js/water.js`) from splashes, wading, swimming and zombies. The distant river uses the same depth data.
+- You: wading slows you by depth and stops sprinting past 0.8 m; past chest depth you swim (2.2 m/s, 3.3 with sprint, uses stamina, no shooting, gun lowered), the current carries you, crouch dives and jump comes up. Under water the screen goes murky blue and wobbly, sound is muffled, and the stamina bar turns into a breath bar: about 30 s of air, then 10 hp a second until you surface; it refills in about 4 s.
+- Things: barrels and gas cans float, tip onto their side and drift (fixed on the way: a lying gas can used to climb its own collider); cans, bottles and boxes bob on top and drift; dead bodies float low, chest up, and drift until they catch on the bank; zombies wade at under half speed when chest deep.
+- Tests: `tests/round9.cjs` (35 checks).
 
 ### Round 10: realistic object placement
 
@@ -320,7 +322,11 @@ What needs real 3D model files (made in a tool like Blender or bought from an as
 - Detailed guns and hands in first person, vehicles, and hand-built buildings and props with baked texture detail.
 - The engine can be taught to load a standard model format (glTF) without any outside library; the models themselves would have to be made or bought. Not started: the owner decides.
 
-Plan: do the code-built part first (bodies, rocks and ground, trees, lighting and grade), then ask the owner about model files.
+**The owner's choice (2026-12-16): stay code-only.** In their words: "keep pushing the limits of whats possible and lets make something people didnt think was possible without 3D models". So no model files and no glTF loader. Everything is generated in code, and the aim is detail people wouldn't expect without models:
+- Characters: build bodies from many smooth, shaped pieces (lathe and swept profiles for limbs, a sculpted head mesh from a deformed sphere with a jaw, brows, nose, eye sockets and ears), with skinning weights so joints bend smoothly, and layered clothing meshes that hang and tear. Paint skin, cloth, dirt, blood and wear into textures in code at high resolution, with normal maps for pores, seams and folds.
+- World: rocks, cliffs and mesas from noise-carved meshes with detail normal maps; ground textures blended by slope, height and wetness; ruined buildings with chipped edges, exposed brick and rebar; trees with real branch meshes plus leaf cards; grass and debris scattered by rules.
+- Light and surface: better shadows near the camera, ambient occlusion and contact shadows, wet and dusty materials, and colour grading per area and time of day.
+- Each step is tested against frame rate as well as looks, so a phone or older laptop can switch the heavy parts down.
 
 ### Round 14: realistic collisions (owner, 2026-12-16)
 

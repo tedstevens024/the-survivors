@@ -225,7 +225,7 @@
     const W = Z.World, CH = W.CH;
     if (river) { meshes.group.remove(river); river.geometry.dispose(); river = null; }
     if (!W.waterMat || !center) return;
-    const z0 = center.ccz * CH - FAR, z1 = center.ccz * CH + FAR, step = 10, across = 3;
+    const z0 = center.ccz * CH - FAR, z1 = center.ccz * CH + FAR, step = 10, across = 4;
     const pos = [], shore = [], idx = [];
     const covered = (x, z) => {
       const ci = Math.round(x / CH) - pcx + 2, cj = Math.round(z / CH) - pcz + 2;
@@ -236,17 +236,17 @@
       const ra = W.riverInfo(W.riverCenterX(za), za), rb = W.riverInfo(W.riverCenterX(zb), zb);
       for (let a = 0; a < across; a++) {
         const ua = a / across * 2 - 1, ub = (a + 1) / across * 2 - 1;
-        const xm = lerp(ra.cx, rb.cx, 0.5) + (ua + ub) * 0.5 * (ra.hw + 0.45);
+        const xm = lerp(ra.cx, rb.cx, 0.5) + (ua + ub) * 0.5 * (ra.hw + W.WATER_REACH);
         if (covered(xm, (za + zb) * 0.5)) continue;
         const b = pos.length / 3;
-        for (const [r, zz] of [[ra, za], [rb, zb]]) for (const u of [ua, ub]) { pos.push(r.cx + u * (r.hw + 0.45), r.waterY, zz); shore.push(Math.abs(u)); }
+        for (const [r, zz] of [[ra, za], [rb, zb]]) for (const u of [ua, ub]) { const x = r.cx + u * (r.hw + W.WATER_REACH), g = center.surf(x, zz), sink = Math.abs(u) === 1 && g < r.waterY; pos.push(x, sink ? g - 0.12 : r.waterY, zz); shore.push(sink ? 0 : r.waterY - g); } // the outer edge dips under low ground and fades
         idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
       }
     }
     if (!idx.length) return;
     const g = new Z.S.BufferGeometry();
     g.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aShore', new Z.S.Float32BufferAttribute(shore, 1));
+    g.setAttribute('aDepth', new Z.S.Float32BufferAttribute(shore, 1));
     g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
     river = new Z.S.Mesh(g, W.waterMat);
     river.renderOrder = 2; river.castShadow = false; river.receiveShadow = false; river.frustumCulled = false; river.userData.farland = true;
