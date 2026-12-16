@@ -624,7 +624,7 @@ void main(){
   const DH = new Z.M.Color(0.58, 0.68, 0.82), DZ = new Z.M.Color(0.06, 0.19, 0.54);
   const phH = [0, 0, 0], phZ = [0, 0, 0], phT = [0, 0, 0], ONE3 = [1, 1, 1];
   W.sunTint = new Z.M.Color(1, 1, 1); W.cloudOff = new Z.M.Vector2(); W.physSky = true;
-  W.skyState = { sun: [0, 1, 0], night: [0, 0, 0], haze: [1, 1, 1], cover: 0, blood: 0 };
+  W.skyState = { sun: [0, 1, 0], night: [0, 0, 0], haze: [1, 1, 1], cover: 0, blood: 0, fogCap: 99 };
   const SH = new Z.M.Color(0.95, 0.42, 0.14), BH = new Z.M.Color(0.08, 0.008, 0.008), BZ = new Z.M.Color(0.008, 0.0008, 0.0012);
   W.setSky = (tod, blood, cover, fogDensity) => {
     const s = W.sky.material.uniforms, th = W.theme;
@@ -663,6 +663,11 @@ void main(){
       ss.night[0] = cH.r; ss.night[1] = cH.g; ss.night[2] = cH.b;
       ss.haze[0] = hz[0]; ss.haze[1] = hz[1]; ss.haze[2] = hz[2];
       ss.cover = cover; ss.blood = blood;
+      // round 10c: the haze in the world may glow toward the sun, but no brighter than 1.8 times the horizon off to
+      // the side, so at sunrise and sunset buildings and trees in the sun's direction no longer fade to white
+      { const hl = Math.hypot(sx, sz) || 1, o = ss._o || (ss._o = [0, 0, 0]);
+        Z.Atmo.sky(o, -sz / hl, 0.02, sx / hl, sx, sy, sz);
+        ss.fogCap = Math.max(0.02, 1.8 * (0.2126 * o[0] * (1 + hz[0]) + 0.7152 * o[1] * (1 + hz[1]) + 0.0722 * o[2] * (1 + hz[2])) * 0.5); }
       cH.r += phH[0]; cH.g += phH[1]; cH.b += phH[2];
       cZ.r += phZ[0]; cZ.g += phZ[1]; cZ.b += phZ[2];
       // sunlight colour after its trip through the air (white at noon, orange-red at sunset)

@@ -442,6 +442,7 @@ uniform float uNoiseFrame, uShadowDepthRange, uShadowWorldSize;
 uniform float uFogBaseY, uMist;
 // Round 8: the haze fades things toward the sky's own colour at the horizon in that direction
 uniform vec3 uSkySun, uSkyNight, uSkyHaze;
+uniform float uSkyFogCap; // round 10c: brightest the haze may get (see world.js)
 uniform vec2 uSkyCB;     // cloud cover, blood moon
 uniform float uFarEnd;   // camera far plane: everything has melted into the horizon by here
 uniform vec4 uFarHole;   // distant land only: (centre chunk x, z, chunk size, on); with uFarMask, the 5 x 5 chunks drawn up close
@@ -901,6 +902,7 @@ void main() {
       vec3 vd = toCam / max(d, 1e-3);
       vec3 p = atmoSky(vec3(vd.x, max(vd.y, 0.0), vd.z), uSkySun) * mix(vec3(1.0), uSkyHaze, 0.5);
       float pl = dot(p, vec3(0.2126, 0.7152, 0.0722));
+      if (pl > uSkyFogCap) { p *= uSkyFogCap / pl; pl = uSkyFogCap; }
       fogCol = uSkyNight + mix(p, vec3(pl) * 0.62, uSkyCB.x * 0.62) * (1.0 - uSkyCB.y * 0.9);
       float yMid = 0.5 * (vWorldPos.y + uCameraPos.y) - uFogBaseY;
       float hK = exp(-clamp(yMid, -8.0, 60.0) / 12.0);
@@ -1835,7 +1837,8 @@ void main() {
           gl.uniform3f(pr.u.uSkyNight, sk.night[0], sk.night[1], sk.night[2]);
           gl.uniform3f(pr.u.uSkyHaze, sk.haze[0], sk.haze[1], sk.haze[2]);
           gl.uniform2f(pr.u.uSkyCB, sk.cover, sk.blood);
-        } else { gl.uniform3f(pr.u.uSkySun, 0, 1, 0); gl.uniform3f(pr.u.uSkyNight, 0, 0, 0); gl.uniform3f(pr.u.uSkyHaze, 1, 1, 1); gl.uniform2f(pr.u.uSkyCB, 0, 0); }
+          if (pr.u.uSkyFogCap) gl.uniform1f(pr.u.uSkyFogCap, sk.fogCap != null ? sk.fogCap : 99);
+        } else { if (pr.u.uSkyFogCap) gl.uniform1f(pr.u.uSkyFogCap, 99); gl.uniform3f(pr.u.uSkySun, 0, 1, 0); gl.uniform3f(pr.u.uSkyNight, 0, 0, 0); gl.uniform3f(pr.u.uSkyHaze, 1, 1, 1); gl.uniform2f(pr.u.uSkyCB, 0, 0); }
       }
       gl.uniform1f(pr.u.uFarEnd, (Z.Farland && Z.Farland.farEnd) ? Z.Farland.farEnd((camera && camera.far) || 650) : ((camera && camera.far) || 650));
       gl.uniform3f(pr.u.uCameraPos, camPos.x, camPos.y, camPos.z);

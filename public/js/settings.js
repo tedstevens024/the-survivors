@@ -166,7 +166,7 @@
       }
       const pr = Math.min(window.devicePixelRatio || 1, 2) * clampNum(d.renderScale, 0.7, 1.0);
       r.setPixelRatio(pr);
-      if (G.post) G.post.setSize(window.innerWidth, window.innerHeight);
+      if (G.resize) G.resize(); else if (G.post) G.post.setSize(window.innerWidth, window.innerHeight);
     }
     if (Z.World) Z.World.physSky = !!d.physSky;
     if (Z.Farland) Z.Farland.on = d.farLand !== false;

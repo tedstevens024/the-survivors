@@ -19,6 +19,8 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
     for (const a of PO.wildlife) { a.alive = false; }
   };
   const depth = (p) => WT.depthAt(p.x, p.z);
+  // zombies the world spawns nearby would pull people and wolves into a fight; these checks are about water
+  const noZ = () => { for (let i = ZM.list.length - 1; i >= 0; i--) ZM.remove(ZM.list[i], i); };
 
   // a deep stretch of river and its east bank
   const mid = (() => { for (let z = -40; z <= 60; z += 2) { const x = W.riverCenterX(z); if (WT.depthAt(x, z) > 1.5) return { x, z }; } return null; })();
@@ -59,7 +61,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   const st = NP.spawnUnit('survivors', bank.x, bank.z, {});
   st.homeX = mid.x - 30; st.homeZ = mid.z; // home is across the river
   let sMax = 0, sK = 1;
-  await H.frames(900, undefined, () => { park(); sMax = Math.max(sMax, depth(st.pos)); if (st.wet) sK = Math.min(sK, st.wet.k); });
+  await H.frames(900, undefined, () => { park(); noZ(); sMax = Math.max(sMax, depth(st.pos)); if (st.wet) sK = Math.min(sK, st.wet.k); });
   ok(sMax < 1.2, `a stranger walking home across the river stops at chest depth (deepest ${sMax.toFixed(2)} m)`);
   ok(sMax > 0.2, `but does wade into the shallows (${sMax.toFixed(2)} m)`);
   ok(sK < 0.8, `wading slows them (down to x${sK.toFixed(2)} speed)`);
@@ -107,7 +109,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   const wolf = PO.spawnWildlife('wolf', bank.x, bank.z);
   let wSwim = false;
   await H.frames(900, undefined, () => {
-    park(); if (wolf.wet && wolf.wet.swim) wSwim = true;
+    park(); noZ(); if (wolf.wet && wolf.wet.swim) wSwim = true;
     wolf.state = 'flee'; wolf.timer = 5; // treat as a chase across the water by steering it west
     wolf.yaw = -Math.PI / 2;
   });

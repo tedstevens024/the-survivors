@@ -353,6 +353,29 @@ The owner approved this on 2026-12-16 with changes, in their words: "we could ad
 - A road network that links towns, follows the land and crosses the river on bridges; towns laid out in streets and blocks; field edges, fences and hedgerows; forest edges with undergrowth.
 - The distant land follows the same rules.
 - Existing saves keep the old generator (a generator version is stored in the save), so nothing moves in them.
+- Leftovers from round 10: fallen logs at forest edges, farm gear by barns, junk around buildings.
+
+Buildings, inside and out (owner, 2026-12-16, with five reference photos of abandoned, overgrown modern cities):
+- Every building different every time, built from rules and the seed: footprint, floors, roof, facade rhythm, materials, wear, damage.
+- Building types with their own plans and contents: houses, apartment blocks, stores of several kinds, and city service buildings (courthouse, fire station with engine bays and a pole, police station with cells and a front desk, and similar).
+- Interiors furnished room by room as if placed by hand: kitchens, bedrooms, bathrooms, offices, shop floors and stockrooms, each with fitting furniture and clutter, lived-in and then abandoned (overturned chairs, papers, broken glass, mould).
+- Ruined city streets: weathered towers with vines and moss, cracked roads with grass and weeds, rows of rusted abandoned cars, standing water, fallen street lights and overhead wires, litter and debris, broken windows; soft natural light, no heavy haze.
+- The photos set the mood and level of detail only: no real brands, logos, signs or layouts from them. Everything stays code-only.
+- Faction camps (round 10b, phase 4) use the same building kit as modern ruins.
+- A new generator version again, so existing saves keep their layout.
+
+The owner's full spec (2026-12-16), word for word, is in `docs/WORLDGEN_SPEC.md`: four density zones, about 70 building kinds with room-by-room interiors, zone street props, weighted spawn tables, and checks on doors, stairs and collisions. It replaces the bullet list above where they differ. Split into tested sub-rounds, each behind its own generator version so saves never move:
+
+- **11a, the building kit.** A room-grammar engine: a floor plan grows from the front door (rooms, hallways, doorways, stairwells, elevator shafts, fire escapes, basements), walls with real door and window holes, floors and ceilings per storey, roofs. Every building enterable. Furniture placed per room type by rules (against walls, facing the room, never in doorways or on stairs), then clutter and wear. Checks: every room reachable from the door, a clear path through every doorway and up every stair, nothing overlapping.
+  Owner (2026-12-16): props inside must be detailed, realistic and physical, not set dressing. Each piece of furniture gets a real collision shape (blocks walking, stops or slows bullets by material); small items (bottles, cans, chairs, boxes, books) are loose bodies that can be knocked over, pushed and picked up. They sleep until something disturbs them, so a full building costs nothing to simulate until you walk in. Round 14 finishes the physics side (stacking, tipping, bullet penetration by material).
+- **11b, zones and roads.** A density field over the map (city cores fading to suburbs, small towns and wilderness), a road network to match (downtown grid with alleys, wide suburban arterials and parking lots, a Main Street, gravel and dirt roads), lots cut along the roads, weighted spawn tables per zone (commercial on main roads and corners, homes on side streets, outbuildings around farmhouses). The ruined-city look from the photos: cracked roads with weeds, standing water, rusted cars, fallen lines.
+- **11c, Country.** Farmhouse, cabin, bunker, abandoned homestead, barn, pole barn, greenhouse, coop, silo, smokehouse, rural gas station, lookout tower, ranger station, sawmill, substation, covered bridge, pier, boathouse.
+- **11d, Small town.** Victorian house, trailer park, boarding house, general store, diner, tavern, sporting goods, barber, print shop, grain elevator, rail depot and yard, fire hall and town hall, water tower, junkyard.
+- **11e, Medium city.** Colonial and ranch houses, garden apartments, duplexes, grocery, hardware store, strip mall units, auto shop, gas station, self storage, motel, school, rec center, library, vet clinic.
+- **11f, Big city.** High-rises (10 to 30 floors, the upper floors simplified until you go up), brownstones, housing projects, lofts, bodega, department store, bank, pharmacy, laundromat, pawn shop, fast food, hospital, police precinct, fire station, subway station, parking garage, construction site.
+- **11g, street and yard props** for every zone, and the faction camps rebuilt from the same kit as modern ruins.
+
+Frame rate is checked in every sub-round: interiors and far floors are built only near the player, and repeated furniture is batched.
 
 ### Round 12: animation overhaul
 

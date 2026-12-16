@@ -47,6 +47,8 @@
     renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.domElement.id = 'gl';
     document.body.prepend(renderer.domElement);
+    // listen for size changes from the start: the desktop app maximizes its window while the game is still loading
+    addEventListener('resize', onResize);
     G.renderer = renderer;
     // log and recover if the browser drops the graphics context (the silent "backs out" crash)
     if (Z.Diag) Z.Diag.watchCanvas(renderer.domElement);
@@ -71,7 +73,7 @@
     // the survivor's own body for looking down
     G.rebuildBody();
     clock = new Z.M.Clock();
-    addEventListener('resize', onResize);
+    onResize(); // catch any size change that happened while loading
     G._in.bindInput();
     G.state = 'title';
     // a world behind the title menu
@@ -105,11 +107,25 @@
     for (const bi of [B.neck, B.head, B.jaw, B.lUA, B.rUA]) body.bones[bi].scale.setScalar(0.0001);
     scene.add(body.mesh);
   };
+  // the 3D view always fills the window: the canvas, its drawing buffer, the post chain's buffers and the camera
+  // all follow the window's size (and the pixel ratio from the settings)
   function onResize() {
-    renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    if (!renderer) return;
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    renderer.setSize(w, h);
+    if (composer) composer.setSize(w, h);
+    if (camera) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
   }
-  G.setQualityScale = (s) => { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5) * s); composer.setSize(innerWidth, innerHeight); };
+  G.resize = onResize;
+  // a missed resize event (full screen, display scaling, a window moved to another monitor) is caught here
+  G.checkSize = () => {
+    if (!renderer) return false;
+    const el = renderer.domElement, pr = renderer.getPixelRatio();
+    const sz = renderer.getSize(new Z.M.Vector2());
+    if (sz.x === innerWidth && sz.y === innerHeight && el.width === Math.max(1, Math.round(innerWidth * pr)) && el.height === Math.max(1, Math.round(innerHeight * pr))) return false;
+    onResize(); return true;
+  };
+  G.setQualityScale = (s) => { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5) * s); onResize(); };
 
   // ---------------------------------------------------------------- world and run setup
   G.newWorld = (seed, preview, gen) => {
@@ -1435,6 +1451,7 @@
   G.fps = 60;
   function frame() {
     requestAnimationFrame(frame);
+    if ((G._sizeChk = (G._sizeChk || 0) + 1) % 30 === 0) G.checkSize();
     const rawDt = clock.getDelta();
     const dt = Math.min(rawDt, 1 / 20);
     G.step(dt);
@@ -1618,7 +1635,7 @@
       const gy = W.heightAt ? W.heightAt(cp.x, cp.z) : 0;
       at.baseY = Number.isFinite(gy) ? damp(at.baseY || gy, gy, 0.6, dt) : at.baseY;
       const calm = 1 - clamp(R ? (R.wx.wind || 0) : 0.3, 0, 1);
-      at.mist = smooth(0.19, 0.25, G.tod) * smooth(0.36, 0.29, G.tod) * (0.35 + calm * 0.65) * 0.6;
+      at.mist = smooth(0.19, 0.25, G.tod) * smooth(0.36, 0.29, G.tod) * (0.35 + calm * 0.65) * 0.28; // round 10c: lighter, it was washing whole streets out
       at.cx = W.cloudOff.x * 1.5; at.cz = W.cloudOff.y * 1.5;
       at.tr = W.sunTint.r; at.tg = W.sunTint.g; at.tb = W.sunTint.b;
       at.sky = W.skyState;

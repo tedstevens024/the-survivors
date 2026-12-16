@@ -172,9 +172,12 @@
             col = mix(col, dof * 0.125, clamp(coc * 0.85, 0.0, 0.85));
           } else {
             // Surface-only Contrast-Adaptive Sharpening (suppressed on FXAA edges so textures stay razor-crisp & silhouettes stay silky smooth!)
+            // round 10c: gentler, and never past the brightest or darkest neighbour, so dark edges against a bright
+            // sky no longer get a white halo (it read as a ghosted double outline on trees, roofs and the gun)
             vec3 blur4 = (rgbNW + rgbNE + rgbSW + rgbSE) * 0.25;
-            float sharpAmt = (0.24 + uTaaOn * 0.12) * (1.0 - fxaaEdge * 0.85);
-            col = clamp(col + (col - blur4) * sharpAmt, 0.0, 4.0);
+            float sharpAmt = (0.14 + uTaaOn * 0.08) * (1.0 - fxaaEdge * 0.85);
+            vec3 nMin = min(rgbM, min(min(rgbNW, rgbNE), min(rgbSW, rgbSE))), nMax = max(rgbM, max(max(rgbNW, rgbNE), max(rgbSW, rgbSE)));
+            col = clamp(col + (col - blur4) * sharpAmt, nMin, nMax);
           }
 
           // REAL SCREEN-SPACE VOLUMETRIC GOD RAYS (warm golden crepuscular sun shafts without bleaching foliage!)
@@ -331,12 +334,15 @@
             vec4 pp = uPrevVP * wp;
             vec2 vel = (pp.xy / pp.w * 0.5 + 0.5) - dUv;
             float lin = (2.0 * uNear * uFar) / max(1e-4, uFar + uNear - (dMin * 2.0 - 1.0) * (uFar - uNear));
-            if (lin < 0.7) vel = vec2(0.0); // the gun and hands move with the camera
+            bool isNear = lin < 0.7; // the gun and hands move with the camera
+            if (isNear) vel = vec2(0.0);
             vec2 pUv = vUv + vel;
             vec3 mu = m1 / 9.0, sg = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
-            vec3 hist = clamp(toY(texture2D(tHist, pUv).rgb), max(mn, mu - 1.25 * sg), min(mx, mu + 1.25 * sg));
+            // round 10c: a tighter colour box, so old leaves and roof edges don't linger as a faint second outline
+            vec3 hist = clamp(toY(texture2D(tHist, pUv).rgb), max(mn, mu - 1.0 * sg), min(mx, mu + 1.0 * sg));
             float px = length(vel / uInv);
-            float a = mix(0.1, 0.4, clamp(px / 20.0, 0.0, 1.0));
+            float a = mix(0.12, 0.45, clamp(px / 12.0, 0.0, 1.0));
+            if (isNear) a = max(a, 0.5); // the gun sways and bobs, which the camera's motion doesn't cover: keep little history
             if (uReset > 0.5 || pUv.x < 0.0 || pUv.y < 0.0 || pUv.x > 1.0 || pUv.y > 1.0) a = 1.0;
             gl_FragColor = vec4(max(toRGB(mix(hist, cur, a)), 0.0), 1.0);
           }` });
