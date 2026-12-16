@@ -180,7 +180,9 @@ function makeHarness(opts = {}) {
     postMessage(d) { workerStats.posted++; tasks.push(() => { try { this._self.onmessage({ data: d }); } catch (e) { errors.push('worker: ' + e.stack); } }); }
     terminate() {}
   };
-  w.localStorage.clear();
+  w.localStorage.clear(); w.sessionStorage.clear();
+  // opts.storage: { local: {k: v}, session: {k: v} } carried over from an earlier page, as a reload would keep them
+  if (opts.storage) { for (const k in opts.storage.local || {}) w.localStorage.setItem(k, opts.storage.local[k]); for (const k in opts.storage.session || {}) w.sessionStorage.setItem(k, opts.storage.session[k]); }
   // opts.seed: the game's Math.random becomes a seeded generator (mulberry32) before any script loads, so a run can be
   // replayed exactly. Each harness gets its own generator.
   if (opts.seed != null) {

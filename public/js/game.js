@@ -48,6 +48,8 @@
     renderer.domElement.id = 'gl';
     document.body.prepend(renderer.domElement);
     G.renderer = renderer;
+    // log and recover if the browser drops the graphics context (the silent "backs out" crash)
+    if (Z.Diag) Z.Diag.watchCanvas(renderer.domElement);
     scene = new Z.S.Scene(); scene.fog = new Z.S.FogExp2(0x000000, 0.02);
     camera = new Z.S.PerspectiveCamera(G.save.settings.fov || 80, innerWidth / innerHeight, 0.03, 650);
     camera.rotation.order = 'YXZ';
@@ -76,6 +78,22 @@
     G.newWorld((Math.random() * 1e9) | 0, true);
     requestAnimationFrame(frame);
     G.onProgress && G.onProgress('Ready', 1);
+    G.afterCrashCheck();
+  };
+  // after a lost graphics context we reload; pick the run back up from its auto-save,
+  // and tell the player when the last session ended without a clean exit
+  G.afterCrashCheck = () => {
+    const D = Z.Diag; if (!D) return;
+    const slot = D.resumeSlot();
+    if (slot != null && G.loadSurvival) {
+      setTimeout(() => {
+        const r = G.loadSurvival(slot);
+        if (r && r.ok === false) D.event('resume', 'resume failed: ' + (r.msg || r.reason || '?'));
+        else if (G.banner) G.banner('Recovered', 'The graphics driver reset, so your run was saved and reloaded');
+      }, 300);
+    } else if (D.lastCrash && G.banner) {
+      setTimeout(() => G.banner('Last session ended unexpectedly', 'A crash log was saved. Settings > Copy crash log'), 1200);
+    }
   };
   // the survivor's own body (seen when looking down); rebuilt when the character look changes
   G.rebuildBody = () => {
@@ -100,7 +118,7 @@
     Z.Destruct && Z.Destruct.clear(); Z.Vehicles && Z.Vehicles.clear(); Z.POIs && Z.POIs.clear(); Z.Heli && Z.Heli.clear(); Z.NPCs && Z.NPCs.clear();
     Z.Eco && Z.Eco.reset && Z.Eco.reset(); Z.Nemesis && Z.Nemesis.reset && Z.Nemesis.reset();
     if (preview) G.activeRuleset = G.getMode().ruleset || 'survival';
-    for (const r of rockets) scene.remove(r.m); rockets.length = 0;
+    for (const r of rockets) { scene.remove(r.m); Z.disposeObj(r.m); } rockets.length = 0;
     W.reset(seed); Z.Zombies && Z.Zombies.resetNavCache && Z.Zombies.resetNavCache();
     const th = W.makeTheme(seed); W.applyTheme(th);
     G.theme = th;
@@ -809,7 +827,7 @@
       if (hit || r.t > 6) {
         const p = hit || r.pos;
         Z.Physics.explode(p, (r.d.blast || 5) * G.mods.blastRadius, r.dmg, { src: 'player', fire: r.d.id === 'hearth-drum' });
-        scene.remove(r.m); rockets.splice(i, 1); continue;
+        scene.remove(r.m); Z.disposeObj(r.m); rockets.splice(i, 1); continue;
       }
       r.pos.add(step); r.m.position.copy(r.pos); r.m.lookAt(_v.copy(r.pos).add(r.vel));
       if (Math.random() < dt * 40) Z.FX.muzzleSmoke(r.pos, _v2.set(0, 0.2, 0));

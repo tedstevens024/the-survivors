@@ -555,7 +555,12 @@
       t = buildFresh(def, tier);
       t.group.traverse((o) => { if (o.geometry) o.geometry.userData.shared = true; });
       buildCache.set(key, t);
-      if (buildCache.size > BUILD_CACHE_MAX) buildCache.delete(buildCache.keys().next().value);
+      if (buildCache.size > BUILD_CACHE_MAX) {
+        // free the oldest model's GPU buffers as it leaves the cache (any copy still in use simply uploads again)
+        const oldKey = buildCache.keys().next().value, old = buildCache.get(oldKey);
+        buildCache.delete(oldKey);
+        if (old && old.group) old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      }
     }
     return copyBuilt(t);
   };

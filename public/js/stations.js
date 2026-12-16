@@ -385,10 +385,12 @@
     }
   };
   S.populateChunk = (c, r) => { const g = S.populateChunkGen(c, r); while (!g.next().done); };
+  // take a station's model out of the world and free its GPU buffers (crash fix: these used to stay on the GPU)
+  S.drop = (m) => { if (!m) return; if (m.parent) m.parent.remove(m); Z.disposeObj(m); };
   S.unloadChunk = (c) => {
     if (!c.stations) return;
     for (const st of c.stations) {
-      Z.World.scene.remove(st.mesh);
+      S.drop(st.mesh);
       if (st.col) { Z.World.removeCol(st.col); st.col = null; }
     }
     S.list = S.list.filter(s => s.chunk !== c && !(s.dropped && s.used));
@@ -446,7 +448,7 @@
         game.giveGun(Z.Guns.make(st.def.id)); A.buy(); return;
       }
       case 'crate': {
-        if (st.state === 'ready') { game.giveGun(Z.Guns.make(st.offer.def.id, st.offer.tier)); A.buy(); st.state = 'idle'; st.mesh.remove(st.offer.mesh); st.mesh.userData.lid.rotation.x = 0; st.uses = (st.uses || 0) + 1; if (st.uses > 4 + Math.random() * 4) { st.used = true; if (st.col) { Z.World.removeCol(st.col); st.col = null; } game.banner('The cache crumbles away', ''); setTimeout(() => Z.World.scene.remove(st.mesh), 600); } return; }
+        if (st.state === 'ready') { game.giveGun(Z.Guns.make(st.offer.def.id, st.offer.tier)); A.buy(); st.state = 'idle'; st.mesh.remove(st.offer.mesh); st.mesh.userData.lid.rotation.x = 0; st.uses = (st.uses || 0) + 1; if (st.uses > 4 + Math.random() * 4) { st.used = true; if (st.col) { Z.World.removeCol(st.col); st.col = null; } game.banner('The cache crumbles away', ''); setTimeout(() => S.drop(st.mesh), 600); } return; }
         if (st.state !== 'idle') return;
         if (!game.spend(950)) return A.deny();
         st.state = 'spinning'; A.crate();
@@ -479,7 +481,7 @@
       case 'medbox':
         st.used = true; S.searched.add(st.id); game.lootFrom(st); return;
       case 'worldgun': {
-        st.used = true; S.searched.add(st.id); Z.World.scene.remove(st.mesh);
+        st.used = true; S.searched.add(st.id); S.drop(st.mesh);
         game.pickupWorldGun && game.pickupWorldGun(st.def, st.broken, st.ammoFrac);
         return;
       }
@@ -489,7 +491,7 @@
         return;
       }
       case 'ammo': for (const w of game.guns) if (w) { w.mag = w.magSize; w.reserve = w.magSize * w.def.mags * (game.mods.ammoMul || 1); } game.grenades = Math.max(game.grenades, game.maxGrenades); st.used = true; st.mesh.visible = false; if (st.col) { Z.World.removeCol(st.col); st.col = null; } A.pickup(); return;
-      case 'loot': st.used = true; S.searched.add(st.id); Z.World.scene.remove(st.mesh); game.lootFrom(st); return;
+      case 'loot': st.used = true; S.searched.add(st.id); S.drop(st.mesh); game.lootFrom(st); return;
       case 'barricade': {
         if (!game.spend(st.cost)) return A.deny();
         st.used = true; S.opened.add(st.id); Z.World.removeCol(st.col); st.building.locked = false; A.thud(st.pos, 1.3); Z.FX.dirtBurst(st.pos, 0.6);
@@ -508,7 +510,7 @@
     for (const st of S.list) {
       if (st.kind === 'crate' && st.state === 'ready') { st.offer.mesh.rotation.y += dt; st.expire -= dt; if (st.expire <= 0) { st.mesh.remove(st.offer.mesh); st.state = 'idle'; st.mesh.userData.lid.rotation.x = 0; } }
       if (st.kind === 'perk') { st.jingleT -= dt; if (st.jingleT <= 0) { st.jingleT = 40 + Math.random() * 40; if (st.pos.distanceTo(P.pos) < 14) Z.Audio.jingle(S.PERKS.indexOf(st.perk) * 7919 + 17, st.pos); } }
-      if (st.falling > 0) { st.falling -= dt; st.mesh.children.forEach(p => { if (!p.userData.v) return; p.userData.v.y -= 9.8 * dt; p.position.addScaledVector(p.userData.v, dt); p.rotation.x += dt * 3; }); if (st.falling <= 0) Z.World.scene.remove(st.mesh); }
+      if (st.falling > 0) { st.falling -= dt; st.mesh.children.forEach(p => { if (!p.userData.v) return; p.userData.v.y -= 9.8 * dt; p.position.addScaledVector(p.userData.v, dt); p.rotation.x += dt * 3; }); if (st.falling <= 0) S.drop(st.mesh); }
       if (st.kind === 'loot' && !st.used) { const s = st.mesh.children[1]; if (s) s.material.opacity = 0.25 + Math.sin(t * 3 + st.pos.x) * 0.12; }
       if (st.kind === 'worldgun' && !st.used) { const s = st.mesh.children[1]; if (s) s.material.opacity = 0.26 + Math.sin(t * 3.5 + st.pos.x) * 0.14; }
       if (st.kind === 'trader' && st.mesh) {
@@ -530,8 +532,8 @@
         pk.t -= dt; pk.mesh.rotation.y += dt * 2; pk.mesh.position.y = pk.y + 0.9 + Math.sin(t * 3) * 0.15;
         pk.mesh.visible = pk.t > 6 || Math.sin(t * 20) > 0;
         if (Math.random() < dt * 8) Z.FX.sparkle(pk.mesh.position, pk.color, 1);
-        if (pk.mesh.position.distanceTo(_v.copy(P.pos).setY(P.pos.y + 0.9)) < 1.3) { game.applyPower(pk.type); Z.World.scene.remove(pk.mesh); S.pickups.splice(i, 1); continue; }
-        if (pk.t <= 0) { Z.World.scene.remove(pk.mesh); S.pickups.splice(i, 1); }
+        if (pk.mesh.position.distanceTo(_v.copy(P.pos).setY(P.pos.y + 0.9)) < 1.3) { game.applyPower(pk.type); S.drop(pk.mesh); S.pickups.splice(i, 1); continue; }
+        if (pk.t <= 0) { S.drop(pk.mesh); S.pickups.splice(i, 1); }
       } else if (pk.kind === 'drop') {
         if (pk.falling) {
           pk.vy = Math.max(pk.vy - 3 * dt, -4); pk.mesh.position.y += pk.vy * dt;
@@ -543,7 +545,7 @@
           }
         }
         if (Math.random() < dt * 6) Z.FX.beam(pk.mesh.position, new Z.M.Color(1, 0.3, 0.2));
-        if (pk.used) { if (pk.col) { Z.World.removeCol(pk.col); pk.col = null; } Z.World.scene.remove(pk.mesh); S.pickups.splice(i, 1); }
+        if (pk.used) { if (pk.col) { Z.World.removeCol(pk.col); pk.col = null; } S.drop(pk.mesh); S.pickups.splice(i, 1); }
       }
     }
   };
@@ -574,5 +576,5 @@
     S.pickups.push(pk);
     return pk;
   };
-  S.clear = () => { for (const pk of S.pickups) { if (pk.col) { Z.World.removeCol(pk.col); pk.col = null; } Z.World.scene.remove(pk.mesh); } S.pickups.length = 0; S.traders.length = 0; S.opened.clear(); S.searched.clear(); };
+  S.clear = () => { for (const pk of S.pickups) { if (pk.col) { Z.World.removeCol(pk.col); pk.col = null; } S.drop(pk.mesh); } S.pickups.length = 0; S.traders.length = 0; S.opened.clear(); S.searched.clear(); };
 })();

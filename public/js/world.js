@@ -1743,6 +1743,9 @@ void main(){
 
   function unloadChunk(c) {
     W.scene.remove(c.group);
+    // crash fix: free the GPU buffers of everything the chunk drew (cars, crates, buildings and props kept live,
+    // as well as the baked meshes); geometry marked shared stays
+    Z.disposeObj(c.group);
     for (const g of c.dispose) g.dispose();
     for (const k of (c.site ? [c.site.keep] : [])) k.traverse(o => { if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     if (c.grass && c.grass.dispose) c.grass.dispose();

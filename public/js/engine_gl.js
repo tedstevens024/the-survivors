@@ -1051,6 +1051,15 @@ void main() {
       this._sprProg = this._compile(SPRITE_VS, SPRITE_FS, 'Sprite');
       this._customProgs = new WeakMap();
       this._geoCache = new WeakMap();
+      // GPU memory safety net (crash fix): every geometry's buffers are listed here with when they were last drawn.
+      // Buffers of a geometry that has not been drawn for GEO_IDLE_MS are given back to the GPU; if it is drawn
+      // again it is simply uploaded again from its own arrays. This catches meshes that were taken out of the scene
+      // without being disposed, which otherwise kept their GPU buffers until the browser ran out of video memory.
+      this._geoLive = new Set();
+      this._now = 0;
+      this._gcAt = 0;
+      this.GEO_IDLE_MS = 120000;
+      this.gpuFreed = 0;
       this.gl.vertexAttrib1f(11, -10000); // swayH when a mesh has none
       this._instBufCache = new WeakMap();
       this._shadowFbo = null;
@@ -1333,12 +1342,32 @@ void main() {
       return glTex;
     }
 
+    // give back the GPU buffers of geometries that have not been drawn for a while (see _geoLive)
+    _sweepGeo() {
+      const gl = this.gl, cut = this._now - this.GEO_IDLE_MS;
+      for (const rec of this._geoLive) {
+        if (rec.used > cut) continue;
+        if (rec.vao) gl.deleteVertexArray(rec.vao);
+        for (const k in rec.bufs) gl.deleteBuffer(rec.bufs[k]);
+        if (rec.idxBuf) gl.deleteBuffer(rec.idxBuf);
+        rec.vao = null; rec.bufs = {}; rec.idxBuf = null; rec.ver = {}; rec.freed = true;
+        this._geoLive.delete(rec);
+        this.gpuFreed++;
+      }
+    }
+    _touchGeo(root) {
+      const now = this._now, cache = this._geoCache;
+      root.traverse((o) => { if (o.geometry) { const rec = cache.get(o.geometry); if (rec && !rec.freed) rec.used = now; } });
+    }
+    gpuStats() { return { geometries: this._geoLive.size, freed: this.gpuFreed }; }
+
     _getGeo(geo) {
       const gl = this.gl;
       let rec = this._geoCache.get(geo);
       if (!rec) {
-        rec = { bufs: {}, idxBuf: null, idxType: gl.UNSIGNED_SHORT, idxCount: 0, ver: {}, vao: null };
+        rec = { bufs: {}, idxBuf: null, idxType: gl.UNSIGNED_SHORT, idxCount: 0, ver: {}, vao: null, used: 0, freed: false };
         this._geoCache.set(geo, rec);
+        this._geoLive.add(rec);
         // Free this record's GPU objects once. The listener removes itself, so a geometry that is
         // disposed twice, or drawn again after a dispose, never deletes the same buffer twice.
         const onDispose = () => {
@@ -1347,10 +1376,16 @@ void main() {
           for (const k in rec.bufs) gl.deleteBuffer(rec.bufs[k]);
           if (rec.idxBuf) gl.deleteBuffer(rec.idxBuf);
           rec.vao = null; rec.bufs = {}; rec.idxBuf = null;
+          this._geoLive.delete(rec);
           if (this._geoCache.get(geo) === rec) this._geoCache.delete(geo);
         };
         geo.addEventListener && geo.addEventListener('dispose', onDispose);
+      } else if (rec.freed) {
+        // its buffers were given back while it was out of use: upload it again
+        rec.freed = false; rec.bufs = {}; rec.ver = {}; rec.idxBuf = null; rec.vao = null;
+        this._geoLive.add(rec);
       }
+      rec.used = this._now;
       let dirty = false;
       let unboundVao = false;
       const unbindVaoOnce = () => { if (!unboundVao) { gl.bindVertexArray(null); unboundVao = true; } };
@@ -1520,6 +1555,7 @@ void main() {
 
     // Ultra-fast Post-Processing Fullscreen Quad Pass (skips scene traversal, frustum & 35 PBR uniforms!)
     renderQuad(quad, mat, camera) {
+      this._now = performance.now();
       this.setRenderTarget(this._target);
       if (this.autoClear) this.clear(true, true);
       if (camera.parent === null && camera._matDirty !== false) { camera.updateMatrixWorld(false); camera._matDirty = false; }
@@ -1528,6 +1564,8 @@ void main() {
 
     render(scene, camera) {
       const gl = this.gl;
+      this._now = performance.now();
+      if (this._now - this._gcAt > 5000) { this._gcAt = this._now; this._sweepGeo(); }
       scene.updateMatrixWorld(false);
       if (camera.parent === null) camera.updateMatrixWorld(false);
       this._vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1545,6 +1583,10 @@ void main() {
       let hemi = null;
       const doFlashSh = !!(this.shadowMap.enabled && this._flashlightOn && this._flashShadowEnabled !== false);
 
+      // things only out of view (behind you) keep their GPU buffers: every 20 s mark them as in use, so turning
+      // around never has to upload hundreds of them in one frame (the idle sweep is for things gone from the scene)
+      const touch = this._now - (this._touchAt || 0) > 20000;
+      if (touch) this._touchAt = this._now;
       const walk = (o) => {
         if (!o.visible) return;
         const ud = o.userData;
@@ -1571,6 +1613,7 @@ void main() {
             for (let i = 0; i < 24; i += 4) {
               if (pl[i] * cx + pl[i + 1] * cy + pl[i + 2] * cz + pl[i + 3] < -r) {
                 this.info.render.culled += o.children.length || 1;
+                if (touch) this._touchGeo(o);
                 return;
               }
             }
@@ -1602,7 +1645,7 @@ void main() {
             if (doFlashSh && !(ud && ud.castFarOnly) && d2 < 38 * 38) castersFlash.push(o);
           }
           if (skipMainDraw) return;
-          if (!this._inFrustum(o)) { this.info.render.culled++; return; }
+          if (!this._inFrustum(o)) { this.info.render.culled++; if (touch) this._touchGeo(o); return; }
           if (isTrans) transparent.push(o); else opaque.push(o);
         }
         const ch = o.children;

@@ -316,6 +316,7 @@
             <div style="font-size:26px;font-weight:700;letter-spacing:.08em;">SETTINGS & KEYBINDS</div>
           </div>
           <div style="display:flex;gap:8px;">
+            <button data-act="crashlog" style="padding:7px 13px;margin-right:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.25);color:#ddd;cursor:pointer;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">COPY CRASH LOG</button>
             <button data-act="reset" style="padding:7px 13px;background:rgba(255,90,70,0.14);border:1px solid rgba(255,90,70,0.48);color:#ffb4aa;cursor:pointer;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">RESET DEFAULTS</button>
             <button data-act="close" style="padding:7px 16px;background:rgba(255,182,72,0.22);border:1px solid rgba(255,182,72,0.7);color:#ffe0a4;cursor:pointer;font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.12em;">APPLY & CLOSE</button>
           </div>
@@ -331,6 +332,11 @@
     S._el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S._tab = b.getAttribute('data-tab'); S._rebindAct = null; renderModal(); });
     S._el.querySelectorAll('[data-act="close"]').forEach(b => b.onclick = () => S.toggle(false));
     S._el.querySelectorAll('[data-act="reset"]').forEach(b => b.onclick = () => S.resetDefaults());
+    S._el.querySelectorAll('[data-act="crashlog"]').forEach(b => b.onclick = () => {
+      const txt = Z.Diag ? Z.Diag.text() : 'no log';
+      const done = () => { b.textContent = 'COPIED'; setTimeout(() => { b.textContent = 'COPY CRASH LOG'; }, 1500); };
+      try { navigator.clipboard.writeText(txt).then(done, () => { prompt('Crash log', txt); }); } catch (e) { prompt('Crash log', txt); }
+    });
     S._el.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => S.applyPreset(b.getAttribute('data-preset')));
     S._el.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { S.data.shadows = b.getAttribute('data-sh'); S.save(); S.apply(); renderModal(); });
     S._el.querySelectorAll('[data-num]').forEach(inp => {

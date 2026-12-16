@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-16)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Rounds 10 to 14 below are the owner's next asks, in order. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Round 9b fixed the silent crash (graphics memory leaking while travelling) and added a crash log. Next: water for every creature, the desktop app with ready-to-play downloads, then rounds 10, 10b (one AI for every creature, faction camps), 11 to 14. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -288,6 +288,39 @@ Cause: only the 5 x 5 chunks around you (about 100 m) exist, so the fog was made
 - You: wading slows you by depth and stops sprinting past 0.8 m; past chest depth you swim (2.2 m/s, 3.3 with sprint, uses stamina, no shooting, gun lowered), the current carries you, crouch dives and jump comes up. Under water the screen goes murky blue and wobbly, sound is muffled, and the stamina bar turns into a breath bar: about 30 s of air, then 10 hp a second until you surface; it refills in about 4 s.
 - Things: barrels and gas cans float, tip onto their side and drift (fixed on the way: a lying gas can used to climb its own collider); cans, bottles and boxes bob on top and drift; dead bodies float low, chest up, and drift until they catch on the bank; zombies wade at under half speed when chest deep.
 - Tests: `tests/round9.cjs` (35 checks).
+
+### Round 9b: the silent crash (owner, 2026-12-16: "it just backs out of the suddenly with no crash log at all")
+
+- Cause: graphics memory grew about 3x for every minute of travel. When a chunk unloaded, its cars, trucks, crates, merged buildings and props left the scene without giving their GPU buffers back, and so did station props (tool boxes, benches, gun safes, wall guns), thrown and exploded objects, rockets, the gunship and the build ghost. On a long trip the browser's GPU process ran out of memory and closed the tab, which shows no error.
+- Fix: every one of those is now disposed when it leaves the world, and the renderer gives back the buffers of anything not drawn for two minutes (it uploads them again if that thing is ever drawn again). Detail, draw distance, water and physics are unchanged.
+- Crash log (`public/js/diag.js`): a heartbeat every 10 s (state, memory, GPU objects, chunks, zombies, NPCs, position, fps, preset), script errors and how each session ended, kept in local storage across reloads. Settings has a Copy crash log button, and the game says so on the next start after a session that was cut off.
+- If the graphics context is lost anyway (driver reset), the run is saved and the page reloads straight back into it.
+- Tests: `tests/crash.cjs`.
+
+### Round 10b: one AI for every creature (owner, 2026-12-16, with a written spec)
+
+The owner asked for a unified, data-driven 4-layer AI for every NPC type (townsfolk, tactical humans, bosses, wildlife, zombies), a learning system for NPCs and companions like the zombies', zombies upgraded with the same traits, and animation and graphics work on companions and NPCs. Their spec asks for the layout and schemas to be proposed before the full build.
+
+What exists today: zombies have senses (sight cone, flashlight, crouch stealth, hearing, memory decay), a utility scorer (flank, stage, siege, role tactics), roles and horde shrieks. Humans (`npcs.js`) and wildlife (`pois.js`) are hand-written state code. Nothing learns over time except the Nemesis scars. The new learning below is real and shared by all.
+
+Files (`public/js/ai/`), all code-only:
+- `ai_board.js`: the per-creature Blackboard (facts with decay: seen targets, last known threat, sounds, blood trail, health, stamina, needs, fear, aggression, cover node, home anchor, group role) and sensors (sight with occlusion, hearing from the existing sound events, damage memory, needs and schedule timers). Sensors only write facts.
+- `ai_utility.js`: response curves (linear, power, logistic, inverse, step) and the scorer, with a bonus for the current goal and a minimum hold time so goals don't flicker.
+- `ai_exec.js`: a small behaviour tree / state runner for multi-step goals (find cover, sprint, crouch, peek, shoot; stalk, circle, pounce; shamble, lunge, grab). It outputs move, face, speed mode and stance requests only; steering, pathing and animation stay in their own code.
+- `ai_director.js`: attack tokens for humans, horde alert spread, surround angles and crowd bashing for zombies, pack roles and herd panic and territory leashes for wildlife, daily routines for faction members at their camps.
+- `ai_learn.js`: learning. Each archetype keeps a small table of how well each goal paid off in each kind of situation (reward from damage dealt, damage taken, surviving, keeping the target), nudged after each fight and capped, so creatures drift toward what works against this player. Saved with the run.
+- `ai_profiles.js`: the data. At least: faction member, companion, raider and militia (tactical ranged), boss, wolf and bear (pack predator), deer and rabbit (herd prey), shambler, runner and feral zombies.
+- `ai_debug.js`: F6 overlay with each creature's goal, top 3 scores, alert state and group link.
+- Thinking runs 4 to 10 times a second, staggered, slower with distance (8 Hz near, 4 Hz mid, 1 Hz far); movement and animation still run every frame.
+
+Integration: zombie senses, body, IK and ragdoll stay. Their senses write into the Blackboard and their current scorer becomes the shambler and runner profiles first, checked against today's behaviour in a test, then they gain the new traits (frenzy sprints, surround, smarter investigating, learning). Humans and wildlife move onto the same brain one archetype at a time. NPC animation and looks in the same round: idle weight shifts, cover crouch and peek, reloads, sprint, swim, sit and sleep for schedules, hit reactions and ragdolls like zombies, and more detailed faces and clothes.
+
+The owner approved this on 2026-12-16 with changes, in their words: "we could add survivors not townsfolk that stay with the different factions we have , every factions having a different number of survivors that live with them , and the size of the factions camp be based on the amount of people apart of it , lets really overhaul the faction sites as well make them looks more modern broken down kind of ruins that you would see in a zombie ran world".
+- No townsfolk. Instead each faction (raiders, survivors, HELIOS militia) has its own home camps with a population of its own (each faction a different size), and the "townsfolk" profile becomes a faction-member profile: guards, scavengers, cooks, medics and lookouts with daily routines (work, eat, socialise, sleep, stand watch) that drop into fleeing, hiding or fighting by faction when danger comes.
+- Today there are no real faction sites: single units stand at the bio-lab, the gas station, the convoy and on rare roads. The new camps are laid out from their head count: a few people get a fortified ruin (a gutted shop or house with a barricaded yard), more get a block of ruined buildings with walls of cars, scrap and sandbags, watchtowers, tents and tarps, cook fires, generators and lights; each faction with its own look (raiders: spikes, burnt cars, graffiti; survivors: patched, gardens, water tanks; militia: fences, floodlights, containers, checkpoints).
+- Modern ruins, code-only: broken concrete with exposed rebar, collapsed floors and roofs, shattered glass, rusted cars and shipping containers, chain-link and razor wire, overgrowth, scorch marks, rubble piles.
+- Old saves: camps only appear in new worlds (the world version stored in each save, as in round 10), so an old save keeps its layout. Faction members are saved with the run.
+- World layout and old saves stay as they are.
 
 ### Round 10: realistic object placement
 

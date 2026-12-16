@@ -94,7 +94,7 @@
     CM.gunshipReady = false;
     CM.gunshipY = 36;
     if (CM.gunshipMesh && Z.World && Z.World.scene) {
-      Z.World.scene.remove(CM.gunshipMesh);
+      Z.World.scene.remove(CM.gunshipMesh); Z.disposeObj(CM.gunshipMesh);
     }
     CM.gunshipMesh = null;
     CM.tower = null;
@@ -496,7 +496,7 @@
   CM.unloadChunk = (c) => {
     CM.bunkerFixtures = CM.bunkerFixtures.filter(f => f.chunkKey !== c.key);
     if (CM.tower && CM.tower.chunkKey === c.key) {
-      Z.World && Z.World.scene && Z.World.scene.remove(CM.tower.group);
+      Z.World && Z.World.scene && Z.World.scene.remove(CM.tower.group); Z.disposeObj(CM.tower.group);
       CM.tower = null;
     }
   };

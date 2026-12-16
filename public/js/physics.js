@@ -42,7 +42,7 @@
   };
   PH.unloadChunk = (c) => {
     if (!c.bodies) return;
-    for (const b of c.bodies) { Z.World.scene.remove(b.mesh); b.gone = true; }
+    for (const b of c.bodies) { Z.World.scene.remove(b.mesh); Z.disposeObj(b.mesh); b.gone = true; }
     PH.bodies = PH.bodies.filter(b => b.chunk !== c);
   };
   // push a prop at a point (world) with an impulse (N*s)
@@ -65,7 +65,7 @@
   PH.damage = (b, dmg, point) => {
     if (b.kind !== 'gascan' || b.gone) return;
     b.hp -= dmg;
-    if (b.hp <= 0) { b.gone = true; Z.World.scene.remove(b.mesh); Z.World.removeCol(b.col); PH.explode(b.pos.clone().add(_v.set(0, 0.3, 0)), 5.5, 260, { fire: true, src: 'gas' }); }
+    if (b.hp <= 0) { b.gone = true; Z.World.scene.remove(b.mesh); Z.disposeObj(b.mesh); Z.World.removeCol(b.col); PH.explode(b.pos.clone().add(_v.set(0, 0.3, 0)), 5.5, 260, { fire: true, src: 'gas' }); }
   };
 
   const tq = new Z.M.Quaternion(), yq = new Z.M.Quaternion(), ax = new Z.M.Vector3();
@@ -355,5 +355,5 @@
   }
 
   PH.update = (dt, P) => { updateBodies(dt, P); updateShots(dt); updateThrown(dt); Z.Litter && Z.Litter.update(dt, P); };
-  PH.clear = () => { PH.shots.length = 0; for (const t of PH.throwables) Z.World.scene.remove(t.m); PH.throwables.length = 0; };
+  PH.clear = () => { PH.shots.length = 0; for (const t of PH.throwables) { Z.World.scene.remove(t.m); t.m.geometry && t.m.geometry.dispose(); } PH.throwables.length = 0; };
 })();

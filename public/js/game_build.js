@@ -9,14 +9,14 @@
   const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3();
   G.toggleBuild = (on = !build.on) => {
     build.on = on;
-    if (!on && build.ghost) { G.scene.remove(build.ghost); build.ghost = null; }
+    if (!on && build.ghost) { G.scene.remove(build.ghost); Z.disposeObj(build.ghost); build.ghost = null; }
     if (on && !build.def) G.selectBuild(Z.Base.DEFS[0]);
     G.onBuildMode && G.onBuildMode(on);
   };
   G.selectBuild = (def) => {
     build.def = def;
     build.manualYawOff = 0;
-    if (build.ghost) G.scene.remove(build.ghost);
+    if (build.ghost) { G.scene.remove(build.ghost); Z.disposeObj(build.ghost); }
     const g = Z.Base.buildMesh(def);
     g.traverse(o => { if (o.isMesh || o.isInstancedMesh) { o.material = Z.Base.ghostMat || (Z.Base.ghostMat = new THREE.MeshBasicMaterial({ color: 0x40ff80, transparent: true, opacity: 0.35, depthWrite: false })); o.castShadow = false; } });
     build.ghost = g; G.scene.add(g);
