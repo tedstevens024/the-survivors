@@ -2,7 +2,10 @@
 // the trees, rocks, buildings or colliders a seed makes ever change, old saves load into a different world.
 // Builds the ground around two spots for one seed in one go, then again in small time slices (the way the game
 // streams it while you walk), and checks both against each other and against tests/layout.expected.txt.
-// Run: node tests/layout.cjs   (UPDATE_LAYOUT=1 writes a new expected hash, only for a change meant to move things)
+// Each world generator version (W.GEN; saves remember theirs) has its own line in the expected file: a save made with
+// version 1 must still load into exactly the same world after round 10 brought version 2.
+// Run: node tests/layout.cjs   (UPDATE_LAYOUT=1 writes new expected hashes, only for a change meant to move things
+// in the newest version; never change an older version's line)
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + '/tests/harness.cjs' : './harness.cjs');
@@ -31,9 +34,9 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
     acc.push([o.type || '', round(o.position.x), round(o.position.y), round(o.position.z), round(o.rotation.y), o.material && o.material.name, g ? g.count : 0].join(','));
     for (const ch of o.children || []) meshes(ch, acc);
   };
-  const build = (sliced) => {
+  const build = (sliced, gen) => {
     let st = SEED >>> 0; H.w.Math.random = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
-    G.newWorld(SEED, true);
+    G.newWorld(SEED, true, gen);
     for (const [x, z] of SPOTS) {
       if (sliced) H.withRealClock(() => { for (let i = 0; i < 3000; i++) W.stream(x, z, 1, 0.01); });
       W.stream(x, z, 99);
@@ -46,13 +49,19 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
     }
     return W.chunks.size + ':' + h.digest('hex');
   };
-  const whole = build(false), sliced = build(true);
-  const fails = [];
-  if (whole !== sliced) fails.push('building in slices made a different world (' + sliced + ') than building in one go (' + whole + ')');
-  if (process.env.UPDATE_LAYOUT) { fs.writeFileSync(EXPECT, whole + '\n'); console.log('wrote', EXPECT, whole); }
-  else if (!fs.existsSync(EXPECT)) fails.push('no ' + EXPECT + ' yet; run with UPDATE_LAYOUT=1 once');
-  else { const want = fs.readFileSync(EXPECT, 'utf8').trim(); if (want !== whole) fails.push('seed ' + SEED + ' now builds a different world: ' + whole + ', expected ' + want); }
+  const fails = [], got = [];
+  const want = fs.existsSync(EXPECT) ? fs.readFileSync(EXPECT, 'utf8').trim().split('\n') : [];
+  for (let gen = 1; gen <= W.GEN; gen++) {
+    const whole = build(false, gen), sliced = build(true, gen);
+    got.push(whole);
+    if (whole !== sliced) fails.push('generator ' + gen + ': building in slices made a different world (' + sliced + ') than building in one go (' + whole + ')');
+    if (!process.env.UPDATE_LAYOUT || gen < W.GEN) {
+      if (!want[gen - 1]) fails.push('no expected hash for generator ' + gen + ' yet; run with UPDATE_LAYOUT=1 once');
+      else if (want[gen - 1] !== whole) fails.push('seed ' + SEED + ' with generator ' + gen + ' now builds a different world: ' + whole + ', expected ' + want[gen - 1]);
+    }
+  }
+  if (process.env.UPDATE_LAYOUT && !fails.length) { fs.writeFileSync(EXPECT, got.join('\n') + '\n'); console.log('wrote', EXPECT, got.join(' ')); }
   if (H.errors.length) fails.push('script errors:\n' + H.errors.slice(0, 5).join('\n'));
-  console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'PASS layout (' + whole + ')');
+  console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'PASS layout (' + got.join(', ') + ')');
   process.exit(fails.length ? 1 : 0);
 })();

@@ -24,6 +24,7 @@
       v: 1,
       savedAt: Date.now(),
       seed: I.R.seed,
+      gen: Z.World.gen, // world generator version (saves from before round 10 have none: version 1)
       regionName: G.theme ? G.theme.name : 'Survival Zone',
       mode: Object.assign({}, I.R.mode),
       day: I.R.day || 1,
@@ -89,7 +90,7 @@
     G.setMode(mode);
     G.activeRuleset = 'survival';
     G.activeSaveSlot = slotIdx;
-    const th = G.newWorld(snap.seed);
+    const th = G.newWorld(snap.seed, false, snap.gen || 1);
     const W = Z.World;
     // Stream chunks around the saved player position so terrain & structures load solidly before placing!
     const px = snap.player ? snap.player.x : 0, pz = snap.player ? snap.player.z : 0;

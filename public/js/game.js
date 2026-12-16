@@ -112,14 +112,14 @@
   G.setQualityScale = (s) => { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5) * s); composer.setSize(innerWidth, innerHeight); };
 
   // ---------------------------------------------------------------- world and run setup
-  G.newWorld = (seed, preview) => {
+  G.newWorld = (seed, preview, gen) => {
     const W = Z.World;
     Z.Zombies.clear(); Z.Physics.clear(); Z.FX.clear(); Z.Stations.clear(); Z.Base.clear();
     Z.Destruct && Z.Destruct.clear(); Z.Vehicles && Z.Vehicles.clear(); Z.POIs && Z.POIs.clear(); Z.Heli && Z.Heli.clear(); Z.NPCs && Z.NPCs.clear();
     Z.Eco && Z.Eco.reset && Z.Eco.reset(); Z.Nemesis && Z.Nemesis.reset && Z.Nemesis.reset();
     if (preview) G.activeRuleset = G.getMode().ruleset || 'survival';
     for (const r of rockets) { scene.remove(r.m); Z.disposeObj(r.m); } rockets.length = 0;
-    W.reset(seed); Z.Zombies && Z.Zombies.resetNavCache && Z.Zombies.resetNavCache();
+    W.reset(seed, gen || W.GEN); Z.Zombies && Z.Zombies.resetNavCache && Z.Zombies.resetNavCache();
     const th = W.makeTheme(seed); W.applyTheme(th);
     G.theme = th;
     let n = 0; while (W.stream(0, 0, 1) > 0 && n < 40) n++;

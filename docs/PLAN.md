@@ -4,7 +4,7 @@ Kept up to date by whoever works on the game next. Newest status first.
 
 ## Status (2026-12-16)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Round 9b fixed the silent crash (graphics memory leaking while travelling) and added a crash log. Round 9c made water reach every creature, and the desktop app (Electron) now builds ready-to-play Windows downloads on GitHub Releases. Next: rounds 10, 10b (one AI for every creature, faction camps), 11 to 14. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Round 9b fixed the silent crash (graphics memory leaking while travelling) and added a crash log. Round 9c made water reach every creature, and the desktop app (Electron) now builds ready-to-play Windows downloads on GitHub Releases. Round 10 placed things where they would really be. Next: rounds 10b (one AI for every creature, faction camps), 11 to 14. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -337,12 +337,15 @@ The owner approved this on 2026-12-16 with changes, in their words: "we could ad
 - Old saves: camps only appear in new worlds (the world version stored in each save, as in round 10), so an old save keeps its layout. Faction members are saved with the run.
 - World layout and old saves stay as they are.
 
-### Round 10: realistic object placement
+### Round 10: realistic object placement (done 2026-12-16)
 
-- Every prop rests on the ground: sample the terrain under its footprint, sit it on the lowest corner or tilt small items to the slope, sink posts and fences, skip spots that are too steep, in the river or on a road.
-- No overlaps: a per-chunk footprint grid so props, trees, cars and buildings never clip into each other.
-- Sensible groups: junk and crates around buildings and yards, rocks in clusters, fallen logs at forest edges, cars along roads lined up with the lanes, farm gear near barns.
-- Tests: every placed object's base within 0.15 m of the ground, no footprint overlaps, nothing in the river or on the road surface that shouldn't be.
+- World generator version 2 (`W.GEN`; saves now store `gen`, and a save without one loads with version 1, so worlds made before round 10 stay exactly as they were; `tests/layout.cjs` locks one hash per version).
+- Crates, bales, cars and rocks rest on the slope they stand on (pitched and rolled to the ground under their footprint, then lowered until no corner hangs); stacked crates sit square on the one below; rocks are bedded a fifth of their height into the soil.
+- Trees stand on their trunks (no more trunks buried metres deep on river banks) and grow in groves of a few metres across with meadows between.
+- Crates, burning barrels, lamp posts, loose barrels and cars go by roads, farm gates, yards and camps; cars are pulled over on the verge lined up with the road; bales lie in rows in fields; rocks lie in clusters.
+- Nothing goes in the water, on a road, on a building lot, on steep ground, or in the strip along a town block next door (whose houses reach over the shared edge).
+- `tests/round10.cjs` checks all of it around five places.
+- Still to do in round 11: fallen logs at forest edges, farm gear by barns, junk around buildings.
 
 ### Round 11: world generation overhaul
 

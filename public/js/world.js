@@ -1277,9 +1277,13 @@ void main(){
   W.fires = [];
   W.siteState = new Map();
 
-  W.reset = (seed) => {
+  // World generator version. Saves remember the version their world was made with, so a save made before a change
+  // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
+  // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
+  W.GEN = 2; W.gen = W.GEN;
+  W.reset = (seed, gen = W.GEN) => {
     finishJob();
-    SEED = seed; infoCache.clear();
+    SEED = seed; infoCache.clear(); W.gen = gen;
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
@@ -1429,7 +1433,47 @@ void main(){
       }
       return true;
     };
-    const spot = (rad, tries = 30) => { for (let k = 0; k < tries; k++) { const x = ox + (r() - 0.5) * (CH - 2), z = oz + (r() - 0.5) * (CH - 2); if (free(x, z, rad)) { avoid.push([x, z, rad]); return [x, z]; } } return null; };
+    const G2 = W.gen >= 2;
+    // how steep the ground is (rise over run) across a patch of radius d
+    const slopeAt = (x, z, d = 1) => Math.hypot(heightAt(x + d, z) - heightAt(x - d, z), heightAt(x, z + d) - heightAt(x, z - d)) / (2 * d);
+    // round 10 (generator 2): a spot must also be off building lots and roads' pavement, out of the river's shallow
+    // flood water and not too steep for what goes there
+    // a town block next door builds its houses right up to the shared edge (porches and steps can reach over it), so
+    // keep a strip along that edge clear; this only reads the neighbours' kind, so it never depends on load order
+    const nbUrban = G2 ? [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => { const b = chunkInfo(cx + i, cz + j).biome; return b === 'town' || b === 'city'; }) : null;
+    const nearTown = (x, z, rad) => { const m = 4 + rad, hx = CH / 2 - m; return (nbUrban[0] && x - ox > hx) || (nbUrban[1] && ox - x > hx) || (nbUrban[2] && z - oz > hx) || (nbUrban[3] && oz - z > hx); };
+    const fits = (x, z, rad, maxSlope) => free(x, z, rad) && (!G2 || (!Z.Town.covered(c, x, z) && !nearTown(x, z, rad) && W.waterAt(x, z) == null && slopeAt(x, z, Math.max(0.6, rad * 0.7)) < maxSlope));
+    const spot = (rad, tries = 30, maxSlope = 0.45) => { for (let k = 0; k < tries; k++) { const x = ox + (r() - 0.5) * (CH - 2), z = oz + (r() - 0.5) * (CH - 2); if (fits(x, z, rad, maxSlope)) { avoid.push([x, z, rad]); return [x, z]; } } return null; };
+    // near a point: a normal spread of `sigma` metres around (cx, cz), kept inside the chunk
+    const gauss = () => { const u = Math.max(1e-6, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2831853 * v); };
+    const spotNear = (cx0, cz0, sigma, rad, tries = 14, maxSlope = 0.45) => {
+      for (let k = 0; k < tries; k++) {
+        const x = clamp(cx0 + gauss() * sigma, ox - CH / 2 + 1, ox + CH / 2 - 1), z = clamp(cz0 + gauss() * sigma, oz - CH / 2 + 1, oz + CH / 2 - 1);
+        if (fits(x, z, rad, maxSlope)) { avoid.push([x, z, rad]); return [x, z]; }
+      }
+      return null;
+    };
+    // Places where people left things (generator 2): road verges, outside a farm's gate, yard slots, a camp. Crates,
+    // barrels, lamps and parked cars go by these instead of anywhere in the open.
+    const anchors = [];
+    const anchorSpot = (rad, d0, d1, tries = 16, maxSlope = 0.3, pick = null) => {
+      const pool = pick ? anchors.filter(pick) : anchors;
+      if (!pool.length) return null;
+      for (let k = 0; k < tries; k++) {
+        const a = pool[(r() * pool.length) | 0];
+        let x, z, yaw;
+        if (a.road) { // along the verge, beside the road and lined up with it
+          const u = (r() - 0.5) * (CH - 6), side = r() < 0.5 ? -1 : 1, off = a.half + d0 + r() * (d1 - d0);
+          x = a.x + a.dx * u - a.dz * side * off; z = a.z + a.dz * u + a.dx * side * off; yaw = a.yaw + (r() < 0.5 ? 0 : Math.PI);
+        } else {
+          const ang = r() * 6.2831853, d = d0 + r() * (d1 - d0);
+          x = a.x + Math.cos(ang) * d; z = a.z + Math.sin(ang) * d; yaw = a.yaw;
+        }
+        if (Math.abs(x - ox) > CH / 2 - 1 || Math.abs(z - oz) > CH / 2 - 1) continue;
+        if (fits(x, z, rad, maxSlope)) { avoid.push([x, z, rad]); return [x, z, yaw]; }
+      }
+      return null;
+    };
     c.spot = spot; c.free = free; c.avoid = avoid; c.r = r; c.statics = statics; c.ox = ox; c.oz = oz;
     // Props sit on the ground they stand on: wide things (crates, bales, cars, rocks) are set by the lowest point under
     // their footprint so no corner hangs over a slope, and vehicles also pitch and roll to the ground under their wheels.
@@ -1439,7 +1483,24 @@ void main(){
       _pb.setFromObject(obj);
       const ex = Math.max(Math.abs(_pb.min.x), Math.abs(_pb.max.x)), ez = Math.max(Math.abs(_pb.min.z), Math.abs(_pb.max.z));
       let gy = heightAt(x, z);
-      if (how === 'tilt') {
+      if (G2 && (how === 'tilt' || how === 'rest')) {
+        // Round 10: rest on the slope. Pitch and roll to the ground under the footprint (limited for crates and
+        // bales, freer for rocks and cars), then lower until no corner hangs in the air; a little of the base sinks in.
+        const yaw = obj.rotation.y, cc = Math.cos(yaw), ss = Math.sin(yaw);
+        let L = obj.userData.halfLen, Wd = obj.userData.halfWid;
+        if (!L || !Wd) { obj.rotation.y = 0; obj.updateMatrixWorld(true); _pb.setFromObject(obj); obj.rotation.y = yaw; L = Math.max(-_pb.min.x, _pb.max.x) * 0.9; Wd = Math.max(-_pb.min.z, _pb.max.z) * 0.9; }
+        const hf = heightAt(x + L * cc, z - L * ss), hb = heightAt(x - L * cc, z + L * ss), hl = heightAt(x + Wd * ss, z + Wd * cc), hr = heightAt(x - Wd * ss, z - Wd * cc);
+        const lim = obj.userData.tiltLim || (how === 'tilt' ? 0.35 : 0.2);
+        const rz = clamp(Math.atan2(hf - hb, 2 * L), -lim, lim) + (how === 'tilt' ? obj.rotation.z * 0.3 : 0), rx = clamp(-Math.atan2(hl - hr, 2 * Wd), -lim, lim);
+        obj.rotation.order = 'YXZ'; obj.rotation.z = rz; obj.rotation.x = rx;
+        const sz = Math.sin(rz) * L, sx = Math.sin(rx) * Wd;
+        gy = Math.min(hf - sz, hb + sz, hl + sx, hr - sx) - (obj.userData.embed != null ? obj.userData.embed : 0.02);
+      } else if (G2 && destructKind === 'tree') {
+        // Round 10: a tree stands on the ground at its trunk, not at the lowest point under its crown (which buried
+        // trunks metres deep on river banks); it sinks in just enough that the uphill side of the trunk has no gap
+        const tr = 0.4;
+        gy = Math.min(gy, heightAt(x + tr, z), heightAt(x - tr, z), heightAt(x, z + tr), heightAt(x, z - tr)) + 0.12;
+      } else if (how === 'tilt') {
         const yaw = obj.rotation.y, cc = Math.cos(yaw), ss = Math.sin(yaw), L = obj.userData.halfLen || 1.6, Wd = obj.userData.halfWid || 0.8;
         const hf = heightAt(x + L * cc, z - L * ss), hb = heightAt(x - L * cc, z + L * ss), hl = heightAt(x + Wd * ss, z + Wd * cc), hr = heightAt(x - Wd * ss, z - Wd * cc);
         obj.rotation.order = 'YXZ'; obj.rotation.z = Math.atan2(hf - hb, 2 * L) + obj.rotation.z * 0.3; obj.rotation.x = -Math.atan2(hl - hr, 2 * Wd);
@@ -1575,50 +1636,162 @@ void main(){
       else p = spot(2.5);
       if (p) c.slots.push({ x: p[0], z: p[1], y: heightAt(p[0], p[1]), rot: r() * Math.PI * 2, site: null });
     }
+    // a burning barrel (a camp) and a wooden lamp post at p
+    const fireBarrel = (p) => { const b = W.makeBarrel(r); addProp(b, p[0], p[1], b.userData.col); const y = heightAt(p[0], p[1]) + 1.25; const coal = new Z.S.Mesh(Z.Geo.circle(0.36, 14), W.M.ember); coal.rotation.x = -Math.PI / 2; coal.position.set(p[0] - ox, y - 0.06, p[1] - oz); c.group.add(coal); c.dispose.push(coal.geometry); c.fires.push(new Z.M.Vector3(p[0], y, p[1])); c.emitters.push({ x: p[0], y: y + 0.5, z: p[1], color: new Z.M.Color(0xff7a2a), i: 2.6, d: 15, flick: 0.5 }); };
+    const lampPost = (p) => { const lp = new Z.S.Group(); const pole = new Z.S.Mesh(boxGeo(0.16, 4.2, 0.16, 1), W.M.wood); pole.position.y = 2.1; lp.add(pole); const armm = new Z.S.Mesh(boxGeo(0.9, 0.1, 0.1, 1), W.M.wood); armm.position.set(0.4, 4.0, 0); lp.add(armm); const shade = new Z.S.Mesh(Z.Geo.cone(0.32, 0.22, 16, 1, true), W.M.iron); shade.position.set(0.8, 3.8, 0); lp.add(shade); const bulb = new Z.S.Mesh(Z.Geo.sphere(0.09, 10, 8), W.M.lampGlass); bulb.position.set(0.8, 3.7, 0); lp.add(bulb); lp.traverse(m => { if (m.isMesh) m.castShadow = true; }); W.mergeGroupByMat(lp); const em = { x: p[0] + 0.8, y: heightAt(p[0], p[1]) + 3.55, z: p[1], color: new Z.M.Color(0xffb066), i: 2.0, d: 18, flick: 0.04 }; c.emitters.push(em); addProp(lp, p[0], p[1], { r: 0.2, h: 4.2, mat: 'wood' }, 0, null, { kind: 'lamp', name: 'Wooden Lamp Post', emitter: em }); };
     // countryside props by biome
     const woods = inf.biome === 'forest' ? 1 : urban ? 0.1 : smooth(0.45, 0.7, fbm(ox * 0.006 + 7, oz * 0.006, 3, N2)) * 0.5;
     const nTrees = Math.round((urban ? 2 : 3) + woods * (inf.biome === 'forest' ? 18 : 10));
-    for (let i = 0; i < nTrees; i++) {
-      const p = spot(1.2); if (!p) continue;
-      const pine = r() < th.pine;
-      const t = pine ? W.makePine(r, 7 + r() * 8) : W.makeTree(r, 5 + r() * 6);
-      addProp(t, p[0], p[1], t.userData.col, -0.2, null, 'tree');
-      yield;
-    }
-    yield;
-    if (!urban) {
-      if (r() < 0.5) { const p = spot(1.5); if (p) { const b = W.makeBarrel(r); addProp(b, p[0], p[1], b.userData.col); const y = heightAt(p[0], p[1]) + 1.25; const coal = new Z.S.Mesh(Z.Geo.circle(0.36, 14), W.M.ember); coal.rotation.x = -Math.PI / 2; coal.position.set(p[0] - ox, y - 0.06, p[1] - oz); c.group.add(coal); c.dispose.push(coal.geometry); c.fires.push(new Z.M.Vector3(p[0], y, p[1])); c.emitters.push({ x: p[0], y: y + 0.5, z: p[1], color: new Z.M.Color(0xff7a2a), i: 2.6, d: 15, flick: 0.5 }); } }
-      if (r() < 0.35 || (cx === 0 && cz === 0)) { const p = spot(1); if (p) { const lp = new Z.S.Group(); const pole = new Z.S.Mesh(boxGeo(0.16, 4.2, 0.16, 1), W.M.wood); pole.position.y = 2.1; lp.add(pole); const armm = new Z.S.Mesh(boxGeo(0.9, 0.1, 0.1, 1), W.M.wood); armm.position.set(0.4, 4.0, 0); lp.add(armm); const shade = new Z.S.Mesh(Z.Geo.cone(0.32, 0.22, 16, 1, true), W.M.iron); shade.position.set(0.8, 3.8, 0); lp.add(shade); const bulb = new Z.S.Mesh(Z.Geo.sphere(0.09, 10, 8), W.M.lampGlass); bulb.position.set(0.8, 3.7, 0); lp.add(bulb); lp.traverse(m => { if (m.isMesh) m.castShadow = true; }); W.mergeGroupByMat(lp); const em = { x: p[0] + 0.8, y: heightAt(p[0], p[1]) + 3.55, z: p[1], color: new Z.M.Color(0xffb066), i: 2.0, d: 18, flick: 0.04 }; c.emitters.push(em); addProp(lp, p[0], p[1], { r: 0.2, h: 4.2, mat: 'wood' }, 0, null, { kind: 'lamp', name: 'Wooden Lamp Post', emitter: em }); } }
-      if (r() < 0.35) { const p = spot(3.2); if (p) addVehicle(p[0], p[1], r() * 6); }
-      for (let i = 0, n = (r() * 4) | 0; i < n; i++) {
+    if (!G2) {
+      for (let i = 0; i < nTrees; i++) {
         const p = spot(1.2); if (!p) continue;
-        const k = 1 + ((r() * 3) | 0);
-        const ry0 = r() * 1.5, s0 = 0.8 + r() * 0.5;
-        let topY = 0;
-        for (let j = 0; j < k; j++) {
-          const s = j === 2 ? s0 * (0.7 + r() * 0.25) : j === 1 ? 0.75 + r() * 0.45 : s0;
-          const cr = W.makeCrate(s);
-          cr.rotation.y = ry0 + (r() - 0.5) * 0.12;
-          if (j === 2) {
-            // Top stacked crate gets its OWN rotated OBB collider & independent destructible registration!
-            cr.position.set(p[0] - ox, topY + s / 2, p[1] - oz);
-            statics.add(cr);
-            const topCol = addCol(W.makeOBB(p[0], p[1], s, s, cr.rotation.y, topY, topY + s, 'wood'));
-            if (Z.Destruct) {
-              keep.push(cr);
-              Z.Destruct.register({ kind: 'crate', mat: 'wood', x: p[0], y: topY, z: p[1], w: s, h: s, d: s, yaw: cr.rotation.y, mesh: cr, col: topCol, chunk: c });
+        const pine = r() < th.pine;
+        const t = pine ? W.makePine(r, 7 + r() * 8) : W.makeTree(r, 5 + r() * 6);
+        addProp(t, p[0], p[1], t.userData.col, -0.2, null, 'tree');
+        yield;
+      }
+      yield;
+      if (!urban) {
+        if (r() < 0.5) { const p = spot(1.5); if (p) fireBarrel(p); }
+        if (r() < 0.35 || (cx === 0 && cz === 0)) { const p = spot(1); if (p) lampPost(p); }
+        if (r() < 0.35) { const p = spot(3.2); if (p) addVehicle(p[0], p[1], r() * 6); }
+        for (let i = 0, n = (r() * 4) | 0; i < n; i++) {
+          const p = spot(1.2); if (!p) continue;
+          const k = 1 + ((r() * 3) | 0);
+          const ry0 = r() * 1.5, s0 = 0.8 + r() * 0.5;
+          let topY = 0;
+          for (let j = 0; j < k; j++) {
+            const s = j === 2 ? s0 * (0.7 + r() * 0.25) : j === 1 ? 0.75 + r() * 0.45 : s0;
+            const cr = W.makeCrate(s);
+            cr.rotation.y = ry0 + (r() - 0.5) * 0.12;
+            if (j === 2) {
+              // Top stacked crate gets its OWN rotated OBB collider & independent destructible registration!
+              cr.position.set(p[0] - ox, topY + s / 2, p[1] - oz);
+              statics.add(cr);
+              const topCol = addCol(W.makeOBB(p[0], p[1], s, s, cr.rotation.y, topY, topY + s, 'wood'));
+              if (Z.Destruct) {
+                keep.push(cr);
+                Z.Destruct.register({ kind: 'crate', mat: 'wood', x: p[0], y: topY, z: p[1], w: s, h: s, d: s, yaw: cr.rotation.y, mesh: cr, col: topCol, chunk: c });
+              }
+              continue;
             }
-            continue;
+            cr.position.y = s / 2;
+            const off = j === 1 ? (s0 + s) / 2 + 0.03 : 0;
+            addProp(cr, p[0] + Math.cos(ry0) * off, p[1] - Math.sin(ry0) * off, { ...cr.userData.col, h: s }, 0, null, 'crate');
+            if (j === 0) topY = cr.position.y + s / 2;
           }
-          cr.position.y = s / 2;
-          const off = j === 1 ? (s0 + s) / 2 + 0.03 : 0;
-          addProp(cr, p[0] + Math.cos(ry0) * off, p[1] - Math.sin(ry0) * off, { ...cr.userData.col, h: s }, 0, null, 'crate');
-          if (j === 0) topY = cr.position.y + s / 2;
+        }
+        for (let i = 0, n = (r() * 4) | 0; i < n; i++) { const p = spot(1.4); if (!p) continue; const b = W.makeBale(r); b.rotation.y = r() * 6; addProp(b, p[0], p[1], b.userData.col, 0, null, 'bale'); }
+      }
+      for (let i = 0, n = 1 + ((r() * (urban ? 2 : 5)) | 0); i < n; i++) { const p = spot(1.4); if (!p) continue; const m = W.makeRock(r, 0.4 + r() * 1.1); addProp(m, p[0], p[1], m.userData.col, 0, null, 'rock'); yield; }
+    } else {
+      // Round 10 (generator 2): things stand where people and nature would put them. Trees grow in groves, rocks
+      // lie in clusters half bedded in the soil, crates and barrels sit by roads, gates and yards, cars are pulled
+      // over on the verge, and bales lie in rows in open fields.
+      const ROAD_HALF = urban ? 9 : 5.5;
+      if (inf.roadEW) anchors.push({ road: true, x: ox, z: oz, dx: 1, dz: 0, half: ROAD_HALF, yaw: 0 });
+      if (inf.roadNS) anchors.push({ road: true, x: ox, z: oz, dx: 0, dz: 1, half: ROAD_HALF, yaw: Math.PI / 2 });
+      if (c.site && c.site.portalOut) {
+        // just outside the farm's gate, past the space kept clear around the fence
+        const s = c.site, gx = s.portalOut[0] - s.x, gz = s.portalOut[1] - s.z, gl = Math.hypot(gx, gz) || 1, d = HALF * 1.45 + 4.5;
+        anchors.push({ x: s.x + gx / gl * d, z: s.z + gz / gl * d, yaw: Math.atan2(-gz, gx) });
+      }
+      for (const sl of c.slots) if (!sl.site) anchors.push({ x: sl.x, z: sl.z, yaw: sl.rot, slot: true });
+      if (!anchors.length) { const p = spot(2.5, 30, 0.2); if (p) anchors.push({ x: p[0], z: p[1], yaw: r() * 6.28, camp: true }); }
+      const notRoad = a => !a.road;
+      // trees: one or two groves, most trees within a few metres of a grove's heart, a few scattered alone
+      const groves = [];
+      for (let g = 0, nG = woods > 0.6 ? 3 : 1 + (r() < 0.5 ? 1 : 0); g < nG; g++) groves.push([ox + (r() - 0.5) * (CH - 8), oz + (r() - 0.5) * (CH - 8), 3.5 + r() * 3]);
+      for (let i = 0; i < nTrees; i++) {
+        const gv = groves[i % groves.length];
+        const p = r() < 0.75 ? (spotNear(gv[0], gv[1], gv[2], 1.2, 14, 0.6) || spot(1.2, 30, 0.6)) : spot(1.2, 30, 0.6);
+        if (!p) continue;
+        const pine = r() < th.pine;
+        const t = pine ? W.makePine(r, 7 + r() * 8) : W.makeTree(r, 5 + r() * 6);
+        addProp(t, p[0], p[1], t.userData.col, -0.2, null, 'tree');
+        yield;
+      }
+      yield;
+      if (!urban) {
+        // a burning barrel where people camped: by a road, a gate or a yard, on level ground
+        if (r() < 0.5) { const p = anchorSpot(1.5, 2.5, 7, 16, 0.2); if (p) fireBarrel(p); }
+        // lamp posts stand at the roadside or by a gate
+        if (r() < 0.35 || (cx === 0 && cz === 0)) { const p = anchorSpot(1, 0.6, 1.8, 16, 0.35) || spot(1); if (p) lampPost(p); }
+        // a car pulled over on the verge, lined up with the road; with no road, near the farm or yard on flat ground
+        if (r() < 0.35) {
+          const p = anchorSpot(1.6, 1.7, 3.2, 20, 0.16, a => a.road) || anchorSpot(1.6, 6, 12, 16, 0.16, notRoad) || spot(3.2, 30, 0.16);
+          if (p) {
+            const yaw = (p.length > 2 ? p[2] : r() * 6.28) + (r() - 0.5) * 0.12;
+            avoid.push([p[0] + Math.cos(yaw) * 2, p[1] - Math.sin(yaw) * 2, 1.4], [p[0] - Math.cos(yaw) * 2, p[1] + Math.sin(yaw) * 2, 1.4]);
+            addVehicle(p[0], p[1], yaw);
+          }
+        }
+        // crate stacks by gates, yards and camps (and the odd one at a roadside)
+        for (let i = 0, n = (r() * 4) | 0; i < n; i++) {
+          const p = anchorSpot(1.2, 1.5, 5, 16, 0.25, r() < 0.8 ? notRoad : null) || anchorSpot(1.2, 1.5, 5, 16, 0.25);
+          if (!p) continue;
+          const k = 1 + ((r() * 3) | 0);
+          const ry0 = p[2] + (r() - 0.5) * 0.5, s0 = 0.8 + r() * 0.5;
+          let base = null;
+          for (let j = 0; j < k; j++) {
+            const s = j === 2 ? s0 * (0.7 + r() * 0.25) : j === 1 ? 0.75 + r() * 0.45 : s0;
+            const cr = W.makeCrate(s);
+            cr.rotation.y = ry0 + (r() - 0.5) * 0.12;
+            if (j === 2) {
+              // the top crate sits square on the bottom one, tipped with it
+              cr.rotation.order = 'YXZ'; cr.rotation.set(base.rotation.x, cr.rotation.y, base.rotation.z, 'YXZ');
+              const up = new Z.M.Vector3(0, 1, 0).applyQuaternion(base.quaternion);
+              cr.position.set(base.position.x + up.x * (s0 + s) / 2, base.position.y + up.y * (s0 + s) / 2, base.position.z + up.z * (s0 + s) / 2);
+              const wx = cr.position.x + ox, wz = cr.position.z + oz, y0 = cr.position.y - s / 2;
+              statics.add(cr);
+              const topCol = addCol(W.makeOBB(wx, wz, s, s, cr.rotation.y, y0, y0 + s, 'wood'));
+              if (Z.Destruct) {
+                keep.push(cr);
+                Z.Destruct.register({ kind: 'crate', mat: 'wood', x: wx, y: y0, z: wz, w: s, h: s, d: s, yaw: cr.rotation.y, mesh: cr, col: topCol, chunk: c });
+              }
+              continue;
+            }
+            cr.position.y = s / 2; cr.userData.tiltLim = 0.15;
+            const off = j === 1 ? (s0 + s) / 2 + 0.03 : 0;
+            addProp(cr, p[0] + Math.cos(ry0) * off, p[1] - Math.sin(ry0) * off, { ...cr.userData.col, h: s }, 0, 'rest', 'crate');
+            if (j === 0) base = cr;
+          }
+        }
+        // bales lie in rows in open fields
+        if (inf.biome === 'field' && r() < 0.6) {
+          const p0 = spot(1.4, 30, 0.2);
+          if (p0) {
+            const ang = r() * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang), n = 2 + ((r() * 4) | 0);
+            avoid.pop();
+            for (let i = 0; i < n; i++) {
+              const x = p0[0] + ca * (i - (n - 1) / 2) * 1.7, z = p0[1] - sa * (i - (n - 1) / 2) * 1.7;
+              if (!fits(x, z, 0.8, 0.22)) continue;
+              avoid.push([x, z, 0.8]);
+              const b = W.makeBale(r); b.rotation.y = ang + (r() - 0.5) * 0.2; b.userData.tiltLim = 0.15;
+              addProp(b, x, z, b.userData.col, 0, 'rest', 'bale');
+            }
+          }
         }
       }
-      for (let i = 0, n = (r() * 4) | 0; i < n; i++) { const p = spot(1.4); if (!p) continue; const b = W.makeBale(r); b.rotation.y = r() * 6; addProp(b, p[0], p[1], b.userData.col, 0, null, 'bale'); }
+      // rocks: a cluster around one big stone, each bedded a fifth of its height into the soil and tipped with the slope
+      {
+        const n = 1 + ((r() * (urban ? 2 : 5)) | 0), cen = spot(1.4, 30, 0.7);
+        if (cen) {
+          avoid.pop();
+          for (let i = 0; i < n; i++) {
+            const big = i === 0, sz = big ? 0.8 + r() * 0.7 : 0.3 + r() * 0.5;
+            const p = big ? (fits(cen[0], cen[1], 1.4, 0.7) ? (avoid.push([cen[0], cen[1], 1.4]), cen) : null) : spotNear(cen[0], cen[1], 2.5, sz * 0.9, 10, 0.7);
+            if (!p) continue;
+            const m = W.makeRock(r, sz);
+            m.geometry.computeBoundingBox();
+            const bb = m.geometry.boundingBox, hgt = bb.max.y - bb.min.y;
+            m.userData.tiltLim = 0.4; m.userData.embed = 0;
+            addProp(m, p[0], p[1], m.userData.col, -bb.min.y - 0.2 * hgt, 'rest', 'rock');
+            yield;
+          }
+        }
+      }
     }
-    for (let i = 0, n = 1 + ((r() * (urban ? 2 : 5)) | 0); i < n; i++) { const p = spot(1.4); if (!p) continue; const m = W.makeRock(r, 0.4 + r() * 1.1); addProp(m, p[0], p[1], m.userData.col, 0, null, 'rock'); yield; }
     // Scatter realistic woodland ferns, bushes & field stones (baked into static chunk geometry = zero extra draw calls!)
     const nShrubs = Math.round((urban ? 3 : 10) + woods * 18);
     for (let i = 0; i < nShrubs; i++) {
@@ -1632,7 +1805,8 @@ void main(){
       if (i % 6 === 5) yield;
     }
     // dynamic props (barrels you can knock over) are registered with the physics module
-    if (Z.Physics) for (let i = 0, n = (r() * (urban ? 4 : 3)) | 0; i < n; i++) { const p = spot(0.8); if (p) c.dyn.push({ kind: r() < 0.25 ? 'gascan' : 'barrel', x: p[0], z: p[1], rot: r() * 6 }); }
+    // (generator 2: by roads, yards and camps, and only on fairly level ground)
+    if (Z.Physics) for (let i = 0, n = (r() * (urban ? 4 : 3)) | 0; i < n; i++) { const p = G2 ? (anchorSpot(0.8, 1.2, 3.5) || spot(0.8, 30, 0.25)) : spot(0.8); if (p) c.dyn.push({ kind: r() < 0.25 ? 'gascan' : 'barrel', x: p[0], z: p[1], rot: r() * 6 }); }
 
     yield;
     // bake statics into per-material meshes (gates stay live)
