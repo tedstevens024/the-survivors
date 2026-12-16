@@ -2,6 +2,9 @@
   "name": "the-survivors",
   "version": "1.0.0",
   "private": true,
+  "description": "The Survivors: a first-person open-world zombie survival game on its own WebGL2 engine",
+  "author": "tedstevens024",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
@@ -9,10 +12,34 @@
     "preview": "vite preview --port 4173",
     "check": "node -e \"const fs=require('fs'),cp=require('child_process');for(const f of fs.readdirSync('public/js'))if(f.endsWith('.js'))cp.execFileSync(process.execPath,['--check','public/js/'+f]);console.log('All public/js modules valid');\"",
     "test": "node tests/textures.cjs && node tests/shaders.cjs && node tests/atmo.cjs && node tests/taa.cjs && node tests/world3.cjs && node tests/round4.cjs && node tests/round5.cjs && node tests/round6.cjs && node tests/round7.cjs && node tests/round8.cjs && node tests/round9.cjs && node tests/crash.cjs && node tests/layout.cjs && node tests/save.cjs && node tests/trader.cjs && node tests/build.cjs && node tests/input.cjs && node tests/director.cjs && node tests/guns.cjs && node tests/sleepers.cjs && node tests/smoke.cjs",
-    "perf": "node tests/perf_walk.cjs"
+    "perf": "node tests/perf_walk.cjs",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win portable zip --x64 --publish never"
   },
   "devDependencies": {
-    "vite": "^6.0.11",
-    "jsdom": "^26.1.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "jsdom": "^26.1.0",
+    "vite": "^6.0.11"
+  },
+  "build": {
+    "appId": "com.tedstevens024.thesurvivors",
+    "productName": "The Survivors",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "index.html",
+      "public/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "artifactName": "TheSurvivors-${version}-win.${ext}"
+    },
+    "portable": {
+      "artifactName": "TheSurvivors-portable.exe"
+    }
   }
 }

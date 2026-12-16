@@ -442,7 +442,12 @@
     copy(s) { super.copy(s); this.instanceMatrix.copy(s.instanceMatrix); if (s.instanceColor !== null) this.instanceColor = s.instanceColor.clone(); this.count = s.count; return this; }
     getColorAt(i, c) { c.fromArray(this.instanceColor.array, i * 3); }
     getMatrixAt(i, m) { m.fromArray(this.instanceMatrix.array, i * 16); }
-    setColorAt(i, c) { if (this.instanceColor === null) this.instanceColor = new InstancedBufferAttribute(new Float32Array(this.count * 3), 3); c.toArray(this.instanceColor.array, i * 3); }
+    setColorAt(i, c) {
+      // sized for every instance the mesh was made for, not for its current count (which may be 0 while it fills)
+      const cap = this.instanceMatrix.array.length / 16;
+      if (this.instanceColor === null || this.instanceColor.array.length < cap * 3) { const a = new Float32Array(cap * 3).fill(1); if (this.instanceColor) a.set(this.instanceColor.array); this.instanceColor = new InstancedBufferAttribute(a, 3); }
+      c.toArray(this.instanceColor.array, i * 3);
+    }
     setMatrixAt(i, m) { m.toArray(this.instanceMatrix.array, i * 16); }
     updateMorphTargets() {}
     raycast(rc, list) {

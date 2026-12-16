@@ -1,0 +1,43 @@
+# Builds the Windows desktop app on every push to main and puts it on the Releases page, ready to play:
+# a portable .exe (one file, just run it) and a .zip (unzip, run "The Survivors.exe").
+name: Desktop build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the Windows app
+        shell: bash
+        run: npm run dist:win -- -c.extraMetadata.version=1.0.${{ github.run_number }}
+      - name: Publish a release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          MSG="$(git log -1 --pretty=%s)"
+          gh release create "$TAG" release/*.exe release/*.zip \
+            --target "${{ github.sha }}" --latest \
+            --title "The Survivors $TAG" \
+            --notes "Ready to play on Windows. Download TheSurvivors-portable.exe and run it, or download the .zip, unzip it and run The Survivors.exe. Built from: $MSG"
+          # keep the 5 newest builds, delete older ones so the page stays tidy
+          gh release list --limit 100 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[5:] | .[].tagName' |
+            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

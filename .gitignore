@@ -5,3 +5,4 @@ neon prompt*.txt
 *.log
 .DS_Store
 Thumbs.db
+release/

@@ -4,6 +4,17 @@ A 3D first-person post-apocalyptic open-world zombie survival game built **100% 
 
 ## Quick Start
 
+### Option 0: Download and play (Windows, nothing to install)
+Every change merged into `main` is built by GitHub into a Windows app on the [Releases page](https://github.com/tedstevens024/the-survivors/releases/latest). Download `TheSurvivors-portable.exe` and run it, or download the `.zip`, unzip it and run `The Survivors.exe`. Saves and settings are kept between versions. Windows may warn about an unknown publisher the first time (the app isn't code-signed): choose **More info**, then **Run anyway**. If the game ever crashes, the reason is written to `%APPDATA%\the-survivors\crash.log`, and Settings in the game has a **Copy crash log** button.
+
+### Desktop app from the source (Electron)
+```bash
+npm install
+npm run desktop      # runs the game in its own window (F11 full screen, Ctrl+Shift+I developer tools)
+npm run dist:win     # builds the Windows portable .exe and .zip into release/
+```
+The desktop app gives the game a 4 GB memory limit, asks for the fast graphics card and reloads by itself if the page or the graphics process crashes. The browser version below still works the same.
+
 ### Option 1: One-Click Launcher (Windows)
 Double-click `Start Game.bat` (or run `node launch.cjs`). It starts a zero-dependency local HTTP server on `127.0.0.1` and opens the game in your browser.
 

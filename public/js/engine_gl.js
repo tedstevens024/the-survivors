@@ -1519,6 +1519,13 @@ void main() {
       return false;
     }
 
+    // never ask the GPU for more instances than the buffers hold (a browser drops the whole draw if we do)
+    _instCount(obj) {
+      let n = Math.min(obj.count, obj.instanceMatrix.array.length / 16);
+      if (obj.instanceColor && obj.instanceColor.array) n = Math.min(n, obj.instanceColor.array.length / 3);
+      return n | 0;
+    }
+
     _unbindInstanced() {
       const gl = this.gl;
       for (let l = 6; l <= 10; l++) {
@@ -1698,8 +1705,8 @@ void main() {
             if (obj.isInstancedMesh) {
               if (obj.count > 0) {
                 this._bindInstanced(obj);
-                if (rec.idxBuf) gl.drawElementsInstanced(gl.TRIANGLES, rec.idxCount, rec.idxType, 0, obj.count);
-                else gl.drawArraysInstanced(gl.TRIANGLES, 0, geo.attributes.position.count, obj.count);
+                if (rec.idxBuf) gl.drawElementsInstanced(gl.TRIANGLES, rec.idxCount, rec.idxType, 0, this._instCount(obj));
+                else gl.drawArraysInstanced(gl.TRIANGLES, 0, geo.attributes.position.count, this._instCount(obj));
                 this._unbindInstanced();
                 this.info.render.calls++;
               }
@@ -2088,8 +2095,8 @@ void main() {
       if (obj.isInstancedMesh) {
         const hasICol = this._bindInstanced(obj);
         gl.uniform1i(pr.u.uHasInstColor, hasICol ? 1 : 0);
-        if (rec.idxBuf) gl.drawElementsInstanced(mode, rec.idxCount, rec.idxType, 0, obj.count);
-        else gl.drawArraysInstanced(mode, 0, geo.attributes.position.count, obj.count);
+        if (rec.idxBuf) gl.drawElementsInstanced(mode, rec.idxCount, rec.idxType, 0, this._instCount(obj));
+        else gl.drawArraysInstanced(mode, 0, geo.attributes.position.count, this._instCount(obj));
         this._unbindInstanced();
       } else {
         gl.uniform1i(pr.u.uHasInstColor, 0);

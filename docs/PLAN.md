@@ -297,6 +297,13 @@ Cause: only the 5 x 5 chunks around you (about 100 m) exist, so the fog was made
 - If the graphics context is lost anyway (driver reset), the run is saved and the page reloads straight back into it.
 - Tests: `tests/crash.cjs`.
 
+### The desktop app and downloads (owner, 2026-12-16: "lets just go with electron so we dont have any limitations or mem issues any more", and to download it ready to play with no building)
+
+- `electron/main.cjs`: the game in its own window, served from inside the app at app://survivors (so local storage, saves and settings stay put between launches and versions). 4 GB JS memory limit, the fast graphics card, no GPU blocklist, no throttling in the background. If the page or the GPU process dies, the reason goes to `crash.log` in the app's data folder (`%APPDATA%\the-survivors` on Windows) and the window reloads, and the game's own crash log resumes the run.
+- `npm run desktop` runs it, `npm run dist:win` builds a portable .exe and a .zip into `release/`.
+- `.github/workflows/desktop.yml`: on every push to main, GitHub builds the Windows app and publishes a release (v1.0.N) with both files; the newest is marked Latest and only the 5 newest are kept. The repository is public, so anyone can download these.
+- Self-test: `SURVIVORS_SELFTEST=<seconds> npm run desktop` (with `xvfb-run` on Linux) plays a Survival run in real Chromium, hops 160 m every 10 s, and reports GL errors, lost context, memory and graphics use; `SURVIVORS_SHOT=<folder>` saves screenshots. Its first run found a real engine bug the headless tests couldn't: the distant trees and houses were never drawn in a browser (their colour buffers were sized for 0 instances, so Chromium dropped each draw). Fixed in `scene.js`, and the renderer now never draws more instances than its buffers hold.
+
 ### Round 10b: one AI for every creature (owner, 2026-12-16, with a written spec)
 
 The owner asked for a unified, data-driven 4-layer AI for every NPC type (townsfolk, tactical humans, bosses, wildlife, zombies), a learning system for NPCs and companions like the zombies', zombies upgraded with the same traits, and animation and graphics work on companions and NPCs. Their spec asks for the layout and schemas to be proposed before the full build.

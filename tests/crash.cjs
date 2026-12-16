@@ -59,6 +59,13 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   ok(!rb.freed, 'so the idle sweep leaves it alone');
   W.scene.remove(mesh); Z.disposeObj(mesh);
 
+  // ---------------------------------------------------------------- instanced draws stay inside their buffers
+  // (found by running the game in real Chromium: the distant trees and houses asked for colours that were never
+  // allocated, so the browser dropped those draws every frame with "vertex buffer is not big enough")
+  let instBad = 0, instN = 0;
+  W.scene.traverse((o) => { if (!o.isInstancedMesh) return; instN++; const m = o.instanceMatrix.array.length / 16, c = o.instanceColor ? o.instanceColor.array.length / 3 : Infinity; if (o.count > m || o.count > c) instBad++; });
+  ok(instN > 0 && instBad === 0, `every instanced mesh has matrices and colours for all it draws (${instN} meshes)`);
+
   // ---------------------------------------------------------------- the crash log
   const snap = D.snapshot();
   ok(snap.state === 'play' && Number.isFinite(snap.zombies) && Number.isFinite(snap.npcs) && Number.isFinite(snap.chunks) && snap.gpu && Array.isArray(snap.pos),
