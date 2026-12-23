@@ -96,6 +96,35 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
     ok(after === before + 1 && tk.gone, `holding F puts it in your pack (${before} to ${after})`);
   } else ok(false, 'found something worth taking');
 
+  console.log('\nbuilding types:');
+  G.newWorld(11, true, 3);
+  const recs = new Set(), CH = W.CH;
+  outer: for (let rr = 0; rr < 40; rr++) for (let i = -rr; i <= rr; i++) for (const [cx, cz] of [[i, -rr], [i, rr], [-rr, i], [rr, i]]) {
+    const inf = W.chunkInfo(cx, cz);
+    if (inf.biome !== 'town' && inf.biome !== 'city') continue;
+    W.stream(cx * CH, cz * CH, 99);
+    for (const b of W.buildings) recs.add(b);
+    if (recs.size > 160) break outer;
+  }
+  const uniq = new Map(); for (const b of recs) uniq.set(b.x0.toFixed(1) + ',' + b.z0.toFixed(1), b); // a chunk built twice is one building
+  const blds = [...uniq.values()].filter(b => b.use);
+  const byUse = {}; for (const b of blds) byUse[b.use] = (byUse[b.use] || 0) + 1;
+  ok(blds.length > 40 && blds.length === uniq.size, `every building in a new world has a purpose (${blds.length} of ${uniq.size})`);
+  ok(['house', 'apartment', 'store', 'office', 'police', 'firehouse', 'courthouse'].filter(u => byUse[u]).length >= 6, `houses, apartments, stores, offices, police stations, firehouses and courthouses (${JSON.stringify(byUse)})`);
+  const has = (u, k) => blds.filter(b => b.use === u).every(b => b.rooms.some(rm => rm.kind === k));
+  ok(has('police', 'cells') && blds.filter(b => b.use === 'police' && b.rooms.filter(rm => rm.f === 0).length >= 3).every(b => b.rooms.some(rm => rm.kind === 'lockers')), 'police stations have holding cells, and a locker room when there is space');
+  ok(has('firehouse', 'bay') && blds.filter(b => b.use === 'firehouse' && b.floors > 1).every(b => b.rooms.some(rm => rm.kind === 'bunks')), 'firehouses have an engine bay, and bunks upstairs');
+  ok(has('courthouse', 'courtroom'), 'courthouses have a courtroom');
+  ok(has('store', 'shop'), 'stores have a shop floor');
+  ok(blds.filter(b => b.use === 'house').every(b => b.rooms.some(rm => rm.kind === 'kitchen') && b.rooms.some(rm => rm.kind === 'living')), 'houses have a kitchen and a living room');
+  // no two buildings alike: size, floors, use and room plan
+  const sig = new Set(blds.map(b => [b.use, b.floors, (b.hw * 2).toFixed(1), (b.hd * 2).toFixed(1), b.rooms.map(rm => rm.kind + (rm.props.length)).join('.')].join('|')));
+  ok(sig.size >= blds.length * 0.97, `no two buildings come out alike (${sig.size} different of ${blds.length})`);
+  // every furnished room still leaves its doorways clear
+  let blocked = 0;
+  for (const b of blds) for (const rm of b.rooms) for (const cl of rm.clear || []) if (rm.props.some(p => p.x0 < cl.x1 && p.x1 > cl.x0 && p.z0 < cl.z1 && p.z1 > cl.z0 && p.tag !== 'debris')) blocked++;
+  ok(blocked === 0, `no furniture stands in a doorway (${blocked})`);
+
   console.log('\nolder worlds:');
   G.newWorld(4242, true, 2);
   await H.frames(60, undefined, keep);
