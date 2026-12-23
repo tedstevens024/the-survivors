@@ -12,7 +12,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
 (async () => {
   const H = makeHarness({ seed: 1 }); await H.boot();
   const Z = H.Z, G = Z.Game, W = Z.World, NP = Z.NPCs, CP = Z.Camps;
-  ok(W.GEN === 4 && !!CP, `the world generator is version 4, with camps (${W.GEN})`);
+  ok(W.GEN >= 4 && !!CP, `the world generator is version 4 or later, with camps (${W.GEN})`);
 
   const survey = (gen, want = 8) => {
     G.newWorld(11, true, gen);

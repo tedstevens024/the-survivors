@@ -8,6 +8,7 @@
 
   // ---------------------------------------------------------------- streets
   T.roads = (c, inf, urban) => {
+    if (W().gen >= 5) return roads5(c, inf, urban);
     const Wd = W(), M = Wd.M, r = c.r, ox = c.ox, oz = c.oz, CH = Wd.CH, H = CH / 2;
     c.cover = c.cover || [];
     const strips = [];
@@ -79,6 +80,273 @@
     }
   };
 
+  // ---------------------------------------------------------------- round 11b (world generator 5): zoned streets
+  // The same street plan (a road along each chunk centre line), dressed by zone: downtown streets with double yellow
+  // lines, zebra crossings, stop lines and traffic signals; a medium city's arterials; a small town's Main Street
+  // with angled parking; paved two-lane country roads with edge lines, or gravel ones with wheel ruts. Everything
+  // is worn: cracks with weeds in them, standing water in the gutters, wrecks, and wooden utility poles with sagging
+  // lines (some leaning, some down across the road) outside the downtown core.
+  function drape(c, x, z, rx, rz, rot, yOff, mat) {
+    const Wd = W(), segs = 16, pos = [], uv = [], idx = [], cs = Math.cos(rot), sn = Math.sin(rot);
+    pos.push(x - c.ox, Wd.heightAt(x, z) + yOff, z - c.oz); uv.push(0.5, 0.5);
+    for (let i = 0; i <= segs; i++) {
+      const a = i / segs * Math.PI * 2, wob = 1 + Math.sin(a * 3 + x) * 0.12 + Math.cos(a * 5 + z) * 0.08;
+      const lx = Math.cos(a) * rx * wob, lz = Math.sin(a) * rz * wob, px = x + lx * cs - lz * sn, pz = z + lx * sn + lz * cs;
+      pos.push(px - c.ox, Wd.heightAt(px, pz) + yOff, pz - c.oz); uv.push(0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5);
+      if (i) idx.push(0, i + 1, i);
+    }
+    const g = new Z.S.BufferGeometry();
+    g.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new Z.S.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.computeVertexNormals();
+    if (g.attributes.normal.getY(0) < 0) { g.setIndex(idx.map((v, k) => idx[k - (k % 3) + [0, 2, 1][k % 3]])); g.computeVertexNormals(); }
+    const m = new Z.S.Mesh(g, mat); m.receiveShadow = true; c.statics.add(m);
+    return m;
+  }
+  T.drape = drape;
+  const _up = () => new Z.M.Vector3(0, 1, 0);
+  // a thin rod from a to b (world points), for wires and rails
+  function rod(g, c, a, b, rad, mat) {
+    const d = new Z.M.Vector3().subVectors(b, a), L = d.length(); if (L < 1e-3) return;
+    const m = new Z.S.Mesh(Z.Geo.cylinder(rad, rad, L, 4), mat);
+    m.position.set((a.x + b.x) / 2 - c.ox, (a.y + b.y) / 2, (a.z + b.z) / 2 - c.oz);
+    m.quaternion.setFromUnitVectors(_up(), d.multiplyScalar(1 / L)); g.add(m);
+  }
+
+  function roads5(c, inf, urban) {
+    const Wd = W(), M = Wd.M, r = c.r, ox = c.ox, oz = c.oz, CH = Wd.CH, H = CH / 2, zone = inf.zone || 'country';
+    c.cover = c.cover || []; c.weeds = c.weeds || [];
+    const strips = [];
+    if (inf.roadEW) strips.push('ew');
+    if (inf.roadNS) strips.push('ns');
+    const both = strips.length === 2;
+    const nearRiver = (x, z, m) => Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + m;
+    const wet = Wd.theme.name === 'Drowned Lowlands' ? 2 : Wd.theme.snow > 0.5 ? 0.5 : 1;
+    c.roadKit = { crossings: 0, zebras: 0, signals: 0, poles: 0, leaning: 0, down: 0, wires: 0, cracks: 0, puddles: 0, bays: 0, gravel: 0, doubleLine: 0 };
+    const kit = c.roadKit;
+    for (const s of strips) {
+      const ew = s === 'ew', yo = ew ? 0.04 : 0.045;
+      const kind = urban ? 'paved' : (ew ? inf.ewKind : inf.nsKind) || 'paved';
+      const main = urban && (ew ? inf.mainEW : inf.mainNS);
+      const A = (a, b) => ew ? [ox + a, oz + b] : [ox + b, oz + a];
+      const seg = (a0, a1, b, w, y, mat, uv) => { const [x0, z0] = A(a0, b), [x1, z1] = A(a1, b); const m = Wd.ribbon(x0, z0, x1, z1, w, y, mat, ox, oz, uv); c.statics.add(m); return m; };
+      const skipX = (a, m) => both && Math.abs(a) < m;
+      if (kind === 'gravel') {
+        kit.gravel++;
+        seg(-H, H, 0, 6.0, yo, M.gravel, 0.32);
+        for (const sd of [-1, 1]) seg(-H, H, sd * 1.0, 0.5, yo + 0.006, M.soil, 0.5);
+        c.cover.push(ew ? [ox - H, ox + H, oz - 3.2, oz + 3.2] : [ox - 3.2, ox + 3.2, oz - H, oz + H]);
+        // grass down the crown between the ruts and on the shoulders
+        for (let a = -H; a < H; a += 0.9 + r() * 1.4) { const [x, z] = A(a, (r() - 0.5) * 0.9); c.weeds.push([x, z, 0.28 + r() * 0.25]); }
+        for (let a = -H; a < H; a += 1.2 + r() * 2) { const [x, z] = A(a, (r() < 0.5 ? -1 : 1) * (2.6 + r() * 0.5)); c.weeds.push([x, z, 0.35 + r() * 0.3]); }
+      } else {
+        seg(-H, H, 0, 7.2, yo, M.asphalt, 0.18);
+        c.cover.push(ew ? [ox - H, ox + H, oz - 4, oz + 4] : [ox - 4, ox + 4, oz - H, oz + H]);
+        if (main || zone === 'bigcity') {
+          // double yellow centre line, broken only through the crossing
+          kit.doubleLine++;
+          const spans = both ? [[-H, -7.4], [7.4, H]] : [[-H, H]];
+          for (const [a0, a1] of spans) for (const sd of [-1, 1]) seg(a0, a1, sd * 0.13, 0.1, yo + 0.012, M.paint, 1);
+        } else {
+          for (let a = -H + 1; a < H - 1; a += 4) { if (skipX(a + 1, 5)) continue; seg(a, a + 2, 0, 0.14, yo + 0.012, M.paint, 1); }
+        }
+        if (!urban) for (const sd of [-1, 1]) seg(-H, H, sd * 3.3, 0.12, yo + 0.012, M.paintW, 1);
+        if (urban && both) {
+          // zebra crossings and stop lines on each arm of the crossing
+          kit.crossings++;
+          for (const sg of [-1, 1]) {
+            for (let b = -3.0; b <= 3.01; b += 0.75) seg(sg * 4.1, sg * 6.3, b, 0.42, yo + 0.013, M.paintW, 1);
+            seg(sg * 6.8, sg * 7.15, sg * 1.75, 3.3, yo + 0.013, M.paintW, 1);
+            kit.zebras++;
+          }
+        }
+        if (main && zone === 'smalltown') {
+          // Main Street: angled parking bays along both kerbs, with a few cars left in them
+          for (const sd of [-1, 1]) for (let a = -H + 2.5; a < H - 2; a += 3.0) {
+            if (skipX(a, 8.5)) continue;
+            const [x0, z0] = A(a, sd * 3.55), [x1, z1] = A(a - 1.15, sd * 1.55);
+            c.statics.add(Wd.ribbon(x0, z0, x1, z1, 0.1, yo + 0.013, M.paintW, ox, oz, 1)); kit.bays++;
+            if (r() < 0.22 && !skipX(a, 11)) {
+              const [px, pz] = A(a + 0.9, sd * 2.4);
+              if (!nearRiver(px, pz, 8) && c.free(px, pz, 2.4)) {
+                const yaw = (ew ? 0 : Math.PI / 2) + sd * (ew ? 1 : -1) * 0.52 + (r() < 0.5 ? 0 : Math.PI);
+                c.addVehicle(px, pz, yaw); c.avoid.push([px, pz, 2.6]);
+              }
+            }
+          }
+        }
+      }
+      if (urban) {
+        for (const side of [-1, 1]) {
+          const spans = both ? [[-H, -3.6], [3.6, H]] : [[-H, H]];
+          for (const [a0, a1] of spans) seg(a0, a1, side * 4.85, 2.5, 0.07, M.sidewalk, 0.25);
+          c.cover.push(ew ? [ox - H, ox + H, oz + side * 4.85 - 1.3, oz + side * 4.85 + 1.3] : [ox + side * 4.85 - 1.3, ox + side * 4.85 + 1.3, oz - H, oz + H]);
+          // weeds where the kerb meets the road and in the sidewalk's broken joints
+          for (let a = -H + r() * 3; a < H; a += 1.5 + r() * 3.5) { if (skipX(a, 4)) continue; const [x, z] = A(a, side * (3.62 + r() * 0.08)); c.weeds.push([x, z, 0.3 + r() * 0.3]); }
+          for (let a = -H + r() * 6; a < H; a += 5 + r() * 8) { if (skipX(a, 4)) continue; const [x, z] = A(a, side * (4.0 + r() * 1.9)); c.weeds.push([x, z, 0.25 + r() * 0.2, Wd.heightAt(x, z) + 0.07]); }
+          if (zone === 'bigcity' || side === (ew ? 1 : -1) || zone === 'smalltown') {
+            for (let a = -H + 6 + r() * 4; a < H - 2; a += 14 + r() * 6) {
+              if (skipX(a, 7) || Math.abs(Math.abs(a) - 10) < 1.4) continue; // clear of the crossing and the utility poles
+              const [x, z] = A(a, side * 5.7);
+              if (nearRiver(x, z, 7)) continue;
+              const lamp = streetLamp(side * (ew ? 1 : -1), ew);
+              Wd.mergeGroupByMat(lamp); lamp.userData.cullRadius = 4.2;
+              let em = null;
+              if (r() < 0.5) { const [lx, lz] = A(a, side * 4.3); em = { x: lx, y: Wd.heightAt(x, z) + 5.6, z: lz, color: new Z.M.Color(r() < 0.5 ? 0xffc278 : 0xd8e4ff), i: 2.6, d: 20, flick: 0.05, dead: r() < 0.35 }; c.emitters.push(em); }
+              c.addProp(lamp, x, z, { r: 0.16, h: 6, mat: 'metal' }, 0, null, { kind: 'lamp', name: 'Street Lamp', emitter: em });
+            }
+          }
+        }
+      }
+      // cracks across the surface, with weeds coming up through them
+      if (kind !== 'gravel') {
+        const nCr = urban ? 5 + ((r() * 5) | 0) : 2 + ((r() * 3) | 0);
+        for (let i = 0; i < nCr; i++) {
+          let a = (r() - 0.5) * (CH - 3), b = (r() - 0.5) * 6.2, h = r() * 6.283;
+          const parts = 3 + ((r() * 4) | 0);
+          for (let k = 0; k < parts; k++) {
+            const L = 0.5 + r() * 1.1; h += (r() - 0.5) * 1.3;
+            const a2 = clamp(a + Math.cos(h) * L, -H + 0.2, H - 0.2), b2 = clamp(b + Math.sin(h) * L, -3.4, 3.4);
+            const [x0, z0] = A(a, b), [x1, z1] = A(a2, b2);
+            c.statics.add(Wd.ribbon(x0, z0, x1, z1, 0.04 + r() * 0.05, yo + 0.008, M.crack, ox, oz, 1));
+            if (r() < 0.45) c.weeds.push([x1, z1, 0.22 + r() * 0.22]);
+            a = a2; b = b2;
+          }
+          kit.cracks++;
+        }
+        // standing water in the gutters and in sunken patches
+        const nP = Math.round((urban ? (r() * 3.2) : (r() < 0.35 ? 1 : 0)) * wet);
+        for (let i = 0; i < nP; i++) {
+          const a = (r() - 0.5) * (CH - 6), b = (r() < 0.5 ? -1 : 1) * (1.6 + r() * 1.6);
+          const [x, z] = A(a, b); if (nearRiver(x, z, 6)) continue;
+          drape(c, x, z, 0.6 + r() * 1.3, 0.4 + r() * 0.6, (ew ? 0 : Math.PI / 2) + (r() - 0.5) * 0.6, yo + 0.016, M.puddle); kit.puddles++;
+        }
+      }
+      // wrecks and road junk
+      const nCars = urban ? ((r() * 3) | 0) + (zone === 'bigcity' ? 1 : 0) : (r() < 0.4 ? 1 + ((r() * 2) | 0) : 0);
+      for (let i = 0; i < nCars; i++) {
+        const a = (r() - 0.5) * (CH - 10), b = (r() < 0.5 ? -1 : 1) * (1.6 + r() * 0.6);
+        if (skipX(a, 7)) continue;
+        const [x, z] = A(a, b);
+        if (nearRiver(x, z, 7.5) || !c.free(x, z, 3)) continue;
+        c.addVehicle(x, z, (ew ? 0 : Math.PI / 2) + (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.7);
+        c.avoid.push([x, z, 3]);
+      }
+      if (r() < (urban ? 0.45 : 0.2)) {
+        const a = (r() - 0.5) * (CH - 14);
+        if (!skipX(a, 7)) for (let k = -1; k <= 1; k++) {
+          if (r() < 0.3) continue;
+          const [x, z] = A(a + (r() - 0.5) * 0.6, k * 2.2);
+          if (nearRiver(x, z, 7.5)) continue;
+          const bar = barrier(r); Wd.mergeGroupByMat(bar); bar.userData.cullRadius = 1.6;
+          bar.rotation.y = (ew ? Math.PI / 2 : 0) + (r() - 0.5) * 0.4;
+          c.addProp(bar, x, z, { w: 0.64, d: 1.94, h: 0.85, mat: 'stone' }, 0, null, { kind: 'barrier', name: 'Road Barrier' });
+        }
+      }
+    }
+    if (zone !== 'bigcity') for (const s of strips) utilityLine(c, s, inf, urban);
+    if (both && urban && (zone === 'bigcity' || (inf.mainEW && inf.mainNS))) signals(c);
+  }
+
+  // Wooden utility poles every 20 m along one side of a road (the same side along the whole line, so the lines meet
+  // from block to block), three wires sagging between them. Each pole's state comes from where it stands: most are
+  // upright, some lean, and some are down across the road with their lines on the ground.
+  function utilityLine(c, s, inf, urban) {
+    const Wd = W(), M = Wd.M, ew = s === 'ew', line = ew ? c.cz : c.cx, seed = (Wd.theme.seed ^ 0x9013) | 0;
+    const side = (Wd.hash(line, ew ? 3 : 5, seed) & 1) ? 1 : -1;
+    const base = ew ? c.ox : c.oz, cross = ew ? c.oz : c.ox, CH = Wd.CH;
+    const P = (along, across) => ew ? [along, cross + across] : [cross + across, along];
+    const nearRiver = (x, z, m) => Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + m;
+    const state = (p) => {
+      const h = Wd.hash(Math.round(p), line * 2 + (ew ? 1 : 0), seed), k = h % 100;
+      return { lean: k < 13 ? ((h >>> 8) & 1 ? 1 : -1) * (0.16 + ((h >>> 10) % 100) / 100 * 0.2) : 0, down: k >= 13 && k < 18, tr: ((h >>> 12) % 4) === 0 };
+    };
+    // does a pole stand at along-coordinate p? Its chunk must have this road, outside the downtown core, away from water
+    const exists = (p) => {
+      const ci = Math.round((p) / CH), inf2 = ew ? W().chunkInfo(ci, c.cz) : W().chunkInfo(c.cx, ci);
+      const ur2 = inf2.biome === 'town' || inf2.biome === 'city';
+      if (!(ew ? inf2.roadEW : inf2.roadNS) || inf2.zone === 'bigcity' || !!inf2.site) return false;
+      const bb = side * (ur2 ? 6.05 : 4.7), [x, z] = P(p, bb);
+      return !nearRiver(x, z, 4);
+    };
+    const bOf = (p) => { const ci = Math.round(p / CH), inf2 = ew ? W().chunkInfo(ci, c.cz) : W().chunkInfo(c.cx, ci); return side * ((inf2.biome === 'town' || inf2.biome === 'city') ? 6.05 : 4.7); };
+    // where a pole's three wires hang from (world points)
+    const tops = (p) => {
+      const st = state(p), bb = bOf(p), [x, z] = P(p, bb), gy = Wd.heightAt(x, z);
+      return [-0.75, 0, 0.75].map(o => {
+        if (st.down) { const [wx, wz] = P(p + o, bb - side * 8.0); return new Z.M.Vector3(wx, Wd.heightAt(wx, wz) + 0.1, wz); }
+        const [wx, wz] = P(p + o, bb + side * 8.08 * Math.sin(st.lean)); return new Z.M.Vector3(wx, gy - 0.3 + 8.08 * Math.cos(st.lean) + 0.1, wz);
+      });
+    };
+    const g = new Z.S.Group(), kit = c.roadKit;
+    // the two poles in this chunk, at 10 m either side of the centre line
+    for (const p of [base - 10, base + 10]) {
+      if (!exists(p)) continue;
+      const st = state(p), bb = bOf(p), [x, z] = P(p, bb), gy = Wd.heightAt(x, z);
+      const pole = new Z.S.Group();
+      const shaft = new Z.S.Mesh(Z.Geo.cylinder(0.12, 0.16, 8.4, 7), M.pole); shaft.position.y = 4.2; pole.add(shaft);
+      // the cross-arm runs along the road (x for an east-west road, z for a north-south one)
+      const arm = new Z.S.Mesh(ew ? W().boxGeo(1.9, 0.1, 0.1, 1) : W().boxGeo(0.1, 0.1, 1.9, 1), M.pole); arm.position.y = 7.95; pole.add(arm);
+      for (const o of [-0.75, 0, 0.75]) { const ins = new Z.S.Mesh(Z.Geo.cylinder(0.035, 0.05, 0.16, 6), M.signal); ins.position.set(ew ? o : 0, 8.08, ew ? 0 : o); pole.add(ins); }
+      if (st.tr) { const tr = new Z.S.Mesh(Z.Geo.cylinder(0.24, 0.24, 0.75, 9), M.steel); tr.position.set(ew ? 0 : side * 0.3, 6.9, ew ? side * 0.3 : 0); pole.add(tr); }
+      pole.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      if (st.down) { // fallen across the road, away from its own side
+        if (ew) pole.rotation.x = -side * Math.PI / 2 * 0.97; else pole.rotation.z = side * Math.PI / 2 * 0.97;
+        pole.position.set(x - c.ox, gy + 0.16, z - c.oz);
+        const [mx, mz] = P(p, bb - side * 4.2);
+        c.addCol(Wd.makeOBB(mx, mz, ew ? 0.35 : 8.4, ew ? 8.4 : 0.35, 0, gy - 0.2, gy + 0.36, 'wood'));
+        kit.down++;
+      } else {
+        if (ew) pole.rotation.x = st.lean * side; else pole.rotation.z = -st.lean * side;
+        pole.position.set(x - c.ox, gy - 0.3, z - c.oz);
+        c.addCol({ t: 'c', x, z, r: 0.17, y0: gy - 0.3, y1: gy + 8.0, mat: 'wood' });
+        if (st.lean) kit.leaning++;
+      }
+      Wd.mergeGroupByMat(pole); pole.userData.cullRadius = 6; c.statics.add(pole);
+      c.avoid.push([x, z, 1.0]); kit.poles++;
+    }
+    // wires: each span from a pole at p to the next at p + 20 is a sagging curve; this chunk draws the part of it
+    // that lies inside the chunk, so neighbouring chunks join up
+    for (const p of [base - 30, base - 10, base + 10]) {
+      if (!exists(p) || !exists(p + 20)) continue;
+      const t0 = Math.max(0, (base - CH / 2 - p) / 20), t1 = Math.min(1, (base + CH / 2 - p) / 20);
+      if (t1 <= t0) continue;
+      const A0 = tops(p), A1 = tops(p + 20), sag = (state(p).down || state(p + 20).down) ? 0.2 : 0.75;
+      for (let w = 0; w < 3; w++) {
+        const at = (t) => { const v = new Z.M.Vector3().lerpVectors(A0[w], A1[w], t); v.y -= sag * 4 * t * (1 - t); const gy = Wd.heightAt(v.x, v.z) + 0.04; if (v.y < gy) v.y = gy; return v; };
+        const n = Math.max(2, Math.round((t1 - t0) * 10));
+        let prev = at(t0);
+        for (let i = 1; i <= n; i++) { const cur = at(t0 + (t1 - t0) * i / n); rod(g, c, prev, cur, 0.013, M.iron); prev = cur; }
+        kit.wires++;
+      }
+    }
+    if (g.children.length) { Wd.mergeGroupByMat(g); g.userData.cullRadius = 30; c.statics.add(g); }
+  }
+
+  // Traffic signals on two corners of a downtown crossing, dark since the power went; now and then one is knocked
+  // askew.
+  function signals(c) {
+    const Wd = W(), M = Wd.M, r = c.r;
+    for (const [sx, sz] of [[1, 1], [-1, -1]]) {
+      const x = c.ox + sx * 5.55, z = c.oz + sz * 5.55, gy = Wd.heightAt(x, z) + 0.07;
+      const g = new Z.S.Group();
+      const post = new Z.S.Mesh(Z.Geo.cylinder(0.09, 0.12, 5.6, 8), M.signal); post.position.y = 2.8; g.add(post);
+      const arm = new Z.S.Mesh(Z.Geo.cylinder(0.06, 0.07, 4.6, 6), M.signal); arm.rotation.z = Math.PI / 2; arm.position.set(-2.3, 5.4, 0); g.add(arm);
+      for (const ax of [-1.6, -3.9]) {
+        const head = new Z.S.Mesh(W().boxGeo(0.34, 0.95, 0.3, 1), M.signal); head.position.set(ax, 4.95, 0); g.add(head);
+        for (let k = 0; k < 3; k++) { const lens = new Z.S.Mesh(Z.Geo.cylinder(0.1, 0.1, 0.04, 10), M.lampOff); lens.rotation.x = Math.PI / 2; lens.position.set(ax, 5.25 - k * 0.3, -0.17); g.add(lens); }
+      }
+      const ped = new Z.S.Mesh(W().boxGeo(0.3, 0.32, 0.22, 1), M.signal); ped.position.set(0.2, 2.6, 0); g.add(ped);
+      g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      Wd.mergeGroupByMat(g); g.userData.cullRadius = 6;
+      // the arm reaches out over the road that runs along x when sx = sz, rotated a quarter turn for the other corner
+      g.rotation.y = sx > 0 ? 0 : Math.PI / 2; // one arm over each street
+      if (r() < 0.2) g.rotation.z = (r() < 0.5 ? -1 : 1) * (0.25 + r() * 0.3);
+      g.position.set(x - c.ox, gy - 0.05, z - c.oz); c.statics.add(g);
+      c.addCol({ t: 'c', x, z, r: 0.16, y0: gy - 0.2, y1: gy + 5.6, mat: 'metal' });
+      c.avoid.push([x, z, 1.0]); c.roadKit.signals++;
+    }
+  }
+
   function streetLamp(side, ew) {
     const M = W().M, g = new Z.S.Group();
     const pole = new Z.S.Mesh(Z.Geo.cylinder(0.07, 0.11, 6, 8), M.iron); pole.position.y = 3; g.add(pole);
@@ -126,33 +394,67 @@
     const campSet = new Set();
     if (camp) for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (campSet.size < campLots && !nearRiver(ox + sx * 13, oz + sz * 13)) campSet.add(sx + ',' + sz);
     if (camp && !campSet.size) c.camp = null;
+    // round 11b (world generator 5): the zone decides what stands on each lot; downtown blocks keep an alley round
+    // their outer edge
+    const G5 = Wd.gen >= 5, zone = G5 ? inf.zone : null;
+    if (zone === 'bigcity') yield* alleys(c, inf, r);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       // lot spans 6.3 .. 19.7 from the centre lines on both axes
-      const lx0 = 6.4, lx1 = 19.6;
+      const lx0 = 6.4, lx1 = zone === 'bigcity' ? 17.4 : 19.6;
       const roll = r();
       const cxL = ox + sx * (lx0 + lx1) / 2, czL = oz + sz * (lx0 + lx1) / 2;
       const inCamp = campSet.has(sx + ',' + sz);
       if (nearRiver(cxL, czL)) continue;
-      if (inCamp || roll < (city ? 0.9 : 0.72)) {
+      const buildP = !G5 ? (city ? 0.9 : 0.72) : zone === 'bigcity' ? 0.92 : zone === 'city' ? 0.84 : 0.76;
+      if (inCamp || roll < buildP) {
         // face the nearest road: either toward the NS street (-sx) or EW street (-sz)
-        const faceX = r() < 0.5;
-        const style = Wd.wpick(r, city ? { brick: th.styles.brick, concrete: th.styles.concrete * 1.5 + 1 } : th.styles);
+        let faceX = r() < 0.5;
+        let style = Wd.wpick(r, city ? { brick: th.styles.brick, concrete: th.styles.concrete * 1.5 + 1 } : th.styles);
         const maxW = lx1 - lx0 - 0.8;
         let Wb = Math.min(maxW, (style === 'clapboard' ? 8.5 : 9.5) + r() * 3.5), Db = Math.min(maxW, 11 + r() * 2.2);
-        const floors = style === 'clapboard' ? 1 + (r() < 0.55 ? 1 : 0) : city ? 2 + ((r() * 3) | 0) : 1 + ((r() * 2) | 0);
+        let floors = style === 'clapboard' ? 1 + (r() < 0.55 ? 1 : 0) : city ? 2 + ((r() * 3) | 0) : 1 + ((r() * 2) | 0);
+        let along5 = null, front = null;
+        if (G5 && !inCamp) {
+          // which street the lot faces: a main street or arterial if the block has one, else either
+          const mEW = !!inf.mainEW, mNS = !!inf.mainNS;
+          if (mEW !== mNS) faceX = mNS; // faceX faces the north-south street
+          front = zone === 'bigcity' || (faceX ? mNS : mEW) ? 'main' : 'side';
+          const sty = th.styles;
+          if (zone === 'bigcity') {
+            style = Wd.wpick(r, { brick: sty.brick + 1, concrete: sty.concrete * 1.5 + 1.5 });
+            floors = 3 + ((r() * 3) | 0); Wb = Math.min(maxW, 9 + r() * 1.6); Db = Math.min(maxW, 9.4 + r() * 1.4); along5 = 0.2;
+          } else if (front === 'main') {
+            style = Wd.wpick(r, zone === 'smalltown' ? { brick: 3, clapboard: 1 } : { brick: sty.brick + 0.5, concrete: sty.concrete + 1 });
+            floors = zone === 'smalltown' ? (style === 'brick' ? 2 : 1 + (r() < 0.4 ? 1 : 0)) : 1 + (r() < 0.45 ? 1 : 0);
+            Wb = Math.min(maxW, 10 + r() * 2.2); Db = Math.min(maxW, 10.5 + r() * 1.8); along5 = zone === 'smalltown' ? 0.25 : 0.6;
+          } else {
+            // homes on the side streets: a front yard, a porch or stoop, a driveway in the medium city
+            style = Wd.wpick(r, { clapboard: sty.clapboard + 1.5, brick: sty.brick * 0.6 });
+            floors = 1 + (r() < 0.5 ? 1 : 0); Wb = 7.6 + r() * 1.0; Db = 8.2 + r() * 1.6; along5 = 2.4 + r() * 0.6;
+          }
+        }
         // a camp's building is smaller and stands at the back of the lot, leaving a yard toward the street
         if (inCamp) { Wb = Math.min(Wb, 7.4 + sr() * 1.2); Db = 6.2 + sr() * 0.8; } // one storey, so it needs no stairwell
         // theta so that local -z (front) points at the street
         let theta;
         if (faceX) theta = sx > 0 ? Math.PI / 2 : -Math.PI / 2; else theta = sz > 0 ? 0 : Math.PI;
         // push the building toward the street with a small setback
-        const along = inCamp ? lx1 - lx0 - 0.9 - Db : 0.6;
+        const along = inCamp ? lx1 - lx0 - 0.9 - Db : along5 != null ? along5 : 0.6;
         let bx = cxL, bz = czL;
         const depthHalf = Db / 2;
         if (faceX) bx = ox + sx * (lx0 + along + depthHalf); else bz = oz + sz * (lx0 + along + depthHalf);
-        campBuild = inCamp;
+        campBuild = inCamp; lotCtx = front ? { zone, front } : null;
         const b = yield* building(c, bx, bz, theta, Wb, Db, inCamp ? 1 : floors, style, r, city);
-        campBuild = false;
+        campBuild = false; lotCtx = null;
+        if (front === 'side' && zone === 'city') {
+          // a driveway from the street up the side of the house
+          const lat = Wb / 2 + 1.25, a0 = lx0 - 0.3, a1 = lx0 + along + Db * 0.7;
+          const [x0, z0] = faceX ? [ox + sx * a0, (bz) + sz * lat] : [(bx) + sx * lat, oz + sz * a0];
+          const [x1, z1] = faceX ? [ox + sx * a1, (bz) + sz * lat] : [(bx) + sx * lat, oz + sz * a1];
+          c.statics.add(Wd.ribbon(x0, z0, x1, z1, 2.3, 0.035, Wd.M.concrete, ox, oz, 0.25));
+          c.cover.push([Math.min(x0, x1) - 1.2, Math.max(x0, x1) + 1.2, Math.min(z0, z1) - 1.2, Math.max(z0, z1) + 1.2]);
+          for (let k = 0; k < 4; k++) { const t = r(); c.weeds.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0.25 + r() * 0.2]); }
+        }
         c.buildings.push(b);
         c.avoid.push([bx, bz, Math.max(Wb, Db) * 0.72]);
         if (inCamp) {
@@ -160,6 +462,11 @@
           const lot = { x0: ox + Math.min(sx * lx0, sx * lx1), x1: ox + Math.max(sx * lx0, sx * lx1), z0: oz + Math.min(sz * lx0, sz * lx1), z1: oz + Math.max(sz * lx0, sz * lx1), fx: faceX ? -sx : 0, fz: faceX ? 0 : -sz };
           yield* Z.Camps.yard(c, lot, b, camp, sr);
         }
+      } else if (G5) {
+        const kind = r(), pk = zone === 'bigcity' ? 0.5 : zone === 'city' ? 0.6 : 0.25, rb = zone === 'smalltown' ? 0.55 : 0.85;
+        if (kind < pk) yield* parkingLot(c, cxL, czL, r);
+        else if (kind < rb) yield* rubbleLot(c, cxL, czL, r);
+        else yield* park(c, cxL, czL, r);
       } else {
         const kind = r();
         if (kind < 0.4) yield* parkingLot(c, cxL, czL, r);
@@ -171,6 +478,63 @@
   };
   T.buildBlock = (c, inf) => { const g = T.buildBlockGen(c, inf); while (!g.next().done); };
 
+  // Round 11b: a downtown block's back alley, round its outer edge: cracked concrete, dumpsters and pallets against
+  // the back walls, puddles and weeds, the lane down the middle kept clear.
+  function* alleys(c, inf, r) {
+    const Wd = W(), M = Wd.M, ox = c.ox, oz = c.oz, H = Wd.CH / 2, mid = 18.8;
+    const nearRiver = (x, z) => Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + 8;
+    c.alleys = [];
+    for (const [ew, sg] of [[true, -1], [true, 1], [false, -1], [false, 1]]) {
+      const A = (a, b) => ew ? [ox + a, oz + sg * b] : [ox + sg * b, oz + a];
+      const [x0, z0] = A(-H, mid), [x1, z1] = A(H, mid);
+      if (nearRiver((x0 + x1) / 2, (z0 + z1) / 2) || nearRiver(x0, z0) || nearRiver(x1, z1)) continue;
+      // the paving stops short of the street at each end (the sidewalk runs there)
+      const [p0x, p0z] = A(-H + 6.2, mid), [p1x, p1z] = A(-6.2, mid), [q0x, q0z] = A(6.2, mid), [q1x, q1z] = A(H - 6.2, mid);
+      c.statics.add(Wd.ribbon(p0x, p0z, p1x, p1z, 2.5, 0.03, M.concrete, ox, oz, 0.3));
+      c.statics.add(Wd.ribbon(q0x, q0z, q1x, q1z, 2.5, 0.03, M.concrete, ox, oz, 0.3));
+      c.cover.push(ew ? [ox - H, ox + H, oz + sg * mid - 1.3, oz + sg * mid + 1.3] : [ox + sg * mid - 1.3, ox + sg * mid + 1.3, oz - H, oz + H]);
+      c.alleys.push({ ew, at: ew ? oz + sg * mid : ox + sg * mid, half: 1.25 });
+      for (const half of [-1, 1]) {
+        // dumpsters and pallets stand against the back of the lot, leaving the lane free
+        const n = (r() * 2.4) | 0;
+        for (let i = 0; i < n; i++) {
+          const a = half * (8.5 + r() * 8), [x, z] = A(a, 17.95);
+          if (!c.free(x, z, 1.1)) continue;
+          if (r() < 0.65) {
+            const g = dumpster(r); Wd.mergeGroupByMat(g); g.userData.cullRadius = 2;
+            g.rotation.y = ew ? (sg > 0 ? Math.PI : 0) : (sg > 0 ? -Math.PI / 2 : Math.PI / 2);
+            c.addProp(g, x, z, { w: 1.9, d: 1.05, h: 1.3, mat: 'metal' }, 0, null, { kind: 'dumpster', name: 'Dumpster' });
+          } else {
+            const g = pallets(r); Wd.mergeGroupByMat(g); g.userData.cullRadius = 1.4; g.rotation.y = r() * 0.4;
+            c.addProp(g, x, z, { w: 1.25, d: 1.25, h: 0.6, mat: 'wood' }, 0, null, { kind: 'crate', name: 'Pallets' });
+          }
+          c.avoid.push([x, z, 1.4]);
+          yield;
+        }
+        if (r() < 0.6) { const a = half * (8 + r() * 9), [x, z] = A(a, mid + (r() - 0.5) * 1.2); drape(c, x, z, 0.5 + r() * 0.7, 0.35 + r() * 0.4, ew ? 0 : Math.PI / 2, 0.045, M.puddle); }
+        for (let k = 0; k < 6; k++) { const [x, z] = A(half * (7 + r() * 12), mid + (r() < 0.5 ? -1 : 1) * (1.0 + r() * 0.2)); c.weeds.push([x, z, 0.3 + r() * 0.3]); }
+      }
+    }
+  }
+  function dumpster(r) {
+    const M = W().M, g = new Z.S.Group();
+    const body = new Z.S.Mesh(Z.Geo.bevelBox(1.85, 1.05, 1.0, 0.03, 2), M.dumpster); body.position.y = 0.62; g.add(body);
+    const lid = new Z.S.Mesh(W().boxGeo(1.9, 0.05, 1.05, 1), M.rubber); lid.position.set(0, 1.17, 0); if (r() < 0.5) { lid.rotation.x = -1.1; lid.position.set(0, 1.55, -0.62); } g.add(lid);
+    for (const s of [-0.8, 0.8]) for (const t of [-0.4, 0.4]) { const w = new Z.S.Mesh(Z.Geo.cylinder(0.06, 0.06, 0.05, 8), M.rubber); w.rotation.x = Math.PI / 2; w.position.set(s, 0.07, t); g.add(w); }
+    const bag = new Z.S.Mesh(Z.Geo.sphere(0.32, 8, 6), M.rubber); bag.scale.set(1, 0.7, 1); bag.position.set(0.5 + r() * 0.3, 0.2, 0.7); g.add(bag);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    return g;
+  }
+  function pallets(r) {
+    const M = W().M, g = new Z.S.Group(), n = 2 + ((r() * 4) | 0);
+    for (let k = 0; k < n; k++) {
+      const y = 0.07 + k * 0.145, ry = (r() - 0.5) * 0.25;
+      for (let i = 0; i < 5; i++) { const sl = new Z.S.Mesh(W().boxGeo(1.2, 0.02, 0.14, 1), M.wood); sl.position.set(0, y + 0.06, -0.5 + i * 0.25); sl.rotation.y = ry; g.add(sl); }
+      for (const t of [-0.5, 0, 0.5]) { const bl = new Z.S.Mesh(W().boxGeo(1.2, 0.1, 0.1, 1), M.wood); bl.position.set(0, y, t); bl.rotation.y = ry; g.add(bl); }
+    }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    return g;
+  }
   function* parkingLot(c, x, z, r) {
     const Wd = W(), M = Wd.M;
     const m = Wd.ribbon(x - 6, z, x + 6, z, 12.5, 0.03, M.asphalt, c.ox, c.oz, 0.18); c.statics.add(m);
@@ -266,6 +630,7 @@
   };
   T.USES = Object.keys(ROOMS);
   let policeMat = null, fireMat = null;
+  let lotCtx = null; // round 11b: the zone and street a lot's building is for, while it is made
   let campBuild = false; // set while a camp's building is made (camps.js clears its yard itself)
   // round 11a, step 3: a few plain materials for fittings (ceramic, black plastic, picture canvases)
   let fitMats = null;
@@ -303,6 +668,14 @@
       use = style === 'clapboard' ? Wd.wpick(ur, { house: 8, store: 1 })
         : city ? Wd.wpick(ur, { office: 3, apartment: 3, store: 2, police: 0.9, firehouse: 0.7, courthouse: 0.7 })
           : Wd.wpick(ur, { store: 4, apartment: 3, house: 1, police: 1, firehouse: 1 });
+      if (Wd.gen >= 5 && lotCtx) {
+        // round 11b: weighted by zone and by the street the building faces
+        const z = lotCtx.zone, main = lotCtx.front === 'main';
+        const tab = z === 'bigcity' ? { office: 4, apartment: 4, store: 3, police: 0.6, firehouse: 0.5, courthouse: 0.6 }
+          : main ? (z === 'smalltown' ? { store: 6, office: 1, apartment: 1, police: 0.5, firehouse: 0.5, courthouse: 0.4 } : { store: 5, office: 2, apartment: 1, police: 0.6, firehouse: 0.6, courthouse: 0.3 })
+            : { house: 10, apartment: z === 'city' ? 1.2 : 0.4 };
+        use = Wd.wpick(ur, tab); rec.front = lotCtx.front; rec.zone = z;
+      }
       if ((use === 'courthouse' || use === 'firehouse') && Wb < 9) use = 'office';
       rec.use = use;
     }

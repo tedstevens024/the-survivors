@@ -71,6 +71,21 @@
     }
     // round 10b, phase 4 (world generator 4): some blocks are held by a faction (camps.js); from the block's own hash
     if (town && W.gen >= 4 && Z.Camps) inf.camp = Z.Camps.pick(cx, cz, hash(cx, cz, SEED ^ 0x6a3c1));
+    // round 11b (world generator 5): four zones by how dense the town is here, from a downtown core through a
+    // medium city (suburbs, strip malls, arterials) and small towns (a Main Street) out to the country, and the
+    // kind of each road. A road's kind comes from its own line, so it stays the same from block to block.
+    if (W.gen >= 5) {
+      const d = town ? clamp((tv - tThresh) / 0.2 + (dTown < 1.3 ? 0.35 * (1.3 - dTown) : 0), 0, 1) : 0;
+      inf.density = d;
+      inf.zone = !town ? 'country' : th.hasCity ? ((tv > tThresh + 0.12 || dTown < 0.5) ? 'bigcity' : tv > tThresh + 0.025 || dTown < 1.3 ? 'city' : 'smalltown') : 'smalltown';
+      const tx = th.townAt[0], tz = th.townAt[1];
+      if (inf.zone === 'smalltown') { inf.mainEW = imod(cz - tz, 3) === 0; inf.mainNS = !inf.mainEW && imod(cx - tx, 5) === 0; }
+      if (inf.zone === 'city') { inf.mainEW = imod(cz - tz, 2) === 0; inf.mainNS = imod(cx - tx, 3) === 0; }
+      if (inf.zone === 'bigcity') { inf.mainEW = inf.mainNS = true; }
+      // country roads: some lines are paved two-lane roads, the rest gravel
+      inf.ewKind = town ? 'paved' : (hash(cz, 77, SEED ^ 0x11b5) % 3 === 0 ? 'paved' : 'gravel');
+      inf.nsKind = town ? 'paved' : (hash(cx, 91, SEED ^ 0x11b5) % 3 === 0 ? 'paved' : 'gravel');
+    }
     const roads = inf.roadEW || inf.roadNS;
     if (!start && !town && !roads && !forcedPoi && (forcedSite || r() < th.site)) {
       const ox = (r() - 0.5) * 8, oz = (r() - 0.5) * 8;
@@ -302,6 +317,15 @@
     M.fabric = std({ map: T.rag, roughness: 1, color: lc(0x8a6a5a) });
     M.fabricB = std({ map: T.rag, roughness: 1, color: lc(0x5a6a7a) });
     M.burnt = std({ color: lc(0x141210), roughness: 1 });
+    // round 11b: white road paint, gravel and dirt, standing water, rusted steel, utility pole wood
+    M.paintW = std({ color: lc(0xc9c6bc), roughness: 0.78 });
+    M.gravel = std({ map: T.sidewalk, normalMap: T.sidewalkN, normalScale: new Z.M.Vector2(1.6, 1.6), color: lc(0x8c8270), roughness: 1, _pom: 0.03 });
+    M.crack = std({ color: lc(0x16130f), roughness: 1 });
+    M.puddle = std({ color: lc(0x090b09), roughness: 0.16, metalness: 0.0, envMapIntensity: 0.42 });
+    M.rust = std({ color: lc(0x5a3220), roughness: 0.82, metalness: 0.35 });
+    M.dumpster = std({ color: lc(0x2c4a34), roughness: 0.6, metalness: 0.55 });
+    M.pole = std({ map: T.wood, normalMap: T.woodN, color: lc(0x6a5440), roughness: 0.95 });
+    M.signal = std({ color: lc(0x2a2a1e), roughness: 0.5, metalness: 0.4 });
 
     W.waterMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -1287,7 +1311,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 4; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps
+  W.GEN = 5; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;
@@ -1348,6 +1372,7 @@ void main(){
     const ox = cx * CH, oz = cz * CH;
     const c = { cx, cz, key: cx + ',' + cz, biome: inf.biome, group: new Z.S.Group(), cols: [], site: null, slots: [], emitters: [], fires: [], dispose: [], loot: [], buildings: [], dyn: [] };
     c.group.position.set(ox, 0, oz);
+    if (W.gen >= 5) { c.zone = inf.zone; c.weeds = []; }
     // terrain (off-thread worker refinement for non-spawn chunks while immediate coarse mesh prevents pop-in!)
     const seg = W.chunkSeg, geo = Z.Geo.plane(CH, CH, seg, seg); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv, col = new Float32Array(pos.count * 3), n = new Z.M.Vector3();
@@ -1875,6 +1900,17 @@ void main(){
         const s = 0.7 + r() * 0.7 + patch * 0.5; o.scale.set(s, s * (0.8 + r() * 0.5), s); o.updateMatrix(); gm.setMatrixAt(k++, o.matrix);
       }
       gm.count = k; gm.receiveShadow = true; c.group.add(gm); c.grass = gm;
+    }
+    // round 11b: weeds pushing up through cracked roads and along kerbs (spots from Z.Town.roads)
+    if (c.weeds && c.weeds.length && Z.quality.grass > 0) {
+      const n = Math.min(c.weeds.length, Math.round(260 * Math.max(0.4, Z.quality.grass)));
+      const wm = new Z.S.InstancedMesh(W.grassGeo, W.grassMat, n), o = new Z.S.Object3D();
+      for (let k = 0; k < n; k++) {
+        const [x, z, s, y] = c.weeds[k];
+        o.position.set(x - ox, (y != null ? y : heightAt(x, z)) - 0.01, z - oz); o.rotation.set(0, (k * 2.39996) % 6.283, 0);
+        o.scale.set(s, s * 0.9, s); o.updateMatrix(); wm.setMatrixAt(k, o.matrix);
+      }
+      wm.count = n; wm.receiveShadow = true; c.group.add(wm); c.dispose.push(wm);
     }
     // Overhaul 8: flowers in the meadows and pebbles on bare ground, from their own random numbers
     // (nothing above takes a number less or more, so the world layout stays exactly the same)
