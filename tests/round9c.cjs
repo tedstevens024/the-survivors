@@ -81,7 +81,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   // ---------------------------------------------------------------- animals
   clearAll(); await H.frames(2);
   const graze = PO.spawnWildlife('deer', bank.x, bank.z);
-  graze.yaw = -Math.PI / 2; graze.state = 'graze'; graze.timer = 30; // facing the river (x += sin(yaw))
+  graze.yaw = -Math.PI / 2; graze.forceGoal = 'graze'; graze.timer = 30; // facing the river (x += sin(yaw))
   let gMax = 0;
   await H.frames(600, undefined, () => { park(); G.noise = 0; graze.timer = Math.max(graze.timer, 5); if (graze.state === 'graze') gMax = Math.max(gMax, depth(graze.pos)); });
   ok(gMax < 0.8, `a grazing deer doesn't wander into deep water (deepest ${gMax.toFixed(2)} m)`);
@@ -90,7 +90,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   const deer = PO.spawnWildlife('deer', bank.x, bank.z);
   let dSwim = false;
   await H.frames(900, undefined, () => {
-    park(); deer.state = 'flee'; deer.timer = 5; deer.fleeX = bank.x + 40; deer.fleeZ = bank.z; // fleeing west, across
+    park(); deer.forceGoal = 'flee'; deer.fleeX = bank.x + 40; deer.fleeZ = bank.z; // fleeing west, across
     if (deer.wet && deer.wet.swim) dSwim = true;
   });
   ok(dSwim, 'a fleeing deer swims the river');
@@ -100,7 +100,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   const rab = PO.spawnWildlife('rabbit', bank.x, bank.z);
   let rMax = 0;
   await H.frames(600, undefined, () => {
-    park(); rab.state = 'flee'; rab.timer = 5; rab.fleeX = bank.x + 40; rab.fleeZ = bank.z;
+    park(); rab.forceGoal = 'flee'; rab.fleeX = bank.x + 40; rab.fleeZ = bank.z;
     rMax = Math.max(rMax, depth(rab.pos));
   });
   ok(rMax < 0.35, `a fleeing rabbit won't go in the river (deepest ${rMax.toFixed(2)} m)`);
@@ -110,8 +110,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   let wSwim = false;
   await H.frames(900, undefined, () => {
     park(); noZ(); if (wolf.wet && wolf.wet.swim) wSwim = true;
-    wolf.state = 'flee'; wolf.timer = 5; // treat as a chase across the water by steering it west
-    wolf.yaw = -Math.PI / 2;
+    wolf.forceGoal = 'retreat'; wolf.fleeX = bank.x + 40; wolf.fleeZ = bank.z; // backing off west, across the water
   });
   ok(wSwim, 'a wolf headed across swims too');
   wolf.alive = false;

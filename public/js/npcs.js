@@ -703,7 +703,7 @@
               }
             }
           } else if (tgt.kind === 'wildlife' && Z.POIs && Z.POIs.damageTarget) {
-            Z.POIs.damageTarget({ kind: 'wildlife', target: tgt.obj, point: tgt.obj.pos.clone() }, Math.round(36 * antiZ), aim, null);
+            Z.POIs.damageTarget({ kind: 'wildlife', target: tgt.obj, point: tgt.obj.pos.clone() }, Math.round(36 * antiZ), aim, null, u.faction, u);
           } else if (tgt.kind === 'human') {
             NPCs.damageUnit(tgt.obj, u.faction === 'militia' ? 24 : (prof ? 24 : 18), aim, { G: null, srcFaction: u.faction });
           } else if (tgt.kind === 'player') {

@@ -1128,7 +1128,7 @@
           if (altTgt.kind === 'human' && Z.NPCs && Z.NPCs.damageUnit) {
             Z.NPCs.damageUnit(altTgt.obj, zb.base.dmg * 0.72, steer.clone(), { G: game, srcFaction: 'zombies' });
           } else if (altTgt.kind === 'wildlife' && Z.POIs && Z.POIs.damageTarget) {
-            Z.POIs.damageTarget({ kind: 'wildlife', target: altTgt.obj, point: altTgt.pos.clone() }, zb.base.dmg * 1.15, steer.clone(), game, 'zombies');
+            Z.POIs.damageTarget({ kind: 'wildlife', target: altTgt.obj, point: altTgt.pos.clone() }, zb.base.dmg * 1.15, steer.clone(), game, 'zombies', zb);
           }
         }
       } else if (zb.lungeT > 0) {

@@ -1,0 +1,134 @@
+// Checks for round 10b, phase 1: animals run on the shared brain (ai/ai_core.js + ai/ai_profiles.js).
+// Thinking is staggered and slows with distance; prey flee threats and the herd bolts together; a hurt animal
+// remembers who hurt it and a boar turns on them; wolves hunt in packs that share a target and only two bite you
+// at once (the rest circle); a wolf creeps up on you from behind; a badly hurt wolf backs off; what animals learn
+// is kept in the save; F6 lists what each one is thinking.
+'use strict';
+const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + '/tests/harness.cjs' : './harness.cjs');
+
+let fails = 0;
+const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) fails++; };
+
+(async () => {
+  const H = makeHarness({ seed: 1 }); await H.boot();
+  const Z = H.Z, G = Z.Game, W = Z.World, P = G.P, ZM = Z.Zombies, PO = Z.POIs, AI = Z.AI;
+  G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 4242 });
+  for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60);
+  G.god = true; G.inGrace = () => false; G.onMenu = () => {}; G.onBoonReady = () => {};
+  const noZ = () => { for (let i = ZM.list.length - 1; i >= 0; i--) ZM.remove(ZM.list[i], i); };
+  const clear = () => { noZ(); for (const a of PO.wildlife) a.alive = false; AI.director.reset(); };
+  const dry = (x, z) => !(Z.Water && Z.Water.deeper(x, z, 0.02));
+  // a dry, open spot to test in
+  let O = null;
+  for (let r = 0; r < 400 && !O; r += 12) for (let k = 0; k < 8 && !O; k++) { const x = P.pos.x + Math.cos(k) * r, z = P.pos.z + Math.sin(k) * r; if (dry(x, z) && dry(x + 30, z) && dry(x - 30, z) && dry(x, z + 30) && dry(x, z - 30)) O = { x, z }; }
+  const put = (x, z) => { P.pos.set(x, W.groundAt ? W.groundAt(x, z, 99) : W.heightAt(x, z), z); P.vel && P.vel.set(0, 0, 0); };
+  const keep = () => { P.hp = Math.max(P.hp, 100); P.dead = false; if (G.state === 'menu') G.state = 'play'; G.noise = 0; noZ(); };
+  ok(!!O, 'found open dry ground to test on');
+  ok(Object.keys(PO.WILD_DEFS).every(k => AI.profiles[k]), 'every kind of animal has a profile');
+
+  // ---------------------------------------------------------------- thinking rate
+  console.log('\nthinking:');
+  clear(); put(O.x + 200, O.z);
+  await H.frames(2);
+  const nearD = [], farD = [];
+  for (let i = 0; i < 6; i++) nearD.push(PO.spawnWildlife('deer', O.x + 200 + 12 + i, O.z + 10));
+  for (let i = 0; i < 6; i++) farD.push(PO.spawnWildlife('deer', O.x + 200 + 85, O.z + i * 2));
+  const t0 = AI.stats.thinks;
+  let nT = 0, fT = 0; const cnt = new Map();
+  const wrap = AI.due; AI.due = (o, d, dt) => { const r = wrap(o, d, dt); if (r) cnt.set(o, (cnt.get(o) || 0) + 1); return r; };
+  await H.frames(120, undefined, () => { keep(); put(O.x + 200, O.z); for (const a of [...nearD, ...farD]) { a.pos.x = a.homeX; a.pos.z = a.homeZ; } });
+  AI.due = wrap;
+  for (const a of nearD) nT += cnt.get(a) || 0; for (const a of farD) fT += cnt.get(a) || 0;
+  ok(nT / 6 > 10 && nT / 6 < 22, `animals close by think about 8 times a second (${(nT / 12).toFixed(1)} a second each)`);
+  ok(fT / 6 >= 1 && fT / 6 <= 4, `far away, about once a second (${(fT / 12).toFixed(1)})`);
+  ok(AI.stats.thinks > t0, 'and only then, not every frame');
+
+  // ---------------------------------------------------------------- prey
+  console.log('\nprey:');
+  clear(); put(O.x + 22, O.z + 40); await H.frames(2);
+  const d1 = PO.spawnWildlife('deer', O.x, O.z), d2 = PO.spawnWildlife('deer', O.x + 14, O.z);
+  const only = (...keepers) => { for (const a of PO.wildlife) if (!keepers.includes(a)) a.alive = false; }; // the world's own spawns stay out of it
+  await H.frames(70, undefined, () => { keep(); only(d1, d2); put(O.x + 22, O.z + 40); });
+  ok(d1.goal === 'graze' && d2.goal === 'graze', `with nothing around, deer graze (${d1.goal}, ${d2.goal})`);
+  const zb = ZM.spawn('walker', O.x - 6, O.z, {}); zb.hp = zb.maxHp = 1e6; zb.speed = 0;
+  let fled1 = false, fled2 = false, d2Danger = 0;
+  await H.frames(120, undefined, () => { P.hp = 100; P.dead = false; G.noise = 0; only(d1, d2); put(O.x + 22, O.z + 40); zb.pos.set(O.x - 6, zb.pos.y, O.z); if (d1.goal === 'flee') fled1 = true; if (d2.goal === 'flee') fled2 = true; });
+  ok(fled1, 'a deer a few metres from a zombie bolts');
+  ok(fled2, 'and the deer grazing 14 m off bolts with it (the herd alarm)');
+  ok(Math.hypot(d1.pos.x - zb.pos.x, d1.pos.z - zb.pos.z) > 10, `running away from it (${Math.hypot(d1.pos.x - zb.pos.x, d1.pos.z - zb.pos.z).toFixed(1)} m off)`);
+  ZM.remove(zb, ZM.list.indexOf(zb));
+
+  clear(); put(O.x, O.z); await H.frames(2);
+  const boar = PO.spawnWildlife('boar', O.x + 6, O.z);
+  PO.damageTarget({ kind: 'wildlife', target: boar, point: boar.pos.clone() }, 20, new Z.M.Vector3(1, 0, 0), null, 'player');
+  ok(AI.fact(boar, 'hurtBy') === P, 'a shot animal remembers who shot it');
+  let charged = false, bit = false; const hp0 = P.hp; let hurtSeen = false;
+  const oh = G.hurtPlayer; G.hurtPlayer = (...a) => { hurtSeen = true; return oh && oh.apply(G, a); };
+  await H.frames(150, undefined, () => { G.noise = 0; noZ(); P.dead = false; put(O.x, O.z); if (boar.goal === 'charge') charged = true; });
+  G.hurtPlayer = oh;
+  bit = hurtSeen || P.hp < hp0;
+  ok(charged, `a hurt boar close by turns on you (${boar.goal})`);
+  ok(bit, 'and hits you');
+
+  // ---------------------------------------------------------------- predators
+  console.log('\npredators:');
+  clear(); put(O.x, O.z); P.yaw = 0; await H.frames(2);
+  const pack = 'packT';
+  const wolves = [0, 1, 2].map(i => { const w = PO.spawnWildlife('wolf', O.x + (i - 1) * 2, O.z - 9); w.pack = pack; return w; });
+  let maxBiting = 0, circled = false, shared = true;
+  await H.frames(240, undefined, () => {
+    keep(); put(O.x, O.z);
+    const hunting = wolves.filter(w => w.goal === 'hunt');
+    maxBiting = Math.max(maxBiting, AI.director.holders(P));
+    for (const w of hunting) if (w.tgt && w.tgt !== P) shared = false;
+    if (hunting.length === 3 && wolves.some(w => Math.hypot(w.pos.x - P.pos.x, w.pos.z - P.pos.z) > 3.5)) circled = true;
+  });
+  ok(wolves.every(w => w.goal === 'hunt' || w.goal === 'stalk'), `a pack of wolves goes after you (${wolves.map(w => w.goal).join(', ')})`);
+  ok(shared, 'all of them on the same target');
+  ok(maxBiting <= 2 && maxBiting >= 1, `at most two attack at once (${maxBiting})`);
+  ok(circled, 'the third waits its turn a few metres off');
+
+  clear(); put(O.x, O.z); P.yaw = 0; await H.frames(2);
+  // the player looks along -z (forward = (-sin yaw, -cos yaw)); a wolf 26 m behind (+z) creeps, one in front rushes
+  const wb = PO.spawnWildlife('wolf', O.x, O.z + 26), wf = PO.spawnWildlife('wolf', O.x + 30, O.z - 26);
+  let sawStalk = false, frontStalk = false, slow = 99;
+  await H.frames(40, undefined, () => { keep(); put(O.x, O.z); P.yaw = 0; if (wb.goal === 'stalk') { sawStalk = true; slow = Math.min(slow, Math.hypot(wb.pos.x - P.pos.x, wb.pos.z - P.pos.z)); } if (wf.goal === 'stalk') frontStalk = true; });
+  ok(sawStalk, `a wolf behind you creeps up instead of charging (${wb.goal})`);
+  ok(!frontStalk, `one you are facing doesn't bother sneaking (${wf.goal})`);
+
+  clear(); put(O.x, O.z); await H.frames(2);
+  const wr = PO.spawnWildlife('wolf', O.x + 6, O.z); wr.hp = wr.maxHp * 0.12;
+  let backed = false;
+  await H.frames(60, undefined, () => { keep(); put(O.x, O.z); if (wr.goal === 'retreat') backed = true; });
+  ok(backed, `a badly hurt wolf backs off (${wr.goal})`);
+  ok(Math.hypot(wr.pos.x - P.pos.x, wr.pos.z - P.pos.z) > 8, `away from you (${Math.hypot(wr.pos.x - P.pos.x, wr.pos.z - P.pos.z).toFixed(1)} m)`);
+
+  // ---------------------------------------------------------------- learning and saving
+  console.log('\nlearning:');
+  const before = JSON.stringify(AI.serialize());
+  const wl = PO.spawnWildlife('wolf', O.x + 3, O.z);
+  AI.learn.episode(wl, 'wolf', 'Hn-', 'hunt');
+  for (let i = 0; i < 5; i++) AI.learn.credit(wl, 1);
+  const v = AI.learn.bias('wolf', 'Hn-', 'hunt');
+  ok(v > 0.05 && v <= AI.learn.CAP, `a goal that paid off scores higher next time (+${v.toFixed(3)}, capped at ${AI.learn.CAP})`);
+  ok(JSON.stringify(AI.serialize()) !== before, 'what was learned shows in the save data');
+  G.saveSurvival(2, true);
+  const saved = Z.Prog.listSurvivalSaves()[2];
+  ok(!!(saved && saved.ai && saved.ai.learn && saved.ai.learn.wolf), 'what was learned is written into the save');
+  AI.reset(); ok(AI.learn.bias('wolf', 'Hn-', 'hunt') === 0, 'a new world starts fresh');
+  G.loadSurvival(2);
+  for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60);
+  ok(Math.abs(AI.learn.bias('wolf', 'Hn-', 'hunt') - v) < 1e-9, `and loading the save brings it back (+${AI.learn.bias('wolf', 'Hn-', 'hunt').toFixed(3)})`);
+  G.god = true; G.inGrace = () => false;
+
+  console.log('\ndebug:');
+  put(O.x, O.z); PO.spawnWildlife('wolf', O.x + 10, O.z + 10); await H.frames(70, undefined, keep);
+  const lines = AI.debugLines(P);
+  ok(lines.length > 0 && /Wolf|wolf/.test(lines.join('\n')), `F6 lists what nearby animals are thinking (${(lines[0] || '').slice(0, 60)})`);
+  AI.toggleDebug(); await H.frames(20, undefined, keep); AI.toggleDebug();
+
+  await H.frames(10, undefined, keep);
+  ok(H.errors.length === 0, `no script errors (${H.errors.slice(0, 3).join(' | ')})`);
+  console.log(fails ? `FAIL round10b (${fails})` : 'PASS round10b');
+  process.exit(fails ? 1 : 0);
+})();

@@ -132,7 +132,7 @@
     const W = Z.World;
     Z.Zombies.clear(); Z.Physics.clear(); Z.FX.clear(); Z.Stations.clear(); Z.Base.clear();
     Z.Destruct && Z.Destruct.clear(); Z.Vehicles && Z.Vehicles.clear(); Z.POIs && Z.POIs.clear(); Z.Heli && Z.Heli.clear(); Z.NPCs && Z.NPCs.clear();
-    Z.Eco && Z.Eco.reset && Z.Eco.reset(); Z.Nemesis && Z.Nemesis.reset && Z.Nemesis.reset();
+    Z.Eco && Z.Eco.reset && Z.Eco.reset(); Z.Nemesis && Z.Nemesis.reset && Z.Nemesis.reset(); Z.AI && Z.AI.reset();
     if (preview) G.activeRuleset = G.getMode().ruleset || 'survival';
     for (const r of rockets) { scene.remove(r.m); Z.disposeObj(r.m); } rockets.length = 0;
     W.reset(seed, gen || W.GEN); Z.Zombies && Z.Zombies.resetNavCache && Z.Zombies.resetNavCache();
@@ -1499,6 +1499,7 @@
       navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
       Z.Heli && Z.Heli.update(dt, camera, P, G);
       Z.Vehicles && Z.Vehicles.update(dt, keys, G, t);
+      if (Z.AI) { Z.AI.tick(dt); Z.AI.updateDebug(dt); } // round 10b: the shared brain's clock, director and F6 readout
       Z.POIs && Z.POIs.update && Z.POIs.update(dt, P, G, t);
       Z.Campaign && Z.Campaign.update && Z.Campaign.update(dt, P, G, t);
       Z.NPCs && Z.NPCs.update && Z.NPCs.update(dt, P, G, t);

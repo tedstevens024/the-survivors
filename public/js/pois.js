@@ -455,6 +455,15 @@
     return { g, legs, wings };
   }
 
+  // round 10b: an animal's bite or charge on something other than you; true if it landed
+  function wildHit(a, tg) {
+    const dir = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw));
+    if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 1.4, dir, null, a.faction, a); return true; }
+    if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg, dir, 'melee'); return true; } return false; }
+    if (Z.NPCs && Z.NPCs.damageUnit && tg.faction) { Z.NPCs.damageUnit(tg, a.def.dmg, dir, { G: null, srcFaction: a.faction }); return true; }
+    return false;
+  }
+
   POIs.spawnWildlife = (kind, x, z) => {
     const W = Z.World;
     const def = WILD_DEFS[kind] || WILD_DEFS.deer;
@@ -473,7 +482,9 @@
       alive: true, state: def.infected ? 'prowl' : 'graze',
       turningT: 0, fleeX: 0, fleeZ: 0, heatPos: null, heatT: 0,
       phase: Math.random() * 6, timer: 2 + Math.random() * 4, atkCd: 0, alt: def.role === 'flyer' ? 5.2 : 0,
+      homeX: x, homeZ: z, goal: null, // round 10b: where it lives, and what its brain chose
     };
+    Z.AI && Z.AI.id(a);
     POIs.wildlife.push(a);
     return a;
   };
@@ -506,6 +517,7 @@
     a.mesh = built.g; a.legs = built.legs; a.wings = built.wings;
     a.hp = def.hp; a.maxHp = def.hp;
     a.turningT = 0; a.state = 'attack';
+    a.goal = null; a.aiEp = null; a.tgt = null; a.pack = null; Z.AI && Z.AI.director.release(a); // a new animal, a new mind
     Z.FX && Z.FX.blood && Z.FX.blood(a.pos.clone().setY(a.pos.y + 0.6), _v.set(0, 1, 0), 2.0, true);
     Z.Audio && Z.Audio.zombieAlert && Z.Audio.zombieAlert(a.pos, 'hunt', 77);
   }
@@ -520,6 +532,7 @@
       if (!a.infected) {
         if (a.def.role === 'prey' || a.def.role === 'defend') {
           a.state = 'flee'; a.timer = 5.5; a.fleeX = pos.x; a.fleeZ = pos.z;
+          Z.AI && Z.AI.know(a, 'scare', { x: pos.x, z: pos.z }, 5.5);
         }
       } else {
         a.heatPos = a.heatPos || new Z.M.Vector3();
@@ -543,11 +556,18 @@
     return best;
   };
 
-  POIs.damageTarget = (hit, dmg, dir, G, srcFaction = 'player') => {
+  POIs.damageTarget = (hit, dmg, dir, G, srcFaction = 'player', src = null) => {
     const obj = hit && hit.target;
     if (!obj || !obj.alive) return;
     obj.hp -= dmg;
     if (hit.kind === 'wildlife') {
+      // round 10b: the animal remembers being hurt and by whom, and learns that whatever it was doing cost it
+      if (Z.AI) {
+        const by = src || (srcFaction === 'player' && Z.Game ? Z.Game.P : null);
+        Z.AI.know(obj, 'hurt', true, 6);
+        if (by && by !== obj) Z.AI.know(obj, 'hurtBy', by, 8);
+        Z.AI.learn.credit(obj, obj.hp <= 0 ? -1 : -Math.min(0.6, dmg / Math.max(1, obj.maxHp)));
+      }
       Z.FX && Z.FX.blood && Z.FX.blood(hit.point || obj.pos, dir || _v.set(0, 1, 0), 1.2);
       Z.Audio && Z.Audio.flesh && Z.Audio.flesh(hit.point || obj.pos, false);
       // Dynamic Infection Check: healthy Wolf or Bear mauled near-lethal by Zombies triggers live Infection Transition!
@@ -595,7 +615,17 @@
         const sp = r < 0.28 ? 'deer' : r < 0.44 ? 'rabbit' : r < 0.56 ? 'boar'
           : r < 0.68 ? 'wolf' : r < 0.74 ? 'bear'
           : r < 0.86 ? 'infected_wolf' : r < 0.93 ? 'infected_raven' : 'infected_bear';
-        POIs.spawnWildlife(sp, sx, sz);
+        const lead = POIs.spawnWildlife(sp, sx, sz);
+        // round 10b: wolves run in packs of two or three that share one target, if the world has room for them
+        if (sp === 'wolf') {
+          lead.pack = 'pack' + lead.aiId;
+          const more = 1 + (Math.random() < 0.5 ? 1 : 0);
+          for (let k = 0; k < more && (!Z.Eco || Z.Eco.canSpawn('wildlife')); k++) {
+            const px = sx + (Math.random() - 0.5) * 5, pz = sz + (Math.random() - 0.5) * 5;
+            if (Z.Water && Z.Water.deeper(px, pz, 0.05)) continue;
+            POIs.spawnWildlife('wolf', px, pz).pack = lead.pack;
+          }
+        }
       }
     }
 
@@ -619,84 +649,134 @@
 
       let spd = 1.5;
       const role = a.def.role;
-
+      // Round 10b: one brain for every animal (ai/ai_core.js, profiles in ai/ai_profiles.js). Senses run a few
+      // times a second and write what the animal knows; the profile's goals are scored from that; the code below
+      // only carries the chosen goal out (steering, speed, attacks), every frame.
+      const AI = Z.AI, prof = AI.profiles[a.kind] || AI.profiles[role === 'prey' ? 'deer' : 'wolf'];
+      const homeD = Math.hypot(a.pos.x - a.homeX, a.pos.z - a.homeZ);
+      const inCar = !!(Z.Vehicles && Z.Vehicles.active);
       if (role === 'prey' || role === 'defend') {
-        // Healthy Deer / Rabbit / Boar: flee threats (zombies, infected wildlife, gunfire, approaching player)
-        let threatX = P.pos.x, threatZ = P.pos.z, threatD = distP;
-        for (const zb of ZL) { if (!zb.alive) continue; const d = Math.hypot(zb.pos.x - a.pos.x, zb.pos.z - a.pos.z); if (d < threatD) { threatD = d; threatX = zb.pos.x; threatZ = zb.pos.z; } }
-        for (const o of POIs.wildlife) { if (!o.alive || !o.infected) continue; const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z); if (d < threatD) { threatD = d; threatX = o.pos.x; threatZ = o.pos.z; } }
-        if (role === 'defend' && a.state === 'attack' && distP < 12 && !P.dead) {
-          // Wounded/cornered Wild Boar charges defensively!
-          a.yaw = Math.atan2(dxP, dzP); spd = a.def.spd;
-          if (distP < 1.8 && a.atkCd <= 0 && !(Z.Vehicles && Z.Vehicles.active)) {
-            a.atkCd = 1.4; G && G.hurtPlayer && G.hurtPlayer(a.def.dmg, a.pos, 'claw');
+        if (AI.due(a, distP, dt)) {
+          // the nearest threat: you, zombies, infected animals and healthy predators
+          let threatX = P.pos.x, threatZ = P.pos.z, threatD = P.dead ? 999 : distP, friends = 0, foes = 0;
+          const near = (x, z) => { const d = Math.hypot(x - a.pos.x, z - a.pos.z); if (d < 25) foes++; return d; };
+          for (const zb of ZL) { if (!zb.alive) continue; const d = near(zb.pos.x, zb.pos.z); if (d < threatD) { threatD = d; threatX = zb.pos.x; threatZ = zb.pos.z; } }
+          for (const o of POIs.wildlife) {
+            if (!o.alive || o === a) continue;
+            if (o.kind === a.kind && !o.infected) { if (Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) < 25) friends++; continue; }
+            if (!o.infected && o.def.role !== 'predator') continue;
+            const d = near(o.pos.x, o.pos.z); if (d < threatD) { threatD = d; threatX = o.pos.x; threatZ = o.pos.z; }
           }
-        } else {
-          if (threatD < (role === 'prey' ? 15 : 10) || (((G && G.noise) || 0) > 0.35 && distP < 36)) {
-            a.state = 'flee'; a.timer = 4.5; a.fleeX = threatX; a.fleeZ = threatZ;
-          }
-          if (a.state === 'flee') {
-            a.yaw = Math.atan2(a.pos.x - a.fleeX, a.pos.z - a.fleeZ); spd = a.def.spd;
-            if (a.timer <= 0) a.state = 'graze';
-          } else if (a.timer <= 0) {
-            a.yaw += (Math.random() - 0.5) * 2.2; a.timer = 3 + Math.random() * 4;
-          }
-        }
-      } else {
-        // Predator / Infected Wildlife (Healthy Wolf/Bear OR Infected Wolf/Bear/Raven):
-        // Four-way target scan: Infected attacks Humans + Player + Healthy Prey; Healthy Predators hunt Prey & defend vs Zombies!
-        let bestKind = null, bestObj = null, tx = 0, tz = 0, bestD = a.infected ? 28 : 20;
-        const graceP = !!(G && G.inGrace && G.inGrace()); // predators leave a freshly landed player alone
-        if (!graceP && (a.infected || distP < 14) && !P.dead && distP < bestD) { bestKind = 'player'; bestObj = P; tx = P.pos.x; tz = P.pos.z; bestD = distP; }
-        if (a.infected) {
-          for (const u of NL) {
-            if (!u.alive) continue;
-            const d = Math.hypot(u.pos.x - a.pos.x, u.pos.z - a.pos.z);
-            if (d < bestD) { bestKind = 'human'; bestObj = u; tx = u.pos.x; tz = u.pos.z; bestD = d; }
-          }
-        } else {
-          // Healthy predators also fight back against attacking zombies!
-          for (const zb of ZL) {
-            if (!zb.alive) continue;
-            const d = Math.hypot(zb.pos.x - a.pos.x, zb.pos.z - a.pos.z);
-            if (d < 10 && d < bestD) { bestKind = 'zombie'; bestObj = zb; tx = zb.pos.x; tz = zb.pos.z; bestD = d; }
+          const comfort = role === 'prey' ? 15 : 10;
+          let danger = clamp(1 - (threatD - comfort * 0.5) / (comfort * 1.5), 0, 1);
+          // gunfire close by, the herd bolting, a scare from loud fighting
+          if (((G && G.noise) || 0) > 0.35 && distP < 36 && danger < 0.85) { danger = 0.85; threatX = P.pos.x; threatZ = P.pos.z; }
+          const al = AI.director.heard(a, a.kind, a.pos.x, a.pos.z);
+          if (al && danger < 0.75) { danger = 0.75; threatX = al.x; threatZ = al.z; }
+          const sc = AI.fact(a, 'scare');
+          if (sc && danger < 0.9) { danger = 0.9; threatX = sc.x; threatZ = sc.z; }
+          const by = AI.fact(a, 'hurtBy'), byPos = by && by.pos && by.alive !== false && !by.dead ? by.pos : null;
+          const ctx = { hp: a.hp / a.maxHp, danger, hurt: AI.conf(a, 'hurt'), targetD: byPos ? Math.hypot(byPos.x - a.pos.x, byPos.z - a.pos.z) : undefined, homeD, friends, foes };
+          const was = a.goal;
+          AI.decide(a, prof, ctx);
+          if (a.goal === 'flee' && !a.forceGoal) {
+            a.fleeX = threatX; a.fleeZ = threatZ;
+            if (was !== 'flee') AI.director.alarm(a.kind, a.pos.x, a.pos.z, 22, a); // the rest of the herd bolts too
           }
         }
-        // Both healthy & infected predators hunt healthy prey (deer/rabbits/boars)!
-        for (const o of POIs.wildlife) {
-          if (!o.alive || o === a || o.infected || o.def.role === 'predator') continue;
-          const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z);
-          if (d < bestD) { bestKind = 'prey'; bestObj = o; tx = o.pos.x; tz = o.pos.z; bestD = d; }
-        }
-
-        if (bestKind) {
-          a.state = 'attack';
-          a.yaw = Math.atan2(tx - a.pos.x, tz - a.pos.z);
-          spd = a.def.spd;
-          const reach = a.def.rad + 1.25;
-          if (bestD < reach && a.atkCd <= 0) {
-            a.atkCd = 1.25;
-            if (bestKind === 'player' && !(Z.Vehicles && Z.Vehicles.active)) {
-              G && G.hurtPlayer && G.hurtPlayer(a.def.dmg, a.pos, 'claw');
-            } else if (bestKind === 'human' && Z.NPCs && Z.NPCs.damageUnit) {
-              Z.NPCs.damageUnit(bestObj, a.def.dmg, _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)), { G: null, srcFaction: a.faction });
-            } else if (bestKind === 'prey') {
-              POIs.damageTarget({ kind: 'wildlife', target: bestObj, point: bestObj.pos.clone() }, a.def.dmg * 1.4, _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)), null, a.faction);
-            } else if (bestKind === 'zombie' && G && G.damageZombie) {
-              G.damageZombie(bestObj, a.def.dmg, _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)), 'melee');
+        if (a.goal === 'flee') {
+          a.state = 'flee'; spd = a.def.spd;
+          a.yaw = Math.atan2(a.pos.x - a.fleeX, a.pos.z - a.fleeZ);
+        } else if (a.goal === 'charge') {
+          // a hurt boar turns on whatever hurt it
+          const by = AI.fact(a, 'hurtBy');
+          if (by && by.pos) {
+            a.state = 'attack'; spd = a.def.spd;
+            const dx = by.pos.x - a.pos.x, dz = by.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+            a.yaw = Math.atan2(dx, dz);
+            if (d < a.def.rad + 1.3 && a.atkCd <= 0) {
+              a.atkCd = 1.4;
+              const hitIt = by === P ? !inCar && !P.dead && (G && G.hurtPlayer && (G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, by);
+              if (hitIt) AI.learn.credit(a, 0.35);
             }
           }
-        } else if (a.infected && a.heatT > 0 && a.heatPos) {
-          // Drawn toward global acoustic heat (loud gunfire / explosions)!
-          a.state = 'investigate_heat';
+        } else if (a.goal === 'home') {
+          a.state = 'graze'; spd = a.def.spd * 0.35;
+          a.yaw = Math.atan2(a.homeX - a.pos.x, a.homeZ - a.pos.z);
+        } else {
+          a.state = 'graze';
+          if (a.timer <= 0) { a.yaw += (Math.random() - 0.5) * 2.2; a.timer = 3 + Math.random() * 4; }
+        }
+      } else {
+        // Predators (healthy wolves and bears, and every infected animal). Infected ones attack you, people and
+        // healthy animals; healthy ones hunt prey and fight off zombies that come close.
+        if (AI.due(a, distP, dt)) {
+          let bestObj = null, bestD = a.infected ? 28 : 20, friends = 0, foes = 0;
+          const graceP = !!(G && G.inGrace && G.inGrace()); // predators leave a freshly landed player alone
+          // you can't see an animal behind you: a healthy wolf or bear notices you from 14 m, or from 30 m when it is
+          // behind you and can creep up; infected ones come for you from 28 m either way
+          let unseenP = 0;
+          if (distP > 0.1) { const fx = -Math.sin(P.yaw || 0), fz = -Math.cos(P.yaw || 0); unseenP = clamp(0.35 - (fx * (a.pos.x - P.pos.x) + fz * (a.pos.z - P.pos.z)) / distP, 0, 1); }
+          const pRange = a.infected ? 28 : unseenP > 0.3 ? 30 : 14;
+          if (!graceP && !P.dead && distP < pRange) { bestObj = P; bestD = distP; }
+          if (a.infected) {
+            for (const u of NL) { if (!u.alive) continue; const d = Math.hypot(u.pos.x - a.pos.x, u.pos.z - a.pos.z); if (d < bestD) { bestObj = u; bestD = d; } }
+          } else {
+            for (const zb of ZL) { if (!zb.alive) continue; const d = Math.hypot(zb.pos.x - a.pos.x, zb.pos.z - a.pos.z); if (d < 25) foes++; if (d < 10 && d < bestD) { bestObj = zb; bestD = d; } }
+          }
+          for (const o of POIs.wildlife) {
+            if (!o.alive || o === a) continue;
+            const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z);
+            if (o.kind === a.kind && d < 25) friends++;
+            if (o.infected || o.def.role === 'predator' || o.def.role === 'flyer') continue;
+            if (d < bestD) { bestObj = o; bestD = d; }
+          }
+          // whatever hurt it becomes its target while it is close
+          const by = AI.fact(a, 'hurtBy');
+          if (by && by.pos && by.alive !== false && !by.dead && !(by === P && graceP)) { const d = Math.hypot(by.pos.x - a.pos.x, by.pos.z - a.pos.z); if (d < 30) { bestObj = by; bestD = d; } }
+          // a pack shares one target
+          if (a.pack) { const pt = AI.director.packTarget(a.pack, bestObj); if (pt && pt.pos) { bestObj = pt; bestD = Math.hypot(pt.pos.x - a.pos.x, pt.pos.z - a.pos.z); } }
+          a.tgt = bestObj;
+          // you can't see an animal behind you
+          const unseen = bestObj === P ? unseenP : 0.6;
+          const ctx = { hp: a.hp / a.maxHp, targetD: bestObj ? bestD : undefined, unseen, heat: a.heatT > 0 && a.heatPos ? a.heatT / 12 : 0, homeD, friends, foes };
+          AI.decide(a, prof, ctx);
+          if (a.goal === 'retreat' && !a.forceGoal && bestObj) { a.fleeX = bestObj.pos.x; a.fleeZ = bestObj.pos.z; }
+          if (a.goal !== 'hunt') AI.director.release(a);
+        }
+        const tg = a.tgt && a.tgt.alive !== false && !a.tgt.dead && a.tgt.pos ? a.tgt : null;
+        if ((a.goal === 'hunt' || a.goal === 'stalk') && tg) {
+          const dx = tg.pos.x - a.pos.x, dz = tg.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+          a.yaw = Math.atan2(dx, dz);
+          if (a.goal === 'stalk') { a.state = 'stalk'; spd = a.def.spd * 0.45; }
+          else if (AI.director.token(tg, a, tg === P ? 2 : 3)) {
+            a.state = 'attack'; spd = a.def.spd;
+            if (d < a.def.rad + 1.25 && a.atkCd <= 0) {
+              a.atkCd = 1.25;
+              if (tg === P ? !inCar && (G && G.hurtPlayer && (G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, tg)) AI.learn.credit(a, 0.3);
+            }
+          } else {
+            // others already have it: circle at a distance on its own side, waiting for an opening
+            a.state = 'attack';
+            const ang = AI.director.slot(tg, a, POIs.wildlife.filter(o => o.tgt === tg)), r = 5 + a.def.rad;
+            const sx = tg.pos.x + Math.sin(ang) * r - a.pos.x, sz = tg.pos.z + Math.cos(ang) * r - a.pos.z;
+            a.yaw = Math.atan2(sx, sz); spd = Math.hypot(sx, sz) > 1 ? a.def.spd * 0.6 : 0;
+          }
+        } else if (a.goal === 'retreat') {
+          a.state = 'flee'; spd = a.def.spd * 0.85;
+          a.yaw = Math.atan2(a.pos.x - a.fleeX, a.pos.z - a.fleeZ);
+        } else if (a.goal === 'investigate' && a.heatPos) {
+          // drawn toward loud gunfire and explosions
+          a.state = 'investigate_heat'; spd = a.def.spd * 0.85;
           a.yaw = Math.atan2(a.heatPos.x - a.pos.x, a.heatPos.z - a.pos.z);
-          spd = a.def.spd * 0.85;
-        } else if (a.timer <= 0) {
+        } else if (a.goal === 'home') {
+          a.state = 'prowl'; spd = a.def.spd * 0.4;
+          a.yaw = Math.atan2(a.homeX - a.pos.x, a.homeZ - a.pos.z);
+        } else {
           a.state = 'prowl';
-          a.yaw += (Math.random() - 0.5) * 2.4; a.timer = 2.5 + Math.random() * 3;
+          if (a.timer <= 0) { a.yaw += (Math.random() - 0.5) * 2.4; a.timer = 2.5 + Math.random() * 3; }
         }
       }
-
       if (role !== 'flyer' && Z.Water) {
         // Water: rabbits never go in; the rest keep out of deep water while grazing or prowling,
         // but deer, boar, wolves and bears swim across when fleeing or chasing.

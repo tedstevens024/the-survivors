@@ -66,6 +66,7 @@
       npcs: Z.NPCs ? Z.NPCs.serialize() : null,
       eco: Z.Eco ? Z.Eco.serialize() : null,
       nemesis: Z.Nemesis ? Z.Nemesis.serialize() : null,
+      ai: Z.AI ? Z.AI.serialize() : null, // what each kind of creature has learned about this player
       waypoints: Z.Map ? Z.Map.serialize() : [],
     };
     const res = PR.saveSurvivalSlot(idx, snap);
@@ -193,6 +194,7 @@
     if (snap.traderStock) G.traderStock = JSON.parse(JSON.stringify(snap.traderStock)); else I.refreshTraderStock();
     if (Z.Campaign) { Z.Campaign.reset(true); if (snap.campaign) Z.Campaign.restore(snap.campaign); }
     if (Z.Eco && snap.eco) Z.Eco.restore(snap.eco);
+    if (Z.AI && snap.ai) Z.AI.restore(snap.ai);
     if (Z.Nemesis && snap.nemesis) Z.Nemesis.restore(snap.nemesis);
     if (Z.NPCs && snap.npcs) Z.NPCs.restore(snap.npcs);
     if (Z.Map) Z.Map.restore(snap.waypoints || []);

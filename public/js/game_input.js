@@ -34,6 +34,7 @@
       }
       if (e.code === 'F3') { e.preventDefault(); G.showPerf = !G.showPerf; return; }
       if (e.code === 'F4') { e.preventDefault(); Z.Eco && Z.Eco.toggleDebug && Z.Eco.toggleDebug(); return; }
+      if (e.code === 'F6') { e.preventDefault(); Z.AI && Z.AI.toggleDebug && Z.AI.toggleDebug(); return; }
       // Helicopter insertion fast-drop with Space
       if (Z.Heli && Z.Heli.inCabin()) {
         if (e.code === 'Space') { Z.Heli.skipDrop(); }
@@ -78,7 +79,7 @@
         return;
       }
       if (build.on && (/^Digit[0-9]$/.test(e.code) || /^F[1-9]$/.test(e.code) || e.code === 'Minus' || e.code === 'Equal' || e.code === 'BracketLeft' || e.code === 'BracketRight' || e.code === 'Backslash')) {
-        if (e.code === 'F3' || e.code === 'F4') return;
+        if (e.code === 'F3' || e.code === 'F4' || e.code === 'F6') return;
         e.preventDefault();
         const fMap = { F1: 15, F2: 16, F5: 17, F6: 18, F7: 19, F8: 20, F9: 21 };
         const idx = fMap[e.code] != null ? fMap[e.code] : e.code === 'Backslash' ? 14 : e.code === 'BracketRight' ? 13 : e.code === 'BracketLeft' ? 12 : e.code === 'Equal' ? 11 : e.code === 'Minus' ? 10 : e.code === 'Digit0' ? 9 : (+e.code.slice(5) - 1);
