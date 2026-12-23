@@ -92,8 +92,14 @@ const fin = (...a) => a.every(Number.isFinite);
   await H.frames(300, undefined, hold);
   ok(P.breath < b0 - 0.12, `you hold your breath (${b0.toFixed(2)} to ${P.breath.toFixed(2)} in 5 s)`);
   P.breath = 0.01; G.god = false; const hp0 = P.hp;
-  // only the water may hurt you here: zombies from the houses near the start are kept away while you drown
-  await H.frames(60, undefined, (i) => { hold(i); for (const z of ZM.list.slice()) ZM.remove(z, ZM.list.indexOf(z)); });
+  // only the water may hurt you here: zombies, animals and people from the places near the start are kept away
+  const quiet = () => {
+    for (const z of ZM.list.slice()) ZM.remove(z, ZM.list.indexOf(z));
+    if (Z.POIs) for (const a of Z.POIs.wildlife) if (a.alive && Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) < 80) a.alive = false;
+    if (Z.NPCs) for (const u of Z.NPCs.units) if (u.alive && Math.hypot(u.pos.x - P.pos.x, u.pos.z - P.pos.z) < 80) { u.alive = false; u.hp = 0; }
+  };
+  await H.frames(60, undefined, (i) => { hold(i); quiet(); });
+
   ok(P.breath === 0 && P.hp < hp0 - 5, `out of breath you drown (${hp0.toFixed(0)} to ${P.hp.toFixed(0)} hp)`);
   P.crouchWant = false; P.hp = P.maxHp; G.god = true;
   await H.frames(300, undefined, hold);

@@ -496,6 +496,7 @@
     return { kind: 'pier', x: xm, z: oz, deckY, x0, x1, boathouse: { x: bx, z: bz } };
   }
 
+  C.canopy = canopy; C.priceSign = priceSign; // round 11e: gas stations in the medium city
   // ---------------------------------------------------------------- the block builders
   // positions are in a road frame: along the road and across it (side +1 or -1), turned into world coordinates
   C.buildGen = function* (c, inf) {
