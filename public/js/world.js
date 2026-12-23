@@ -1313,7 +1313,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 7; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges
+  W.GEN = 8; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;

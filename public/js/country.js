@@ -69,6 +69,7 @@
     return { g, toW, base, lo, add, box, colBox, colCirc, cover, done, footing, floorCol, ramp, theta };
   }
 
+  C.frame = frame; // round 11d: shared with smalltown.js
   // a gable roof over w x d, eaves at height h, ridge rise up, along local z
   function gableRoof(f, w, d, h, up, mat, over = 0.4) {
     const half = w / 2 + over, slope = Math.hypot(half, up), ang = Math.atan2(up, half);

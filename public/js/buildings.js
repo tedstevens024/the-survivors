@@ -207,7 +207,8 @@
             const L = 0.5 + r() * 1.1; h += (r() - 0.5) * 1.3;
             const a2 = clamp(a + Math.cos(h) * L, -H + 0.2, H - 0.2), b2 = clamp(b + Math.sin(h) * L, -3.4, 3.4);
             const [x0, z0] = A(a, b), [x1, z1] = A(a2, b2);
-            c.statics.add(Wd.ribbon(x0, z0, x1, z1, 0.04 + r() * 0.05, yo + 0.008, M.crack, ox, oz, 1));
+            const cw = 0.04 + r() * 0.05;
+            if (Math.hypot(x1 - x0, z1 - z0) > 0.05) c.statics.add(Wd.ribbon(x0, z0, x1, z1, cw, yo + 0.008, M.crack, ox, oz, 1)); // (a piece squeezed to nothing at the kerb is left out)
             if (r() < 0.45) c.weeds.push([x1, z1, 0.22 + r() * 0.22]);
             a = a2; b = b2;
           }
@@ -398,6 +399,9 @@
     // their outer edge
     const G5 = Wd.gen >= 5, zone = G5 ? inf.zone : null;
     if (zone === 'bigcity') yield* alleys(c, inf, r);
+    // round 11d (world generator 8): a small-town landmark on some blocks
+    const land = Wd.gen >= 8 && Z.SmallTown ? Z.SmallTown.plan(c, inf) : null;
+    if (land) c.landmark = { kind: land.kind, parts: [] };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       // lot spans 6.3 .. 19.7 from the centre lines on both axes
       const lx0 = 6.4, lx1 = zone === 'bigcity' ? 17.4 : 19.6;
@@ -406,7 +410,17 @@
       const inCamp = campSet.has(sx + ',' + sz);
       if (nearRiver(cxL, czL)) continue;
       const buildP = !G5 ? (city ? 0.9 : 0.72) : zone === 'bigcity' ? 0.92 : zone === 'city' ? 0.84 : 0.76;
-      if (inCamp || roll < buildP) {
+      const lm = land && !inCamp ? land.lots[sx + ',' + sz] : null;
+      if (lm && lm !== 'depot') {
+        const faceX = inf.mainNS && !inf.mainEW ? true : !inf.mainEW && !inf.mainNS ? (Wd.hash(c.cx, c.cz, 77) & 1) === 1 : false;
+        const theta = faceX ? (sx > 0 ? Math.PI / 2 : -Math.PI / 2) : (sz > 0 ? 0 : Math.PI);
+        if (lm === 'tower') c.landmark.parts.push(yield* Z.SmallTown.waterTower(c, cxL, czL, r));
+        else if (lm === 'elevator') c.landmark.parts.push(yield* Z.SmallTown.grainElevator(c, cxL, czL, theta, r));
+        else if (lm === 'trailers') { const tl = yield* Z.SmallTown.trailerLot(c, cxL, czL, faceX, sx, sz, r); c.landmark.parts.push(...tl); }
+        yield;
+        continue;
+      }
+      if (inCamp || lm === 'depot' || roll < buildP) {
         // face the nearest road: either toward the NS street (-sx) or EW street (-sz)
         let faceX = r() < 0.5;
         let style = Wd.wpick(r, city ? { brick: th.styles.brick, concrete: th.styles.concrete * 1.5 + 1 } : th.styles);
@@ -443,9 +457,11 @@
         let bx = cxL, bz = czL;
         const depthHalf = Db / 2;
         if (faceX) bx = ox + sx * (lx0 + along + depthHalf); else bz = oz + sz * (lx0 + along + depthHalf);
-        campBuild = inCamp; lotCtx = front ? { zone, front } : null;
+        if (lm === 'depot') { style = 'brick'; floors = 1; Wb = Math.min(maxW, 10.5); Db = Math.min(maxW, 9.5); along5 = 0.6; }
+        campBuild = inCamp; lotCtx = front ? { zone, front, use: lm === 'depot' ? 'depot' : undefined } : null;
         const b = yield* building(c, bx, bz, theta, Wb, Db, inCamp ? 1 : floors, style, r, city);
         campBuild = false; lotCtx = null;
+        if (lm === 'depot') { b.use = b.use || 'depot'; c.landmark.parts.push(b); }
         if (front === 'side' && zone === 'city') {
           // a driveway from the street up the side of the house
           const lat = Wb / 2 + 1.25, a0 = lx0 - 0.3, a1 = lx0 + along + Db * 0.7;
@@ -604,6 +620,7 @@
     locker: ['Steel Locker', 'metal', 80], bench: ['Wooden Bench', 'wood', 50], bunk: ['Bunk Bed', 'metal', 85], cage: ['Holding Cell', 'metal', 420],
     judge: ["Judge's Bench", 'wood', 140], reel: ['Hose Reel', 'metal', 60], rack: ['Equipment Rack', 'metal', 75],
     tub: ['Porcelain Tub', 'stone', 110], crate: ['Storage Crate', 'wood', 52],
+    booth: ['Diner Booth', 'wood', 80], stool: ['Bar Stool', 'metal', 25], barber: ['Barber Chair', 'metal', 70], press: ['Printing Press', 'metal', 260], podium: ['Podium', 'wood', 45], bar: ['Bar Counter', 'wood', 110],
   };
   const WT = 0.26; // wall thickness
   const _bb = new Z.M.Box3();
@@ -632,8 +649,16 @@
     courthouse: [['courtroom'], ['office', 'records', 'office']],
     cabin: [['living', 'kitchen', 'bedroom']], // round 11c
     ranger: [['reception', 'office', 'storage'], ['office', 'bunks']], // round 11c, step 2
+    // round 11d (world generator 8): the small town's own buildings
+    diner: [['diner'], ['storage', 'bedroom']], tavern: [['bar'], ['bedroom', 'bedroom', 'bath']], barber: [['barber'], ['bedroom', 'bath']],
+    printshop: [['press'], ['storage', 'office']], sporting: [['shop'], ['storage', 'office']], general: [['shop'], ['storage', 'bedroom']],
+    townhall: [['hall'], ['meeting', 'records', 'office']], depot: [['waiting'], ['office', 'storage']],
+    boarding: [['living', 'kitchen', 'bath'], ['bedroom', 'bedroom', 'bedroom', 'bath']], victorian: [['living', 'kitchen', 'bath'], ['bedroom', 'bedroom', 'bath']],
   };
   T.USES = Object.keys(ROOMS);
+  // round 11d: uses with a shop front and one open ground-floor room, and the room that floor is
+  const SHOP8 = { store: 'shop', diner: 'diner', tavern: 'bar', barber: 'barber', printshop: 'press', sporting: 'shop', general: 'shop' };
+  const HALL8 = new Set(['firehouse', 'courthouse', 'townhall', 'depot']);
   let policeMat = null, fireMat = null;
   let lotCtx = null; // round 11b: the zone and street a lot's building is for, while it is made
   let campBuild = false; // set while a camp's building is made (camps.js clears its yard itself)
@@ -677,13 +702,15 @@
       if (Wd.gen >= 5 && lotCtx) {
         // round 11b: weighted by zone and by the street the building faces
         const z = lotCtx.zone, main = lotCtx.front === 'main';
-        const tab = z === 'bigcity' ? { office: 4, apartment: 4, store: 3, police: 0.6, firehouse: 0.5, courthouse: 0.6 }
+        let tab = z === 'bigcity' ? { office: 4, apartment: 4, store: 3, police: 0.6, firehouse: 0.5, courthouse: 0.6 }
           : main ? (z === 'smalltown' ? { store: 6, office: 1, apartment: 1, police: 0.5, firehouse: 0.5, courthouse: 0.4 } : { store: 5, office: 2, apartment: 1, police: 0.6, firehouse: 0.6, courthouse: 0.3 })
             : { house: 10, apartment: z === 'city' ? 1.2 : 0.4 };
+        if (Wd.gen >= 8 && z === 'smalltown') tab = main ? { store: 2, general: 1.4, diner: 1.4, tavern: 1.2, barber: 0.9, printshop: 0.6, sporting: 0.9, office: 0.8, apartment: 0.8, police: 0.5, firehouse: 0.5, townhall: 0.5 } : { house: 6, victorian: style === 'clapboard' && floors > 1 ? 3 : 0, boarding: floors > 1 ? 1 : 0, apartment: 0.4 };
+        if (Wd.gen >= 8 && z === 'city' && main) tab = { store: 4, diner: 1, barber: 0.6, sporting: 0.8, office: 2, apartment: 1, police: 0.6, firehouse: 0.6, courthouse: 0.3 };
         use = Wd.wpick(ur, tab); rec.front = lotCtx.front; rec.zone = z;
         if (Wd.gen >= 6 && lotCtx.use) use = lotCtx.use; // round 11c: a country building knows what it is
       }
-      if ((use === 'courthouse' || use === 'firehouse') && Wb < 9) use = 'office';
+      if ((use === 'courthouse' || use === 'firehouse' || use === 'townhall') && Wb < 9) use = 'office';
       rec.use = use;
     }
     c.cover.push([rec.x0 - 0.3, rec.x1 + 0.3, rec.z0 - 0.3, rec.z1 + 0.3]);
@@ -926,6 +953,24 @@
     const zr0 = zs + 1.4, zr1 = zs + 6.8;             // ramp section
     const xm = hx0 + 1.4;                             // lane divider
     const frontDoorX = (hx0 + hx1) / 2;
+    if (Wd.gen >= 8 && SHOP8[use] && use !== 'store') {
+      // round 11d: a painted board over the shop front and a blade sign out over the sidewalk (no names: blank boards)
+      const sm = M.cars[(Math.abs((bx * 13 + bz * 7) | 0)) % 4], sy = Math.min(FH - 0.25, 2.85);
+      add(Wd.boxGeo(Math.min(Wb - 1.2, 6.5), 0.5, 0.08, 1), sm, 0, sy, -hd - 0.06);
+      add(Wd.boxGeo(Math.min(Wb - 1.4, 6.2), 0.3, 0.02, 1), M.paintW, 0, sy, -hd - 0.11);
+      add(Wd.boxGeo(0.06, 0.06, 1.0, 1), M.iron, hw - 0.5, sy + 0.45, -hd - 0.5);
+      add(Wd.boxGeo(0.05, 0.6, 0.8, 1), sm, hw - 0.5, sy + 0.05, -hd - 0.62);
+      if (use === 'barber') { const pole = add(Z.Geo.cylinder(0.08, 0.08, 0.8, 10), M.paintW, frontDoorX + 0.95, 1.8, -hd - 0.12); pole.castShadow = false; add(Z.Geo.cylinder(0.085, 0.085, 0.12, 10), M.cars[0], frontDoorX + 0.95, 1.8, -hd - 0.12); }
+    }
+    if (Wd.gen >= 8 && use === 'victorian') {
+      // round 11d: a round corner tower with a candle-snuffer roof on the side of a Victorian house
+      const th2 = FH * floors + 0.8, tx = hw + 0.95, tz = -hd + 1.5;
+      add(Z.Geo.cylinder(1.0, 1.0, th2, 14), outMat, tx, th2 / 2, tz);
+      add(Z.Geo.cone(1.25, 2.2, 14), M.roof, tx, th2 + 1.1, tz);
+      for (let k = 0; k < floors; k++) add(Wd.boxGeo(0.04, 1.0, 0.7, 1), M.glass, tx + 0.98, FH * k + 1.6, tz);
+      const [twx, twz] = toW(tx, tz); c.addCol({ t: 'c', x: twx, z: twz, r: 1.0, y0: base - 0.3, y1: base + th2, mat: 'wood' });
+      add(Wd.boxGeo(Wb + 0.3, 0.12, 0.12, 1), M.paintW, 0, FH * floors - 0.1, -hd - 0.08); // a painted trim board under the eaves
+    }
     const floorMats = [M.floor, M.tile, M.carpet, M.floor];
     for (let f = 0; f < floors; f++) {
       const y = f * FH;
@@ -945,7 +990,7 @@
       // exterior walls: front (z=-hd) has the door on the ground floor
       const doorFront = f === 0 ? [frontDoorX] : [];
       const frontOps = [...(f === 0 ? [{ a: frontDoorX - 0.6, b: frontDoorX + 0.6, y0: 0, y1: 2.25 }] : []), ...windowsFor(-hw + 0.5, hw - 0.5, doorFront)];
-      if (f === 0 && (G3 ? use === 'store' : city && style !== 'clapboard')) { // shop front: wide window band
+      if (f === 0 && (G3 ? (use === 'store' || (Wd.gen >= 8 && SHOP8[use])) : city && style !== 'clapboard')) { // shop front: wide window band
         frontOps.length = 0; frontOps.push({ a: frontDoorX - 0.6, b: frontDoorX + 0.6, y0: 0, y1: 2.25 }, { a: -hw + 0.8, b: frontDoorX - 1.2, y0: 0.6, y1: 2.5, win: true });
       }
       if (f === 0 && use === 'firehouse') { // an engine bay door beside the front door
@@ -964,8 +1009,8 @@
       // rooms on the -x side, split along z. Every door is decided first, so the furniture can keep each doorway
       // clear and stay out from in front of windows.
       const rx0 = -hw + WT, rx1 = hx0;
-      const shopFloor = G3 ? f === 0 && use === 'store' : f === 0 && city && style !== 'clapboard';
-      const bigFloor = G3 && f === 0 && (use === 'firehouse' || use === 'courthouse'); // one hall-sized room
+      const shopFloor = G3 ? f === 0 && (use === 'store' || (Wd.gen >= 8 && !!SHOP8[use])) : f === 0 && city && style !== 'clapboard';
+      const bigFloor = G3 && f === 0 && (use === 'firehouse' || use === 'courthouse' || (Wd.gen >= 8 && HALL8.has(use))); // one hall-sized room
       const openFloor = shopFloor || bigFloor;
       const nRooms = openFloor ? 1 : 2 + ((r() * 2) | 0);
       const cuts = [-hd + WT];
@@ -1177,7 +1222,7 @@
       const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       if (w < 1.8 || d < 1.8) return;
       const kinds = shop ? ['shop'] : f === 0 ? ['living', 'kitchen', 'office', 'living'] : city ? ['office', 'bedroom', 'living', 'storage'] : ['bedroom', 'bedroom', 'bath', 'storage'];
-      let kind = shop ? 'shop' : kinds[(r() * kinds.length) | 0];
+      let kind = shop ? (Wd.gen >= 8 && SHOP8[use]) || 'shop' : kinds[(r() * kinds.length) | 0];
       if (G3 && !shop) { const fl = ROOMS[use] || ROOMS.house, list = fl[Math.min(f, fl.length - 1)]; kind = list[idx % list.length]; }
       const room = { x0, x1, z0, z1, y, f, kind, clear: keep.clear, wins: keep.wins, doorPts: keep.doorPts, props: [] };
       rec.rooms.push(room);
@@ -1297,6 +1342,41 @@
         const jb = place(judgeBench(Math.min(3.0, w - 2.2)), cx, z1 - 0.95, Math.PI, 'judge'); if (jb) { jb.tier = 2; lootOn(jb); }
         place(chair(), jb ? Math.min(x1 - 0.5, jb.x1 + 0.6) : x1 - 0.6, z1 - 1.0, Math.PI, 'chair');
         for (let i = 0; i < 5; i++) { const bz = z0 + 1.3 + i * 1.05; if (bz > z1 - 2.8) break; for (const sd of [-1, 1]) place(bench(Math.min(2.6, (w - 2.0) / 2)), cx + sd * ((w - 2.0) / 4 + 0.3), bz, Math.PI, 'bench'); }
+      } else if (kind === 'diner') {
+        // round 11d: a counter with stools down one side, booths under the front windows, tables between
+        const cl = Math.min(4.2, d - 2.2), ct = place(counter(cl), x1 - 0.5, cz + 0.6, -Math.PI / 2, 'counter'); if (ct) { ct.tier = 1; lootOn(ct); }
+        if (ct) for (let i = 0; i < 5; i++) { const sz = ct.z0 + 0.35 + i * (ct.z1 - ct.z0 - 0.7) / 4; place(stool(), ct.x0 - 0.42, sz, 0, 'stool'); }
+        for (let i = 0; i < 3; i++) { const bz = z0 + 1.2 + i * 1.9; if (bz > z1 - 1.0) break; place(booth(), x0 + 0.95, bz, Math.PI / 2, 'booth'); }
+        const tb = place(table(0.8, 0.8, 0.76), cx - 0.2, cz + 1.0, 0, 'table'); if (tb) for (const sd of [-1, 1]) place(chair(), (tb.x0 + tb.x1) / 2 + sd * 0.7, (tb.z0 + tb.z1) / 2, sd > 0 ? -Math.PI / 2 : Math.PI / 2, 'chair');
+        place(fridge(), x1 - 0.4, z1 - 0.45, Math.PI, 'fridge');
+      } else if (kind === 'bar') {
+        // a long bar with stools and a back shelf of bottles, a few small tables, a pool table if there is room
+        const bl = Math.min(4.4, d - 2.0), bc = place(barTop(bl), x1 - 1.3, cz, -Math.PI / 2, 'bar'); if (bc) { bc.tier = 1; lootOn(bc); }
+        if (bc) for (let i = 0; i < 5; i++) place(stool(), bc.x0 - 0.42, bc.z0 + 0.4 + i * (bc.z1 - bc.z0 - 0.8) / 4, 0, 'stool');
+        const sh = place(shelf(Math.min(2.6, d - 2.6)), x1 - 0.28, cz, -Math.PI / 2, 'shelf'); if (sh) { sh.tier = 1; lootOn(sh, -0.75); }
+        for (let i = 0; i < 2; i++) { const tb = place(table(0.75, 0.75, 0.76), x0 + 1.2, z0 + 1.4 + i * 2.2, 0, 'table'); if (tb) { place(chair(), tb.x0 - 0.35, (tb.z0 + tb.z1) / 2, Math.PI / 2, 'chair'); place(chair(), tb.x1 + 0.35, (tb.z0 + tb.z1) / 2, -Math.PI / 2, 'chair'); } }
+        if (w > 5.2) place(poolTable(), cx - 0.4, z1 - 1.4, 0, 'table');
+      } else if (kind === 'barber') {
+        // two chairs facing the mirror on the side wall, a bench to wait on by the window
+        for (let i = 0; i < 2; i++) place(barberChair(), x0 + 1.15, cz - 0.8 + i * 1.6, -Math.PI / 2, 'barber');
+        add(Wd.boxGeo(0.02, 1.0, Math.min(3.2, d - 1.6), 1), M.glass, x0 + 0.02, y + 1.45, cz).castShadow = false; // the mirror
+        const ct = place(counter(Math.min(2.2, d - 2.4)), x0 + 0.33, cz, Math.PI / 2, 'counter'); if (ct) lootOn(ct);
+        place(bench(Math.min(2.2, w - 1.6)), cx + 0.6, z0 + 0.4, 0, 'bench');
+      } else if (kind === 'press') {
+        // the press in the middle, type cases and paper on the benches round it
+        const pr = place(pressMachine(), cx, cz, 0, 'press'); if (pr) { pr.tier = 1; lootOn(pr); }
+        place(table(1.8, 0.7, 0.9), x0 + 0.4 + 0.35, cz, Math.PI / 2, 'table');
+        place(cabinet(0.9, 1.1), x1 - 0.3, z0 + 0.7, -Math.PI / 2, 'cabinet');
+        place(cabinet(0.9, 1.1), x1 - 0.3, z1 - 0.7, -Math.PI / 2, 'cabinet');
+      } else if (kind === 'hall') {
+        // a town meeting hall: a table and podium at the far end, rows of chairs facing them, a flag
+        const tb = place(table(Math.min(3.0, w - 2.4), 0.9, 0.76), cx, z1 - 1.2, 0, 'table'); if (tb) { tb.tier = 1; lootOn(tb); }
+        place(podium(), cx + Math.min(2.0, w / 2 - 0.8), z1 - 2.2, Math.PI, 'podium');
+        for (let row = 0; row < 5; row++) { const rz = z0 + 1.4 + row * 1.0; if (rz > z1 - 3.0) break; for (let i = 0; i < 6; i++) { const rx = x0 + 0.9 + i * 0.75; if (rx > x1 - 0.7 || Math.abs(rx - cx) < 0.5) continue; place(chair(), rx, rz, 0, 'chair'); } }
+      } else if (kind === 'waiting') {
+        // a rail depot's waiting room: rows of benches and the ticket window
+        const ct = place(counter(Math.min(2.6, w - 1.6)), cx, z1 - 0.5, Math.PI, 'counter'); if (ct) { ct.tier = 1; lootOn(ct); }
+        for (let row = 0; row < 3; row++) { const rz = z0 + 1.5 + row * 1.5; if (rz > z1 - 2.0) break; for (const sd of [-1, 1]) place(bench(Math.min(2.4, (w - 2.2) / 2)), cx + sd * ((w - 2.2) / 4 + 0.35), rz, Math.PI, 'bench'); }
       } else {
         // storage: crates stacked against the walls, never floating or sunk
         for (let i = 0; i < 6; i++) {
@@ -1481,6 +1561,14 @@
     function reel() { const d2 = Z.Geo.cylinder(0.34, 0.34, 0.22, 14); return grp([[Wd.boxGeo(0.5, 1.0, 0.1, 1), M.steel, 0, 0.5, -0.2], [d2, M.paint, 0, 0.75, 0, Math.PI / 2, 0, 0], [Z.Geo.cylinder(0.2, 0.2, 0.26, 12), M.rubber, 0, 0.75, 0, Math.PI / 2, 0, 0]]); }
     function judgeBench(L) { return grp([[Wd.boxGeo(L + 0.6, 0.3, 1.5, 1), M.wood, 0, 0.15, 0], [Wd.boxGeo(L, 1.15, 0.12, 1), M.wood, 0, 0.88, 0.55], [Wd.boxGeo(L + 0.1, 0.05, 0.6, 1), M.wood, 0, 1.47, 0.35]]); }
     function desk() { return grp([[Wd.boxGeo(1.4, 0.04, 0.7, 1), M.wood, 0, 0.74, 0], [Wd.boxGeo(0.4, 0.72, 0.66, 1), M.steel, 0.48, 0.36, 0], [Wd.boxGeo(0.04, 0.72, 0.66, 1), M.wood, -0.68, 0.36, 0], [Wd.boxGeo(0.45, 0.32, 0.3, 1), M.rubber, -0.2, 0.92, -0.1]]); }
+    // round 11d pieces
+    function stool() { return grp([[Z.Geo.cylinder(0.18, 0.18, 0.07, 12), M.fabric, 0, 0.74, 0], [Z.Geo.cylinder(0.035, 0.035, 0.7, 6), M.steel, 0, 0.36, 0], [Z.Geo.cylinder(0.2, 0.22, 0.03, 12), M.steel, 0, 0.02, 0]]); }
+    function booth() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(1.2, 0.45, 0.5, 1), m, 0, 0.22, -0.55], [Wd.boxGeo(1.2, 0.6, 0.12, 1), m, 0, 0.75, -0.75], [Wd.boxGeo(1.2, 0.45, 0.5, 1), m, 0, 0.22, 0.55], [Wd.boxGeo(1.2, 0.6, 0.12, 1), m, 0, 0.75, 0.75], [Wd.boxGeo(1.1, 0.04, 0.6, 1), M.tile, 0, 0.74, 0], [Z.Geo.cylinder(0.05, 0.05, 0.72, 6), M.steel, 0, 0.36, 0]]); }
+    function barTop(L) { return grp([[Wd.boxGeo(L, 1.0, 0.65, 1), M.wood, 0, 0.5, 0], [Wd.boxGeo(L + 0.1, 0.06, 0.75, 1), M.wood, 0, 1.03, 0], [Wd.boxGeo(L, 0.04, 0.04, 1), M.steel, 0, 0.2, 0.36]]); }
+    function poolTable() { return grp([[Wd.boxGeo(2.2, 0.18, 1.2, 1), M.wood, 0, 0.72, 0], [Wd.boxGeo(2.0, 0.02, 1.0, 1), M.fabricB, 0, 0.82, 0], [Wd.boxGeo(1.6, 0.62, 0.7, 1), M.wood, 0, 0.31, 0]]); }
+    function barberChair() { return grp([[Z.Geo.cylinder(0.25, 0.3, 0.12, 12), M.steel, 0, 0.06, 0], [Z.Geo.cylinder(0.07, 0.07, 0.35, 8), M.steel, 0, 0.3, 0], [Wd.boxGeo(0.55, 0.14, 0.55, 1), M.rubber, 0, 0.52, 0], [Wd.boxGeo(0.55, 0.7, 0.12, 1), M.rubber, 0, 0.92, -0.24], [Wd.boxGeo(0.08, 0.2, 0.5, 1), M.steel, -0.3, 0.7, 0], [Wd.boxGeo(0.08, 0.2, 0.5, 1), M.steel, 0.3, 0.7, 0], [Wd.boxGeo(0.4, 0.04, 0.25, 1), M.steel, 0, 0.18, 0.38]]); }
+    function pressMachine() { return grp([[Wd.boxGeo(1.4, 1.1, 0.9, 1), M.iron, 0, 0.55, 0], [Z.Geo.cylinder(0.22, 0.22, 1.0, 14), M.steel, 0, 1.25, 0, 0, 0, Math.PI / 2], [Z.Geo.cylinder(0.4, 0.4, 0.06, 16), M.iron, 0.75, 0.9, 0, 0, 0, Math.PI / 2], [Wd.boxGeo(0.9, 0.04, 0.6, 1), M.paintW, -0.1, 1.12, 0.1]]); }
+    function podium() { return grp([[Wd.boxGeo(0.6, 1.1, 0.45, 1), M.wood, 0, 0.55, 0], [Wd.boxGeo(0.66, 0.05, 0.5, 1), M.wood, 0, 1.12, 0.03, -0.25]]); }
     function cabinet(w = 0.5, h = 1.3) { return grp([[Wd.boxGeo(w, h, 0.55, 1), r() < 0.5 ? M.steel : M.wood, 0, h / 2, 0], [Wd.boxGeo(w * 0.9, 0.02, 0.02, 1), M.iron, 0, h * 0.7, 0.28]]); }
   }
 })();
