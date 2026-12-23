@@ -564,6 +564,8 @@
         if (Z.Audio && Z.Audio.collapse) Z.Audio.collapse(pt);
       } else {
         for (const m of d.meshes) if (m && m.parent) { m.parent.remove(m); Z.disposeObj && Z.disposeObj(m); }
+        // round 11a: whatever stood on it (bottles on a table, cans on a shelf) falls
+        if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(d.x, d.z, Math.max(d.w || 1, d.d || 1) * 0.75 + 0.3, d.y, (d.y || 0) + (d.h || 3) + 0.5);
         if (d.kind.startsWith('wall') && !opts.cascade) spawnBreachFrame(d);
         spawnFractureBreach(d, hitDir, !!opts.cascade);
         if (d.kind.startsWith('wall') || d.kind === 'roof') {

@@ -217,6 +217,13 @@
   const WT = 0.26; // wall thickness
   const _bb = new Z.M.Box3();
 
+  // round 11a: which small loose things each kind of room holds, and what they can stand on
+  const SMALL_BY_ROOM = {
+    kitchen: ['bottle', 'can', 'can', 'jar', 'mug', 'mug'], living: ['book', 'book', 'mug', 'bottle', 'can'],
+    office: ['book', 'book', 'mug', 'box'], bedroom: ['book', 'mug', 'bottle'], bath: ['bottle', 'jar'],
+    storage: ['box', 'box', 'can', 'jar', 'bottle'], shop: ['can', 'can', 'bottle', 'jar', 'can', 'box'],
+  };
+  const SURFACE = { table: 1, counter: 1, desk: 1, nightstand: 1, shelf: 1, cabinet: 1, crate: 1 };
   function* building(c, bx, bz, theta, Wb, Db, floors, style, r, city) {
     const Wd = W(), M = Wd.M, S = STYLE[style], FH = S.FH;
     const g = new Z.S.Group();
@@ -805,6 +812,8 @@
           if (i === 0 && fp) { fp.tier = 1; lootOn(fp); }
         }
       }
+      // round 11a (world generator 3): small loose things on the surfaces and the floor
+      if (Wd.gen >= 3) scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over);
       if (r() < 0.5) lightAt(cx, cz, y + FH - 0.4, f);
       // debris and blood stains on the floor
       if (ruin && r() < 0.6) for (let t = 0; t < 6; t++) {
@@ -812,6 +821,48 @@
         if (room.props.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp))) continue;
         for (let i = 0; i < 5; i++) { const a = r() * 6.28, rr = r() * 0.35, sy = 0.05 + r() * 0.12, m = add(Wd.boxGeo(0.1 + r() * 0.25, sy, 0.1 + r() * 0.2, 1), r() < 0.7 ? M.concrete : inMats[0], px + Math.cos(a) * rr, y + sy / 2 - 0.01, pz + Math.sin(a) * rr, r() * 3); m.userData.debris = true; }
         fp.h = 0.15; fp.top = y + 0.15; fp.y = y; fp.tag = 'debris'; room.props.push(fp); break;
+      }
+    }
+    // Round 11a: what people left lying about, by room: bottles, cans, jars and mugs in kitchens, books and mugs on
+    // desks and tables, boxes in storerooms, stock on shop shelves. Each is a loose body (physics.js): it sleeps until
+    // something disturbs it. It draws from its own random stream, so the rest of the building comes out the same.
+    function scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over) {
+      const pool = SMALL_BY_ROOM[kind] || SMALL_BY_ROOM.living, PHS = Z.Physics && Z.Physics.SMALL;
+      if (!PHS) return;
+      const [wx0, wz0] = toW(x0, z0);
+      const sr = Z.rng(((wx0 * 92821) ^ (wz0 * 68917) ^ ((base + y) * 4241)) | 0);
+      const placed = [];
+      const put = (kindS, lx, lz, ly, down) => {
+        if (placed.some(p => Math.hypot(p[0] - lx, p[1] - lz) < 0.13 && Math.abs(p[2] - ly) < 0.3)) return false;
+        placed.push([lx, lz, ly]);
+        const [wx, wz] = toW(lx, lz);
+        c.dyn.push({ kind: kindS, x: wx, z: wz, y: base + ly, rot: theta + sr() * 6.28, down: !!down });
+        return true;
+      };
+      let n = 0;
+      for (const fp of room.props) {
+        if (!SURFACE[fp.tag] || fp.tipped || n > 10) continue;
+        // a shelf holds things on each of its boards; everything else on its top
+        const levels = fp.tag === 'shelf' ? [0.18, 0.68, 1.18, 1.68].filter(l => y + l < fp.top - 0.05) : [fp.top - y];
+        for (const lv of levels) {
+          const k = fp.tag === 'shelf' ? 2 + ((sr() * 3) | 0) : 1 + ((sr() * (fp.tag === 'crate' ? 1.5 : 3)) | 0);
+          for (let i = 0; i < k; i++) {
+            const it = pool[(sr() * pool.length) | 0], sz = PHS[it].r + 0.05;
+            if (it === 'box' && fp.tag !== 'crate' && fp.tag !== 'shelf') continue;
+            if (fp.x1 - fp.x0 < sz * 2 || fp.z1 - fp.z0 < sz * 2) continue;
+            const lx = fp.x0 + sz + sr() * (fp.x1 - fp.x0 - sz * 2), lz = fp.z0 + sz + sr() * (fp.z1 - fp.z0 - sz * 2);
+            if (put(it, lx, lz, y + lv + 0.01, it !== 'box' && sr() < (ruin ? 0.35 : 0.08))) n++;
+          }
+        }
+      }
+      // on the floor: more in a ruin, kept out of doorways and from under furniture
+      const nf = ruin ? 2 + ((sr() * 4) | 0) : (sr() < 0.4 ? 1 : 0);
+      for (let i = 0; i < nf; i++) {
+        const it = pool[(sr() * pool.length) | 0], sz = PHS[it].r + 0.05;
+        const lx = x0 + 0.3 + sr() * (x1 - x0 - 0.6), lz = z0 + 0.3 + sr() * (z1 - z0 - 0.6);
+        const fp = { x0: lx - sz, x1: lx + sz, z0: lz - sz, z1: lz + sz };
+        if (room.props.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp))) continue;
+        put(it, lx, lz, y + 0.01, it !== 'box' && sr() < 0.7);
       }
     }
     // ---------------------------------------------------------- furniture pieces (local, origin on the floor)

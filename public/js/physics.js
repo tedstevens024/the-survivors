@@ -22,20 +22,57 @@
     a.castShadow = true; g.add(a, b);
     return g;
   }
+  // Round 11a: small loose things inside buildings (bottles, cans, books, boxes, jars). They use the same body as
+  // barrels: they sleep until something disturbs them, then tip, fall off tables, roll and settle. Walking into them
+  // shoves them, bullets and blasts throw them, and the ones worth having can be picked up (hold F).
+  const SMALL = {
+    bottle: { h: 0.27, r: 0.04, mass: 0.45, mat: 'metal', items: [['water', 0.3]] },
+    can: { h: 0.12, r: 0.037, mass: 0.4, mat: 'metal', items: [['cans', 0.45], ['soda', 0.2]] },
+    book: { h: 0.23, r: 0.075, mass: 0.6, mat: 'wood', box: [0.16, 0.23, 0.04], items: [] },
+    box: { h: 0.32, r: 0.19, mass: 3, mat: 'wood', box: [0.38, 0.32, 0.3], items: [['nails', 0.2], ['scrap', 0.3]] },
+    jar: { h: 0.16, r: 0.05, mass: 0.5, mat: 'metal', items: [['jerky', 0.25]] },
+    mug: { h: 0.1, r: 0.045, mass: 0.3, mat: 'stone', items: [] },
+  };
+  PH.SMALL = SMALL;
+  const smallGeo = {};
+  function makeSmall(kind, rr) {
+    const W = Z.World, M = W.M, d = SMALL[kind];
+    if (!smallGeo[kind]) {
+      const geo = d.box ? Z.Geo.box(d.box[0], d.box[1], d.box[2]) : Z.Geo.cylinder(d.r, d.r, d.h, kind === 'can' ? 10 : 8);
+      geo.translate(0, d.h / 2, 0); geo.userData.shared = true; smallGeo[kind] = geo;
+      if (kind === 'bottle') { const n = Z.Geo.cylinder(0.014, 0.022, 0.07, 6); n.translate(0, d.h + 0.03, 0); n.userData.shared = true; smallGeo.neck = n; }
+    }
+    const mat = kind === 'bottle' || kind === 'jar' ? M.glass : kind === 'can' ? M.steel : kind === 'book' ? (rr() < 0.5 ? M.fabric : M.fabricB) : kind === 'box' ? M.crate : M.tile;
+    const g = new Z.S.Group();
+    const m = new Z.S.Mesh(smallGeo[kind], mat); m.castShadow = kind === 'box'; m.receiveShadow = true; g.add(m);
+    if (kind === 'bottle') g.add(new Z.S.Mesh(smallGeo.neck, mat));
+    g.userData.cullDist = kind === 'box' ? 40 : 22; // small things aren't drawn from far away
+    return g;
+  }
   PH.populateChunk = (c) => {
     const W = Z.World;
     c.bodies = [];
     for (const d of c.dyn) {
-      const gas = d.kind === 'gascan';
-      const mesh = gas ? makeGasCan() : W.makeBarrel(Z.rng((d.x * 73 + d.z * 31) | 0));
-      const y = W.groundAt(d.x, d.z);
+      const gas = d.kind === 'gascan', sm = SMALL[d.kind];
+      const rr = Z.rng((d.x * 73 + d.z * 31 + (d.y || 0) * 17) | 0);
+      const mesh = sm ? makeSmall(d.kind, rr) : gas ? makeGasCan() : W.makeBarrel(rr);
+      // a small thing on a table or shelf rests on that surface, not on the floor under it
+      const y = d.y != null ? W.groundAt(d.x, d.z, d.y + 0.05) : W.groundAt(d.x, d.z);
       const b = {
         kind: d.kind, mesh, pos: new Z.M.Vector3(d.x, y, d.z), vel: new Z.M.Vector3(), yaw: d.rot,
-        tilt: 0, tiltV: 0, tiltDir: 0, down: false, roll: 0, rollV: 0, h: gas ? 0.42 : 1.22, r: gas ? 0.2 : 0.4,
-        mass: gas ? 8 : 40, hp: gas ? 25 : 1e9, chunk: c, sleep: 0, gone: false,
+        tilt: 0, tiltV: 0, tiltDir: 0, down: false, roll: 0, rollV: 0, h: sm ? sm.h : gas ? 0.42 : 1.22, r: sm ? sm.r : gas ? 0.2 : 0.4,
+        mass: sm ? sm.mass : gas ? 8 : 40, hp: gas ? 25 : 1e9, chunk: c, sleep: sm ? 9 : 0, gone: false,
       };
-      b.col = W.addCol({ t: 'c', x: d.x, z: d.z, r: b.r, y0: y, y1: y + b.h, mat: 'metal', body: b }, c.cols);
+      if (sm) b.small = true; // (only on small things, so barrels and gas cans stay exactly as before)
+      if (sm) {
+        // what it holds, if anything, is decided once where it was placed
+        let x = rr(); b.item = null;
+        for (const [it, p] of sm.items) { if (x < p) { b.item = it; break; } x -= p; }
+        if (d.down) { b.down = true; b.tilt = Math.PI / 2; b.yaw = d.rot; }
+      }
+      b.col = W.addCol({ t: 'c', x: d.x, z: d.z, r: b.r, y0: y, y1: y + b.h, mat: sm ? sm.mat : 'metal', body: b }, c.cols);
       mesh.position.copy(b.pos); mesh.rotation.y = b.yaw;
+      if (b.down) { mesh.rotation.set(0, b.yaw, Math.PI / 2); mesh.position.y += b.r; }
       W.scene.add(mesh);
       c.bodies.push(b); PH.bodies.push(b);
     }
@@ -50,6 +87,7 @@
     if (b.gone) return;
     b.vel.addScaledVector(imp, 1 / b.mass);
     b.vel.y = Math.min(b.vel.y, 6);
+    if (b.small) { const hs = Math.hypot(b.vel.x, b.vel.z); if (hs > 7) { b.vel.x *= 7 / hs; b.vel.z *= 7 / hs; } } // a can flies, but not across the street
     const hgt = point ? clamp(point.y - b.pos.y, 0, b.h) : b.h * 0.6;
     if (!b.down) {
       // torque from the horizontal part applied above the base tips it over
@@ -76,7 +114,7 @@
       // the player shoves props by walking into them
       if (P) {
         const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz);
-        if (d < b.r + 0.45 && Math.abs(P.pos.y - b.pos.y) < 1.2 && d > 1e-3) { const s = Math.hypot(P.vel.x, P.vel.z); if (s > 0.5) PH.impulse(b, _v.set(dx / d * s * 6, 0, dz / d * s * 6), null); }
+        if (d < b.r + 0.45 && Math.abs(P.pos.y - b.pos.y) < (b.small ? 0.5 : 1.2) && d > 1e-3) { const s = Math.hypot(P.vel.x, P.vel.z), k = b.small ? b.mass * 1.6 : 6; if (s > 0.5) PH.impulse(b, _v.set(dx / d * s * k, b.small ? s * k * 0.15 : 0, dz / d * s * k), null); }
       }
       if (b.sleep > 1.5) continue;
       // gravity and ground contact
@@ -353,6 +391,29 @@
       if (t.fuse <= 0) { W.scene.remove(t.m); t.m.geometry.dispose(); PH.throwables.splice(i, 1); t.onBoom(t.pos); }
     }
   }
+
+  // wake every sleeping thing in a column (the table under it broke, a blast went off next to it)
+  PH.wakeNear = (x, z, r, y0 = -1e9, y1 = 1e9) => {
+    for (const b of PH.bodies) if (!b.gone && Math.abs(b.pos.x - x) < r && Math.abs(b.pos.z - z) < r && b.pos.y >= y0 - 0.1 && b.pos.y <= y1) { b.sleep = 0; b.vel.y = Math.max(b.vel.y, 0.05); }
+  };
+  // the nearest small thing worth taking, in front of you and within reach
+  PH.nearestPickup = (P) => {
+    let best = null, bd = 1.7;
+    const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), eye = P.pos.y + 1.5;
+    for (const b of PH.bodies) {
+      if (b.gone || !b.small || !b.item) continue;
+      const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz);
+      if (d > bd || b.pos.y > eye + 0.3 || b.pos.y < P.pos.y - 0.6) continue;
+      if (d > 0.4 && (dx * fx + dz * fz) / d < 0.35) continue;
+      best = b; bd = d;
+    }
+    return best;
+  };
+  PH.take = (b) => {
+    if (!b || b.gone) return null;
+    b.gone = true; Z.World.scene.remove(b.mesh); Z.disposeObj(b.mesh); Z.World.removeCol(b.col);
+    const it = b.item; b.item = null; return it;
+  };
 
   PH.update = (dt, P) => { updateBodies(dt, P); updateShots(dt); updateThrown(dt); Z.Litter && Z.Litter.update(dt, P); };
   PH.clear = () => { PH.shots.length = 0; for (const t of PH.throwables) { Z.World.scene.remove(t.m); t.m.geometry && t.m.geometry.dispose(); } PH.throwables.length = 0; };

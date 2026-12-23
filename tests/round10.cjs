@@ -12,7 +12,7 @@ const SPOTS = [[0, 0], [300, 120], [-400, 200], [600, -300], [-200, -500]];
 (async () => {
   const H = makeHarness({ seed: 1 }); await H.boot();
   const Z = H.Z, G = Z.Game, W = Z.World, DS = Z.Destruct;
-  ok(W.GEN === 2, `the world generator is version 2 (${W.GEN})`);
+  ok(W.GEN >= 2, `the world generator is version 2 or later (${W.GEN})`);
 
   const survey = (gen) => {
     G.newWorld(11, true, gen);
@@ -96,10 +96,10 @@ const SPOTS = [[0, 0], [300, 120], [-400, 200], [600, -300], [-200, -500]];
   // ---------------------------------------------------------------- saves remember their generator
   G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 4242 });
   for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60);
-  ok(W.gen === 2, 'a new run uses generator 2');
+  ok(W.gen === W.GEN, `a new run uses the newest generator (${W.gen})`);
   G.saveSurvival(0, true);
   const PR = Z.Prog, snap = PR.listSurvivalSaves()[0];
-  ok(!!snap && snap.gen === 2, `the save records generator 2 (${snap && snap.gen})`);
+  ok(!!snap && snap.gen === W.GEN, `the save records its generator (${snap && snap.gen})`);
   if (snap) {
     const old = JSON.parse(JSON.stringify(snap)); delete old.gen; // a save from before round 10
     PR.saveSurvivalSlot(0, old);

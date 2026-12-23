@@ -1258,6 +1258,10 @@
       const pi = Z.POIs.nearestInteract(P);
       if (pi) target = { poi: pi, text: pi.text, hold: pi.hold, key: 'poi:' + pi.kind + (pi.term ? pi.term.id : pi.vault.id) };
     }
+    if (!target && Z.Physics && Z.Physics.nearestPickup) { // round 11a: a can, a bottle, a box of nails lying about
+      const pb = Z.Physics.nearestPickup(P), it = pb && Z.Prog.ITEMS[pb.item];
+      if (it) target = { pickup: pb, text: `Hold F to take ${it.name}`, hold: 0.25, key: 'pk:' + pb.pos.x.toFixed(2) + ',' + pb.pos.z.toFixed(2) };
+    }
     if (!target && Z.Vehicles) {
       const vi = Z.Vehicles.nearestInteract(P);
       if (vi) target = { veh: vi, text: vi.text, hold: vi.hold, key: 'veh:' + vi.veh.id + vi.kind };
@@ -1329,6 +1333,11 @@
         else if (target.collectWater) {
           if (G.pack.place('dirtywater')) { Z.Audio && Z.Audio.pickup(); G.msg('Filled canteen with Murky River Water — boil at a Campfire [F]'); }
           else { Z.Audio && Z.Audio.deny(); G.msg('Backpack full'); }
+        }
+        else if (target.pickup) {
+          const id = target.pickup.item;
+          if (G.pack.place(id)) { Z.Physics.take(target.pickup); G.msg(`Took ${Z.Prog.ITEMS[id].name}`); Z.Audio && Z.Audio.pickup && Z.Audio.pickup(); }
+          else { G.msg('No room in your pack'); Z.Audio && Z.Audio.deny && Z.Audio.deny(); }
         }
         else if (target.poi) {
           if (target.poi.kind === 'terminal') Z.POIs.useTerminal(target.poi.term, G);
