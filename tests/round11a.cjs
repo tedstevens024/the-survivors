@@ -76,8 +76,10 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   if (near) {
     const before = near.pos.clone();
     PH.explode(near.pos.clone().add(new Z.M.Vector3(0.8, 0.1, 0)), 4, 0, {});
-    await H.frames(40, undefined, keep);
-    ok(near.gone || near.pos.distanceTo(before) > 0.5, `a blast throws them about (${near.gone ? 'gone' : near.pos.distanceTo(before).toFixed(2) + ' m'})`);
+    // how far it flew, counting the way there: a mug can hit the wall beside it and drop back near where it stood
+    let path = 0; const last = before.clone();
+    for (let i = 0; i < 40 && !near.gone; i++) { await H.frames(1, undefined, keep); path += near.pos.distanceTo(last); last.copy(near.pos); }
+    ok(near.gone || path > 0.8, `a blast throws them about (${near.kind}, ${near.gone ? 'gone' : path.toFixed(2) + ' m flown, ' + near.pos.distanceTo(before).toFixed(2) + ' m from where it stood'})`);
   }
 
   console.log('\npicking up:');
