@@ -400,7 +400,7 @@
     const G5 = Wd.gen >= 5, zone = G5 ? inf.zone : null;
     if (zone === 'bigcity') yield* alleys(c, inf, r);
     // round 11d (world generator 8): a small-town landmark on some blocks
-    const land = (Wd.gen >= 9 && Z.CityMid && Z.CityMid.plan(c, inf)) || (Wd.gen >= 8 && Z.SmallTown ? Z.SmallTown.plan(c, inf) : null); // round 11e: the medium city's strips
+    const land = (Wd.gen >= 10 && Z.CityBig && Z.CityBig.plan(c, inf)) || (Wd.gen >= 9 && Z.CityMid && Z.CityMid.plan(c, inf)) || (Wd.gen >= 8 && Z.SmallTown ? Z.SmallTown.plan(c, inf) : null); // round 11e: the medium city's strips
     if (land) c.landmark = { kind: land.kind, parts: [] };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       // lot spans 6.3 .. 19.7 from the centre lines on both axes
@@ -414,7 +414,10 @@
       if (lm && lm !== 'depot') {
         const faceX = inf.mainNS && !inf.mainEW ? true : !inf.mainEW && !inf.mainNS ? (Wd.hash(c.cx, c.cz, 77) & 1) === 1 : false;
         const theta = faceX ? (sx > 0 ? Math.PI / 2 : -Math.PI / 2) : (sz > 0 ? 0 : Math.PI);
-        if (Z.CityMid && Z.CityMid[lm]) {
+        if (Z.CityBig && Z.CityBig[lm]) {
+          // round 11f: downtown landmarks fill their lot, the front toward the street
+          c.landmark.parts.push(yield* Z.CityBig[lm](c, cxL, czL, theta, r));
+        } else if (Z.CityMid && Z.CityMid[lm]) {
           // round 11e: set back from the arterial by its own depth, its front toward it
           const fX = land.along === 'ns', th5 = fX ? (sx > 0 ? Math.PI / 2 : -Math.PI / 2) : (sz > 0 ? 0 : Math.PI), back = { strip: 12.8, motel: 12.8, storage: 12.7, gas: 9.9 }[lm];
           const px = fX ? ox + sx * back : cxL, pz = fX ? czL : oz + sz * back;
@@ -666,11 +669,16 @@
     grocery: [['aisles'], ['storage', 'office']], hardware: [['racks'], ['storage', 'office']], autoshop: [['garage'], ['office', 'storage']],
     library: [['stacks'], ['stacks', 'office']], vetclinic: [['reception', 'exam', 'exam'], ['office', 'storage']],
     school: [['classroom', 'classroom', 'office'], ['classroom', 'classroom', 'classroom']], recenter: [['gym'], ['meeting', 'office']],
+    // round 11f (world generator 10): downtown
+    brownstone: [['living', 'kitchen', 'bath'], ['bedroom', 'bedroom', 'bath']], projects: [['living', 'kitchen', 'bedroom', 'bath']], loft: [['living', 'kitchen', 'bedroom']],
+    bodega: [['shop'], ['storage', 'bedroom']], department: [['dept'], ['dept'], ['storage', 'office']], bank: [['bank'], ['office', 'meeting', 'records']],
+    pharmacy: [['aisles'], ['storage', 'office']], laundromat: [['laundry'], ['bedroom', 'bath']], pawn: [['pawn'], ['storage', 'office']],
+    fastfood: [['diner'], ['storage', 'office']], hospital: [['reception', 'ward', 'ward'], ['ward', 'ward', 'office']],
   };
   T.USES = Object.keys(ROOMS);
   // round 11d: uses with a shop front and one open ground-floor room, and the room that floor is
-  const SHOP8 = { store: 'shop', diner: 'diner', tavern: 'bar', barber: 'barber', printshop: 'press', sporting: 'shop', general: 'shop', grocery: 'aisles', hardware: 'racks' };
-  const HALL8 = new Set(['firehouse', 'courthouse', 'townhall', 'depot', 'autoshop', 'library', 'recenter']);
+  const SHOP8 = { store: 'shop', diner: 'diner', tavern: 'bar', barber: 'barber', printshop: 'press', sporting: 'shop', general: 'shop', grocery: 'aisles', hardware: 'racks', bodega: 'shop', department: 'dept', pharmacy: 'aisles', laundromat: 'laundry', pawn: 'pawn', fastfood: 'diner' };
+  const HALL8 = new Set(['firehouse', 'courthouse', 'townhall', 'depot', 'autoshop', 'library', 'recenter', 'bank']);
   let policeMat = null, fireMat = null;
   let lotCtx = null; // round 11b: the zone and street a lot's building is for, while it is made
   let campBuild = false; // set while a camp's building is made (camps.js clears its yard itself)
@@ -719,12 +727,13 @@
             : { house: 10, apartment: z === 'city' ? 1.2 : 0.4 };
         if (Wd.gen >= 8 && z === 'smalltown') tab = main ? { store: 2, general: 1.4, diner: 1.4, tavern: 1.2, barber: 0.9, printshop: 0.6, sporting: 0.9, office: 0.8, apartment: 0.8, police: 0.5, firehouse: 0.5, townhall: 0.5 } : { house: 6, victorian: style === 'clapboard' && floors > 1 ? 3 : 0, boarding: floors > 1 ? 1 : 0, apartment: 0.4 };
         if (Wd.gen >= 8 && z === 'city' && main) tab = { store: 4, diner: 1, barber: 0.6, sporting: 0.8, office: 2, apartment: 1, police: 0.6, firehouse: 0.6, courthouse: 0.3 };
+        if (Wd.gen >= 10 && z === 'bigcity') tab = { office: 3, apartment: 1.6, store: 0.8, bodega: 1, department: 0.5, bank: 0.7, pharmacy: 0.8, laundromat: 0.7, pawn: 0.6, fastfood: 0.9, hospital: Wb >= 10 ? 0.4 : 0, police: 0.5, firehouse: 0.4, brownstone: floors <= 4 ? 1.2 : 0, projects: floors >= 4 ? 0.7 : 0, loft: 0.8 };
         if (Wd.gen >= 9 && z === 'city') tab = main ? { store: 2, grocery: 1.2, hardware: 1, autoshop: 0.9, library: 0.5, vetclinic: 0.6, school: 0.4, recenter: 0.4, diner: 0.8, office: 1.4, police: 0.5, firehouse: 0.5 }
           : { house: 3, colonial: floors > 1 ? 2 : 0, ranch: floors === 1 ? 3 : 0.5, duplex: 1.5, garden: 1 };
         use = Wd.wpick(ur, tab); rec.front = lotCtx.front; rec.zone = z;
         if (Wd.gen >= 6 && lotCtx.use) use = lotCtx.use; // round 11c: a country building knows what it is
       }
-      if ((use === 'courthouse' || use === 'firehouse' || use === 'townhall' || use === 'autoshop' || use === 'recenter' || use === 'school') && Wb < 9) use = 'office';
+      if ((use === 'courthouse' || use === 'firehouse' || use === 'townhall' || use === 'autoshop' || use === 'recenter' || use === 'school' || use === 'bank') && Wb < 9) use = 'office';
       rec.use = use;
     }
     c.cover.push([rec.x0 - 0.3, rec.x1 + 0.3, rec.z0 - 0.3, rec.z1 + 0.3]);
@@ -993,6 +1002,38 @@
       for (let k = 0; k < floors; k++) add(Wd.boxGeo(0.04, 1.0, 0.7, 1), M.glass, tx + 0.98, FH * k + 1.6, tz);
       const [twx, twz] = toW(tx, tz); c.addCol({ t: 'c', x: twx, z: twz, r: 1.0, y0: base - 0.3, y1: base + th2, mat: 'wood' });
       add(Wd.boxGeo(Wb + 0.3, 0.12, 0.12, 1), M.paintW, 0, FH * floors - 0.1, -hd - 0.08); // a painted trim board under the eaves
+    }
+    if (Wd.gen >= 10 && (use === 'brownstone' || use === 'projects' || use === 'loft' || use === 'hospital' || use === 'bank')) {
+      // round 11f: the outsides of downtown buildings
+      const top = FH * floors;
+      if (use === 'brownstone') {
+        // a heavy cornice, stone lintels over the upper windows, iron railings either side of the front steps
+        add(Wd.boxGeo(Wb + 0.5, 0.35, 0.45, 1), M.concrete, 0, top - 0.2, -hd - 0.18);
+        for (let k = 1; k < floors; k++) add(Wd.boxGeo(Wb - 0.6, 0.1, 0.12, 1), M.concrete, 0, FH * k + 2.25, -hd - 0.07);
+        for (const sd of [-1, 1]) add(Wd.boxGeo(0.04, 0.9, 1.0, 1), M.iron, frontDoorX + sd * 0.8, 0.5, -hd - 0.6);
+      } else if (use === 'projects') {
+        // plain concrete bands at each floor and a rooftop water tank
+        for (let k = 1; k <= floors; k++) add(Wd.boxGeo(Wb + 0.12, 0.18, Db + 0.12, 1), M.concrete, 0, FH * k - 0.05, 0);
+        add(Z.Geo.cylinder(1.0, 1.0, 1.8, 12), M.wood, hw - 1.6, top + 1.25, hd - 1.6);
+        for (const a of [0, 1, 2, 3]) add(Wd.boxGeo(0.1, 0.4, 0.1, 1), M.iron, hw - 1.6 + (a & 1 ? 0.6 : -0.6), top + 0.2, hd - 1.6 + (a & 2 ? 0.6 : -0.6));
+      } else if (use === 'loft') {
+        // a steel fire escape down the front, landing at each upper floor
+        for (let k = 1; k < floors; k++) {
+          add(Wd.boxGeo(2.6, 0.05, 0.9, 1), M.iron, -hw + 2.2, FH * k + 0.05, -hd - 0.5);
+          add(Wd.boxGeo(2.6, 0.9, 0.03, 1), M.iron, -hw + 2.2, FH * k + 0.5, -hd - 0.94);
+          const st = add(Wd.boxGeo(0.6, 0.04, Math.hypot(FH, 2.2), 1), M.iron, -hw + 2.2, FH * k - FH / 2 + 0.05, -hd - 0.5); st.rotation.set(0, Math.PI / 2, Math.atan2(FH, 2.2) * (k & 1 ? 1 : -1));
+        }
+      } else if (use === 'hospital') {
+        // a canopy over the entrance on two posts, a red cross board above it
+        add(Wd.boxGeo(3.4, 0.18, 2.2, 1), M.concrete, frontDoorX, 2.75, -hd - 1.1);
+        for (const sd of [-1, 1]) { add(Wd.boxGeo(0.16, 2.7, 0.16, 1), M.steel, frontDoorX + sd * 1.5, 1.35, -hd - 2.0); const [px, pz] = toW(frontDoorX + sd * 1.5, -hd - 2.0); c.addCol({ t: 'c', x: px, z: pz, r: 0.12, y0: base - 0.2, y1: base + 2.7, mat: 'metal' }); }
+        add(Wd.boxGeo(1.3, 1.3, 0.08, 1), M.paintW, 0, top - 1.0, -hd - 0.06);
+        add(Wd.boxGeo(0.9, 0.28, 0.02, 1), M.cars[0], 0, top - 1.0, -hd - 0.11); add(Wd.boxGeo(0.28, 0.9, 0.02, 1), M.cars[0], 0, top - 1.0, -hd - 0.11);
+      } else {
+        // a bank: four columns across the front and a pediment band over them
+        for (let k = 0; k < 4; k++) { const px = -hw + 1.0 + k * (Wb - 2.0) / 3; if (Math.abs(px - frontDoorX) < 1.0) continue; add(Z.Geo.cylinder(0.26, 0.3, FH - 0.2, 12), M.paintW, px, (FH - 0.2) / 2, -hd - 0.45); const [qx, qz] = toW(px, -hd - 0.45); c.addCol({ t: 'c', x: qx, z: qz, r: 0.3, y0: base - 0.2, y1: base + FH, mat: 'stone' }); }
+        add(Wd.boxGeo(Wb + 0.2, 0.5, 0.9, 1), M.paintW, 0, FH - 0.05, -hd - 0.4);
+      }
     }
     const floorMats = [M.floor, M.tile, M.carpet, M.floor];
     for (let f = 0; f < floors; f++) {
@@ -1452,6 +1493,41 @@
         for (let k = 0; k < 3; k++) { add(Wd.boxGeo(0.6, 0.4 * (k + 1), Math.min(6, d - 3), 1), M.wood, x0 + 0.3 + k * 0.6, y + 0.2 * (k + 1), cz); colBox(x0 + k * 0.6, x0 + 0.6 + k * 0.6, cz - Math.min(3, d / 2 - 1.5), cz + Math.min(3, d / 2 - 1.5), y, y + 0.4 * (k + 1), 'wood'); }
         for (const lz of [cz, z0 + 1.2, z1 - 1.2]) add(Wd.boxGeo(Math.min(w - 3, 6), 0.012, 0.06, 1), M.paintW, cx + 0.8, y + 0.012, lz);
         const bl = place(cabinet(1.2, 0.9), x1 - 0.35, z0 + 1.0, -Math.PI / 2, 'crate'); if (bl) lootOn(bl);
+      } else if (kind === 'dept') {
+        // round 11f: a department store floor: clothes rails in rows, mannequins, a counter
+        for (let row = 0; row < 3; row++) for (let i = 0; i < 3; i++) {
+          const px = x0 + 1.4 + i * 2.2, pz = z0 + 2.0 + row * 2.0; if (px > x1 - 1.2 || pz > z1 - 1.0) continue;
+          const rail = grp([[Wd.boxGeo(1.4, 0.03, 0.03, 1), M.steel, 0, 1.45, 0], [Wd.boxGeo(0.03, 1.45, 0.4, 1), M.steel, -0.68, 0.72, 0], [Wd.boxGeo(0.03, 1.45, 0.4, 1), M.steel, 0.68, 0.72, 0], [Wd.boxGeo(1.3, 0.8, 0.35, 1), r() < 0.5 ? M.fabric : M.fabricB, 0, 0.95, 0]]);
+          const rl = place(rail, px, pz, 0, 'rack'); if (rl && row === 1 && i === 1) { rl.tier = 1; lootOn(rl, -0.5); }
+        }
+        for (let k = 0; k < 2; k++) place(grp([[Z.Geo.cylinder(0.12, 0.15, 0.6, 8), M.paintW, 0, 1.3, 0], [Z.Geo.sphere(0.12, 8, 6), M.paintW, 0, 1.75, 0], [Z.Geo.cylinder(0.03, 0.03, 1.0, 6), M.steel, 0, 0.5, 0], [Z.Geo.cylinder(0.2, 0.2, 0.03, 10), M.steel, 0, 0.02, 0]]), x1 - 0.6, z0 + 1.2 + k * 1.0, 0, 'plant');
+        const ct = place(counter(1.8), x1 - 0.6, z1 - 1.5, -Math.PI / 2, 'counter'); if (ct) lootOn(ct);
+      } else if (kind === 'laundry') {
+        // a laundromat: two rows of machines back to back, folding tables, chairs by the window
+        for (let i = 0; i < 6; i++) { const px = x0 + 0.5 + i * 0.75; if (px > x1 - 0.5) break; for (const pz of [cz - 0.4, cz + 0.4]) place(grp([[Wd.boxGeo(0.68, 0.9, 0.68, 1), FM().white, 0, 0.45, 0], [Z.Geo.cylinder(0.22, 0.22, 0.02, 14), M.glass, 0, 0.5, pz < cz ? -0.35 : 0.35, Math.PI / 2, 0, 0]]), px, pz, 0, 'fridge'); }
+        const tb = place(table(1.6, 0.7, 0.9), cx, z1 - 0.6, 0, 'table'); if (tb) lootOn(tb);
+        for (let i = 0; i < 3; i++) place(chair(), x0 + 0.6 + i * 0.6, z0 + 0.5, 0, 'chair');
+      } else if (kind === 'pawn') {
+        // a pawn shop: glass display cases in an L, guitars and tools on the wall racks, the counter
+        for (let i = 0; i < 3; i++) { const cs = place(grp([[Wd.boxGeo(1.4, 0.75, 0.55, 1), M.wood, 0, 0.375, 0], [Wd.boxGeo(1.4, 0.3, 0.55, 1), M.glass, 0, 0.9, 0]]), x0 + 1.0 + i * 1.5, cz + 0.6, 0, 'counter'); if (cs && i === 1) { cs.tier = 2; lootOn(cs); } }
+        for (let i = 0; i < 2; i++) { const sh = place(shelf(Math.min(2.4, d - 2.6)), x1 - 0.28, z0 + 1.6 + i * 2.6, -Math.PI / 2, 'shelf'); if (sh && i === 0) lootOn(sh, -0.75); }
+      } else if (kind === 'bank') {
+        // a bank hall: the teller counter behind glass across the room, desks, the vault door in the back wall
+        const tl = Math.min(w - 1.6, 5.0);
+        const tc = place(grp([[Wd.boxGeo(tl, 1.1, 0.6, 1), M.wood, 0, 0.55, 0], [Wd.boxGeo(tl, 0.9, 0.03, 1), M.glass, 0, 1.55, 0]]), cx, cz + 0.8, 0, 'counter'); if (tc) { tc.tier = 1; lootOn(tc); }
+        for (const sd of [-1, 1]) { const dk = place(desk(), cx + sd * Math.min(2.2, w / 2 - 1.0), z0 + 1.4, 0, 'desk'); if (dk) place(chair(), (dk.x0 + dk.x1) / 2, dk.z1 + 0.28, Math.PI, 'chair'); }
+        add(Z.Geo.cylinder(0.9, 0.9, 0.25, 20), M.steel, cx, y + 1.1, z1 - 0.15).rotation.x = Math.PI / 2;
+        add(Wd.boxGeo(0.12, 0.6, 0.12, 1), M.iron, cx + 0.5, y + 1.1, z1 - 0.32);
+        const [vx, vz] = toW(cx, z1 - 0.6); lootAt(cx, z1 - 0.7, y + 0.05, 2); void vx; void vz;
+      } else if (kind === 'ward') {
+        // a hospital ward: beds along both walls, curtains between them, drip stands
+        for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) {
+          const bz = z0 + 1.2 + i * 1.6; if (bz > z1 - 0.9) continue;
+          const bdx = sd < 0 ? x0 + 1.05 : x1 - 1.05;
+          const bd = place(grp([[Wd.boxGeo(0.95, 0.12, 2.0, 1), M.paintW, 0, 0.62, 0], [Wd.boxGeo(0.9, 0.12, 1.9, 1), M.fabricB, 0, 0.72, 0], [Wd.boxGeo(0.95, 0.6, 0.05, 1), M.steel, 0, 0.9, -0.98], [Wd.boxGeo(0.04, 0.6, 0.04, 1), M.steel, -0.44, 0.3, 0.9], [Wd.boxGeo(0.04, 0.6, 0.04, 1), M.steel, 0.44, 0.3, 0.9], [Wd.boxGeo(0.04, 0.6, 0.04, 1), M.steel, -0.44, 0.3, -0.9], [Wd.boxGeo(0.04, 0.6, 0.04, 1), M.steel, 0.44, 0.3, -0.9]]), bdx, bz, sd < 0 ? Math.PI / 2 : -Math.PI / 2, 'bed');
+          if (bd && i === 0) { bd.tier = 2; lootOn(bd); }
+        }
+        place(cabinet(0.9, 1.8), cx, z1 - 0.3, Math.PI, 'cabinet');
       } else {
         // storage: crates stacked against the walls, never floating or sunk
         for (let i = 0; i < 6; i++) {

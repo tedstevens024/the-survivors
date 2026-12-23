@@ -90,8 +90,10 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
     return true;
   };
   let field = null;
-  for (let r = 0; r < 90 && !field; r += 6) for (let a = 0; a < 6.28 && !field; a += 0.3) {
+  // newer worlds build more near the start, so look further out, loading the ground as the search reaches it
+  for (let r = 0; r < 260 && !field; r += 6) for (let a = 0; a < 6.28 && !field; a += 0.3) {
     const x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r;
+    if (r > 84 && !W.chunkAt(x, z)) W.stream(x, z, 99);
     if (clear(x, z)) field = { x, z };
   }
   ok(!!field, 'found an open field to test in');
