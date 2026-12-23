@@ -250,6 +250,18 @@
       NPCs.spawnUnit('survivors', -22, -16, { recruited: false, rescueTarget: true, name: 'Cpl. Vance' });
       return;
     }
+    // round 10b, phase 4: a faction camp's people live there (camps.js lays out where); the camp is their home
+    if (c.camp && c.campSpots && c.campSpots.length) {
+      const sp = c.campSpots;
+      for (let i = 0; i < c.camp.heads; i++) {
+        const s = sp[i % sp.length], j = i < sp.length ? 0 : 0.8;
+        const x = s.x + (Math.random() - 0.5) * j, z = s.z + (Math.random() - 0.5) * j;
+        if (W.riverInfo && W.riverInfo(x, z).inWater) continue;
+        const u = NPCs.spawnUnit(c.camp.faction, x, z, { chunkKey: c.key });
+        if (u) { u.camp = c.key; u.yaw = s.yaw || 0; if (s.guard) u.campRole = 'guard'; }
+      }
+      return;
+    }
     if (Z.Eco && !Z.Eco.canSpawn('humans')) return;
 
     // 2. Secretive HELIOS Militia guarding the restricted Bio-Lab (-1,-1) or Radio Tower (0,-3) (max 1-2!)

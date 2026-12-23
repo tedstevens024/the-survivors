@@ -12,7 +12,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
 (async () => {
   const H = makeHarness({ seed: 1 }); await H.boot();
   const Z = H.Z, G = Z.Game, W = Z.World, P = G.P, PH = Z.Physics, ZM = Z.Zombies;
-  ok(W.GEN === 3, `the world generator is version 3 (${W.GEN})`);
+  ok(W.GEN >= 3, `the world generator is version 3 or later (${W.GEN})`);
   G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 4242 });
   for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60);
   G.god = true; G.onMenu = () => {}; G.onBoonReady = () => {};

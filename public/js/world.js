@@ -69,6 +69,8 @@
       inf.roadEW = imod(cz - 2, th.ewSpace) === 0;
       inf.roadNS = imod(cx - 3, th.nsSpace) === 0;
     }
+    // round 10b, phase 4 (world generator 4): some blocks are held by a faction (camps.js); from the block's own hash
+    if (town && W.gen >= 4 && Z.Camps) inf.camp = Z.Camps.pick(cx, cz, hash(cx, cz, SEED ^ 0x6a3c1));
     const roads = inf.roadEW || inf.roadNS;
     if (!start && !town && !roads && !forcedPoi && (forcedSite || r() < th.site)) {
       const ox = (r() - 0.5) * 8, oz = (r() - 0.5) * 8;
@@ -1285,7 +1287,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 3; W.gen = W.GEN; // 3 (round 11a): loose things inside buildings
+  W.GEN = 4; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;

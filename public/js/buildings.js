@@ -88,6 +88,7 @@
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     return g;
   }
+  T.barrier = (r) => barrier(r);
   function barrier(r) {
     const M = W().M, g = new Z.S.Group();
     if (r() < 0.5) {
@@ -115,30 +116,50 @@
     const Wd = W(), r = c.r, ox = c.ox, oz = c.oz, th = Wd.theme;
     c.cover = c.cover || [];
     const city = inf.biome === 'city';
+    // round 10b, phase 4 (world generator 4): a faction camp takes one, two or all four lots, by its head count
+    const camp = Wd.gen >= 4 && inf.camp && Z.Camps ? inf.camp : null;
+    const campLots = camp ? Z.Camps.lotsFor(camp.heads) : 0;
+    const sr = camp ? Z.rng((Wd.hash(c.cx, c.cz, 0x6a3c1) ^ 0x2b7) | 0) : null;
+    if (camp) c.camp = { faction: camp.faction, heads: camp.heads, lots: campLots, x: ox, z: oz };
+    // the camp takes the first lots that are clear of the river
+    const nearRiver = (x, z) => Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + 12.5;
+    const campSet = new Set();
+    if (camp) for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (campSet.size < campLots && !nearRiver(ox + sx * 13, oz + sz * 13)) campSet.add(sx + ',' + sz);
+    if (camp && !campSet.size) c.camp = null;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       // lot spans 6.3 .. 19.7 from the centre lines on both axes
       const lx0 = 6.4, lx1 = 19.6;
       const roll = r();
       const cxL = ox + sx * (lx0 + lx1) / 2, czL = oz + sz * (lx0 + lx1) / 2;
-      if (Wd.riverInfo && Wd.riverInfo(cxL, czL).dist < Wd.riverInfo(cxL, czL).hw + 12.5) continue;
-      if (roll < (city ? 0.9 : 0.72)) {
+      const inCamp = campSet.has(sx + ',' + sz);
+      if (nearRiver(cxL, czL)) continue;
+      if (inCamp || roll < (city ? 0.9 : 0.72)) {
         // face the nearest road: either toward the NS street (-sx) or EW street (-sz)
         const faceX = r() < 0.5;
         const style = Wd.wpick(r, city ? { brick: th.styles.brick, concrete: th.styles.concrete * 1.5 + 1 } : th.styles);
         const maxW = lx1 - lx0 - 0.8;
-        const Wb = Math.min(maxW, (style === 'clapboard' ? 8.5 : 9.5) + r() * 3.5), Db = Math.min(maxW, 11 + r() * 2.2);
+        let Wb = Math.min(maxW, (style === 'clapboard' ? 8.5 : 9.5) + r() * 3.5), Db = Math.min(maxW, 11 + r() * 2.2);
         const floors = style === 'clapboard' ? 1 + (r() < 0.55 ? 1 : 0) : city ? 2 + ((r() * 3) | 0) : 1 + ((r() * 2) | 0);
+        // a camp's building is smaller and stands at the back of the lot, leaving a yard toward the street
+        if (inCamp) { Wb = Math.min(Wb, 7.4 + sr() * 1.2); Db = 6.2 + sr() * 0.8; } // one storey, so it needs no stairwell
         // theta so that local -z (front) points at the street
         let theta;
         if (faceX) theta = sx > 0 ? Math.PI / 2 : -Math.PI / 2; else theta = sz > 0 ? 0 : Math.PI;
         // push the building toward the street with a small setback
-        const along = 0.6;
+        const along = inCamp ? lx1 - lx0 - 0.9 - Db : 0.6;
         let bx = cxL, bz = czL;
         const depthHalf = Db / 2;
         if (faceX) bx = ox + sx * (lx0 + along + depthHalf); else bz = oz + sz * (lx0 + along + depthHalf);
-        const b = yield* building(c, bx, bz, theta, Wb, Db, floors, style, r, city);
+        campBuild = inCamp;
+        const b = yield* building(c, bx, bz, theta, Wb, Db, inCamp ? 1 : floors, style, r, city);
+        campBuild = false;
         c.buildings.push(b);
         c.avoid.push([bx, bz, Math.max(Wb, Db) * 0.72]);
+        if (inCamp) {
+          b.camp = camp.faction;
+          const lot = { x0: ox + Math.min(sx * lx0, sx * lx1), x1: ox + Math.max(sx * lx0, sx * lx1), z0: oz + Math.min(sz * lx0, sz * lx1), z1: oz + Math.max(sz * lx0, sz * lx1), fx: faceX ? -sx : 0, fz: faceX ? 0 : -sz };
+          yield* Z.Camps.yard(c, lot, b, camp, sr);
+        }
       } else {
         const kind = r();
         if (kind < 0.4) yield* parkingLot(c, cxL, czL, r);
@@ -245,6 +266,7 @@
   };
   T.USES = Object.keys(ROOMS);
   let policeMat = null, fireMat = null;
+  let campBuild = false; // set while a camp's building is made (camps.js clears its yard itself)
   // round 11a, step 3: a few plain materials for fittings (ceramic, black plastic, picture canvases)
   let fitMats = null;
   const FM = () => fitMats || (fitMats = {
@@ -753,6 +775,8 @@
     if (ruin === 2) for (let i = 0; i < 3; i++) {
       const s = 0.5 + r() * 0.8, rk = Wd.makeRock(r, s); rk.material = outMat === M.brick ? M.brick : M.concrete;
       const px = (r() - 0.5) * Wb, pz = r() < 0.5 ? -hd - 1.4 - r() : hd + 1.4 + r();
+      // (generator 3 on: never in front of the door, and none in a camp's swept yard)
+      if (G3 && (campBuild || (pz < 0 && Math.abs(px - (hw - WT - 1.4)) < 1.8) || (pz > 0 && backDoorG != null && Math.abs(px - backDoorG) < 1.6))) continue;
       rk.position.set(px, -0.1, pz); g.add(rk);
       const [wx, wz] = toW(px, pz); c.addCol({ t: 'c', x: wx, z: wz, r: rk.userData.col.r * 0.9, y0: base - 0.5, y1: base + rk.userData.col.h - 0.2, mat: 'stone' });
     }
