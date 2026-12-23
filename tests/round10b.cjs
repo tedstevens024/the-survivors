@@ -103,6 +103,46 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   ok(backed, `a badly hurt wolf backs off (${wr.goal})`);
   ok(Math.hypot(wr.pos.x - P.pos.x, wr.pos.z - P.pos.z) > 8, `away from you (${Math.hypot(wr.pos.x - P.pos.x, wr.pos.z - P.pos.z).toFixed(1)} m)`);
 
+  // ---------------------------------------------------------------- people (phase 2)
+  console.log('\npeople:');
+  const NP = Z.NPCs;
+  const pinZ = (list) => { for (const [z, x, zz] of list) { z.pos.x = x; z.pos.z = zz; z.hp = z.maxHp = 1e6; } };
+  const rid = (u) => { u.alive = false; u.hp = 0; };
+  clear(); put(O.x + 40, O.z + 40); await H.frames(2);
+  const zs = [ZM.spawn('walker', O.x - 15, O.z, {})];
+  const zl = zs.map(z => [z, z.pos.x, z.pos.z]);
+  const r1 = NP.spawnUnit('raiders', O.x, O.z, {});
+  let fought = false;
+  await H.frames(90, undefined, () => { P.dead = false; G.noise = 0; only(); pinZ(zl); r1.hp = r1.maxHp; if (r1.goal === 'fight') fought = true; });
+  ok(fought, `a healthy raider fights a zombie 15 m off (${r1.goal})`);
+  // hurt but still able: takes cover further back
+  r1.hp = r1.maxHp * 0.5; AI.know(r1, 'hurt', true, 8);
+  let covered = false;
+  await H.frames(90, undefined, () => { P.dead = false; G.noise = 0; only(); pinZ(zl); r1.hp = r1.maxHp * 0.5; AI.know(r1, 'hurt', true, 8); if (r1.goal === 'cover') covered = true; });
+  ok(covered, `hurt, it falls back to cover (${r1.goal})`);
+  ok(r1.crouchT > 0, 'crouched');
+  rid(r1); for (const z of zs) ZM.remove(z, ZM.list.indexOf(z));
+  await H.frames(2);
+  // badly hurt and outnumbered: breaks and runs
+  const zs2 = [0, 1, 2, 3].map(i => ZM.spawn('walker', O.x - 12, O.z - 3 + i * 2, {}));
+  const zl2 = zs2.map(z => [z, z.pos.x, z.pos.z]);
+  const r2 = NP.spawnUnit('raiders', O.x, O.z, {});
+  let ran = false, shotWhileRunning = false; const x0 = r2.pos.x;
+  await H.frames(150, undefined, () => {
+    P.dead = false; G.noise = 0; only(); pinZ(zl2); r2.hp = r2.maxHp * 0.12;
+    if (r2.goal === 'flee') { ran = true; if (r2.recoil > 0.95) shotWhileRunning = true; }
+  });
+  ok(ran, `badly hurt and outnumbered four to one, it runs (${r2.goal})`);
+  ok(r2.pos.x > x0 + 4, `away from them (${(r2.pos.x - x0).toFixed(1)} m)`);
+  ok(!shotWhileRunning, 'without stopping to shoot');
+  rid(r2);
+  const cp = NP.spawnUnit('survivors', O.x, O.z, { recruited: true }); cp.order = 'follow';
+  let cpFled = false;
+  await H.frames(120, undefined, () => { P.dead = false; G.noise = 0; only(); pinZ(zl2); cp.hp = cp.maxHp * 0.1; if (cp.goal === 'flee') cpFled = true; });
+  ok(!cpFled, `a companion never runs off and leaves you (${cp.goal})`);
+  rid(cp); for (const z of zs2) ZM.remove(z, ZM.list.indexOf(z));
+  ok(Object.keys(AI.learn.tables).some(k => k === 'raiders' || k === 'companion'), 'people learn from their fights too');
+
   // ---------------------------------------------------------------- learning and saving
   console.log('\nlearning:');
   const before = JSON.stringify(AI.serialize());

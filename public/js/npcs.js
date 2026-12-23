@@ -327,6 +327,8 @@
     }
     u.hp -= finalDmg;
     u.lastHitCause = cause;
+    // round 10b: remember being hit, and learn that what it was doing cost it
+    if (Z.AI) { Z.AI.know(u, 'hurt', true, 5); Z.AI.learn.credit(u, u.hp <= 0 ? -1 : -Math.min(0.6, finalDmg / Math.max(1, u.maxHp))); }
     u.crouchT = 1.6;
     u.strafe = -u.strafe;
     const wName = (G && G.weapon && G.weapon() && G.weapon().def && G.weapon().def.name) || '';
@@ -617,6 +619,29 @@
       }
       u.lastTargetKind = tgt ? tgt.kind : null;
 
+      // ---- round 10b: the shared brain picks what to do about it (ai/ai_profiles.js: raiders, survivors,
+      // militia, companion); the movement below carries the goal out ----
+      const AI = Z.AI, aprof = AI.profiles[u.recruited ? 'companion' : u.faction] || AI.profiles.survivors;
+      if (AI.due(u, dP, dt)) {
+        let friends = 0, foes = 0;
+        for (const zb of ZL) if (zb.alive && Math.abs(zb.pos.x - u.pos.x) < 25 && Math.hypot(zb.pos.x - u.pos.x, zb.pos.z - u.pos.z) < 25) foes++;
+        for (const o of NPCs.units) {
+          if (o === u || !o.alive || Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) > 25) continue;
+          if (o.faction === u.faction || (u.recruited && o.recruited)) friends++;
+          else if (eco ? eco.isHostile(u.faction, o.faction) : (u.faction === 'raiders' || o.faction === 'raiders')) foes++;
+        }
+        if (u.recruited && dP < 25) friends++;
+        if (tgt && tgt.kind === 'player') foes++;
+        AI.decide(u, aprof, {
+          hp: u.hp / Math.max(1, u.maxHp), targetD: tgt ? tgt.dist : undefined, hurt: AI.conf(u, 'hurt'),
+          outnumbered: clamp((foes - friends) / 4, 0, 1), homeD: Math.hypot(u.pos.x - u.homeX, u.pos.z - u.homeZ) || 0, friends, foes,
+        });
+        if (u.goal === 'flee' && tgt) { u.fleeX = tgt.x; u.fleeZ = tgt.z; }
+      }
+      const fleeing = !u.recruited && u.goal === 'flee';
+      const covering = u.goal === 'cover';
+      if (covering) u.crouchT = Math.max(u.crouchT, 0.3);
+
       let moveSpd = 0;
       const px = u.pos.x, pz = u.pos.z;
       if (u.recruited) {
@@ -633,13 +658,19 @@
           if (!tgt) u.yaw += angDiff(u.yaw, Math.atan2(gdx, gdz)) * Math.min(1, dt * 8);
         }
         u.aiState = tgt ? (tgt.isHorde ? 'RETARGET_HORDE' : 'ENGAGING') : u.order.toUpperCase();
+      } else if (fleeing) {
+        // broken: run from the fight, looking back over a shoulder now and then
+        u.aiState = 'FLEEING';
+        const fx = u.pos.x - (u.fleeX != null ? u.fleeX : P.pos.x), fz = u.pos.z - (u.fleeZ != null ? u.fleeZ : P.pos.z), fd = Math.hypot(fx, fz) || 1;
+        u.pos.x += (fx / fd) * 4.8 * dt; u.pos.z += (fz / fd) * 4.8 * dt;
+        moveSpd = 4.8; u.yaw += angDiff(u.yaw, Math.atan2(fx, fz)) * Math.min(1, dt * 8);
       } else if (tgt) {
         u.aiState = tgt.isHorde ? 'RETARGET_HORDE' : u.crouchT > 0 ? 'COVER_FLANK' : (hasFlanker ? 'FLANKING' : 'ENGAGING');
         const dx = tgt.x - u.pos.x, dz = tgt.z - u.pos.z;
         u.yaw += angDiff(u.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8.5);
         const dirX = tgt.dist > 0.1 ? dx / tgt.dist : 0, dirZ = tgt.dist > 0.1 ? dz / tgt.dist : 1;
         const isShotgun = prof && prof.weaponLoadout === 'shotgun';
-        const desiredDist = isShotgun ? 8.5 : (tgt.kind === 'zombie' || tgt.kind === 'wildlife') ? 13 : (hasSharp ? 27 : 19);
+        const desiredDist = (isShotgun ? 8.5 : (tgt.kind === 'zombie' || tgt.kind === 'wildlife') ? 13 : (hasSharp ? 27 : 19)) + (covering ? 9 : 0);
         const radial = clamp((tgt.dist - desiredDist) * 0.42, -2.8, 3.2);
         const spdMul = hasFlanker ? 1.28 : 1.0;
         const strafeMul = hasFlanker ? 3.5 : 2.5;
@@ -674,7 +705,7 @@
 
       // ---- WEAPON FIRE + NEMESIS TRAITS + GLOBAL HEAT/NOISE ATTRACTION ----
       const maxRange = hasSharp ? 56 : 42;
-      if (tgt && !swimming && u.fireCd <= 0 && tgt.dist < maxRange) {
+      if (tgt && !swimming && !fleeing && u.fireCd <= 0 && tgt.dist < maxRange) {
         const isBurst = u.faction === 'raiders' || u.faction === 'militia' || hasSuppress;
         const cdScale = hasSuppress ? 0.72 : 1.0;
         u.fireCd = ((isBurst && u.burstLeft > 0) ? 0.14 : (u.recruited ? u.fireRate : (1.05 + Math.random() * 0.85))) * cdScale;
@@ -684,6 +715,7 @@
         const blk = W.ray(eye, aim, tgt.dist - 0.6);
         if (!blk) {
           u.recoil = 1.0;
+          AI.learn.credit(u, 0.06); // a clear shot at the target: what it was doing is working
           Z.Audio && Z.Audio.gunshot && Z.Audio.gunshot({ snd: { f: u.faction === 'militia' ? 370 : u.faction === 'survivors' ? 340 : 300, tail: 0.22, punch: 0.85 } }, eye);
           if (Z.FX && Z.FX.tracer) Z.FX.tracer(eye, _v2.set(tgt.x, tgt.y, tgt.z));
           // Loud human gunfights ALWAYS emit Global Acoustic Heat -> pulls zombie hordes & infected wildlife!

@@ -53,4 +53,24 @@
   P.infected_wolf = predator('infected_wolf', { range: 28, heat: true, leash: 120 });
   P.infected_bear = predator('infected_bear', { range: 28, heat: true, leash: 120 });
   P.infected_raven = predator('infected_raven', { range: 28, heat: true, leash: 140 });
+
+  // ---------------------------------------------------------------- people (round 10b, phase 2)
+  // fight whatever pickTarget chose; when hurt and still in it, fall back to cover (crouched, further off); when
+  // badly hurt and outnumbered, break and run; otherwise patrol, and head home when far from it
+  //   outnumbered  0..1 how many more foes than friends are close by
+  const person = (id, o = {}) => ({
+    id, inertia: 0.12, hold: 1.0, learnW: 0.8,
+    goals: [
+      { id: 'patrol', w: 0.3, cons: [] },
+      { id: 'fight', w: 1, cons: [{ in: 'targetD', lo: 0, hi: o.range || 46, curve: { t: 'inv', k: 2 } }, { in: 'hp', curve: { t: 'logi', k: 12, m: o.nerve || 0.3 } }] },
+      { id: 'cover', w: 1.2, cons: [{ in: 'hurt', curve: lin }, { in: 'targetD', lo: 0, hi: o.range || 46, curve: { t: 'inv', k: 2 } }, { in: 'hp', curve: { t: 'bell', m: 0.45, w: 0.22 } }] },
+      ...(o.noFlee ? [] : [{ id: 'flee', w: 1.3, cons: [{ in: 'hp', curve: { t: 'logi', k: -14, m: o.breakAt || 0.25 } }, { in: 'outnumbered', curve: { t: 'logi', k: 8, m: 0.25 } }, { in: 'targetD', lo: 0, hi: 32, curve: inv }] }]),
+      { id: 'home', w: 0.6, cons: [{ in: 'homeD', lo: 30, hi: 80, curve: { t: 'pow', k: 2 } }] },
+    ],
+  });
+  P.raiders = person('raiders', { nerve: 0.25, breakAt: 0.28 });
+  P.survivors = person('survivors', { nerve: 0.35, breakAt: 0.32 });
+  P.militia = person('militia', { nerve: 0.15, breakAt: 0.15, range: 52 });
+  // companions stay with you: they never run off, they fight or take cover while following
+  P.companion = person('companion', { nerve: 0.2, noFlee: true, range: 40 });
 })();
