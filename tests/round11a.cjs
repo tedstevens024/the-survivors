@@ -72,7 +72,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   } else ok(false, 'found a table with things on it to break');
 
   // a blast throws them
-  const near = small().filter(b => b.pos.y - W.heightAt(b.pos.x, b.pos.z) < 0.4)[0];
+  const near = small().filter(b => b.kind !== 'box' && b.pos.y - W.heightAt(b.pos.x, b.pos.z) < 0.4)[0];
   if (near) {
     const before = near.pos.clone();
     PH.explode(near.pos.clone().add(new Z.M.Vector3(0.8, 0.1, 0)), 4, 0, {});

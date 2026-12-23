@@ -212,6 +212,7 @@
     shelf: ['Storage Shelf', 'metal', 72], chair: ['Wooden Chair', 'wood', 28], counter: ['Counter', 'wood', 78],
     fridge: ['Steel Fridge', 'metal', 95], desk: ['Office Desk', 'wood', 62], cabinet: ['Filing Cabinet', 'metal', 68],
     bed: ['Bed Frame', 'wood', 70], wardrobe: ['Wardrobe', 'wood', 74], nightstand: ['Nightstand', 'wood', 36],
+    stove: ['Stove', 'metal', 90], toilet: ['Toilet', 'stone', 45], basin: ['Wash Basin', 'stone', 40], armchair: ['Armchair', 'wood', 55], dresser: ['Dresser', 'wood', 60], freezer: ['Chest Freezer', 'metal', 95], plant: ['Potted Plant', 'stone', 20],
     locker: ['Steel Locker', 'metal', 80], bench: ['Wooden Bench', 'wood', 50], bunk: ['Bunk Bed', 'metal', 85], cage: ['Holding Cell', 'metal', 420],
     judge: ["Judge's Bench", 'wood', 140], reel: ['Hose Reel', 'metal', 60], rack: ['Equipment Rack', 'metal', 75],
     tub: ['Porcelain Tub', 'stone', 110], crate: ['Storage Crate', 'wood', 52],
@@ -244,6 +245,14 @@
   };
   T.USES = Object.keys(ROOMS);
   let policeMat = null, fireMat = null;
+  // round 11a, step 3: a few plain materials for fittings (ceramic, black plastic, picture canvases)
+  let fitMats = null;
+  const FM = () => fitMats || (fitMats = {
+    white: new THREE.MeshStandardMaterial({ color: lc(0xe6e3dc), roughness: 0.25 }),
+    black: new THREE.MeshStandardMaterial({ color: lc(0x141518), roughness: 0.4 }),
+    leaf: new THREE.MeshStandardMaterial({ color: lc(0x4a4a28), roughness: 0.9 }),
+    art: [0x6d4b3a, 0x34566b, 0x7a6a3c, 0x4f5f4a, 0x6a3a44].map(c => new THREE.MeshStandardMaterial({ color: lc(c), roughness: 0.85 })),
+  });
   function* building(c, bx, bz, theta, Wb, Db, floors, style, r, city) {
     const Wd = W(), M = Wd.M, S = STYLE[style], FH = S.FH;
     const g = new Z.S.Group();
@@ -908,7 +917,7 @@
         }
       }
       // round 11a (world generator 3): small loose things on the surfaces and the floor
-      if (Wd.gen >= 3) scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over);
+      if (Wd.gen >= 3) { decorate(room, kind, x0, x1, z0, z1, y, keep, over, place); scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over); }
       if (r() < 0.5) lightAt(cx, cz, y + FH - 0.4, f);
       // debris and blood stains on the floor
       if (ruin && r() < 0.6) for (let t = 0; t < 6; t++) {
@@ -921,6 +930,90 @@
     // Round 11a: what people left lying about, by room: bottles, cans, jars and mugs in kitchens, books and mugs on
     // desks and tables, boxes in storerooms, stock on shop shelves. Each is a loose body (physics.js): it sleeps until
     // something disturbs it. It draws from its own random stream, so the rest of the building comes out the same.
+    // Round 11a, step 3 (world generator 3): what makes a room look lived in, from its own random stream. Fittings by
+    // room (stove and wall cupboards, toilet and basin, armchair and lamp, dresser, freezer, monitors on desks), then
+    // skirting boards broken at the doorways, a ceiling light, pictures and curtains that keep clear of windows and doors,
+    // and in ruins, rubbish bags and loose paper.
+    function decorate(room, kind, x0, x1, z0, z1, y, keep, over, place) {
+      const fm = FM(), [wx0, wz0] = toW(x0, z0);
+      const dr = Z.rng(((wx0 * 31337) ^ (wz0 * 7919) ^ ((base + y) * 613)) | 0);
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, Hc = FH - 0.08;
+      const free = (fp) => !keep.clear.some(o => over(o, fp)) && !room.props.some(o => over(o, fp, 0.02));
+      const deco = (geo, mat, x, yy, z, ry = 0) => { const m = add(geo, mat, x, yy, z, ry); m.castShadow = false; return m; };
+      // fittings
+      if (kind === 'kitchen') {
+        place(stove(), x0 + 0.33, z1 - 1.2, Math.PI / 2, 'stove');
+        // wall cupboards above head height along the side wall, away from windows
+        for (let zz = z0 + 0.6; zz < z1 - 0.6; zz += 0.62) { const fp = { x0: x0, x1: x0 + 0.4, z0: zz - 0.3, z1: zz + 0.3 }; if (keep.wins.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp))) continue; deco(Wd.boxGeo(0.34, 0.6, 0.58, 1), M.wood, x0 + 0.18, y + 1.75, zz); }
+      } else if (kind === 'bath') {
+        place(toilet(), x1 - 0.36, z1 - 0.45, -Math.PI / 2, 'toilet');
+        const bs = place(basin(), cx, z1 - 0.28, Math.PI, 'basin');
+        if (bs) deco(Wd.boxGeo(0.5, 0.65, 0.02, 1), M.glass, (bs.x0 + bs.x1) / 2, y + 1.5, z1 - 0.02);
+      } else if (kind === 'living') {
+        place(armchair(), x1 - 0.55, z0 + 0.55, -Math.PI * 0.75, 'armchair');
+        if (dr() < 0.7) place(plant(), x0 + 0.3, z0 + 0.3, 0, 'plant');
+      } else if (kind === 'bedroom') {
+        place(dresser(), cx, z0 + 0.3, 0, 'dresser');
+        if (dr() < 0.6) place(plant(), x1 - 0.3, z0 + 0.3, 0, 'plant');
+      } else if (kind === 'office' || kind === 'reception' || kind === 'records') {
+        for (const fp of room.props) if (fp.tag === 'desk' || (kind === 'reception' && fp.tag === 'counter')) {
+          const mx = (fp.x0 + fp.x1) / 2 + (dr() - 0.5) * 0.3, mz = (fp.z0 + fp.z1) / 2;
+          deco(Wd.boxGeo(0.5, 0.32, 0.04, 1), fm.black, mx, fp.top + 0.26, mz, (dr() - 0.5) * 0.5);
+          deco(Wd.boxGeo(0.12, 0.1, 0.12, 1), fm.black, mx, fp.top + 0.05, mz);
+          deco(Wd.boxGeo(0.42, 0.015, 0.14, 1), fm.black, mx, fp.top + 0.01, mz + 0.18);
+        }
+        if (kind === 'office' && w > 2.6) { const fp = { x0: cx - 0.9, x1: cx + 0.9, z0: z1 - 0.4, z1: z1 }; if (!keep.wins.some(o => over(o, fp))) deco(Wd.boxGeo(1.6, 0.9, 0.02, 1), fm.white, cx, y + 1.45, z1 - 0.02); }
+      } else if (kind === 'shop') {
+        place(freezer(), x0 + 0.5, z1 - 0.5, 0, 'freezer');
+      }
+      // skirting boards: each wall in short pieces, joined into runs, skipped across doorways and openings
+      const skirt = (axis, k, a0, a1, inward) => {
+        let run = null;
+        const flush = () => { if (run && run[1] - run[0] > 0.15) { const L = run[1] - run[0], m = (run[0] + run[1]) / 2; if (axis === 'x') deco(Wd.boxGeo(L, 0.1, 0.02, 1), M.wood, m, y + 0.05, k + inward * 0.01); else deco(Wd.boxGeo(0.02, 0.1, L, 1), M.wood, k + inward * 0.01, y + 0.05, m); } run = null; };
+        for (let a = a0; a < a1 - 1e-3; a += 0.25) {
+          const b = Math.min(a1, a + 0.25);
+          const fp = axis === 'x' ? { x0: a, x1: b, z0: k - 0.05, z1: k + 0.05 } : { x0: k - 0.05, x1: k + 0.05, z0: a, z1: b };
+          if (keep.clear.some(o => over(o, fp))) { flush(); continue; }
+          if (run) run[1] = b; else run = [a, b];
+        }
+        flush();
+      };
+      if (kind !== 'shop' && kind !== 'bay' && kind !== 'courtroom') { skirt('x', z0, x0, x1, 1); skirt('x', z1, x0, x1, -1); skirt('z', x0, z0, z1, 1); skirt('z', x1, z0, z1, -1); }
+      // a ceiling light (some still glowing)
+      deco(Wd.boxGeo(0.55, 0.05, 0.55, 1), dr() < 0.5 ? M.lampGlass : M.lampOff, cx, y + Hc - 0.03, cz);
+      // pictures on walls with no window or door behind them
+      const nPic = kind === 'living' || kind === 'bedroom' || kind === 'reception' || kind === 'courtroom' ? 1 + ((dr() * 2) | 0) : dr() < 0.3 ? 1 : 0;
+      for (let i = 0; i < nPic; i++) {
+        const side = (dr() * 4) | 0;
+        let px, pz, ry;
+        if (side === 0) { px = x0 + 0.6 + dr() * Math.max(0.1, w - 1.2); pz = z0 + 0.02; ry = 0; }
+        else if (side === 1) { px = x0 + 0.6 + dr() * Math.max(0.1, w - 1.2); pz = z1 - 0.02; ry = Math.PI; }
+        else if (side === 2) { px = x0 + 0.02; pz = z0 + 0.6 + dr() * Math.max(0.1, d - 1.2); ry = Math.PI / 2; }
+        else { px = x1 - 0.02; pz = z0 + 0.6 + dr() * Math.max(0.1, d - 1.2); ry = -Math.PI / 2; }
+        px = Math.min(x1 - 0.5, Math.max(x0 + 0.5, px));
+        const fp = { x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45 };
+        if (keep.wins.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp)) || room.props.some(o => over(o, fp) && o.top > y + 1.1)) continue;
+        const pw = 0.45 + dr() * 0.4, ph = 0.35 + dr() * 0.3, tilt = ruin && dr() < 0.4 ? (dr() - 0.5) * 0.5 : 0;
+        const fr = deco(Wd.boxGeo(pw + 0.06, ph + 0.06, 0.03, 1), M.wood, px, y + 1.5, pz, ry); fr.rotation.z = tilt;
+        const cv = deco(Wd.boxGeo(pw, ph, 0.035, 1), fm.art[(dr() * fm.art.length) | 0], px, y + 1.5, pz, ry); cv.rotation.z = tilt;
+      }
+      // curtains either side of some windows
+      for (const wn of keep.wins) {
+        if (dr() < 0.45) continue;
+        const alongZ = (wn.z1 - wn.z0) > (wn.x1 - wn.x0), mat = dr() < 0.5 ? M.fabric : M.fabricB, hgt = ruin && dr() < 0.5 ? 1.1 : 1.9;
+        for (const e of [0, 1]) {
+          if (alongZ) { const zz = e ? wn.z1 + 0.05 : wn.z0 - 0.05, xx = Math.abs(wn.x0 - x0) < Math.abs(wn.x1 - x1) ? x0 + 0.07 : x1 - 0.07; if (zz < z0 + 0.1 || zz > z1 - 0.1) continue; deco(Wd.boxGeo(0.04, hgt, 0.32, 1), mat, xx, y + 2.35 - hgt / 2, zz); }
+          else { const xx = e ? wn.x1 + 0.05 : wn.x0 - 0.05, zz = Math.abs(wn.z0 - z0) < Math.abs(wn.z1 - z1) ? z0 + 0.07 : z1 - 0.07; if (xx < x0 + 0.1 || xx > x1 - 0.1) continue; deco(Wd.boxGeo(0.32, hgt, 0.04, 1), mat, xx, y + 2.35 - hgt / 2, zz); }
+        }
+      }
+      // rubbish bags and loose paper in ruins
+      if (ruin) for (let i = 0; i < 6; i++) {
+        const px = x0 + 0.3 + dr() * (w - 0.6), pz = z0 + 0.3 + dr() * (d - 0.6), fp = { x0: px - 0.3, x1: px + 0.3, z0: pz - 0.3, z1: pz + 0.3 };
+        if (!free(fp)) continue;
+        if (dr() < 0.35) deco(Z.Geo.sphere(0.24, 8, 6), fm.black, px, y + 0.16, pz).scale.set(1, 0.75, 0.9);
+        else for (let k = 0; k < 3; k++) deco(Wd.boxGeo(0.21, 0.004, 0.29, 1), fm.white, px + (dr() - 0.5) * 0.5, y + 0.004 + k * 0.001, pz + (dr() - 0.5) * 0.5, dr() * 6.28);
+      }
+    }
     function scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over) {
       const pool = SMALL_BY_ROOM[kind] || SMALL_BY_ROOM.living, PHS = Z.Physics && Z.Physics.SMALL;
       if (!PHS) return;
@@ -970,6 +1063,13 @@
     function counter(L = 2.0) { return grp([[Wd.boxGeo(L, 0.9, 0.6, 1), M.wood, 0, 0.45, 0], [Wd.boxGeo(L + 0.05, 0.05, 0.66, 1), M.tile, 0, 0.93, 0]]); }
     function fridge() { return grp([[Wd.boxGeo(0.72, 1.8, 0.72, 1), M.steel, 0, 0.9, 0], [Wd.boxGeo(0.03, 0.4, 0.03, 1), M.iron, 0.3, 1.2, 0.37]]); }
     function tvStand() { return grp([[Wd.boxGeo(1.2, 0.5, 0.45, 1), M.wood, 0, 0.25, 0], [Wd.boxGeo(0.9, 0.55, 0.08, 1), M.glass, 0, 0.8, 0]]); }
+    function stove() { const f = FM(); const parts = [[Wd.boxGeo(0.6, 0.88, 0.6, 1), f.white, 0, 0.44, 0], [Wd.boxGeo(0.6, 0.02, 0.6, 1), f.black, 0, 0.89, 0], [Wd.boxGeo(0.5, 0.35, 0.02, 1), f.black, 0, 0.45, 0.3]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Z.Geo.cylinder(0.09, 0.09, 0.02, 10), f.black, a * 0.14, 0.91, b * 0.14]); return grp(parts); }
+    function toilet() { const f = FM(); return grp([[Z.Geo.cylinder(0.2, 0.16, 0.4, 12), f.white, 0, 0.2, 0.08], [Wd.boxGeo(0.42, 0.38, 0.18, 1), f.white, 0, 0.6, -0.2], [Z.Geo.cylinder(0.21, 0.21, 0.03, 12), f.white, 0, 0.415, 0.08]]); }
+    function basin() { const f = FM(); return grp([[Z.Geo.cylinder(0.08, 0.1, 0.8, 10), f.white, 0, 0.4, 0], [Wd.boxGeo(0.55, 0.14, 0.42, 1), f.white, 0, 0.86, 0], [Wd.boxGeo(0.03, 0.12, 0.03, 1), M.steel, 0, 0.98, -0.15]]); }
+    function armchair() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(0.85, 0.42, 0.8, 1), m, 0, 0.21, 0], [Wd.boxGeo(0.85, 0.5, 0.18, 1), m, 0, 0.65, -0.31], [Wd.boxGeo(0.16, 0.25, 0.8, 1), m, -0.35, 0.52, 0], [Wd.boxGeo(0.16, 0.25, 0.8, 1), m, 0.35, 0.52, 0]]); }
+    function dresser() { return grp([[Wd.boxGeo(1.1, 0.85, 0.45, 1), M.wood, 0, 0.425, 0], [Wd.boxGeo(1.0, 0.01, 0.02, 1), M.iron, 0, 0.3, 0.23], [Wd.boxGeo(1.0, 0.01, 0.02, 1), M.iron, 0, 0.58, 0.23]]); }
+    function freezer() { const f = FM(); return grp([[Wd.boxGeo(1.3, 0.85, 0.7, 1), f.white, 0, 0.425, 0], [Wd.boxGeo(1.25, 0.03, 0.66, 1), M.glass, 0, 0.86, 0]]); }
+    function plant() { const f = FM(); return grp([[Z.Geo.cylinder(0.17, 0.13, 0.32, 10), M.concrete, 0, 0.16, 0], [Z.Geo.sphere(0.26, 8, 6), f.leaf, 0, 0.55, 0]]); }
     function locker() { return grp([[Wd.boxGeo(0.48, 1.85, 0.5, 1), M.steel, 0, 0.925, 0], [Wd.boxGeo(0.44, 0.012, 0.02, 1), M.iron, 0, 1.6, 0.26], [Wd.boxGeo(0.44, 0.012, 0.02, 1), M.iron, 0, 1.5, 0.26], [Wd.boxGeo(0.03, 0.2, 0.03, 1), M.iron, 0.16, 1.05, 0.26]]); }
     function bench(L) { return grp([[Wd.boxGeo(L, 0.06, 0.4, 1), M.wood, 0, 0.45, 0], [Wd.boxGeo(0.06, 0.42, 0.36, 1), M.wood, -L / 2 + 0.1, 0.21, 0], [Wd.boxGeo(0.06, 0.42, 0.36, 1), M.wood, L / 2 - 0.1, 0.21, 0], [Wd.boxGeo(L, 0.42, 0.05, 1), M.wood, 0, 0.72, -0.18]]); }
     function bunk() { const parts = [[Wd.boxGeo(0.95, 0.16, 2.0, 1), M.fabric, 0, 0.42, 0], [Wd.boxGeo(0.95, 0.16, 2.0, 1), M.fabricB, 0, 1.5, 0], [Wd.boxGeo(0.95, 0.04, 2.0, 1), M.steel, 0, 0.32, 0], [Wd.boxGeo(0.95, 0.04, 2.0, 1), M.steel, 0, 1.4, 0]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Wd.boxGeo(0.05, 1.85, 0.05, 1), M.steel, a * 0.45, 0.925, b * 0.97]); return grp(parts); }

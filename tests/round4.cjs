@@ -68,8 +68,9 @@ const fin = (...a) => a.every(Number.isFinite);
   const drift = Math.sqrt(rd.pts.reduce((s, q, i) => s + q.p.clone().sub(rd.pts[0].p).sub(pose0[i]).lengthSq(), 0) / rd.pts.length);
   ok(drift < 0.17, `the body keeps its shape for a moment after death (joints drift ${drift.toFixed(2)} m from the death pose; limp would be about 0.21 m)`);
   await H.frames(240, undefined, keep);
+  // lying with the knees bent can bring a foot within about half the height of the head; folded in half is about a quarter
   const minHF = Math.min(rd.pts[2].p.distanceTo(rd.pts[11].p), rd.pts[2].p.distanceTo(rd.pts[14].p));
-  ok(rd.pts.every(q => fin(q.p.x, q.p.y, q.p.z)) && minHF > h0 * 0.5, `it ends up lying, not folded in half (head to nearest foot ${minHF.toFixed(2)} m)`);
+  ok(rd.pts.every(q => fin(q.p.x, q.p.y, q.p.z)) && minHF > h0 * 0.4, `it ends up lying, not folded in half (head to nearest foot ${minHF.toFixed(2)} m)`);
   ok(rd.cons.some(c => c[3]) && rd.pose && rd.pose.length === rd.pts.length, 'limits and the pose at death are kept');
 
   console.log('\nfirst-person feel:');
