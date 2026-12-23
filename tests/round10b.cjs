@@ -16,7 +16,9 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60);
   G.god = true; G.inGrace = () => false; G.onMenu = () => {}; G.onBoonReady = () => {};
   const noZ = () => { for (let i = ZM.list.length - 1; i >= 0; i--) ZM.remove(ZM.list[i], i); };
-  const clear = () => { noZ(); for (const a of PO.wildlife) a.alive = false; AI.director.reset(); };
+  // people from the places near the test spot are kept out too (newer worlds build more there)
+  const noN = () => { if (Z.NPCs) for (const u of Z.NPCs.units) if (u.alive && !u.testKeep) { u.alive = false; u.hp = 0; } };
+  const clear = () => { noZ(); noN(); for (const a of PO.wildlife) a.alive = false; AI.director.reset(); };
   const dry = (x, z) => !(Z.Water && Z.Water.deeper(x, z, 0.02));
   // a dry, open spot to test in
   let O = null;
@@ -48,7 +50,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   clear(); put(O.x + 22, O.z + 40); await H.frames(2);
   const d1 = PO.spawnWildlife('deer', O.x, O.z), d2 = PO.spawnWildlife('deer', O.x + 14, O.z);
   const only = (...keepers) => { for (const a of PO.wildlife) if (!keepers.includes(a)) a.alive = false; }; // the world's own spawns stay out of it
-  await H.frames(70, undefined, () => { keep(); only(d1, d2); put(O.x + 22, O.z + 40); });
+  await H.frames(70, undefined, () => { keep(); noN(); only(d1, d2); put(O.x + 22, O.z + 40); });
   ok(d1.goal === 'graze' && d2.goal === 'graze', `with nothing around, deer graze (${d1.goal}, ${d2.goal})`);
   const zb = ZM.spawn('walker', O.x - 6, O.z, {}); zb.hp = zb.maxHp = 1e6; zb.speed = 0;
   let fled1 = false, fled2 = false, d2Danger = 0;
