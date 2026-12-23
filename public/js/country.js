@@ -11,6 +11,7 @@
   // ---------------------------------------------------------------- the plan, from the block's own hash
   // kinds by where the block is: a crossroads, beside one road, or off the road, in woods or open fields
   C.KINDS = ['farm', 'cabin', 'homestead', 'gas'];
+  C.KINDS7 = ['farm', 'cabin', 'homestead', 'gas', 'lookout', 'ranger', 'bunker', 'greenhouse', 'sawmill', 'substation', 'pier'];
   C.pick = (inf, hv, forest) => {
     if (hv % 100 >= 36) return null;
     const r = Z.rng((hv ^ 0x3c6ef372) | 0), wpick = W().wpick;
@@ -20,6 +21,15 @@
     if (both) kind = paved && r() < 0.65 ? 'gas' : 'homestead';
     else if (one) kind = wpick(r, forest ? { cabin: 2.5, homestead: 1, farm: 0.4 } : { farm: 3, homestead: 1.6, cabin: 0.4 });
     else kind = wpick(r, forest ? { cabin: 3, homestead: 1 } : { homestead: 2, farm: 0.8, cabin: 0.5 });
+    if (W().gen >= 7) {
+      // generator 7: a wider pool; a river block with no road gets a pier and boathouse most of the time
+      const CHk = W().CH, rx = W().riverCenterX(inf.cz * CHk), river = Math.abs(inf.cx * CHk - rx) < 14;
+      if (both) kind = paved && r() < 0.65 ? 'gas' : 'homestead';
+      else if (river && !one && r() < 0.7) kind = 'pier';
+      else if (one) kind = wpick(r, forest ? { cabin: 2.5, homestead: 1, farm: 0.4, ranger: 1.2, sawmill: 0.8 } : { farm: 3, homestead: 1.6, cabin: 0.4, substation: 0.6, sawmill: 0.3 });
+      else kind = wpick(r, forest ? { cabin: 3, homestead: 1, lookout: 1.2, bunker: 0.8 } : { homestead: 2, farm: 0.8, cabin: 0.5, lookout: 0.4, greenhouse: 0.6 });
+      if (kind === 'pier') return { kind, axis: 'ew', side: inf.cx * CHk >= rx ? 1 : -1, dz: (r() - 0.5) * 16, road: false, cross: false };
+    }
     const axis = inf.roadEW ? 'ew' : inf.roadNS ? 'ns' : (r() < 0.5 ? 'ew' : 'ns');
     return { kind, axis, side: r() < 0.5 ? -1 : 1, q: [r() < 0.5 ? -1 : 1, r() < 0.5 ? -1 : 1], road: !!(inf.roadEW || inf.roadNS), cross: both };
   };
@@ -44,7 +54,19 @@
     const done = (cull) => { g.traverse(o => { if (o.isMesh) o.castShadow = true; }); Wd.mergeGroupByMat(g); g.userData.cullRadius = cull; c.statics.add(g); };
     // a footing under the whole footprint, down into the lowest ground, so nothing floats on a slope
     const footing = (w, d, mat = Wd.M.concrete) => { const dep = base - lo + 0.25; if (dep > 0.12) box(w, dep, d, mat, 0, 0.04 - dep / 2, 0, 0.3); };
-    return { g, toW, base, lo, add, box, colBox, colCirc, cover, done, footing };
+    // a walkable floor, and a ramp from the ground up to a sill on the front (out = -1) or back (out = 1) face
+    const floorCol = (lx0, lx1, lz0, lz1, y) => { const [ax, az] = toW(lx0, lz0), [bx, bz] = toW(lx1, lz1); return c.addCol({ t: 'f', x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz), y: base + y, mat: 'wood' }); };
+    const ramp = (lx, width, faceZ, out, y = 0.03) => {
+      const [gx, gz] = toW(lx, faceZ + out * 1.4), drop = base + y - Wd.heightAt(gx, gz);
+      if (drop < 0.2) return;
+      const len = Math.max(1.0, drop / 0.3);
+      box(width, 0.12, len + 0.1, Wd.M.wood, lx, y - drop / 2, faceZ + out * len / 2).rotation.x = out * Math.atan2(drop, len);
+      const [ax, az] = toW(lx - width / 2, faceZ), [ex, ez] = toW(lx + width / 2, faceZ + out * len);
+      const axis = Math.abs(Math.cos(theta)) > 0.5 ? 'z' : 'x', [hx, hz] = toW(lx, faceZ), [kx, kz] = toW(lx, faceZ + out * len);
+      const dir = (axis === 'x' ? hx - kx : hz - kz) > 0 ? 1 : -1;
+      c.addCol({ t: 'r', x0: Math.min(ax, ex), x1: Math.max(ax, ex), z0: Math.min(az, ez), z1: Math.max(az, ez), axis, dir, ya: base + y - drop, yb: base + y });
+    };
+    return { g, toW, base, lo, add, box, colBox, colCirc, cover, done, footing, floorCol, ramp, theta };
   }
 
   // a gable roof over w x d, eaves at height h, ridge rise up, along local z
@@ -84,6 +106,7 @@
     // floor, stalls, bales, the loft
     const fl = new Z.S.Mesh(Z.Geo.plane(w - 0.3, d - 0.3), M.soil); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.03; f.g.add(fl);
     f.cover(-hw - 0.4, hw + 0.4, -hd - 0.6, hd + 0.4);
+    if (Wd.gen >= 7) { f.floorCol(-hw, hw, -hd, hd, 0.03); f.ramp(0, DW - 0.4, -hd, -1); f.ramp(0, 1.2, hd, 1); } // generator 7: the floor is walked on, with ramps at the doors
     for (let i = 0; i < 3; i++) {
       const sz = -hd + 3.0 + i * 2.6;
       f.box(2.6, 1.3, 0.1, M.wood, -hw + 1.4, 0.65, sz); f.colBox(-hw, -hw + 2.7, sz - 0.08, sz + 0.08, 0, 1.3, 'wood');
@@ -236,6 +259,242 @@
     f.done(7);
   }
 
+  // ---------------------------------------------------------------- round 11c, step 2 (world generator 7)
+  // A fire lookout: four braced legs, switchback stairs you can climb, and a glassed cab on top.
+  function* lookout(c, x, z, theta, r) {
+    const Wd = W(), M = Wd.M, H = 8.4, S = 2.0, f = frame(c, x, z, theta, 3.4, 3.4);
+    for (const lx of [-S, S]) for (const lz of [-S, S]) { f.box(0.22, H + 0.2, 0.22, M.pole, lx, H / 2, lz); f.colCirc(lx, lz, 0.16, -0.3, H, 'wood'); }
+    for (let k = 1; k < 4; k++) { const y = k * H / 4; for (const s of [-1, 1]) { f.box(2 * S, 0.1, 0.1, M.pole, 0, y, s * S); f.box(0.1, 0.1, 2 * S, M.pole, s * S, y, 0); } }
+    { const dep = f.base - f.lo + 0.3; for (const lx of [-S, S]) for (const lz of [-S, S]) f.box(0.5, dep, 0.5, M.concrete, lx, -dep / 2 + 0.05, lz); }
+    // stairs: four flights round the outside of the legs, each rising a quarter of the height, with landings
+    const rise = H / 4, run = 2 * S + 0.6, w = 1.0;
+    for (let i = 0; i < 4; i++) {
+      const y0 = i * rise, y1 = (i + 1) * rise;
+      // flight i runs along the side at local x = -S - 0.6 (i 0), z = S + 0.6 (1), x = S + 0.6 (2), z = -S - 0.6 (3)
+      const sx = [-(S + 0.6), 0, S + 0.6, 0][i], sz = [0, S + 0.6, 0, -(S + 0.6)][i];
+      const along = i % 2 === 0 ? 'z' : 'x', sign = [1, 1, -1, -1][i];
+      const ln = Math.hypot(run, rise), ang = Math.atan2(rise, run);
+      const st = f.box(along === 'z' ? w : ln, 0.1, along === 'z' ? ln : w, M.wood, sx, (y0 + y1) / 2, sz);
+      if (along === 'z') st.rotation.x = -sign * ang; else st.rotation.z = sign * ang;
+      for (let k = 0; k < 9; k++) { const t = (k + 0.5) / 9, ty = y0 + rise * t + 0.06, tp = (t - 0.5) * run * sign; f.box(along === 'z' ? w : 0.3, 0.05, along === 'z' ? 0.3 : w, M.wood, along === 'z' ? sx : tp, ty, along === 'z' ? tp : sz); }
+      const [ax, az] = f.toW(along === 'z' ? sx - w / 2 : -run / 2, along === 'z' ? -run / 2 : sz - w / 2), [bx, bz] = f.toW(along === 'z' ? sx + w / 2 : run / 2, along === 'z' ? run / 2 : sz + w / 2);
+      const [lx0, lz0] = f.toW(along === 'z' ? sx : -sign * run / 2, along === 'z' ? -sign * run / 2 : sz), [lx1, lz1] = f.toW(along === 'z' ? sx : sign * run / 2, along === 'z' ? sign * run / 2 : sz);
+      const axis = Math.abs(lx1 - lx0) > Math.abs(lz1 - lz0) ? 'x' : 'z', dir = (axis === 'x' ? lx1 - lx0 : lz1 - lz0) > 0 ? 1 : -1;
+      c.addCol({ t: 'r', x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz), axis, dir, ya: f.base + y0 + 0.08, yb: f.base + y1 + 0.08, mat: 'wood' });
+      // the corner landing at the top of the flight
+      const cx = [-(S + 0.6), S + 0.6, S + 0.6, -(S + 0.6)][i], cz = [S + 0.6, S + 0.6, -(S + 0.6), -(S + 0.6)][i];
+      if (i < 3) { f.box(w + 0.2, 0.1, w + 0.2, M.wood, cx, y1 + 0.03, cz); f.floorCol(cx - 0.6, cx + 0.6, cz - 0.6, cz + 0.6, y1 + 0.08); }
+      for (let k = 0; k <= 2; k++) f.box(along === 'z' ? 0.05 : 0.05, 1.0, 0.05, M.pole, along === 'z' ? sx + Math.sign(sx || 1) * 0.55 : (k - 1) * run / 2, y0 + rise * (k / 2) + 0.55, along === 'z' ? (k - 1) * run / 2 : sz + Math.sign(sz || 1) * 0.55);
+    }
+    // the cab: a floor round the top, rails, windows on every side, a door from the last landing
+    // the deck round the cab, open over the last flight so you come up through it
+    const E = S + 1.2;
+    f.box(2 * E, 0.16, E + S + 0.1, M.wood, 0, H + 0.08, (E - (S + 0.1)) / 2);
+    f.box(E - (S - 0.2), 0.16, 1.1, M.wood, -(E + S - 0.2) / 2, H + 0.08, -(S + 0.65));
+    f.floorCol(-E, E, -(S + 0.1), E, H + 0.16); f.floorCol(-E, -(S - 0.2), -E, -(S + 0.1), H + 0.16);
+    const cw = 2 * S + 0.2, chh = 2.3;
+    for (const s2 of [-1, 1]) {
+      f.box(cw, 1.0, 0.1, M.siding, 0, H + 0.66, s2 * cw / 2); f.box(0.1, 1.0, cw, M.siding, s2 * cw / 2, H + 0.66, 0);
+      f.box(cw, chh - 1.0, 0.03, M.glass, 0, H + 1.16 + (chh - 1.0) / 2, s2 * cw / 2); f.box(0.03, chh - 1.0, cw, M.glass, s2 * cw / 2, H + 1.16 + (chh - 1.0) / 2, 0);
+      f.colBox(-cw / 2, cw / 2, s2 * cw / 2 - 0.06, s2 * cw / 2 + 0.06, H + 0.16, H + chh, 'wood');
+    }
+    for (const s2 of [-1, 1]) f.colBox(s2 * cw / 2 - 0.06, s2 * cw / 2 + 0.06, -cw / 2 + (s2 < 0 ? 1.0 : 0), cw / 2, H + 0.16, H + chh, 'wood'); // a door gap on the -x side
+    const rf = f.add(Z.Geo.cone(cw * 0.85, 1.1, 4), M.roof, 0, H + chh + 0.7, 0); rf.rotation.y = Math.PI / 4;
+    for (const s2 of [-1, 1]) { f.box(2 * S + 2.4, 1.0, 0.05, M.pole, 0, H + 0.7, s2 * (S + 1.2)); f.box(0.05, 1.0, 2 * S + 2.4, M.pole, s2 * (S + 1.2), H + 0.7, 0); }
+    for (const s2 of [-1, 1]) { f.colBox(-S - 1.2, S + 1.2, s2 * (S + 1.2) - 0.04, s2 * (S + 1.2) + 0.04, H + 0.16, H + 1.2, 'wood'); f.colBox(s2 * (S + 1.2) - 0.04, s2 * (S + 1.2) + 0.04, -S - 1.2, S + 1.2, H + 0.16, H + 1.2, 'wood'); }
+    // the fire finder table and a map on it
+    f.box(0.8, 1.0, 0.8, M.wood, 0, H + 0.66, 0); f.colBox(-0.4, 0.4, -0.4, 0.4, H + 0.16, H + 1.16, 'wood');
+    f.box(0.9, 0.02, 0.9, M.paintW, 0, H + 1.17, 0);
+    const [lx, lz] = f.toW(0.6, 0.6); c.loot.push({ x: lx, z: lz, y: f.base + H + 0.2, tier: 2 });
+    c.avoid.push([x, z, 5]);
+    f.done(H + 3);
+    yield;
+    return { kind: 'lookout', x, z, theta, top: f.base + H + 0.16, foot: f.toW(-(S + 0.6), -run / 2 - 0.6) };
+  }
+
+  // a bunker dug into a mound: concrete room with a steel door frame, earth heaped over the back and sides
+  function* bunker(c, x, z, theta, r) {
+    const Wd = W(), M = Wd.M, w = 6.0, d = 7.5, h = 2.5, t = 0.35, f = frame(c, x, z, theta, w / 2 + 2, d / 2 + 2);
+    f.footing(w + 0.4, d + 0.4);
+    const hw = w / 2, hd = d / 2;
+    for (const s2 of [-1, 1]) { f.box(t, h, d, M.concrete, s2 * hw, h / 2, 0); f.colBox(s2 * hw - t / 2, s2 * hw + t / 2, -hd, hd, -0.2, h, 'stone'); }
+    f.box(w, h, t, M.concrete, 0, h / 2, hd); f.colBox(-hw, hw, hd - t / 2, hd + t / 2, -0.2, h, 'stone');
+    for (const s2 of [-1, 1]) { f.box(hw - 0.6, h, t, M.concrete, s2 * (0.6 + (hw - 0.6) / 2), h / 2, -hd); f.colBox(s2 * 0.6, s2 * hw, -hd - t / 2, -hd + t / 2, -0.2, h, 'stone'); }
+    f.box(1.2, h - 2.05, t, M.concrete, 0, 2.05 + (h - 2.05) / 2, -hd);
+    f.box(w + 0.7, 0.4, d + 0.7, M.concrete, 0, h + 0.2, 0);
+    // earth over the roof and banked against the back and sides, grass on it
+    const mound = f.add(Z.Geo.sphere(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.soil, 0, h - 0.3, 1.0); mound.scale.set(w * 0.75, 1.4, d * 0.72);
+    for (const s2 of [-1, 1]) { const bm = f.add(Z.Geo.cylinder(1.8, 1.8, d + 1.5, 10, 1, false, 0, Math.PI), M.soil, s2 * (hw + 0.2), 0, 0.6); bm.rotation.set(Math.PI / 2, 0, s2 * Math.PI / 2); }
+    const steel = f.box(1.3, 2.1, 0.08, M.steel, -0.9, 1.05, -hd - 0.35); steel.rotation.y = 0.9; // the blast door stands open
+    f.box(1.4, 0.12, 0.5, M.steel, 0, 2.1, -hd - 0.05);
+    f.cover(-hw - 1, hw + 1, -hd - 1, hd + 2);
+    f.box(w - 0.4, 0.04, d - 0.4, M.concrete, 0, 0.03, 0); f.floorCol(-hw, hw, -hd, hd, 0.06); f.ramp(0, 1.1, -hd, -1, 0.06);
+    // inside: bunks, shelves of tins, a table, a radio
+    for (const lz of [-0.8, 1.6]) { f.box(1.9, 0.1, 0.8, M.steel, -hw + 1.15, 0.5, lz); f.box(1.9, 0.1, 0.8, M.steel, -hw + 1.15, 1.45, lz); f.box(1.8, 0.12, 0.7, M.fabricB, -hw + 1.15, 0.6, lz); f.colBox(-hw, -hw + 2.1, lz - 0.42, lz + 0.42, 0, 1.6, 'metal'); }
+    f.box(0.5, 1.9, 2.4, M.steel, hw - 0.45, 0.95, 1.4); f.colBox(hw - 0.7, hw, 0.2, 2.6, 0, 1.9, 'metal');
+    for (let k = 0; k < 4; k++) f.box(0.42, 0.04, 2.3, M.iron, hw - 0.45, 0.35 + k * 0.45, 1.4);
+    f.box(1.2, 0.75, 0.8, M.wood, 1.1, 0.38, -1.8); f.colBox(0.5, 1.7, -2.2, -1.4, 0, 0.75, 'wood');
+    f.box(0.4, 0.22, 0.25, M.signal, 1.2, 0.86, -1.8);
+    const [ex, ez] = f.toW(0, 0.5); c.emitters.push({ x: ex, y: f.base + h - 0.3, z: ez, color: new Z.M.Color(0xfff0d0), i: 1.4, d: 7, flick: 0.3, dead: r() < 0.5 });
+    const [kx, kz] = f.toW(1.0, 2.6); c.loot.push({ x: kx, z: kz, y: null, tier: 2 });
+    c.avoid.push([x, z, Math.max(w, d) * 0.8]);
+    f.done(8);
+    const [dx, dz] = f.toW(0, -hd - 1.3), [ix, iz] = f.toW(0, -hd + 1.3);
+    yield;
+    return { kind: 'bunker', x, z, theta, base: f.base, hw, hd, doors: [{ x: dx, z: dz, inside: [ix, iz] }] };
+  }
+
+  // a glasshouse with raised beds, half its panes gone
+  function greenhouse(c, x, z, theta, r) {
+    const Wd = W(), M = Wd.M, w = 4.4, d = 8, h = 2.2, up = 1.1, f = frame(c, x, z, theta, w / 2, d / 2), hw = w / 2, hd = d / 2;
+    f.footing(w + 0.2, d + 0.2, M.brick);
+    for (let k = 0; k <= 4; k++) { const lz = -hd + k * d / 4; for (const s2 of [-1, 1]) f.box(0.06, h, 0.06, M.steel, s2 * hw, h / 2, lz); }
+    for (const s2 of [-1, 1]) {
+      for (let k = 0; k < 4; k++) if (r() < 0.6) f.box(0.02, h - 0.1, d / 4 - 0.1, M.glass, s2 * hw, h / 2, -hd + (k + 0.5) * d / 4);
+      f.colBox(s2 * hw - 0.05, s2 * hw + 0.05, -hd, hd, 0, h, 'metal');
+      const rf = f.box(Math.hypot(hw, up) + 0.1, 0.02, d, M.glass, s2 * hw / 2, h + up / 2, 0); rf.rotation.z = -s2 * Math.atan2(up, hw);
+    }
+    f.box(w, h, 0.02, M.glass, 0, h / 2, hd); f.colBox(-hw, hw, hd - 0.05, hd + 0.05, 0, h, 'metal');
+    for (const s2 of [-1, 1]) { f.box(hw - 0.55, h, 0.02, M.glass, s2 * (0.55 + (hw - 0.55) / 2), h / 2, -hd); f.colBox(s2 * 0.55, s2 * hw, -hd - 0.05, -hd + 0.05, 0, h, 'metal'); }
+    for (const s2 of [-1, 1]) {
+      f.box(1.1, 0.5, d - 1.6, M.wood, s2 * (hw - 0.75), 0.25, 0.4); f.colBox(s2 * (hw - 0.2), s2 * (hw - 1.3), -hd + 1.2, hd - 0.4, 0, 0.5, 'wood');
+      f.box(1.0, 0.06, d - 1.7, M.soil, s2 * (hw - 0.75), 0.5, 0.4);
+      for (let k = 0; k < 5; k++) { const sh = Wd.makeShrub(r, 0.35 + r() * 0.25); sh.position.set(s2 * (hw - 0.75), 0.52, -hd + 1.8 + k * 1.2); f.g.add(sh); }
+    }
+    f.cover(-hw, hw, -hd, hd);
+    c.avoid.push([x, z, 4.6]);
+    f.done(5);
+    return { kind: 'greenhouse', x, z };
+  }
+
+  // a smokehouse: a small brick hut with a chimney and hooks inside
+  function smokehouse(c, x, z, theta) {
+    const Wd = W(), M = Wd.M, w = 2.6, d = 2.6, h = 2.4, f = frame(c, x, z, theta, w / 2, d / 2), hw = w / 2, hd = d / 2;
+    f.footing(w, d);
+    for (const s2 of [-1, 1]) { f.box(0.25, h, d, M.brick, s2 * hw, h / 2, 0); f.colBox(s2 * hw - 0.13, s2 * hw + 0.13, -hd, hd, 0, h, 'stone'); }
+    f.box(w, h, 0.25, M.brick, 0, h / 2, hd); f.colBox(-hw, hw, hd - 0.13, hd + 0.13, 0, h, 'stone');
+    for (const s2 of [-1, 1]) { f.box(hw - 0.5, h, 0.25, M.brick, s2 * (0.5 + (hw - 0.5) / 2), h / 2, -hd); f.colBox(s2 * 0.5, s2 * hw, -hd - 0.13, -hd + 0.13, 0, h, 'stone'); }
+    f.box(1.0, h - 1.9, 0.25, M.brick, 0, 1.9 + (h - 1.9) / 2, -hd);
+    const rf = f.box(w + 0.5, 0.08, d + 0.5, M.roof, 0, h + 0.2, 0); rf.rotation.x = 0.2;
+    f.box(0.5, 1.4, 0.5, M.brick, hw - 0.5, h + 0.6, hd - 0.5);
+    for (let k = 0; k < 4; k++) f.box(0.02, 0.4, 0.02, M.iron, -0.6 + k * 0.4, h - 0.3, 0.3);
+    f.box(0.9, 0.06, 0.9, M.burnt, 0, 0.04, 0.2);
+    f.done(3);
+    c.avoid.push([x, z, 2]);
+    return { kind: 'smokehouse', x, z };
+  }
+
+  // a sawmill: an open shed over a saw bench, a log deck, and stacked lumber
+  function* sawmill(c, x, z, theta, r) {
+    const Wd = W(), M = Wd.M, w = 10, d = 6.5, hF = 4.6, hB = 4.0, f = frame(c, x, z, theta, w / 2 + 3, d / 2 + 2);
+    for (let i = 0; i <= 3; i++) for (const s2 of [-1, 1]) { const lx = -w / 2 + i * w / 3, lz = s2 * d / 2, hh = s2 < 0 ? hF : hB, dep = f.base - f.lo + 0.3; f.box(0.22, hh + dep, 0.22, M.pole, lx, (hh - dep) / 2, lz); f.colCirc(lx, lz, 0.16, -dep, hh, 'wood'); }
+    const rf = f.box(w + 0.8, 0.07, d + 0.9, M.roof, 0, (hF + hB) / 2 + 0.1, 0); rf.rotation.x = Math.atan2(hF - hB, d);
+    // the saw bench: a long carriage, the blade, a log on it half cut
+    f.box(7.5, 0.8, 1.0, M.wood, 0, 0.4, 0); f.colBox(-3.75, 3.75, -0.5, 0.5, 0, 0.85, 'wood');
+    f.add(Z.Geo.cylinder(0.7, 0.7, 0.03, 24), M.steel, 0.6, 1.0, -0.3, Math.PI / 2, 0, 0);
+    f.box(0.5, 1.2, 0.5, M.rust, 0.6, 0.6, -0.9); f.colBox(0.35, 0.85, -1.15, -0.65, 0, 1.2, 'metal');
+    f.add(Z.Geo.cylinder(0.32, 0.36, 4.5, 10), M.bark, -1.8, 1.15, 0, 0, 0, Math.PI / 2);
+    // log deck beside the shed, lumber stacks under it
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 5 - row; i++) {
+      const rr = 0.3 + r() * 0.06; f.add(Z.Geo.cylinder(rr, rr, 5.5, 10), M.bark, w / 2 + 1.8, 0.32 + row * 0.56, -1.6 + i * 0.66 + row * 0.33, Math.PI / 2, 0, 0).rotation.set(Math.PI / 2, 0, 0);
+    }
+    f.colBox(w / 2 + 1.4, w / 2 + 2.2, -1.9, 1.9, 0, 1.6, 'wood');
+    for (const lz of [-2.2, 2.0]) for (let k = 0; k < 6; k++) { const bd = f.box(3.6, 0.05, 0.16, M.wood, -2.5, 0.08 + k * 0.07, lz + (k % 2) * 0.18); bd.receiveShadow = true; }
+    for (const lz of [-2.2, 2.0]) f.colBox(-4.3, -0.7, lz - 0.2, lz + 0.4, 0, 0.5, 'wood');
+    f.cover(-w / 2, w / 2 + 3, -d / 2, d / 2);
+    f.done(9);
+    const [lx, lz] = f.toW(3.5, 1.8); c.loot.push({ x: lx, z: lz, y: null, tier: 1 });
+    c.avoid.push([x, z, 7.5]);
+    yield;
+    return { kind: 'sawmill', x, z };
+  }
+
+  // an electrical substation: a chain-link compound with a gate, transformers, a steel gantry, warning signs
+  function* substation(c, x, z, theta, r) {
+    const Wd = W(), M = Wd.M, w = 12, d = 9, fh = 2.4, f = frame(c, x, z, theta, w / 2, d / 2), hw = w / 2, hd = d / 2;
+    const gravel = f.box(w, 0.05, d, M.gravel, 0, 0.0, 0); gravel.receiveShadow = true;
+    f.cover(-hw, hw, -hd, hd);
+    // fence: posts every 2 m, mesh panels, barbed wire on top; a 3 m gate gap in front
+    const panel = (x0, z0, x1, z1) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+      const p = f.box(alongX ? L : 0.02, fh, alongX ? 0.02 : L, M.iron, mx, fh / 2, mz); p.material = M.iron;
+      for (let k = 0; k < 3; k++) f.box(alongX ? L : 0.02, 0.02, alongX ? 0.02 : L, M.steel, mx, fh + 0.12 + k * 0.12, mz);
+      f.colBox(Math.min(x0, x1) - 0.05, Math.max(x0, x1) + 0.05, Math.min(z0, z1) - 0.05, Math.max(z0, z1) + 0.05, 0, fh + 0.4, 'metal');
+    };
+    panel(-hw, hd, hw, hd); panel(-hw, -hd, -hw, hd); panel(hw, -hd, hw, hd); panel(-hw, -hd, -1.5, -hd); panel(1.5, -hd, hw, -hd);
+    for (let lx = -hw; lx <= hw + 0.01; lx += 2) for (const lz of [-hd, hd]) f.box(0.07, fh + 0.4, 0.07, M.steel, lx, (fh + 0.4) / 2, lz);
+    const gate = f.box(1.5, fh, 0.03, M.iron, 2.2, fh / 2, -hd - 0.6); gate.rotation.y = -0.6; // swung open
+    // transformers with cooling fins and bushings
+    for (const lx of [-3.2, 0.6]) {
+      f.box(2.0, 2.0, 1.6, M.dumpster, lx, 1.0 + 0.15, 1.5); f.colBox(lx - 1.1, lx + 1.1, 0.6, 2.4, 0, 2.2, 'metal');
+      for (let k = 0; k < 5; k++) f.box(0.04, 1.4, 0.5, M.steel, lx - 1.05, 1.1, 1.0 + k * 0.25);
+      for (let k = 0; k < 3; k++) f.add(Z.Geo.cylinder(0.08, 0.12, 0.7, 8), M.paintW, lx - 0.6 + k * 0.6, 2.55, 1.5);
+      f.box(2.2, 0.3, 1.8, M.concrete, lx, 0.15, 1.5);
+    }
+    // the gantry the lines come in on
+    for (const lx of [-4.8, 4.8]) { f.box(0.25, 7, 0.25, M.steel, lx, 3.5, -1.2); f.colCirc(lx, -1.2, 0.18, 0, 7, 'metal'); }
+    f.box(9.9, 0.3, 0.3, M.steel, 0, 6.8, -1.2);
+    for (const lx of [-3, 0, 3]) f.add(Z.Geo.cylinder(0.07, 0.1, 0.8, 8), M.paintW, lx, 6.3, -1.2);
+    f.box(0.6, 0.45, 0.02, M.paint, -2.5, 1.5, -hd - 0.03); // a warning sign on the fence
+    f.box(1.6, 1.6, 1.0, M.concrete, 4.3, 0.8, 2.8); f.colBox(3.5, 5.1, 2.3, 3.3, 0, 1.6, 'stone');
+    f.done(8);
+    c.avoid.push([x, z, 8]);
+    const [dx, dz] = f.toW(0, -hd - 1.2), [ix, iz] = f.toW(0, -hd + 1.2);
+    yield;
+    return { kind: 'substation', x, z, theta, base: f.base, doors: [{ x: dx, z: dz, inside: [ix, iz] }] };
+  }
+
+  // a ranger station's flagpole and notice board
+  function flagpole(c, x, z) {
+    const Wd = W(), M = Wd.M, f = frame(c, x, z, 0, 0.3, 0.3);
+    f.box(0.1, 7.5, 0.1, M.steel, 0, 3.75, 0); f.colCirc(0, 0, 0.1, 0, 7.5, 'metal');
+    const fl = f.box(1.4, 0.8, 0.01, M.fabricB, 0.72, 6.9, 0); fl.rotation.y = 0.3;
+    f.done(8);
+  }
+  function noticeBoard(c, x, z, theta) {
+    const Wd = W(), M = Wd.M, f = frame(c, x, z, theta, 1, 0.3);
+    for (const s2 of [-0.9, 0.9]) f.box(0.12, 2.0, 0.12, M.wood, s2, 1.0, 0);
+    f.box(2.0, 1.1, 0.08, M.wood, 0, 1.4, 0); f.box(1.8, 0.9, 0.02, M.paintW, 0, 1.4, -0.05);
+    const rf = f.box(2.4, 0.06, 0.6, M.roof, 0, 2.05, 0); rf.rotation.x = 0.25;
+    f.colBox(-1.0, 1.0, -0.1, 0.1, 0, 2.0, 'wood');
+    f.done(2.5);
+  }
+
+  // a pier out from the bank and a boathouse at its foot, half over the water, with a rowboat
+  function* waterside(c, r, plan) {
+    const Wd = W(), M = Wd.M, oz = c.oz + plan.dz, rv = Wd.riverInfo(Wd.riverCenterX(oz), oz), rx = rv.cx, s = plan.side;
+    const bankX = rx + s * (rv.hw + 1.6), deckY = rv.waterY + 0.55, len = rv.hw * 0.75 + 2.5, x0 = bankX + s * 1.0, x1 = bankX - s * (len - 1.0);
+    const g = new Z.S.Group();
+    const add = (geo, mat, x, y, z, rx2 = 0, ry = 0, rz = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x - c.ox, y, z - c.oz); m.rotation.set(rx2, ry, rz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+    const xm = (x0 + x1) / 2, L = Math.abs(x1 - x0);
+    add(Wd.boxGeo(L, 0.12, 1.8, 0.4), M.wood, xm, deckY, oz);
+    for (let k = 0; k <= Math.floor(L / 2); k++) for (const dz of [-0.85, 0.85]) { const px = Math.min(x0, x1) + k * 2, gy = Math.min(rv.waterY - 1.2, Wd.heightAt(px, oz + dz)); add(Z.Geo.cylinder(0.1, 0.12, deckY - gy + 0.2, 6), M.pole, px, (deckY + gy) / 2, oz + dz); }
+    c.addCol({ t: 'f', x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: oz - 0.9, z1: oz + 0.9, y: deckY + 0.06, mat: 'wood' });
+    // a ramp from the bank up to the deck
+    const gB = Wd.heightAt(x0 + s * 2.0, oz);
+    if (deckY > gB + 0.1) { const rlen = 2.0; add(Wd.boxGeo(rlen + 0.1, 0.1, 1.6, 0.4), M.wood, x0 + s * rlen / 2, (deckY + gB) / 2, oz, 0, 0, s * Math.atan2(deckY - gB, rlen)); c.addCol({ t: 'r', x0: Math.min(x0, x0 + s * rlen), x1: Math.max(x0, x0 + s * rlen), z0: oz - 0.8, z1: oz + 0.8, axis: 'x', dir: s > 0 ? -1 : 1, ya: gB, yb: deckY + 0.06, mat: 'wood' }); }
+    // the boathouse beside the pier: three walls, the water side open, a boat inside
+    const bz = oz + 3.2, bw = 4.4, bd = 6.5, bx = bankX - s * 1.4, by = deckY - 0.05, wh = 2.6;
+    for (const dz of [-bw / 2, bw / 2]) { add(Wd.boxGeo(bd, wh, 0.15, 0.33), M.barn, bx, by + wh / 2, bz + dz); c.addCol({ t: 'b', x0: bx - bd / 2, x1: bx + bd / 2, z0: bz + dz - 0.08, z1: bz + dz + 0.08, y0: by - 1, y1: by + wh, mat: 'wood' }); }
+    add(Wd.boxGeo(0.15, wh, bw, 0.33), M.barn, bx + s * bd / 2, by + wh / 2, bz);
+    c.addCol({ t: 'b', x0: bx + s * bd / 2 - 0.08, x1: bx + s * bd / 2 + 0.08, z0: bz - bw / 2, z1: bz + bw / 2, y0: by - 1, y1: by + wh, mat: 'wood' });
+    for (const dz of [-1, 1]) { add(Wd.boxGeo(bd + 0.6, 0.07, bw / 2 + 0.5, 0.5), M.roof, bx, by + wh + 0.55, bz + dz * (bw / 4 + 0.1), dz * 0.42, 0, 0); }
+    // a walkway along one side inside, and a rowboat on the water
+    add(Wd.boxGeo(bd, 0.1, 1.0, 0.4), M.wood, bx, deckY, bz - bw / 2 + 0.6);
+    c.addCol({ t: 'f', x0: bx - bd / 2, x1: bx + bd / 2, z0: bz - bw / 2 + 0.1, z1: bz - bw / 2 + 1.1, y: deckY + 0.06, mat: 'wood' });
+    const boat = new Z.S.Group();
+    const hull = new Z.S.Mesh(Z.Geo.sphere(1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.sidingB); hull.scale.set(1.9, 0.45, 0.7); boat.add(hull);
+    for (const k of [-0.5, 0.4]) { const seat = new Z.S.Mesh(Wd.boxGeo(0.2, 0.04, 1.2, 1), M.wood); seat.position.set(k, -0.1, 0); boat.add(seat); }
+    const oar = new Z.S.Mesh(Z.Geo.cylinder(0.025, 0.025, 2.2, 5), M.wood); oar.position.set(0.2, 0.05, 0.3); oar.rotation.set(0, 0.3, Math.PI / 2); boat.add(oar);
+    boat.position.set(bx - s * 0.6 - c.ox, rv.waterY + 0.12, bz + 0.6 - c.oz); boat.rotation.z = r() < 0.3 ? 0.25 : 0; boat.traverse(o => { if (o.isMesh) o.castShadow = true; }); c.statics.add(boat);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); Wd.mergeGroupByMat(g); g.userData.cullRadius = 14; c.statics.add(g);
+    c.cover.push([Math.min(bx - bd / 2, x0, x1) - 1, Math.max(bx + bd / 2, x0, x1) + 1, oz - 1, bz + bw / 2 + 1]);
+    c.avoid.push([xm, oz, L / 2 + 1], [bx, bz, 4.5]);
+    c.loot.push({ x: bx + s * 1.5, z: bz - bw / 2 + 0.6, y: deckY + 0.1, tier: 1 });
+    yield;
+    return { kind: 'pier', x: xm, z: oz, deckY, x0, x1, boathouse: { x: bx, z: bz } };
+  }
+
   // ---------------------------------------------------------------- the block builders
   // positions are in a road frame: along the road and across it (side +1 or -1), turned into world coordinates
   C.buildGen = function* (c, inf) {
@@ -270,6 +529,7 @@
       if (!nearRiver(sx, sz, 5)) { c.country.silos = [silo(c, sx, sz, r)]; part('silo'); }
       const [cx2, cz2] = P(-17, s * (8.6 + off));
       if (!nearRiver(cx2, cz2, 5)) { coop(c, cx2, cz2, faceTheta(s), r); part('coop'); }
+      if (Wd.gen >= 7) { const [gx, gz] = P(-17, s * (15 + off)); if (!nearRiver(gx, gz, 6) && r() < 0.6) { greenhouse(c, gx, gz, faceTheta(s), r); part('greenhouse'); } }
       yield;
       // the pole barn across the road (or behind the yard)
       const [px, pz] = P(5, -s * (11.5 - (plan.road ? 0 : 0)));
@@ -282,20 +542,48 @@
         const [wx, wz] = P(along + 5.2, ac - s * 0.5); if (!nearRiver(wx, wz, 2)) { woodpile(c, wx, wz, faceTheta(s) + Math.PI / 2, r); part('woodpile'); }
         const [hx2, hz2] = P(along - 6.0, ac + s * 3.5); if (!nearRiver(hx2, hz2, 2)) { outhouse(c, hx2, hz2, faceTheta(s)); part('outhouse'); }
         c.avoid.push([wx, wz, 1.6], [hx2, hz2, 1.4]);
+        if (Wd.gen >= 7 && r() < 0.35) { const [kx, kz] = P(along + 5.5, ac + s * 3.6); if (!nearRiver(kx, kz, 3)) { smokehouse(c, kx, kz, faceTheta(s)); part('smokehouse'); } }
         if (plan.road) drive(along, s * 3.6, s * (ac * s - 3.9), 2.4);
       }
     } else if (plan.kind === 'homestead') {
       // at a crossroads the homestead takes one corner, clear of both roads
       const along = plan.cross ? plan.q[0] * 12.6 : (r() - 0.5) * 8, ac = s * (12.5 + off * 0.5), [x, z] = P(along, ac);
       if (!nearRiver(x, z, 8)) {
-        yield* kit(x, z, faceTheta(s), 7.8 + r() * 1.0, 8.4 + r() * 1.2, 1 + (r() < 0.5 ? 1 : 0), 'clapboard', 'house', 2);
+        const hb = yield* kit(x, z, faceTheta(s), 7.8 + r() * 1.0, 8.4 + r() * 1.2, 1 + (r() < 0.5 ? 1 : 0), 'clapboard', 'house', 2);
         const [wx, wz] = plan.cross ? P(along - plan.q[0] * 2.5, ac + s * 6.3) : P(along - 8.5, ac + s * 2.0);
         if (!nearRiver(wx, wz, 3) && c.free(wx, wz, 1.2)) { well(c, wx, wz); c.avoid.push([wx, wz, 1.4]); part('well'); }
         const [vx, vz] = P(along + 8.5, ac - s * 1.5); if (!plan.cross && c.free(vx, vz, 3)) { c.addVehicle(vx, vz, faceTheta(s) + 0.4 + r() * 0.6, 'wreck'); c.avoid.push([vx, vz, 3]); part('wreck'); }
+        if (Wd.gen >= 7 && !plan.cross) { const [kx, kz] = P(along + hb.hw + 2.1, ac + s * (hb.hd - 1.3)); if (!nearRiver(kx, kz, 3)) { smokehouse(c, kx, kz, faceTheta(s)); part('smokehouse'); } }
         // the yard going back to the weeds, the old fence half down
         for (let k = 0; k < 40; k++) { const [gx, gz] = P(along + (r() - 0.5) * 18, ac + (r() - 0.5) * 12); c.weeds.push([gx, gz, 0.45 + r() * 0.45]); }
         if (plan.road && !plan.cross) { const [a0x, a0z] = P(along - 11, s * 6.2), [a1x, a1z] = P(along + 11, s * 6.2); railFence(c, a0x, a0z, a1x, a1z, [{ at: 11, half: 1.8 }, { at: 4 + r() * 6, half: 1.5 }], r); part('fence'); }
       }
+    } else if (plan.kind === 'lookout') {
+      const [x, z] = P((r() - 0.5) * 10, (r() - 0.5) * 10);
+      if (!nearRiver(x, z, 8)) { c.country.tower = yield* lookout(c, x, z, faceTheta(s), r); part('lookout'); }
+    } else if (plan.kind === 'bunker') {
+      const [x, z] = P((r() - 0.5) * 10, s * (6 + r() * 4));
+      if (!nearRiver(x, z, 8)) { const b = yield* bunker(c, x, z, faceTheta(s), r); c.buildings.push(Object.assign(b, { use: 'bunker' })); c.avoid.push([b.doors[0].x, b.doors[0].z, 2.4]); part('bunker'); }
+    } else if (plan.kind === 'greenhouse') {
+      const [x, z] = P((r() - 0.5) * 10, s * (8 + r() * 4));
+      if (!nearRiver(x, z, 6)) { greenhouse(c, x, z, faceTheta(s), r); part('greenhouse'); const [kx, kz] = P(0, s * 2); if (!nearRiver(kx, kz, 3) && c.free(kx, kz, 1.6)) { smokehouse(c, kx, kz, faceTheta(s)); part('smokehouse'); } }
+    } else if (plan.kind === 'ranger') {
+      const along = (r() - 0.5) * 6, ac = s * 13, [x, z] = P(along, ac);
+      if (!nearRiver(x, z, 9)) {
+        yield* kit(x, z, faceTheta(s), 9.0 + r() * 0.8, 7.6 + r() * 0.8, 1, 'clapboard', 'ranger', r() < 0.3 ? 1 : 0);
+        const [fx, fz] = P(along + 6.2, s * 7.4); flagpole(c, fx, fz); c.avoid.push([fx, fz, 0.8]); part('flagpole');
+        const [nx, nz] = P(along - 5.5, s * 7.2); noticeBoard(c, nx, nz, faceTheta(s)); c.avoid.push([nx, nz, 1.3]); part('notice');
+        drive(along + 2.0, s * 3.6, s * 8.6, 3);
+        const [vx, vz] = P(along + 8.5, s * 11); if (c.free(vx, vz, 3)) { c.addVehicle(vx, vz, faceTheta(s) + Math.PI / 2, 'broken'); c.avoid.push([vx, vz, 3]); }
+      }
+    } else if (plan.kind === 'sawmill') {
+      const [x, z] = P((r() - 0.5) * 6 - 2, s * 13);
+      if (!nearRiver(x, z, 10)) { yield* sawmill(c, x, z, faceTheta(s), r); part('sawmill'); if (plan.road) drive(0, s * 3.6, s * 9.5, 4); }
+    } else if (plan.kind === 'substation') {
+      const [x, z] = P((r() - 0.5) * 8, s * 11.5);
+      if (!nearRiver(x, z, 9)) { const b = yield* substation(c, x, z, faceTheta(s), r); c.country.compound = b; part('substation'); drive(ew ? x - ox : z - oz, s * 3.6, s * 7, 3); }
+    } else if (plan.kind === 'pier') {
+      c.country.pier = yield* waterside(c, r, plan); part('pier'); part('boathouse');
     } else if (plan.kind === 'gas') {
       const [qx, qz] = plan.q, cx = ox + qx * 12, cz = oz + qz * 9.2;
       if (!nearRiver(cx, cz, 12)) {

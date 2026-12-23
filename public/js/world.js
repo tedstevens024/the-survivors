@@ -1313,7 +1313,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 6; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country
+  W.GEN = 7; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;
@@ -1644,6 +1644,28 @@ void main(){
             const pier = new Z.S.Mesh(Z.Geo.cylinder(0.42, 0.52, 4.2, 10), W.M.concrete);
             pier.position.set(bx + px, deckY - 2.1, bz + pz); pier.castShadow = true; statics.add(pier);
           }
+        }
+        // round 11c, step 2 (world generator 7): out in the country, some bridges are covered: board walls with a
+        // gap for light, posts, and a gable roof; open at both ends
+        if (W.gen >= 7 && !urban && hash(cx, cz, SEED ^ 0xb41d) % 3 !== 0) {
+          const g = new Z.S.Group(), M = W.M, wh = 3.2, y0 = deckY + 1.0;
+          const addB = (geo, mat, x, y, z) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+          for (const sz of [-bWid * 0.5 + 0.12, bWid * 0.5 - 0.12]) {
+            addB(boxGeo(bLen, 0.9, 0.1, 0.33), M.barn, bx, y0 + 0.45, bz + sz);
+            addB(boxGeo(bLen, wh - 1.5, 0.1, 0.33), M.barn, bx, y0 + 1.5 + (wh - 1.5) / 2, bz + sz);
+            for (let px = -bLen / 2; px <= bLen / 2 + 0.01; px += bLen / Math.max(2, Math.round(bLen / 3))) addB(boxGeo(0.22, wh + 1.0, 0.22, 0.5), M.wood, bx + px, deckY + (wh + 1.0) / 2, bz + sz);
+            addCol({ t: 'b', x0: rX1 - bLen * 0.5, x1: rX1 + bLen * 0.5, z0: oz + sz - 0.1, z1: oz + sz + 0.1, y0: deckY, y1: deckY + wh + 1.0, mat: 'wood' });
+          }
+          const up = 1.6, half = bWid / 2 + 0.4, slope = Math.hypot(half, up), ang = Math.atan2(up, half);
+          for (const s2 of [-1, 1]) { const rf = addB(boxGeo(bLen + 0.8, 0.08, slope + 0.1, 0.5), M.roof, bx, deckY + wh + 1.0 + up / 2, bz + s2 * half / 2); rf.rotation.x = s2 * ang; }
+          for (const ex of [-bLen / 2, bLen / 2]) {
+            const tri = Z.Geo.path(); tri.moveTo(-bWid / 2, 0); tri.lineTo(bWid / 2, 0); tri.lineTo(0, up); tri.lineTo(-bWid / 2, 0);
+            const tg = Z.Geo.extrude(tri, { depth: 0.14, bevelEnabled: false }); tg.translate(0, 0, -0.07);
+            const m = addB(tg, M.barn, bx + ex, deckY + wh + 1.0, bz); m.rotation.y = Math.PI / 2;
+            addB(boxGeo(0.2, 0.3, bWid, 0.5), M.wood, bx + ex, deckY + wh + 0.85, bz);
+          }
+          mergeGroupByMat(g); g.userData.cullRadius = bLen / 2 + 4; statics.add(g);
+          c.coveredBridge = { x: rX1, z: oz, len: bLen, deckY };
         }
         // Walkable/drivable bridge deck + smooth approach ramps on both banks
         addCol({ t: 'f', x0: rX1 - bLen * 0.5, x1: rX1 + bLen * 0.5, z0: oz - bWid * 0.5, z1: oz + bWid * 0.5, y: deckY });

@@ -96,6 +96,14 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   }
   ok(!!field, 'found an open field to test in');
   hold = field || open; P.crouch = 0;
+  // this checks how a pack spreads round you, not how it finds a way through woods: trees, rocks and props near the
+  // spot are set aside while it runs (newer worlds grow thicker stands near the start)
+  const setAside = [];
+  for (const c of W.chunks.values()) for (const k of c.cols) {
+    if (k.off || k.t === 'f' || k.t === 'r') continue;
+    const x = k.x != null ? k.x : (k.x0 + k.x1) / 2, z = k.z != null ? k.z : (k.z0 + k.z1) / 2;
+    if (Math.abs(x - hold.x) < 30 && z > hold.z - 12 && z < hold.z + 30) { k.off = true; setAside.push(k); }
+  }
   await H.frames(30, undefined, keep);
   const fs = hold;
   await H.frames(4, undefined, keep);
@@ -116,6 +124,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   ok(ringed >= 3, `the pack is given places around you (${ringed} zombies)`);
   ok(maxArc > arc0 + 1.2, `they fan out around you (from ${(arc0 * 57.3).toFixed(0)}° to ${(maxArc * 57.3).toFixed(0)}° of the circle)`);
   for (const z of pack) ZM.remove(z, ZM.list.indexOf(z));
+  for (const k of setAside) k.off = false;
   await H.frames(2, undefined, keep);
 
   console.log('\nhurt arm:');

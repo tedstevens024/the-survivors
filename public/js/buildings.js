@@ -631,6 +631,7 @@
     firehouse: [['bay'], ['bunks', 'kitchen', 'lockers']],
     courthouse: [['courtroom'], ['office', 'records', 'office']],
     cabin: [['living', 'kitchen', 'bedroom']], // round 11c
+    ranger: [['reception', 'office', 'storage'], ['office', 'bunks']], // round 11c, step 2
   };
   T.USES = Object.keys(ROOMS);
   let policeMat = null, fireMat = null;
