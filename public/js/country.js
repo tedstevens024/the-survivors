@@ -25,7 +25,7 @@
       // generator 7: a wider pool; a river block with no road gets a pier and boathouse most of the time
       const CHk = W().CH, rx = W().riverCenterX(inf.cz * CHk), river = Math.abs(inf.cx * CHk - rx) < 14;
       if (both) kind = paved && r() < 0.65 ? 'gas' : 'homestead';
-      else if (river && !one && r() < 0.7) kind = 'pier';
+      else if (river && !one && Math.hypot(inf.cx, inf.cz) > 3.5 && r() < 0.7) kind = 'pier'; // the river by the start stays open
       else if (one) kind = wpick(r, forest ? { cabin: 2.5, homestead: 1, farm: 0.4, ranger: 1.2, sawmill: 0.8 } : { farm: 3, homestead: 1.6, cabin: 0.4, substation: 0.6, sawmill: 0.3 });
       else kind = wpick(r, forest ? { cabin: 3, homestead: 1, lookout: 1.2, bunker: 0.8 } : { homestead: 2, farm: 0.8, cabin: 0.5, lookout: 0.4, greenhouse: 0.6 });
       if (kind === 'pier') return { kind, axis: 'ew', side: inf.cx * CHk >= rx ? 1 : -1, dz: (r() - 0.5) * 16, road: false, cross: false };

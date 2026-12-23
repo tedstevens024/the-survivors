@@ -92,7 +92,8 @@ const fin = (...a) => a.every(Number.isFinite);
   await H.frames(300, undefined, hold);
   ok(P.breath < b0 - 0.12, `you hold your breath (${b0.toFixed(2)} to ${P.breath.toFixed(2)} in 5 s)`);
   P.breath = 0.01; G.god = false; const hp0 = P.hp;
-  await H.frames(60, undefined, hold);
+  // only the water may hurt you here: zombies from the houses near the start are kept away while you drown
+  await H.frames(60, undefined, (i) => { hold(i); for (const z of ZM.list.slice()) ZM.remove(z, ZM.list.indexOf(z)); });
   ok(P.breath === 0 && P.hp < hp0 - 5, `out of breath you drown (${hp0.toFixed(0)} to ${P.hp.toFixed(0)} hp)`);
   P.crouchWant = false; P.hp = P.maxHp; G.god = true;
   await H.frames(300, undefined, hold);
