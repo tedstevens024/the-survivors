@@ -476,6 +476,9 @@
       yield;
     }
   };
+  // round 11c: the building kit for the country's houses, cabins and stores (country.js)
+  T.building = (...a) => building(...a);
+  T.setLot = (ctx) => { lotCtx = ctx; };
   T.buildBlock = (c, inf) => { const g = T.buildBlockGen(c, inf); while (!g.next().done); };
 
   // Round 11b: a downtown block's back alley, round its outer edge: cracked concrete, dumpsters and pallets against
@@ -627,6 +630,7 @@
     police: [['reception', 'cells', 'lockers'], ['office', 'armory', 'office']],
     firehouse: [['bay'], ['bunks', 'kitchen', 'lockers']],
     courthouse: [['courtroom'], ['office', 'records', 'office']],
+    cabin: [['living', 'kitchen', 'bedroom']], // round 11c
   };
   T.USES = Object.keys(ROOMS);
   let policeMat = null, fireMat = null;
@@ -655,7 +659,8 @@
     const toL = (x, z) => { const dx = x - bx, dz = z - bz; return [dx * cth - dz * sth, dx * sth + dz * cth]; };
     const outMat = S.out === 'siding' ? (r() < 0.5 ? M.siding : M.sidingB) : M[S.out];
     const inMats = M.plaster;
-    const ruin = r() < 0.55 ? (r() < 0.4 ? 2 : 1) : 0;
+    let ruin = r() < 0.55 ? (r() < 0.4 ? 2 : 1) : 0;
+    if (Wd.gen >= 6 && lotCtx && lotCtx.ruin != null) ruin = lotCtx.ruin; // round 11c: the country chooses (an abandoned homestead is a ruin)
     const hw = Wb / 2, hd = Db / 2;
     let porch = false, backDoorG = null;
     const rec = { x0: 0, x1: 0, z0: 0, z1: 0, base, floors, FH, toW, toL, theta, style, stairs: [], doors: [], wallSpots: [], rooms: [], key: c.key, hw, hd, ruin };
@@ -675,6 +680,7 @@
           : main ? (z === 'smalltown' ? { store: 6, office: 1, apartment: 1, police: 0.5, firehouse: 0.5, courthouse: 0.4 } : { store: 5, office: 2, apartment: 1, police: 0.6, firehouse: 0.6, courthouse: 0.3 })
             : { house: 10, apartment: z === 'city' ? 1.2 : 0.4 };
         use = Wd.wpick(ur, tab); rec.front = lotCtx.front; rec.zone = z;
+        if (Wd.gen >= 6 && lotCtx.use) use = lotCtx.use; // round 11c: a country building knows what it is
       }
       if ((use === 'courthouse' || use === 'firehouse') && Wb < 9) use = 'office';
       rec.use = use;

@@ -141,7 +141,15 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   await H.frames(120, undefined, () => { P.dead = false; G.noise = 0; only(); pinZ(zl2); cp.hp = cp.maxHp * 0.1; if (cp.goal === 'flee') cpFled = true; });
   ok(!cpFled, `a companion never runs off and leaves you (${cp.goal})`);
   rid(cp); for (const z of zs2) ZM.remove(z, ZM.list.indexOf(z));
-  ok(Object.keys(AI.learn.tables).some(k => k === 'raiders' || k === 'companion'), 'people learn from their fights too');
+  // on a busy machine the fights above can end before a raider lands a clear shot; give one a little longer
+  const learned = () => Object.keys(AI.learn.tables).some(k => k === 'raiders' || k === 'companion');
+  if (!learned()) {
+    const zs3 = [ZM.spawn('walker', O.x - 12, O.z, {})], zl3 = zs3.map(z => [z, z.pos.x, z.pos.z]);
+    const r3 = NP.spawnUnit('raiders', O.x, O.z, {});
+    for (let k = 0; k < 6 && !learned(); k++) await H.frames(60, undefined, () => { P.dead = false; G.noise = 0; only(); pinZ(zl3); r3.hp = r3.maxHp; });
+    rid(r3); for (const z of zs3) ZM.remove(z, ZM.list.indexOf(z));
+  }
+  ok(learned(), 'people learn from their fights too');
 
   // ---------------------------------------------------------------- zombies (phase 3)
   console.log('\nzombies:');

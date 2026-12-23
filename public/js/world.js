@@ -101,6 +101,8 @@
         inf.site = { x, z, type, theta: rotK * Math.PI / 2, base: rawH(x, z) };
       }
     }
+    // round 11c (world generator 6): open country may hold a farmstead, a cabin, an abandoned homestead or a gas station
+    if (W.gen >= 6 && !town && !start && !forcedSite && !forcedPoi && !inf.site && Z.Country) inf.country = Z.Country.pick(inf, hash(cx, cz, SEED ^ 0x11c6), inf.biome === 'forest');
     if (infoCache.size > 6000) infoCache.clear();
     infoCache.set(k, inf);
     return inf;
@@ -319,7 +321,7 @@
     M.burnt = std({ color: lc(0x141210), roughness: 1 });
     // round 11b: white road paint, gravel and dirt, standing water, rusted steel, utility pole wood
     M.paintW = std({ color: lc(0xc9c6bc), roughness: 0.78 });
-    M.gravel = std({ map: T.sidewalk, normalMap: T.sidewalkN, normalScale: new Z.M.Vector2(1.6, 1.6), color: lc(0x8c8270), roughness: 1, _pom: 0.03 });
+    M.gravel = std({ map: T.asphalt, normalMap: T.asphaltN, normalScale: new Z.M.Vector2(1.8, 1.8), color: lc(0xb8a88e), roughness: 1, _pom: 0.03 });
     M.crack = std({ color: lc(0x16130f), roughness: 1 });
     M.puddle = std({ color: lc(0x090b09), roughness: 0.16, metalness: 0.0, envMapIntensity: 0.42 });
     M.rust = std({ color: lc(0x5a3220), roughness: 0.82, metalness: 0.35 });
@@ -1311,7 +1313,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 5; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads
+  W.GEN = 6; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;
@@ -1587,6 +1589,7 @@ void main(){
     if (inf.roadEW || inf.roadNS) Z.Town.roads(c, inf, urban);
     yield;
     if (urban) yield* Z.Town.buildBlockGen(c, inf);
+    else if (W.gen >= 6 && inf.country && Z.Country) yield* Z.Country.buildGen(c, inf);
     yield;
     // Animated Reflective River Strip + Walkable/Drivable Road Bridges wherever this chunk intersects the river!
     const rX0 = W.riverCenterX(oz - CH * 0.5), rX1 = W.riverCenterX(oz), rX2 = W.riverCenterX(oz + CH * 0.5);
