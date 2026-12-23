@@ -474,6 +474,7 @@
     if (!zb.alive) return;
     if (R && R.power.reaper > 0 && kind !== 'fire') dmg = zb.hp + 1;
     zb.hp -= dmg; zb.flash = 1;
+    Z.AI && Z.AI.learn.credit(zb, zb.hp <= 0 ? -1 : -Math.min(0.6, dmg / Math.max(1, zb.maxHp || 100))); // round 10b: its tactic cost it
     if (dir) { zb.hitDir.copy(dir); zb.stagger = Math.min(1, zb.stagger + dmg / (zb.base && zb.base.heavy ? 260 : 90)); }
     if ((kind === 'melee' || kind === 'blast') && Z.Zombies.hitReact) Z.Zombies.hitReact(zb, 'torso', null, dir || _v3.subVectors(zb.pos, P.pos).normalize(), Math.min(1.6, dmg / 50));
     if (zb.hp > 0 && (kind === 'blast' || (kind === 'melee' && dmg > 120)) && Z.Zombies.knockdown) {

@@ -351,10 +351,17 @@
       else if (dist >= 7.0 && dist < 23 && (zb.hurlCd || 0) <= 0) scores.hurl = 0.88;
     }
 
+    // round 10b, phase 3: the shared brain's learning. Each kind of zombie keeps a table of which tactic paid off
+    // in which situation (rewarded when it hurts you, punished when it is hurt or killed), saved with the run.
+    const AI = Z.AI, arch = 'zombie_' + zb.type;
+    const sit = AI ? AI.situation({ hp: zb.hp / Math.max(1, zb.maxHp), targetD: dist, friends: alliesNear, foes: 1 }) : '';
+    if (AI) for (const k in scores) if (scores[k] > 0) scores[k] += AI.learn.bias(arch, sit, k) * 0.6;
     let best = 'assault', bestS = -1;
     for (const k in scores) { if (scores[k] > bestS) { bestS = scores[k]; best = k; } }
+    if (AI && (best !== zb.intent || !zb.aiEp)) AI.learn.episode(zb, arch, sit, best);
     zb.intent = best;
     zb.utilityScores = scores;
+    zb.goal = best; zb.aiScores = scores; zb.aiSit = sit; // what F6 shows
     return best;
   }
   ZM.scoreUtility = scoreUtility;
@@ -1254,6 +1261,7 @@
           const pa = zb.pendingAtk; zb.pendingAtk = null;
           if (pa.kind === 'player' && !P.dead && Math.hypot(P.pos.x - zb.pos.x, P.pos.z - zb.pos.z) < pa.reach + 0.42 && !(Z.Vehicles && Z.Vehicles.active)) {
             game && game.hurtPlayer && game.hurtPlayer(pa.dmg, zb.pos);
+            Z.AI && Z.AI.learn.credit(zb, 0.4);
           } else if (pa.kind === 'veh' && pa.veh && pa.veh.alive && Math.hypot(pa.veh.pos.x - zb.pos.x, pa.veh.pos.z - zb.pos.z) < 3.4) {
             Z.Vehicles.damage(pa.veh, pa.dmg);
             Z.Audio && Z.Audio.impact && Z.Audio.impact(pa.veh.pos, 'metal');

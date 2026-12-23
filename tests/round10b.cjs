@@ -143,6 +143,18 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   rid(cp); for (const z of zs2) ZM.remove(z, ZM.list.indexOf(z));
   ok(Object.keys(AI.learn.tables).some(k => k === 'raiders' || k === 'companion'), 'people learn from their fights too');
 
+  // ---------------------------------------------------------------- zombies (phase 3)
+  console.log('\nzombies:');
+  clear(); put(O.x, O.z); await H.frames(2);
+  const zw = ZM.spawn('walker', O.x + 4, O.z, {}); zw.hp = zw.maxHp = 1e6;
+  await H.frames(300, undefined, () => { P.hp = 100; P.dead = false; G.noise = 0; only(); put(O.x, O.z); zw.pos.x = O.x + 0.9; zw.pos.z = O.z; for (const z of ZM.list) if (z !== zw) z.alive = false; }); // held at arm's length
+  ok(!!zw.goal && !!zw.aiScores, `a zombie's tactic shows on the shared brain (${zw.goal})`);
+  const zt = AI.learn.tables.zombie_walker;
+  const zv = zt ? Math.max(...Object.values(zt).map(c => c.v)) : 0;
+  ok(zv > 0, `biting you teaches walkers that what they did works (+${zv.toFixed(3)})`);
+  ok(AI.debugLines(P).some(l => /walker/i.test(l)), 'F6 lists zombies too');
+  ZM.remove(zw, ZM.list.indexOf(zw));
+
   // ---------------------------------------------------------------- learning and saving
   console.log('\nlearning:');
   const before = JSON.stringify(AI.serialize());
