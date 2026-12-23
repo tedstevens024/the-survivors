@@ -2,9 +2,9 @@
 
 Kept up to date by whoever works on the game next. Newest status first.
 
-## Status (2026-12-16)
+## Status (2026-12-23)
 
-The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Round 9b fixed the silent crash (graphics memory leaking while travelling) and added a crash log. Round 9c made water reach every creature, and the desktop app (Electron) now builds ready-to-play Windows downloads on GitHub Releases. Round 10 placed things where they would really be. Next: rounds 10b (one AI for every creature, faction camps), 11 to 14. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
+The full review is in `docs/REVIEW.md`. Steps 1 to 16 are done, and all five rounds of the 20-overhaul list (2026-12-14 to 12-15). The owner then chose tougher zombie senses and injuries (round 6, 2026-12-15), and round 7 shrank the sun and its glare. Round 8 (2026-12-16) fixed the white wall on the horizon and the sun glare from the owner's six screenshots. Round 9 (2026-12-16) made the water real: waves, shoreline, ripples, wading, swimming, diving and things that float. Round 9b fixed the silent crash (graphics memory leaking while travelling) and added a crash log. Round 9c made water reach every creature, and the desktop app (Electron) now builds ready-to-play Windows downloads on GitHub Releases. Round 10 placed things where they would really be. Round 10c (2026-12-23) fixed the desktop picture the owner reported (the 3D view not filling the window, white haze toward a low sun, ghosted outlines) and went out as download v1.0.3. Round 10b phases 1 to 3 (2026-12-23) put animals, people and zombies on one shared brain with learning. Next: round 10b phase 4 (faction camps, built with the 11a kit), then rounds 11a to 11g, 12 to 14. The owner chose (2026-12-16) to stay code-only for graphics: no model files, push code-built detail as far as it goes. Each tested step is pushed to `survivors-fixes` and then merged into `main` (the owner asked for that on 2026-12-14).
 
 ## How to test
 
@@ -336,6 +336,13 @@ The owner approved this on 2026-12-16 with changes, in their words: "we could ad
 - Modern ruins, code-only: broken concrete with exposed rebar, collapsed floors and roofs, shattered glass, rusted cars and shipping containers, chain-link and razor wire, overgrowth, scorch marks, rubble piles.
 - Old saves: camps only appear in new worlds (the world version stored in each save, as in round 10), so an old save keeps its layout. Faction members are saved with the run.
 - World layout and old saves stay as they are.
+
+What was built (2026-12-23), smaller than the file list above: `ai/ai_core.js` holds the blackboard, curves, utility scorer, thinking rate, director and learning in one file; `ai/ai_profiles.js` the data; `ai/ai_debug.js` the F6 readout. Checks in `tests/round10b.cjs`.
+- Phase 1, animals (`pois.js`): deer and rabbits graze, flee the nearest threat (you, zombies, infected or healthy predators, gunfire) and bolt as a herd; a hurt boar turns on whatever hurt it; wolves spawn in packs of two or three sharing one target, at most two bite you at once and the rest circle; a healthy wolf behind you creeps up from 30 m (14 m if you face it); a badly hurt wolf backs off; infected animals go to loud fighting. Animals remember who hurt them.
+- Phase 2, people (`npcs.js`): raiders, survivors, militia and companions fight, fall back to cover (crouched, 9 m further off) when hurt, and break and run without shooting when badly hurt and outnumbered; companions never run.
+- Phase 3, zombies (`zombie.js`): their existing tactic scorer (assault, flank, siege, spit, ...) now adds what each kind has learned; bites reward the tactic, damage and death punish it.
+- Learning is per archetype and situation (health band, distance band, outnumbered or not), capped at 0.25, saved with the run (`ai` in the save), reset for a new world.
+- Still to do from this round: faction camps (phase 4, with the 11a kit), NPC looks and animations (idle, cover peek, reloads, sit and sleep), daily routines.
 
 ### Round 10: realistic object placement (done 2026-12-16)
 
