@@ -7,7 +7,7 @@
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const DIR = __dirname, SKIP = new Set(['harness', 'run', 'perf_walk', 'walk']);
 // the slowest first, so the last one doesn't run on its own at the end
-const SLOW = ['smoke', 'round11i', 'round11i2', 'round11h', 'round11h2', 'round11f', 'round11e', 'round11d', 'round11b', 'round11g', 'layout', 'round11c', 'camps', 'round10b', 'sleepers', 'director'];
+const SLOW = ['smoke', 'round11i', 'round11i2', 'round11j', 'round11h', 'round11h2', 'round11f', 'round11e', 'round11d', 'round11b', 'round11g', 'layout', 'round11c', 'camps', 'round10b', 'sleepers', 'director'];
 const all = fs.readdirSync(DIR).filter(f => f.endsWith('.cjs')).map(f => f.slice(0, -4)).filter(n => !SKIP.has(n));
 const want = process.argv.slice(2);
 const bad = want.filter(n => !all.includes(n)); if (bad.length) { console.error('no such test: ' + bad.join(', ')); process.exit(1); }

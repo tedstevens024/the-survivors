@@ -456,13 +456,14 @@ The owner (2026-12-23): "dont skip any parts". Every line of `docs/WORLDGEN_SPEC
 - [x] School lockers, gym, cafeteria, science lab; rec centre weight room and locker rooms; library computers and study rooms; vet grooming tubs
 
 **11j, small towns, rail and country (generator 14).**
-- [ ] Rail lines that cross the map, with level crossings and bridges, a depot, freight cars, a switch tower, loading platforms and a rail yard
-- [ ] Junkyards at the edge of towns: stacked crushed cars, guard shack, office trailer, scrap piles, a crane
-- [ ] Water treatment plant: fenced pumps, tanks, catwalks
-- [ ] General store with a post counter and hardware corner; tavern dartboard; locked gun racks and fishing gear; paper store at the print shop; feed warehouse and truck scale at the elevator; siren tower and volunteer fire bay at the town hall
-- [ ] Wrap-around porches and detached garages (Victorian, farmhouse), double-wide trailers
-- [ ] Farmhouse mudroom and wood stove; A-frame cabins with a loft bed, fireplace, gun cabinet and deck; homesteads with a fallen-in roof and a rusted tractor; barn hayloft you can climb to and a tack room; welding station; nursery tables and pipes
-- [ ] Rural gas station with bait coolers and the owner's rooms; campground (bathhouse, pavilions, RV pads, fire pits); sawmill conveyor and sawdust; radio tower with its shack
+- [x] Rail lines that cross the map, with level crossings and bridges, a depot, freight cars, a switch tower, loading platforms and a rail yard
+- [x] Junkyards at the edge of towns: stacked crushed cars, guard shack, office trailer, scrap piles, a crane
+- [x] Water treatment plant: fenced pumps, tanks, catwalks
+- [x] General store with a post counter and hardware corner; tavern dartboard; locked gun racks and fishing gear; paper store at the print shop; feed warehouse and truck scale at the elevator; siren tower and volunteer fire bay at the town hall
+- [x] Wrap-around porches and detached garages (Victorian, farmhouse), double-wide trailers
+- [x] Farmhouse mudroom and wood stove; A-frame cabins with a loft bed, fireplace, gun cabinet and deck; homesteads with a fallen-in roof and a rusted tractor; barn hayloft you can climb to and a tack room; welding station; nursery tables and pipes
+- [x] Rural gas station with bait coolers and the owner's rooms; campground (bathhouse, pavilions, RV pads, fire pits); sawmill conveyor and sawdust; radio tower with its shack
+- Built 2026-12-24 (generator 14). `public/js/rail.js` (the line, its row, kinds of block, stock), `public/js/rural.js` (salvage yard, water works, campground, radio mast, double-wide, A-frame, tractor; levelled yards through `plan.pad`), `public/js/ruralkit.js` (porch, garage, mudroom, siren, barn loft and tack room, nursery, conveyor, shop corners in `U.rooms`), hooks in `country.js`, `buildings.js` (`lotCtx.wrap`, `mud`, `fallen`; the town hall's `motor` bay), `smalltown.js`. Test `tests/round11j.cjs` walks every way in and checks every ladder.
 
 **11k, faction camps from the building kit (generator 15).** Modern broken-down ruins sized by head count: real buildings (one to four), breached walls patched with scrap, roof lookouts, rooms people live in, walls between the buildings.
 

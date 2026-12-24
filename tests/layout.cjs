@@ -54,6 +54,7 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   const fails = [], got = [];
   const want = fs.existsSync(EXPECT) ? fs.readFileSync(EXPECT, 'utf8').trim().split('\n') : [];
   for (let gen = 1; gen <= (process.env.LAYOUT_MAX ? +process.env.LAYOUT_MAX : W.GEN); gen++) {
+    if (process.env.LAYOUT_FROM && gen < +process.env.LAYOUT_FROM) { got.push(want[gen - 1]); continue; } // while working on the newest one
     const whole = build(false, gen), sliced = build(true, gen);
     got.push(whole);
     if (whole !== sliced) fails.push('generator ' + gen + ': building in slices made a different world (' + sliced + ') than building in one go (' + whole + ')');

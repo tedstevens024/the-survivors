@@ -581,7 +581,7 @@
         const hb = yield* kit(x, z, faceTheta(s), 7.8 + r() * 1.0, 8.4 + r() * 1.2, 1 + (r() < 0.5 ? 1 : 0), 'clapboard', 'house', 2, { fallen: true });
         const [wx, wz] = plan.cross ? P(along - plan.q[0] * 2.5, ac + s * 6.3) : P(along - 8.5, ac + s * 2.0);
         if (!nearRiver(wx, wz, 3) && c.free(wx, wz, 1.2)) { well(c, wx, wz); c.avoid.push([wx, wz, 1.4]); part('well'); }
-        const [vx, vz] = P(along + 8.5, ac - s * 1.5); if (!plan.cross && c.free(vx, vz, 3)) { if (Wd.gen >= 14 && Z.Rural) { Z.Rural.tractor(c, vx, vz, faceTheta(s) + 0.4 + r() * 0.6, r); part('tractor'); } else c.addVehicle(vx, vz, faceTheta(s) + 0.4 + r() * 0.6, 'wreck'); c.avoid.push([vx, vz, 3]); part('wreck'); }
+        const T14 = Wd.gen >= 14 && Z.Rural, [vx, vz] = P(along + (T14 ? 9.4 : 8.5), ac - s * (T14 ? 3.0 : 1.5)); if (!plan.cross && c.free(vx, vz, T14 ? 1.7 : 3)) { if (Wd.gen >= 14 && Z.Rural) { Z.Rural.tractor(c, vx, vz, faceTheta(s) + 0.4 + r() * 0.6, r); part('tractor'); } else c.addVehicle(vx, vz, faceTheta(s) + 0.4 + r() * 0.6, 'wreck'); c.avoid.push([vx, vz, 3]); part('wreck'); }
         if (Wd.gen >= 7 && !plan.cross) { const [kx, kz] = P(along + hb.hw + 2.1, ac + s * (hb.hd - 1.3)); if (!nearRiver(kx, kz, 3)) { smokehouse(c, kx, kz, faceTheta(s)); part('smokehouse'); } }
         // the yard going back to the weeds, the old fence half down
         for (let k = 0; k < 40; k++) { const [gx, gz] = P(along + (r() - 0.5) * 18, ac + (r() - 0.5) * 12); c.weeds.push([gx, gz, 0.45 + r() * 0.45]); }

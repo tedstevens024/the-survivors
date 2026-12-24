@@ -737,7 +737,8 @@
     if (Wd.gen >= 6 && lotCtx && lotCtx.ruin != null) ruin = lotCtx.ruin; // round 11c: the country chooses (an abandoned homestead is a ruin)
     const hw = Wb / 2, hd = Db / 2;
     let porch = false, backDoorG = null;
-    const rec = { x0: 0, x1: 0, z0: 0, z1: 0, base, floors, FH, toW, toL, theta, style, stairs: [], doors: [], wallSpots: [], rooms: [], key: c.key, hw, hd, ruin, outMat };
+    const rec = { x0: 0, x1: 0, z0: 0, z1: 0, base, floors, FH, toW, toL, theta, style, stairs: [], doors: [], wallSpots: [], rooms: [], key: c.key, hw, hd, ruin };
+    Object.defineProperty(rec, 'outMat', { value: outMat });
     { const [ax, az] = toW(-hw, -hd), [bx2, bz2] = toW(hw, hd); rec.x0 = Math.min(ax, bx2); rec.x1 = Math.max(ax, bx2); rec.z0 = Math.min(az, bz2); rec.z1 = Math.max(az, bz2); }
     // round 11a, step 2 (world generator 3): what the building is for, from its own random stream
     const G3 = Wd.gen >= 3;
@@ -1064,11 +1065,11 @@
     }
     if (Wd.gen >= 8 && use === 'victorian') {
       // round 11d: a round corner tower with a candle-snuffer roof on the side of a Victorian house
-      const th2 = FH * floors + 0.8, tx = hw + 0.95, tz = -hd + 1.5;
-      add(Z.Geo.cylinder(1.0, 1.0, th2, 14), outMat, tx, th2 / 2, tz);
+      const wp = lotCtx && lotCtx.wrap, tb = wp ? 2.85 : 0, th2 = FH * floors + 0.8, tx = (wp || 1) * (hw + (wp ? 0.8 : 0.95)), tz = -hd + 1.5; // (over a porch that wraps round, it stands on the porch roof)
+      add(Z.Geo.cylinder(1.0, 1.0, th2 - tb, 14), outMat, tx, (tb + th2) / 2, tz);
       add(Z.Geo.cone(1.25, 2.2, 14), M.roof, tx, th2 + 1.1, tz);
-      for (let k = 0; k < floors; k++) add(Wd.boxGeo(0.04, 1.0, 0.7, 1), M.glass, tx + 0.98, FH * k + 1.6, tz);
-      const [twx, twz] = toW(tx, tz); c.addCol({ t: 'c', x: twx, z: twz, r: 1.0, y0: base - 0.3, y1: base + th2, mat: 'wood' });
+      for (let k = wp ? 1 : 0; k < floors; k++) add(Wd.boxGeo(0.04, 1.0, 0.7, 1), M.glass, tx + (wp || 1) * 0.98, FH * k + 1.6, tz);
+      const [twx, twz] = toW(tx, tz); c.addCol({ t: 'c', x: twx, z: twz, r: 1.0, y0: base + (tb || -0.3), y1: base + th2, mat: 'wood' });
       add(Wd.boxGeo(Wb + 0.3, 0.12, 0.12, 1), M.paintW, 0, FH * floors - 0.1, -hd - 0.08); // a painted trim board under the eaves
     }
     if (Wd.gen >= 10 && (use === 'brownstone' || use === 'projects' || use === 'loft' || use === 'hospital' || use === 'bank')) {
@@ -1424,7 +1425,7 @@
       const s = 0.5 + r() * 0.8, rk = Wd.makeRock(r, s); rk.material = outMat === M.brick ? M.brick : M.concrete;
       const px = (r() - 0.5) * Wb, pz = r() < 0.5 ? -hd - 1.4 - r() : hd + 1.4 + r();
       // (generator 3 on: never in front of the door, and none in a camp's swept yard)
-      if (G3 && (campBuild || (pz < 0 && Math.abs(px - (hw - WT - 1.4)) < 1.8) || (pz > 0 && backDoorG != null && Math.abs(px - backDoorG) < 1.6) || (rec.storm && pz > 0 && px < -hw + 4))) continue;
+      if (G3 && (campBuild || (rec.porch && pz < 0) || (rec.mudroom && pz > 0) || (pz < 0 && Math.abs(px - (hw - WT - 1.4)) < 1.8) || (pz > 0 && backDoorG != null && Math.abs(px - backDoorG) < 1.6) || (rec.storm && pz > 0 && px < -hw + 4))) continue;
       rk.position.set(px, -0.1, pz); g.add(rk);
       const [wx, wz] = toW(px, pz); c.addCol({ t: 'c', x: wx, z: wz, r: rk.userData.col.r * 0.9, y0: base - 0.5, y1: base + rk.userData.col.h - 0.2, mat: 'stone' });
     }
