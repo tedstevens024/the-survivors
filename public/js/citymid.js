@@ -16,7 +16,12 @@
     if (k === 0) return { kind: 'strip', along, lots: { [a + ',' + b]: 'strip' } };
     if (k === 1) return { kind: 'motel', along, lots: { [a + ',' + b]: 'motel' } };
     if (k === 2) return { kind: 'storage', along, lots: { [a + ',' + b]: 'storage' } };
-    if (k === 3) return { kind: 'gas', along, lots: { [a + ',' + b]: 'gas' } };
+    if (k === 3) {
+      const lots = { [a + ',' + b]: 'gas' }; // round 11i: beside the pumps, a store or a car wash
+      if (Wd.gen >= 13) lots[along === 'ew' ? -a + ',' + b : a + ',' + -b] = (h >>> 6) & 1 ? 'mart' : 'carwash';
+      return { kind: 'gas', along, lots };
+    }
+    if (Wd.gen >= 13 && k === 4) return { kind: 'pool', along, lots: { [a + ',' + b]: 'pool' } };
     return null;
   };
 
@@ -52,27 +57,29 @@
 
   // the strip mall: three shops, a shared sign band, a sidewalk and parking out front
   CM.strip = function* (c, x, z, theta, r) {
-    const Wd = W(), M = Wd.M, w = 4.2, d = 8.0, h = 3.4;
+    const Wd = W(), M = Wd.M, w = 4.2, d = 8.0, h = 3.4, trades = Wd.gen >= 13 && Z.Yards ? Z.Yards.trades(r) : null;
     const broke = new Set([0, 1, 2].filter(() => r() < 0.4));
     const { f, doors, L } = row(c, x, z + 0, theta, 3, w, d, h, r() < 0.5 ? M.brick : M.concrete, { doorOff: 0.45, doorW: 1.1, doorH: 2.3, win: true, winAt: (x0, x1, dc) => [x0 + 0.4, dc - 0.75], winY0: 0.5, winY1: 2.5, broken: (i) => broke.has(i), glassCol: true },
       (i, fr, x0, x1, z0, z1) => {
+        if (trades) { Z.Yards.trade(c, fr, trades[i], x0, x1, z0, z1, h, r); return; }
         // a counter and shelves in each shop
         furn(fr, Wd.boxGeo(1.6, 0.9, 0.6, 1), M.wood, x0 + 1.1, 0.53, z0 + 2.2, [x0 + 0.3, x0 + 1.9, z0 + 1.9, z0 + 2.5, 0, 0.98]);
         for (let k = 0; k < 2; k++) furn(fr, Wd.boxGeo(0.45, 1.8, 2.4, 1), M.steel, x0 + 0.5 + k * (x1 - x0 - 1.0), 0.98, z1 - 1.8, [x0 + 0.27 + k * (x1 - x0 - 1.0), x0 + 0.73 + k * (x1 - x0 - 1.0), z1 - 3.0, z1 - 0.6, 0, 1.9], 'metal');
         const [lx, lz] = fr.toW(x0 + 1.1, z0 + 2.2); c.loot.push({ x: lx, z: lz, y: fr.base + 1.0, tier: 1 });
       });
     f.box(L, 0.7, 0.12, M.paintW, 0, h - 0.45, -d / 2 - 0.2);
-    for (let i = 0; i < 3; i++) f.box(w - 1.0, 0.5, 0.05, M.cars[(i + 1) % 4], -L / 2 + (i + 0.5) * w, h - 0.45, -d / 2 - 0.28);
+    for (let i = 0; i < 3; i++) if (trades) Z.Yards.sign(f, Z.Yards.tradeName(trades[i]), -L / 2 + (i + 0.5) * w, h - 0.45, -d / 2 - 0.27, w - 0.8, 0.55, Z.Yards.tradeMat(trades[i])); else f.box(w - 1.0, 0.5, 0.05, M.cars[(i + 1) % 4], -L / 2 + (i + 0.5) * w, h - 0.45, -d / 2 - 0.28);
     f.box(L + 0.4, 0.1, 2.0, M.concrete, 0, h + 0.05, -d / 2 - 1.0); // the canopy over the walk
     f.box(L + 0.2, 0.12, 2.2, M.sidewalk, 0, 0.06, -d / 2 - 1.1); f.floorCol(-L / 2 - 0.1, L / 2 + 0.1, -d / 2 - 2.2, -d / 2, 0.12);
     f.done(10);
     c.avoid.push([x, z, 7.5]);
     yield;
-    return { kind: 'strip', x, z, theta, base: f.base, doors };
+    return { kind: 'strip', x, z, theta, base: f.base, doors, trades };
   };
 
   // the motel: a row of rooms, each with a bed, a nightstand and a bathroom at the back, the office at one end
   CM.motel = function* (c, x, z, theta, r) {
+    if (W().gen >= 13 && Z.Yards) return yield* Z.Yards.motel(c, x, z, theta, r, row); // round 11i: L-shaped, with a laundry and ice
     const Wd = W(), M = Wd.M, w = 3.6, d = 7.6, h = 2.9, n = 3;
     const { f, doors, L } = row(c, x, z, theta, n, w, d, h, r() < 0.5 ? M.sidingB : M.brick, { doorOff: -0.45, doorW: 1.0, doorH: 2.2, win: true, winAt: (x0, x1, dc) => [dc + 0.8, x1 - 0.4], winY0: 1.0, winY1: 2.1, broken: () => r() < 0.4, glassCol: true },
       (i, fr, x0, x1, z0, z1) => {
@@ -106,7 +113,9 @@
   };
 
   // self storage: a block of units with roll-up doors, some forced open with junk inside, a fence and gate
-  CM.storage = function* (c, x, z, theta, r) {
+  for (const k of ['pool', 'mart', 'carwash']) CM[k] = function* (...a) { return yield* Z.Yards[k](...a); };
+  CM.storage = function* (c, x, z, theta, r, bare) {
+    if (W().gen >= 13 && Z.Yards && !bare) return yield* Z.Yards.storage(c, x, z, theta, r, CM.storage);
     const Wd = W(), M = Wd.M, w = 2.9, d = 4.2, h = 2.8, n = 4, open = [0, 1, 2, 3].map(() => r() < 0.5);
     open[(r() * 4) | 0] = true;
     const { f, doors, L } = row(c, x, z, theta, n, w, d, h, M.concrete, { doorOff: 0, doorW: 2.3, doorH: 2.4, win: false, broken: () => false },
@@ -119,8 +128,10 @@
       });
     for (let i = 0; i < n; i++) f.box(0.4, 0.25, 0.02, M.paintW, -L / 2 + (i + 0.5) * w, h - 0.15, -d / 2 - 0.13);
     // the yard in front, fenced, a gate gap
+    if (!bare) {
     f.box(L + 2, 0.06, 4.0, M.asphalt, 0, 0.03, -d / 2 - 2.0); f.cover(-L / 2 - 1, L / 2 + 1, -d / 2 - 4.0, -d / 2);
     for (const sx of [-1, 1]) { f.box(0.03, 2.0, 4.0, M.iron, sx * (L / 2 + 0.9), 1.0, -d / 2 - 2.0); f.colBox(sx * (L / 2 + 0.9) - 0.05, sx * (L / 2 + 0.9) + 0.05, -d / 2 - 4.0, -d / 2, 0, 2.0, 'metal'); }
+    }
     f.done(8);
     c.avoid.push([x, z, 7]);
     yield;
@@ -133,8 +144,9 @@
     C.canopy(c, x, z, theta, r);
     const ct = Math.cos(theta), st = Math.sin(theta);
     C.priceSign(c, x + 4.6 * ct - 3.8 * st, z - 4.6 * st - 3.8 * ct, theta, r);
+    const tanks = W().gen >= 13 && Z.Yards ? Z.Yards.tanks(c, x - 4.4 * ct + 0.6 * st, z + 4.4 * st + 0.6 * ct, theta + Math.PI / 2) : null;
     c.avoid.push([x, z, 6]);
     yield;
-    return { kind: 'gas', x, z, theta };
+    return { kind: 'gas', x, z, theta, tanks };
   };
 })();

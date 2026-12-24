@@ -50,9 +50,12 @@
     return g;
   }
   PH.populateChunk = (c) => {
-    const W = Z.World;
     c.bodies = [];
-    for (const d of c.dyn) {
+    PH.addLoose(c, c.dyn);
+  };
+  PH.addLoose = (c, list) => { // also for a tower floor furnished later (round 11i)
+    const W = Z.World; if (!c.bodies) c.bodies = [];
+    for (const d of list) {
       const gas = d.kind === 'gascan', sm = SMALL[d.kind];
       const rr = Z.rng((d.x * 73 + d.z * 31 + (d.y || 0) * 17) | 0);
       const mesh = sm ? makeSmall(d.kind, rr) : gas ? makeGasCan() : W.makeBarrel(rr);

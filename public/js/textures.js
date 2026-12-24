@@ -632,6 +632,19 @@
     }, true);
     T.carpet = tex(carpet.canvas, true, 2, 2); T.carpetN = tex(normalFrom(carpet, 3), false, 2, 2);
   });
+  // round 11i: a tower's face from far off: twenty floors of windows, some still curtained, a few with someone's lamp
+  job('tower', () => {
+    const c = canvasOf(256, 1024), ctx = c.getContext('2d'), r = rng(4117); ctx.fillStyle = '#9a9690'; ctx.fillRect(0, 0, 256, 1024);
+    const FN = 20, fh = 1024 / FN;
+    for (let i = 0; i < 1600; i++) { ctx.fillStyle = `rgba(${r() < 0.5 ? '40,34,28' : '190,186,178'},${(r() * 0.1).toFixed(3)})`; ctx.fillRect(r() * 256, r() * 1024, 2 + r() * 10, 4 + r() * 60); }
+    for (let f = 0; f < FN; f++) for (let k = 0; k < 4; k++) {
+      const x = 14 + k * 60, y = f * fh + 12, w = 46, h = fh * 0.56, q = r();
+      ctx.fillStyle = q < 0.06 ? '#c9a566' : q < 0.3 ? '#4a4f50' : q < 0.4 ? '#0c0f12' : '#1c2832'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(160,185,205,0.25)'; if (q > 0.4) ctx.fillRect(x, y, w, h * 0.35); ctx.fillStyle = '#6c6862'; ctx.fillRect(x + w / 2 - 1, y, 2, h); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y + h, w, 3);
+      if (q > 0.4 && q < 0.47) { ctx.fillStyle = 'rgba(20,14,10,0.55)'; ctx.fillRect(x - 3, y - 14, w + 6, 16); }
+    }
+    T.tower = tex(c);
+  });
   // round 11h: the underground stations: small white glazed tiles laid like bricks (chipped, stained, some gone), and a
   // speckled poured-stone floor worn dark where people walked
   job('metro', () => {

@@ -229,7 +229,7 @@
     const sy = Z.World.groundAt(sx, sz);
     R.spawnPos = { x: sx, y: sy, z: sz };
     P.pos.set(sx, sy, sz); P.vel.set(0, 0, 0); P.yaw = Math.random() * 6.28; P.pitch = 0;
-    P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.limp = 0; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
+    P.ladder = null; P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.limp = 0; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
     G.flashlight = false; G.comfort = false; if (Z.Structural) Z.Structural.showOverlay = false;
     reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0;
     G.state = 'play';
@@ -790,7 +790,7 @@
     const d = w.def, m = G.mods;
     if (w.broken) { Z.Audio.reload(d, 'empty'); fireCd = 0.35; G.msg(`${w.name} is BROKEN — repair in Pack [Tab] or at the Trader Outpost!`); return; }
     if (reloadT > 0) { if (d.reloadKind === 'shell' && w.mag > 0) reloadT = 0; else return; }
-    if (cycleT > 0 || swapT > 0 || meleeT > 0 || fireCd > 0 || P.vault) return;
+    if (cycleT > 0 || swapT > 0 || meleeT > 0 || fireCd > 0 || P.vault || P.ladder) return;
     if (P.sprinting || P.swimming) return; // no shooting while swimming
     if (w.mag <= 0) { Z.Audio.reload(d, 'empty'); fireCd = 0.25; if (w.reserve > 0) G.reload(); return; }
     if (!(Math.random() < m.freeShot)) w.mag--;
@@ -855,7 +855,7 @@
     }
   }
   G.melee = () => {
-    if (meleeCd > 0 || P.vault) return;
+    if (meleeCd > 0 || P.vault || P.ladder) return;
     const tool = (Z.Guns.meleeById && Z.Guns.meleeById[G.meleeTool]) || { id: 'axe', name: 'Fire Axe', dmg: 165, harvest: 85, cd: 0.72, woodMul: 1.85, stoneMul: 1.0, metalMul: 0.9, sever: 0.52, reach: 2.45 };
     meleeT = 0.48; meleeCd = tool.cd; reloadT = Math.min(reloadT, 0);
     if (vm && vm.startMelee) vm.startMelee(tool.id, 0.48);
@@ -942,6 +942,28 @@
       return;
     }
     const f = (kh('forward', 'KeyW') ? 1 : 0) - (kh('back', 'KeyS') ? 1 : 0), s = (kh('right', 'KeyD') ? 1 : 0) - (kh('left', 'KeyA') ? 1 : 0);
+    // round 11i: ladders. Walk into one to take hold; look up or down and walk to climb, step sideways to get off, jump to let go
+    P.ladderCd = Math.max(0, (P.ladderCd || 0) - dt);
+    if (!P.ladder && P.ladderCd <= 0 && !P.swimming) {
+      const l = W.ladderAt(P.pos, P.onGround ? 0.62 : 0.8);
+      if (l) { const toward = -(-Math.sin(P.yaw) * l.nx + -Math.cos(P.yaw) * l.nz); if (P.onGround ? f > 0 && toward > 0.45 && P.pos.y < l.y1 - 0.6 : P.vel.y < 1) { P.ladder = l; P.ladderT = 0; P.vel.set(0, 0, 0); P.sprinting = false; } }
+    }
+    if (P.ladder) {
+      const l = P.ladder; P.ladderT += dt; P.crouch = damp(P.crouch, 0, 10, dt); P.sprinting = false; P.onGround = false;
+      const down = P.pitch < -0.5 ? -1 : 1, spd = (kh('sprint', 'ShiftLeft') && f > 0 && P.stamina > 5 ? 3.0 : 2.0) * (P.leg ? 0.55 : 1), was = P.pos.y;
+      if (spd > 2.5) P.stamina = Math.max(0, P.stamina - dt * 9);
+      P.pos.x = damp(P.pos.x, l.x + l.nx * 0.38, 12, dt); P.pos.z = damp(P.pos.z, l.z + l.nz * 0.38, 12, dt); P.vel.y = f * down * spd;
+      const gy = W.groundAt(P.pos.x, P.pos.z, was), cy = W.ceilingAt(P.pos.x, P.pos.z, was); P.pos.y += P.vel.y * dt;
+      if (P.pos.y + 1.75 > cy) P.pos.y = Math.max(was, cy - 1.75);
+      P.bobPhase = (P.bobPhase || 0) + Math.abs(P.pos.y - was) * 2.6; if (Math.floor(was / 0.6) !== Math.floor(P.pos.y / 0.6)) Z.Audio.step('metal', false, P.pos, 0);
+      const leave = (vx, vz, vy) => { P.ladder = null; P.ladderCd = 0.45; P.vel.set(vx, vy, vz); };
+      if (P.pos.y <= gy + 0.02 && f * down <= 0 && P.ladderT > 0.2) { P.pos.y = gy; leave(0, 0, 0); P.onGround = true; }
+      else if (keys.Space && P.ladderT > 0.25) leave(l.nx * 3, l.nz * 3, 1.5);
+      else if (s && P.ladderT > 0.15) { const cs = Math.cos(P.yaw), sn = Math.sin(P.yaw); leave(cs * s * 3.2, -sn * s * 3.2, 0.6); }
+      else if (P.pos.y >= l.y1 && f * down > 0) { if (l.ex != null) { P.vault = { t: 0, dur: 0.55, from: P.pos.clone(), to: new Z.M.Vector3(l.ex, l.ey, l.ez), peak: Math.max(P.pos.y, l.ey) + 0.35 }; P.ladder = null; P.ladderCd = 0.6; } else P.pos.y = l.y1; }
+      P.bob = damp(P.bob, 0, 8, dt); P.lean = damp(P.lean, 0, 9, dt); P.waterDepth = 0; P.inWater = false;
+      return;
+    }
     // crouch (stay crouched if overhead ceiling/overhang blocks standing up)
     const headCeil = W.ceilingAt(P.pos.x, P.pos.z, P.pos.y);
     const mustCrouch = headCeil - P.pos.y < 1.78;
@@ -1261,6 +1283,7 @@
       const st = Z.Stations.nearest(P.pos, _v.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)));
       if (st) { const text = Z.Stations.prompt(st, G); if (text) target = { st, text, hold: Z.Stations.holdTime(st), key: st.id || st }; }
     }
+    if (!target && Z.High && Z.High.count) { const hi = Z.High.nearestInteract(P); if (hi) target = { high: hi, text: hi.text, hold: hi.hold, key: hi.key, infoOnly: hi.hold > 90 }; }
     if (!target && Z.Campaign && Z.Campaign.nearestInteract) {
       const ci = Z.Campaign.nearestInteract(P);
       if (ci) target = { campaign: ci, text: ci.text, hold: ci.hold, key: 'cmp:' + ci.kind };
@@ -1328,6 +1351,7 @@
       if (holdT >= target.hold) {
         holdT = -1e9; // wait for release
         if (target.ex) doExtractInteract(target.ex);
+        else if (target.high) Z.High.interact(target.high, G);
         else if (target.campaign) Z.Campaign.interact(target.campaign, G);
         else if (target.npc) Z.NPCs.interact(target.npc, G);
         else if (target.st) Z.Stations.use(target.st, G);
@@ -1623,6 +1647,7 @@
     if (R && R.exfils) for (const ex of R.exfils) if (ex.open && !ex.closed) extra.push(ex.emitter);
     if (vm && vm.light && vm.light.intensity > 0) { /* muzzle light is its own point light */ }
     if (Z.Under) Z.Under.update(dt, cp, P, G);
+    if (Z.High) Z.High.update(dt, cp, P, G);
     W.updateLights(cp.x, cp.z, t, extra, cp.y);
     const below = !!(Z.Under && Z.Under.K > 0.3), indoors = below || (!!W.buildingAt(cp.x, cp.z) && W.ceilingAt(cp.x, cp.z, cp.y - 0.5) < cp.y + 6);
     G.indoors = indoors;

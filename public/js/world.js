@@ -1321,14 +1321,14 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 12; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
+  W.GEN = 13; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
-    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset();
+    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset();
   };
 
   // road ribbon following the terrain (world coords in, local mesh out)
@@ -1910,6 +1910,7 @@ void main(){
     if (c.cuts.length && Z.Under) { Z.Under.cut(geo, c.cuts, ox, oz); geo.computeBoundingSphere(); } // stairwells down through the ground
     c.group.userData.cullRadius = 46;
     c.group.userData.cullY = 8;
+    if (c.tower) { c.group.userData.cullRadius = 46 + c.tower.TOP / 2; c.group.userData.cullY = 8 + c.tower.TOP / 2; } // round 11i: seen from its own roof too
 
     yield;
     // grass
@@ -2008,6 +2009,7 @@ void main(){
     if (c.pebbles && c.pebbles.dispose) c.pebbles.dispose();
     for (const cl of c.cols) W.removeCol(cl);
     if (c.caves && Z.Under) Z.Under.unloadChunk(c);
+    if (c.tower && Z.High) Z.High.unloadChunk(c);
     if (c.site) { W.siteState.set(c.key, c.site.state); W.sites = W.sites.filter(s => s !== c.site); }
     if (c.buildings.length) W.buildings = W.buildings.filter(b => !c.buildings.includes(b));
     Z.Stations && Z.Stations.unloadChunk(c);
@@ -2032,8 +2034,9 @@ void main(){
     yield;
     Z.NPCs && Z.NPCs.populateChunk && Z.NPCs.populateChunk(c);
     if (c.site) W.sites.push(c.site);
+    if (c.tower && Z.High) Z.High.populateChunk(c);
     W.buildings.push(...c.buildings);
-    W.emitters.push(...c.emitters); W.fires.push(...c.fires);
+    W.emitters.push(...c.emitters.filter(e => !W.emitters.includes(e))); W.fires.push(...c.fires);
     yield;
     if (Z.Stations) yield* Z.Stations.populateChunkGen(c, rng(hash(cx, cz, SEED) ^ 0x51ed27));
     yield;
@@ -2096,6 +2099,15 @@ void main(){
     return Math.max(cov, g);
   };
   W.isLoaded = (x, z) => !!W.chunkAt(x, z);
+  // round 11i: the ladder someone at p could take hold of ({x, z, y0, y1, nx, nz}: its foot, its top, the side you climb on)
+  W.ladderAt = (p, reach = 0.75) => {
+    let best = null, bd = reach;
+    for (const c of W.chunks.values()) if (c.ladders) for (const l of c.ladders) {
+      if (l.off || p.y < l.y0 - 0.5 || p.y > l.y1 + 0.4) continue;
+      const d = Math.hypot(p.x - (l.x + l.nx * 0.38), p.z - (l.z + l.nz * 0.38)); if (d < bd) { bd = d; best = l; }
+    }
+    return best;
+  };
 
   // ---------------------------------------------------------------- queries
   W.siteAt = (x, z) => { for (const s of W.sites) { const [lx, lz] = s.toL(x, z); if (Math.abs(lx) < HALF && Math.abs(lz) < HALF) return s; } return null; };

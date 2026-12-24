@@ -1389,7 +1389,7 @@
         // Chase steering: Flow Field + Velocity-Predicted Cover Tracking + Blind-Spot Flanking Arcs
         let ok = false;
         const u = NAV.upperF;
-        const um = zb.um || (zb.um = {}), belowGo = Z.Under && Z.Under.count > 0 && !zb.lostYou && Z.Under.steer(zb.pos, P.pos, um, steer, dt); // round 11h: down the stairs after you, or up out of a cellar
+        const um = zb.um || (zb.um = {}), belowGo = Z.Under && Z.Under.any() && !zb.lostYou && Z.Under.steer(zb.pos, P.pos, um, steer, dt); // round 11h: down the stairs after you, or up out of a cellar
         if (belowGo) ok = true;
         else if (!zb.lostYou && (zb.hasLos || zb.memoryT > 4 || dist < 10)) {
           if (upstairs && u.ok && Math.abs(zb.pos.y - u.y) < 1.2) ok = fieldDir(u, zb.pos.x, zb.pos.z, steer);

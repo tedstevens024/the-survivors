@@ -906,7 +906,7 @@ void main() {
       fogCol = uSkyNight + mix(p, vec3(pl) * 0.62, uSkyCB.x * 0.62) * (1.0 - uSkyCB.y * 0.9);
       float yMid = 0.5 * (vWorldPos.y + uCameraPos.y) - uFogBaseY;
       float hK = exp(-clamp(yMid, -8.0, 60.0) / 12.0);
-      float k = uFogDensity * 0.25 * clamp(mix(0.75, 1.1, min(hK, 1.5)) * (1.0 + uMist * min(hK, 1.6) * 1.5), 0.6, 2.6);
+      float k = uFogDensity * 0.25 * clamp(mix(0.75, 1.1, min(hK, 1.5)) * (1.0 + uMist * min(hK, 1.6) * 1.5), mix(0.6, 0.26, smoothstep(10.0, 55.0, yMid)), 2.6); // thinner looking down from a high roof
       f3 = 1.0 - exp(-k * vec3(0.9, 1.0, 1.12) * d);
       f3 = max(f3, vec3(smoothstep(uFarEnd * 0.7, uFarEnd * 0.97, d)));
     } else {

@@ -679,8 +679,8 @@
         const gdx = goalX - u.pos.x, gdz = goalZ - u.pos.z, gDist = Math.hypot(gdx, gdz);
         if (u.order === 'follow' && gDist > 28) {
           u.pos.set(goalX, W.groundAt(goalX, goalZ, P.pos.y + 2), goalZ);
-          if (Z.Under && Z.Under.count && Z.Under.at(P.pos.x, P.pos.z, P.pos.y)) u.pos.copy(P.pos); // down below there may be solid ground where that spot is
-        } else if (u.order === 'follow' && Z.Under && Z.Under.count && Z.Under.steer(u.pos, P.pos, u.um || (u.um = {}), _v2, dt)) {
+          if ((Z.Under && Z.Under.count && Z.Under.at(P.pos.x, P.pos.z, P.pos.y)) || (Z.High && Z.High.count && Z.High.at(P.pos.x, P.pos.z, P.pos.y))) u.pos.copy(P.pos); // down below there may be solid ground where that spot is
+        } else if (u.order === 'follow' && Z.Under && Z.Under.any() && Z.Under.steer(u.pos, P.pos, u.um || (u.um = {}), _v2, dt)) {
           // round 11h: down the stairs after you, and back up
           const dy = Math.abs(P.pos.y - u.pos.y), flat = Math.hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z);
           if (flat > 2.8 || dy > 1.2) { const spd = flat > 9 || dy > 2 ? 5.0 : 3.4; u.pos.x += _v2.x * spd * dt; u.pos.z += _v2.z * spd * dt; moveSpd = spd; if (!tgt) u.yaw += angDiff(u.yaw, Math.atan2(_v2.x, _v2.z)) * Math.min(1, dt * 8); }

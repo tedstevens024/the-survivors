@@ -439,21 +439,21 @@ Frame rate is checked in every sub-round: interiors and far floors are built onl
 
 The owner (2026-12-23): "dont skip any parts". Every line of `docs/WORLDGEN_SPEC.md` was checked against the code. Anything not listed here was already built. `[ ]` is still to build, `[x]` is built.
 
-**11h, underground (generator 12).** The terrain was solid everywhere, so nothing below ground existed.
-- [ ] The ground can be cut open: rooms and stairs below ground for the player, zombies, people, bullets and loose things
-- [ ] Basements: brownstone basement flats, bodega and general store cellars, hospital morgue, library archives, colonial, Victorian (with storm doors) and farmhouse (root cellar) basements
-- [ ] Subway: lines under downtown, stations with street stairs, turnstiles, ticket booth, two platforms, tunnels between stations, maintenance rooms, abandoned trains
-- [ ] Prepper bunker underground: hatch, stairs, generator room, food shelves, bunk room, solar panels on top
+**11h, underground (generator 12).** Built 2026-12-24, download v1.0.10 (`underground.js`, tests `round11h`, `round11h2`). The terrain was solid everywhere, so nothing below ground existed.
+- [x] The ground can be cut open: rooms and stairs below ground for the player, zombies, people, bullets and loose things
+- [x] Basements: brownstone basement flats, bodega and general store cellars, hospital morgue, library archives, colonial, Victorian (with storm doors) and farmhouse (root cellar) basements
+- [x] Subway: lines under downtown, stations with street stairs, turnstiles, ticket booth, two platforms, tunnels between stations, maintenance rooms, abandoned trains
+- [x] Prepper bunker underground: hatch, stairs, generator room, food shelves, bunk room, solar panels on top
 
-**11i, the city's missing parts (generator 13).**
-- [ ] High-rise apartments, 10 to 30 floors: lobby with a security desk, elevator shafts, stairwells, flats, a penthouse
-- [ ] Elevators and freight elevators you can open and climb, stairs out onto roofs, a hospital helipad
-- [ ] Fire escapes you can climb (projects, lofts, tall brick buildings)
-- [ ] Projects: several blocks round a courtyard, shared hallways, boarded-up flats
-- [ ] Shops: ATM lobby and manager's office (bank), prescription counter (pharmacy), dry cleaner's garment racks, walk-in freezer and fryers (fast food, diner), escalator, cosmetics counters and loading dock (department store), window bars and a locked back office (pawn), back alley doors (bodega, tavern)
-- [ ] Hospital operating theatre and ER bay; police evidence room, dispatch and garage; fire station truck
-- [ ] Medium city: attached two-car garages, carports, back sheds, patios; garden apartments round a pool; produce and meat counters; garden center and forklift; strip mall trades (nail salon, dojo, pizza, smoke shop, insurance, dry cleaner); oil pit and waiting room; walk-in cooler, tank hatches and car wash; storage office and gate; motel ice machine and laundry in an L or U shape
-- [ ] School lockers, gym, cafeteria, science lab; rec centre weight room and locker rooms; library computers and study rooms; vet grooming tubs
+**11i, the city's missing parts (generator 13).** Built 2026-12-24 (`highrise.js`, `interiors.js`, `yards.js`, tests `round11i`, `round11i2`). Rooms in a building with a cellar now always join up with its hall (generator 12 on).
+- [x] High-rise apartments, 10 to 30 floors: lobby with a security desk, elevator shafts, stairwells, flats, a penthouse
+- [x] Elevators and freight elevators you can open and climb, stairs out onto roofs, a hospital helipad
+- [x] Fire escapes you can climb (projects, lofts, tall brick buildings)
+- [x] Projects: several blocks round a courtyard, shared hallways, boarded-up flats
+- [x] Shops: ATM lobby and manager's office (bank), prescription counter (pharmacy), dry cleaner's garment racks, walk-in freezer and fryers (fast food, diner), escalator, cosmetics counters and loading dock (department store), window bars and a locked back office (pawn), back alley doors (bodega, tavern)
+- [x] Hospital operating theatre and ER bay; police evidence room, dispatch and garage; fire station truck
+- [x] Medium city: attached two-car garages, carports, back sheds, patios; garden apartments round a pool; produce and meat counters; garden center and forklift; strip mall trades (nail salon, dojo, pizza, smoke shop, insurance, dry cleaner); oil pit and waiting room; walk-in cooler, tank hatches and car wash; storage office and gate; motel ice machine and laundry in an L or U shape
+- [x] School lockers, gym, cafeteria, science lab; rec centre weight room and locker rooms; library computers and study rooms; vet grooming tubs
 
 **11j, small towns, rail and country (generator 14).**
 - [ ] Rail lines that cross the map, with level crossings and bridges, a depot, freight cars, a switch tower, loading platforms and a rail yard

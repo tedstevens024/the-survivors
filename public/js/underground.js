@@ -199,9 +199,21 @@
   const near = (s, x, y, z, only) => { let b = -1, bd = 1e9; for (const i of only || s.nodes.keys()) { const p = s.nodes[i], d = Math.hypot(p[0] - x, p[2] - z) + Math.abs(p[1] - y) * 2.5; if (d < bd) { bd = d; b = i; } } return b; };
   // which way someone at `pos` should go to reach `to`, when either is underground. Returns false when both are on top
   // (use the ordinary paths). memo: a small object kept by the walker. out: a vector for the direction.
+  // towers (highrise.js, round 11i) have a way through of their own, found the same way
+  const where = (p) => (U.count && U.at(p.x, p.z, p.y)) || (Z.High && Z.High.count && Z.High.at(p.x, p.z, p.y)) || null;
+  U.any = () => U.count > 0 || !!(Z.High && Z.High.count);
+  // distances from every spot to one goal: worked out whole for small structures, a goal at a time for a tower
+  function row(s, goal) {
+    if (s.D) return s.D[goal];
+    let R = s.R.get(goal); if (R) return R;
+    if (!s.adj) { s.adj = s.nodes.map(() => []); for (const [p, q] of s.links) { const a = s.nodes[p], b = s.nodes[q], d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); s.adj[p].push([q, d]); s.adj[q].push([p, d]); } }
+    R = new Float32Array(s.nodes.length).fill(1e9); R[goal] = 0; let open = [goal];
+    while (open.length) { const next = []; for (const i of open) for (const [j, d] of s.adj[i]) if (R[i] + d < R[j] - 1e-4) { R[j] = R[i] + d; next.push(j); } open = next; }
+    if (s.R.size > 40) s.R.clear(); s.R.set(goal, R); return R;
+  }
   U.steer = (pos, to, memo, out, dt) => {
-    if (!U.count) return false;
-    const a = U.at(pos.x, pos.z, pos.y), b = U.at(to.x, to.z, to.y);
+    if (!U.any()) return false;
+    const a = where(pos), b = where(to);
     if (!a && !b) { memo.i = -1; return false; }
     memo.t = (memo.t || 0) - dt;
     if (memo.t <= 0 || memo.i == null || memo.i < 0) {
@@ -213,11 +225,12 @@
         // where to in this structure: the spot nearest the target, or the way in or out nearest it
         const goal = a && b && a.sys !== b.sys ? near(s, to.x, to.y, to.z) : b && b.sys === s ? near(s, to.x, to.y, to.z) : s.ent.length ? near(s, to.x, to.y, to.z, s.ent) : -1;
         if (goal < 0) return false;
+        const Dg = row(s, goal);
         // already on the way from one spot to the next: keep to it (stairs and doorways are walked end to end, never half and back)
         const reached = i => { const p = s.nodes[i]; return Math.hypot(p[0] - pos.x, p[2] - pos.z) < 0.6 && Math.abs(p[1] - pos.y) < 1.4; };
         if (memo.s !== s) memo.a = -1;
         if (memo.a >= 0) {
-          if (s.D[memo.b][goal] > s.D[memo.a][goal] + 0.01) { const q = memo.a; memo.a = memo.b; memo.b = q; memo.best = 1e9; }
+          if (Dg[memo.b] > Dg[memo.a] + 0.01) { const q = memo.a; memo.a = memo.b; memo.b = q; memo.best = 1e9; }
           const p = s.nodes[memo.a], q = s.nodes[memo.b], ux = q[0] - p[0], uz = q[2] - p[2], L2 = ux * ux + uz * uz || 1;
           const k = clamp(((pos.x - p[0]) * ux + (pos.z - p[2]) * uz) / L2, 0, 1), off = Math.hypot(p[0] + ux * k - pos.x, p[2] + uz * k - pos.z), left = Math.hypot(q[0] - pos.x, q[2] - pos.z);
           if (left < memo.best - 0.15) { memo.best = left; memo.stall = 0; } else memo.stall += 1;
@@ -234,7 +247,7 @@
           for (let i = 0; i < s.nodes.length; i++) {
             const p = s.nodes[i], d = Math.hypot(p[0] - pos.x, p[2] - pos.z), dy = Math.abs(p[1] - pos.y);
             if (d > 26) continue;
-            const c = d + s.D[i][goal] + dy * 1.5; if (c >= bd || !U.clear(pos.x, pos.y, pos.z, p[0], p[1], p[2])) continue;
+            const c = d + Dg[i] + dy * 1.5; if (c >= bd || !U.clear(pos.x, pos.y, pos.z, p[0], p[1], p[2])) continue;
             bd = c; bi = i;
           }
           memo.i = bi < 0 ? near(s, pos.x, pos.y, pos.z) : bi;
@@ -248,10 +261,14 @@
     if (out.lengthSq() > 1e-5) out.normalize();
     return true;
   };
-  function step(s, from, goal) { let b = goal, bd = 1e9; for (const [p, q] of s.links) { const o = p === from ? q : q === from ? p : -1; if (o < 0) continue; const d = s.D[from][o] + s.D[o][goal]; if (d < bd) { bd = d; b = o; } } return b; }
+  function step(s, from, goal) { let b = goal, bd = 1e9; for (const [p, q] of s.links) { const o = p === from ? q : q === from ? p : -1; if (o < 0) continue; const u = s.nodes[from], w = s.nodes[o], d = Math.hypot(u[0] - w[0], u[1] - w[1], u[2] - w[2]) + row(s, goal)[o]; if (d < bd) { bd = d; b = o; } } return b; }
   // the way in on top of the land nearest someone underground (the ordinary path field aims here)
   U.entrance = (pos) => {
-    const a = U.at(pos.x, pos.z, pos.y); if (!a) return null;
+    const a = U.count ? U.at(pos.x, pos.z, pos.y) : null;
+    if (!a) { // up in a tower: the street door
+      const t = Z.High && Z.High.count ? Z.High.at(pos.x, pos.z, pos.y) : null; if (!t || pos.y < t.base + 1.5) return null;
+      return t.sys.nodes[t.sys.ent[0]];
+    }
     let best = null, bd = 1e9;
     const Wd = W();
     for (const c of Wd.chunks.values()) for (const s of c.underSys || []) for (const i of s.ent) { const p = s.nodes[i], d = Math.hypot(p[0] - pos.x, p[2] - pos.z) + (s === a.sys ? 0 : 30); if (d < bd) { bd = d; best = p; } }

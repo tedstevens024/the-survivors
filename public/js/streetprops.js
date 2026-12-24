@@ -104,7 +104,7 @@
     byRoad = false;
     // ------------------------------------------------------------------ scaffolding on some downtown fronts
     if (zone === 'bigcity') for (const b of c.buildings) {
-      if (b.key !== c.key || r() > 0.16 || (b.floors || 1) < 3) continue;
+      if (b.key !== c.key || r() > 0.16 || (b.floors || 1) < 3 || b.tower) continue;
       scaffold(c, b, r); kit.scaffolds++;
     }
 
