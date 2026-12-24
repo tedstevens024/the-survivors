@@ -71,6 +71,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
   const top = sta.top, up2 = [top[0] + Math.sign(top[0] - sta.x) * 1, W.groundAt(top[0], top[2], top[1] + 0.3), top[2]];
   const d1 = await chase(up2, sta.platform, 32); ok(d1.near < 2.3, `a runner follows you from the street to the platform (came within ${d1.near.toFixed(1)} m, y ${d1.z.pos.y.toFixed(1)}, ${(d1.z.pos.x - sta.x).toFixed(1)}, ${(d1.z.pos.z - sta.z).toFixed(1)})`);
   const d2 = await chase(sta.platform, up2, 32); ok(d2.near < 2.3, `and back up to the street (came within ${d2.near.toFixed(1)} m, y ${d2.z.pos.y.toFixed(1)}, ${(d2.z.pos.x - sta.x).toFixed(1)}, ${(d2.z.pos.z - sta.z).toFixed(1)})`);
+  { wipe(); hold = sta.platform; const cp = Z.NPCs.spawnUnit('survivors', up2[0], up2[2], { recruited: true }); cp.order = 'follow'; cp.pos.y = up2[1]; let near = 99, jump = 0, ly = cp.pos.y;
+    for (let i = 0; i < 26 * 60 && near > 3.4; i++) { await H.frames(1, undefined, () => { keep(); wipe(); }); jump = Math.max(jump, Math.abs(cp.pos.y - ly)); ly = cp.pos.y; near = Math.min(near, Math.hypot(cp.pos.x - hold[0], cp.pos.y - hold[1], cp.pos.z - hold[2])); }
+    ok(near <= 3.4 && jump < 1.4, `a companion comes down the stairs after you (came within ${near.toFixed(1)} m, biggest step ${jump.toFixed(2)} m)`); const k = Z.NPCs.units.indexOf(cp); if (k >= 0) { W.scene.remove(cp.mesh); Z.NPCs.units.splice(k, 1); } }
   const cel = cellars.find(q => W.chunks.has(q.c.key) && q.b.doors[0]); if (cel) { const q = cel.b.cellar; const d3 = await chase([q.top[0], q.top[1], q.top[2]], q.room, 14); ok(d3.near < 2.3, `one comes down a cellar's stairs (${d3.near.toFixed(1)} m)`); }
 
   console.log('\nbunkers:');
