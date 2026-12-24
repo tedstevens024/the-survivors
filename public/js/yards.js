@@ -121,7 +121,7 @@
   // ---------------------------------------------------------------- the medium city's roadside (citymid.js hands over)
   // Each takes the lot's middle; local -z faces the arterial, the lot runs 6.5 m each way.
   const sign = (f, text, x, y, z, w, h, back, ry = Math.PI) => { const m = new Z.S.Mesh(Z.Geo.plane(w, h), Z.Interiors.signMat(text, w, h, back)); m.position.set(x, y, z); m.rotation.y = ry; f.g.add(m); return m; };
-  Y.sign = sign;
+  Y.sign = sign; Y.gable = gable;
   Y.motel = function* (c, x, z, theta, r, row) {
     const Wd = W(), M = Wd.M, L = F(c, x, z, theta, 6.4, 6.4), h = 2.9, mat = r() < 0.5 ? M.sidingB : M.brick, P = Z.Interiors.P, IM = mats(), rec = { kind: 'motel', x, z, theta, base: L.base, doors: [], shape: 'L', units: 0 };
     const front = { doorOff: -0.45, doorW: 1.0, doorH: 2.2, win: true, winAt: (x0, x1, dc) => [dc + 0.75, x1 - 0.35], winY0: 1.0, winY1: 2.1, broken: () => r() < 0.4, glassCol: true };

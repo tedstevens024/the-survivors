@@ -13,7 +13,8 @@
   C.KINDS = ['farm', 'cabin', 'homestead', 'gas'];
   C.KINDS7 = ['farm', 'cabin', 'homestead', 'gas', 'lookout', 'ranger', 'bunker', 'greenhouse', 'sawmill', 'substation', 'pier'];
   C.pick = (inf, hv, forest) => {
-    if (hv % 100 >= 36) return null;
+    const g14 = W().gen >= 14 && Z.Rural, TB = W().townBlock, cx0 = inf.cx, cz0 = inf.cz, near = g14 && (TB(cx0 + 1, cz0) || TB(cx0 - 1, cz0) || TB(cx0, cz0 + 1) || TB(cx0, cz0 - 1)); // generator 14: the edge of town
+    if (hv % 100 >= (near ? 56 : g14 ? 40 : 36)) return null;
     const r = Z.rng((hv ^ 0x3c6ef372) | 0), wpick = W().wpick;
     const both = inf.roadEW && inf.roadNS, one = inf.roadEW !== inf.roadNS;
     const paved = (inf.roadEW && inf.ewKind === 'paved') || (inf.roadNS && inf.nsKind === 'paved');
@@ -30,7 +31,18 @@
       else kind = wpick(r, forest ? { cabin: 3, homestead: 1, lookout: 1.2, bunker: 0.8 } : { homestead: 2, farm: 0.8, cabin: 0.5, lookout: 0.4, greenhouse: 0.6 });
       if (kind === 'pier') return { kind, axis: 'ew', side: inf.cx * CHk >= rx ? 1 : -1, dz: (r() - 0.5) * 16, road: false, cross: false };
     }
+    if (g14 && !both) {
+      // generator 14: salvage yards, water works and double-wides at the edge of town, campgrounds in the woods, radio masts off the road
+      const wide = Math.abs(inf.cx * W().CH - W().riverCenterX(inf.cz * W().CH)) > 38;
+      const w = one ? near ? { junkyard: 2.2, waterworks: 1.7, doublewide: 1.8, farm: 1, homestead: 0.6, substation: 0.5, cabin: 0.2 } : forest ? { cabin: 2.5, campground: 1.7, homestead: 0.9, farm: 0.4, ranger: 1.1, sawmill: 0.9, doublewide: 0.4 } : { farm: 3, homestead: 1.5, doublewide: 1, cabin: 0.4, substation: 0.6, sawmill: 0.4, waterworks: 0.4, junkyard: 0.4 } : forest ? { cabin: 3, homestead: 1, lookout: 1.2, bunker: 0.8, radio: 1 } : { homestead: 1.8, farm: 0.8, cabin: 0.5, lookout: 0.4, greenhouse: 0.6, radio: 0.8 };
+      if (!wide) for (const k of ['junkyard', 'waterworks', 'campground', 'radio']) delete w[k];
+      kind = wpick(r, w);
+    }
     const axis = inf.roadEW ? 'ew' : inf.roadNS ? 'ns' : (r() < 0.5 ? 'ew' : 'ns');
+    if (g14 && Z.Rural.KINDS.includes(kind)) {
+      const s = r() < 0.5 ? -1 : 1, ac = s * (kind === 'radio' ? 3 : kind === 'doublewide' ? 13.4 : 12.8), h = kind === 'radio' ? [10, 7] : kind === 'doublewide' ? [9, 6] : [18, 7.2], ew = axis === 'ew';
+      return { kind, axis, side: s, q: [1, 1], road: one, cross: false, ac, pad: ew ? [0, ac, h[0], h[1]] : [ac, 0, h[1], h[0]] };
+    }
     return { kind, axis, side: r() < 0.5 ? -1 : 1, q: [r() < 0.5 ? -1 : 1, r() < 0.5 ? -1 : 1], road: !!(inf.roadEW || inf.roadNS), cross: both };
   };
 
@@ -116,15 +128,16 @@
       const b = Wd.makeBale(r), lx = hw - 1.2 - (i % 2) * 1.4, lz = -1 + Math.floor(i / 2) * 2.0 + r() * 0.3;
       b.position.set(lx, 0, lz); b.rotation.y = (r() - 0.5) * 0.3; f.g.add(b); f.colCirc(lx, lz, (b.userData.col && b.userData.col.r) || 0.8, 0, 1.1, 'wood');
     }
+    let G = null; if (Wd.gen >= 14 && Z.Rural) G = Z.Rural.barn(c, f, r, hw, hd); // round 11j
     const loft = f.box(w - 0.5, 0.14, 4.2, M.wood, 0, 3.15, hd - 2.3);
     loft.receiveShadow = true;
     for (const s of [-1, 1]) { f.box(0.18, 3.1, 0.18, M.wood, s * (hw - 1.6), 1.55, hd - 4.4); f.colCirc(s * (hw - 1.6), hd - 4.4, 0.14, 0, 3.1, 'wood'); }
-    for (let k = 0; k < 4; k++) { const rg = f.box(0.06, 0.06, 0.62, M.wood, -hw + 1.0, 0.4 + k * 0.7, hd - 4.5); rg.rotation.x = 0; } // ladder rungs up to the loft
-    f.box(0.06, 3.2, 0.06, M.wood, -hw + 0.72, 1.6, hd - 4.5); f.box(0.06, 3.2, 0.06, M.wood, -hw + 1.28, 1.6, hd - 4.5);
+    if (!G) for (let k = 0; k < 4; k++) { const rg = f.box(0.06, 0.06, 0.62, M.wood, -hw + 1.0, 0.4 + k * 0.7, hd - 4.5); rg.rotation.x = 0; } // ladder rungs up to the loft
+    if (!G) { f.box(0.06, 3.2, 0.06, M.wood, -hw + 0.72, 1.6, hd - 4.5); f.box(0.06, 3.2, 0.06, M.wood, -hw + 1.28, 1.6, hd - 4.5); }
     const [lx, lz] = f.toW(0.5, 0); c.emitters.push({ x: lx, y: f.base + h - 1.0, z: lz, color: new Z.M.Color(0xffa55a), i: 2.0, d: 14, flick: 0.15, dead: r() < 0.5 });
     f.done(12);
     const [dx, dz] = f.toW(0, -hd - 1.4); const [ix, iz] = f.toW(0, -hd + 1.4);
-    const rec = { kind: 'barn', x, z, theta, base: f.base, hw, hd, doors: [{ x: dx, z: dz, inside: [ix, iz] }] };
+    const rec = { kind: 'barn', x, z, theta, base: f.base, hw, hd, doors: [{ x: dx, z: dz, inside: [ix, iz] }] }; if (G) { rec.loft = G; (c.country.extra || (c.country.extra = [])).push(G); }
     const [kx, kz] = f.toW(-1.2, 1.5); c.loot.push({ x: kx, z: kz, y: null, tier: 1 });
     yield;
     return rec;
@@ -138,7 +151,11 @@
     { const dep = f.base - f.lo + 0.6; f.add(Z.Geo.cylinder(rad + 0.08, rad + 0.1, dep, 18), M.concrete, 0, 0.4 - dep / 2, 0); }
     for (const s of [-0.22, 0.22]) f.add(Z.Geo.cylinder(0.025, 0.025, h, 4), M.iron, s, h / 2, -rad - 0.18);
     for (let y = 0.6; y < h; y += 0.42) f.add(Wd.boxGeo(0.44, 0.03, 0.03, 1), M.iron, 0, y, -rad - 0.18);
-    f.colCirc(0, 0, rad + 0.05, -0.2, h + 0.8, 'metal');
+    f.colCirc(0, 0, rad + 0.05, -0.2, Wd.gen >= 14 ? h - 0.05 : h + 0.8, 'metal');
+    if (Wd.gen >= 14 && Z.Rural) { // round 11j: climb to a railed landing at the foot of the cap
+      const p = -rad - 0.18; f.box(1.7, 0.08, 1.15, M.steel, 0, h, p + 0.85); f.floorCol(-0.85, 0.85, p + 0.3, 1.2, h + 0.04).mat = 'metal'; for (const s of [-1, 1]) Z.Rural.rail(f, s * 0.85, p + 0.3, s * 0.85, p + 1.4, h + 0.04, M.steel); f.colCirc(0, 0.35, 1.45, h + 0.04, h + 0.9, 'metal');
+      const l = Z.Rural.tankLadder(c, f, 0, p, 0, -1, 0.1, h, 0, p + 0.62, h + 0.04); (c.country && (c.country.extra || (c.country.extra = [])).push({ ladders: [l] })); Z.Rural.loot(c, f, 0.5, p + 1.0, h + 0.08, 2);
+    }
     c.avoid.push([x, z, rad + 1]);
     f.done(h);
     return { kind: 'silo', x, z, h };
@@ -357,7 +374,8 @@
     }
     f.box(w, h, 0.02, M.glass, 0, h / 2, hd); f.colBox(-hw, hw, hd - 0.05, hd + 0.05, 0, h, 'metal');
     for (const s2 of [-1, 1]) { f.box(hw - 0.55, h, 0.02, M.glass, s2 * (0.55 + (hw - 0.55) / 2), h / 2, -hd); f.colBox(s2 * 0.55, s2 * hw, -hd - 0.05, -hd + 0.05, 0, h, 'metal'); }
-    for (const s2 of [-1, 1]) {
+    if (Wd.gen >= 14 && Z.Rural) Z.Rural.nursery(c, f, r, hw, hd, h); // round 11j: tables of seedlings under the pipes
+    else for (const s2 of [-1, 1]) {
       f.box(1.1, 0.5, d - 1.6, M.wood, s2 * (hw - 0.75), 0.25, 0.4); f.colBox(s2 * (hw - 0.2), s2 * (hw - 1.3), -hd + 1.2, hd - 0.4, 0, 0.5, 'wood');
       f.box(1.0, 0.06, d - 1.7, M.soil, s2 * (hw - 0.75), 0.5, 0.4);
       for (let k = 0; k < 5; k++) { const sh = Wd.makeShrub(r, 0.35 + r() * 0.25); sh.position.set(s2 * (hw - 0.75), 0.52, -hd + 1.8 + k * 1.2); f.g.add(sh); }
@@ -402,6 +420,7 @@
     f.colBox(w / 2 + 1.4, w / 2 + 2.2, -1.9, 1.9, 0, 1.6, 'wood');
     for (const lz of [-2.2, 2.0]) for (let k = 0; k < 6; k++) { const bd = f.box(3.6, 0.05, 0.16, M.wood, -2.5, 0.08 + k * 0.07, lz + (k % 2) * 0.18); bd.receiveShadow = true; }
     for (const lz of [-2.2, 2.0]) f.colBox(-4.3, -0.7, lz - 0.2, lz + 0.4, 0, 0.5, 'wood');
+    if (Wd.gen >= 14 && Z.Rural) { Z.Rural.conveyor(f, w, d, r); c.avoid.push([...f.toW(-8.2, 0.9), 2.4]); }
     f.cover(-w / 2, w / 2 + 3, -d / 2, d / 2);
     f.done(9);
     const [lx, lz] = f.toW(3.5, 1.8); c.loot.push({ x: lx, z: lz, y: null, tier: 1 });
@@ -507,26 +526,33 @@
     // a building facing the road: theta so its front (local -z) points back across, toward the road
     const faceTheta = (sd) => ew ? (sd > 0 ? 0 : Math.PI) : (sd > 0 ? Math.PI / 2 : -Math.PI / 2);
     const nearRiver = (x, z, m) => Wd.riverInfo && Wd.riverInfo(x, z).dist < Wd.riverInfo(x, z).hw + m;
-    const kit = function* (x, z, theta, Wb, Db, floors, style, use, ruin) {
-      T.setLot({ zone: 'country', front: 'country', use, ruin });
+    const kit = function* (x, z, theta, Wb, Db, floors, style, use, ruin, more) {
+      T.setLot({ zone: 'country', front: 'country', use, ruin, ...(Wd.gen >= 14 && Z.Rural ? more : null) });
       const b = yield* T.building(c, x, z, theta, Wb, Db, floors, style, r, false);
       T.setLot(null);
       c.buildings.push(b); c.avoid.push([x, z, Math.max(Wb, Db) * 0.72]); c.country.parts.push(use);
       for (const d of b.doors || []) c.avoid.push([d.x, d.z, 2.2]); // nothing left parked across a door
       return b;
     };
-    const part = (k) => c.country.parts.push(k);
+    const part = (k) => c.country.parts.push(k), M14 = () => (r() < 0.5 ? Wd.M.siding : Wd.M.barn);
     const drive = (along, a0, a1, w = 3) => { const [x0, z0] = P(along, a0), [x1, z1] = P(along, a1); c.statics.add(Wd.ribbon(x0, z0, x1, z1, w, 0.035, Wd.M.gravel, ox, oz, 0.3)); c.cover.push([Math.min(x0, x1) - w / 2, Math.max(x0, x1) + w / 2, Math.min(z0, z1) - w / 2, Math.max(z0, z1) + w / 2]); for (let k = 0; k < 6; k++) { const t = r(); c.weeds.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0.3 + r() * 0.25]); } };
     const off = plan.road ? 0 : -6; // off the road, the yard sits nearer the middle of the block
-    if (plan.kind === 'farm') {
+    if (Wd.gen >= 14 && plan.pad) { // round 11j: the places in rural.js, laid out in the yard's own coordinates
+      const U = Z.Rural, [yx, yz] = P(0, plan.ac), Y = U.yard(c, yx, yz, faceTheta(s)); let o;
+      if (plan.kind === 'doublewide') {
+        o = yield* U.doublewide(c, Y, 0, 0.6, r); if (plan.road) drive((ew ? 1 : 1) * 8.2, s * 3.6, s * 13, 3.2); { const [vx, vz] = P(8.2, s * 11.5); if (r() < 0.75) { c.addVehicle(vx, vz, faceTheta(s) + Math.PI / 2, r() < 0.5 ? 'broken' : undefined); c.avoid.push([vx, vz, 3]); } } { const [wx, wz] = P(-9.5, s * 16.5); if (r() < 0.7) { woodpile(c, wx, wz, faceTheta(s), r); c.avoid.push([wx, wz, 1.6]); } }
+        for (let k = 0; k < 16; k++) { const [gx, gz] = P((r() - 0.5) * 22, s * (6 + r() * 13)); c.weeds.push([gx, gz, 0.25 + r() * 0.35]); }
+      } else o = yield* U[plan.kind](c, Y, r);
+      c.country.place = o; part(plan.kind);
+    } else if (plan.kind === 'farm') {
       const hx = -8, hz = s * (13 + off);
       const [fx, fz] = P(hx, hz);
       if (!nearRiver(fx, fz, 9)) {
-        yield* kit(fx, fz, faceTheta(s), 8.4 + r() * 0.8, 9.0 + r() * 1.0, 2, 'clapboard', 'house', r() < 0.25 ? 1 : 0);
+        yield* kit(fx, fz, faceTheta(s), 8.4 + r() * 0.8, Wd.gen >= 14 ? 8.8 + r() * 0.5 : 9.0 + r() * 1.0, 2, 'clapboard', 'house', r() < 0.25 ? 1 : 0, { wrap: (ew ? s > 0 : s < 0) ? -1 : 1, mud: true });
         if (plan.road) drive(hx + 3.3, s * 3.6, s * (8.0 + off));
       }
       const [bx, bz] = P(9, s * (13.4 + off));
-      if (!nearRiver(bx, bz, 10)) { const b = yield* barn(c, bx, bz, faceTheta(s), r); c.buildings.push(Object.assign(b, { use: 'barn' })); c.avoid.push([bx, bz, 8], [b.doors[0].x, b.doors[0].z, 3]); part('barn'); if (plan.road) drive(9, s * 3.6, s * (6.4 + off), 4.2); }
+      if (!nearRiver(bx, bz, 10)) { const b = yield* barn(c, bx, bz, faceTheta(s), r); c.buildings.push(Object.assign(b, { use: 'barn' })); c.avoid.push([bx, bz, 8], [b.doors[0].x, b.doors[0].z, 3]); part('barn'); if (Wd.gen >= 14 && Z.Rural && !nearRiver(fx, fz, 9)) { const [gx, gz] = P(0.35, s * (16.4 + off)); c.country.garage = Z.Rural.garage(c, gx, gz, faceTheta(s), 5.4, 5.8, r, M14(c)); part('garage'); if (plan.road) drive(0.35, s * 3.6, s * 13.4, 3); } if (plan.road) drive(9, s * 3.6, s * (6.4 + off), 4.2); }
       const [sx, sz] = P(17.2, s * (9.2 + off));
       if (!nearRiver(sx, sz, 5)) { c.country.silos = [silo(c, sx, sz, r)]; part('silo'); }
       const [cx2, cz2] = P(-17, s * (8.6 + off));
@@ -538,8 +564,9 @@
       if (!nearRiver(px, pz, 9) && c.free(px, pz, 6.5)) { yield* poleBarn(c, px, pz, faceTheta(-s), r); c.avoid.push([px, pz, 7]); part('polebarn'); }
       if (plan.road) { const [a0x, a0z] = P(-20, s * 6.0), [a1x, a1z] = P(20, s * 6.0); railFence(c, a0x, a0z, a1x, a1z, [{ at: 20 + hx + 3.3, half: 2.2 }, { at: 29, half: 2.8 }], r); part('fence'); }
     } else if (plan.kind === 'cabin') {
-      const along = (r() - 0.5) * 10, ac = s * (12.5 + off * 0.6), [x, z] = P(along, ac);
+      const along = (r() - 0.5) * 10, ac = s * (12.5 + off * 0.6), [x, z] = P(along, ac), A = Wd.gen >= 14 && r() < 0.5; // generator 14: half of them are A-frames
       if (!nearRiver(x, z, 8)) {
+        if (A) { c.country.place = yield* Z.Rural.aframe(c, x, z, faceTheta(s), r); part('aframe'); } else
         yield* kit(x, z, faceTheta(s), 6.4 + r() * 0.8, 7.0 + r() * 0.8, 1, 'clapboard', 'cabin', r() < 0.3 ? 1 : 0);
         const [wx, wz] = P(along + 5.2, ac - s * 0.5); if (!nearRiver(wx, wz, 2)) { woodpile(c, wx, wz, faceTheta(s) + Math.PI / 2, r); part('woodpile'); }
         const [hx2, hz2] = P(along - 6.0, ac + s * 3.5); if (!nearRiver(hx2, hz2, 2)) { outhouse(c, hx2, hz2, faceTheta(s)); part('outhouse'); }
@@ -551,10 +578,10 @@
       // at a crossroads the homestead takes one corner, clear of both roads
       const along = plan.cross ? plan.q[0] * 12.6 : (r() - 0.5) * 8, ac = s * (12.5 + off * 0.5), [x, z] = P(along, ac);
       if (!nearRiver(x, z, 8)) {
-        const hb = yield* kit(x, z, faceTheta(s), 7.8 + r() * 1.0, 8.4 + r() * 1.2, 1 + (r() < 0.5 ? 1 : 0), 'clapboard', 'house', 2);
+        const hb = yield* kit(x, z, faceTheta(s), 7.8 + r() * 1.0, 8.4 + r() * 1.2, 1 + (r() < 0.5 ? 1 : 0), 'clapboard', 'house', 2, { fallen: true });
         const [wx, wz] = plan.cross ? P(along - plan.q[0] * 2.5, ac + s * 6.3) : P(along - 8.5, ac + s * 2.0);
         if (!nearRiver(wx, wz, 3) && c.free(wx, wz, 1.2)) { well(c, wx, wz); c.avoid.push([wx, wz, 1.4]); part('well'); }
-        const [vx, vz] = P(along + 8.5, ac - s * 1.5); if (!plan.cross && c.free(vx, vz, 3)) { c.addVehicle(vx, vz, faceTheta(s) + 0.4 + r() * 0.6, 'wreck'); c.avoid.push([vx, vz, 3]); part('wreck'); }
+        const [vx, vz] = P(along + 8.5, ac - s * 1.5); if (!plan.cross && c.free(vx, vz, 3)) { if (Wd.gen >= 14 && Z.Rural) { Z.Rural.tractor(c, vx, vz, faceTheta(s) + 0.4 + r() * 0.6, r); part('tractor'); } else c.addVehicle(vx, vz, faceTheta(s) + 0.4 + r() * 0.6, 'wreck'); c.avoid.push([vx, vz, 3]); part('wreck'); }
         if (Wd.gen >= 7 && !plan.cross) { const [kx, kz] = P(along + hb.hw + 2.1, ac + s * (hb.hd - 1.3)); if (!nearRiver(kx, kz, 3)) { smokehouse(c, kx, kz, faceTheta(s)); part('smokehouse'); } }
         // the yard going back to the weeds, the old fence half down
         for (let k = 0; k < 40; k++) { const [gx, gz] = P(along + (r() - 0.5) * 18, ac + (r() - 0.5) * 12); c.weeds.push([gx, gz, 0.45 + r() * 0.45]); }
@@ -595,7 +622,7 @@
         canopy(c, cx, cz, qz > 0 ? 0 : Math.PI, r); part('canopy');
         c.avoid.push([cx, cz, 6.5]);
         const sx = ox + qx * 12, sz = oz + qz * 16.4;
-        yield* kit(sx, sz, qz > 0 ? 0 : Math.PI, 9.0, 6.6, 1, r() < 0.5 ? 'brick' : 'concrete', 'store', r() < 0.3 ? 1 : 0);
+        yield* kit(sx, sz, qz > 0 ? 0 : Math.PI, 9.0, Wd.gen >= 14 ? 7.6 : 6.6, Wd.gen >= 14 ? 2 : 1, r() < 0.5 ? 'brick' : 'concrete', Wd.gen >= 14 ? 'bait' : 'store', r() < 0.3 ? 1 : 0);
         priceSign(c, ox + qx * 5.6, oz + qz * 5.8, qz > 0 ? 0 : Math.PI, r); part('sign'); c.avoid.push([ox + qx * 5.6, oz + qz * 5.8, 1]);
         for (let k = 0; k < 2; k++) { const px = cx + (r() - 0.5) * 7, pz = cz + qz * (2.5 + r() * 1.5); if (c.free(px, pz, 2.6)) { c.addVehicle(px, pz, Math.PI / 2 + (r() - 0.5) * 0.5); c.avoid.push([px, pz, 2.8]); } }
         for (let k = 0; k < 18; k++) c.weeds.push([cx + (r() - 0.5) * 14, cz + (r() - 0.5) * 9, 0.25 + r() * 0.25]);

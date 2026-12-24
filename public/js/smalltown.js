@@ -43,11 +43,17 @@
     f.add(Z.Geo.cylinder(0.12, 0.12, H, 6), M.iron, 0, H / 2, 0); // the riser pipe
     for (const s2 of [-0.22, 0.22]) f.add(Z.Geo.cylinder(0.02, 0.02, H, 4), M.iron, top + 0.15 + s2, H / 2, 0);
     for (let yy = 0.5; yy < H; yy += 0.45) f.box(0.44, 0.03, 0.03, M.iron, top + 0.15, yy, 0);
+    let lad = null; if (Wd.gen >= 14 && Z.Rural) { // round 11j: the ladder can be climbed to the walk round the tank
+      const lx = top + 1.72; for (const s2 of [-1, 1]) f.box(1.7, 0.08, 0.08, M.steel, top + 0.9, H * 0.5, s2 * 0.24); lad = Z.Rural.tankLadder(c, f, lx, 0, 1, 0, 0.1, H, lx - 0.42, 0, H + 0.08);
+      for (const [a, b, p, q] of [[-3.6, 3.6, 2.3, 3.45], [-3.6, 3.6, -3.45, -2.3], [2.3, 3.6, -2.4, 2.4], [-3.6, -2.3, -2.4, 2.4]]) f.floorCol(a, b, p, q, H + 0.08).mat = 'metal'; f.colCirc(0, 0, 3.2, H + 0.1, H + 4.2, 'metal');
+      for (let k = 0; k < 20; k++) { const t = (k + 0.5) / 20 * Math.PI * 2; if (Math.cos(t) > 0.985) continue; const [wx, wz] = f.toW(Math.cos(t) * 3.62, Math.sin(t) * 3.62); c.addCol(Wd.makeOBB(wx, wz, 0.06, 1.16, -t, f.base + H + 0.08, f.base + H + 1.1, 'metal')); f.box(0.04, 1.0, 0.04, M.iron, Math.cos(t) * 3.6, H + 0.55, Math.sin(t) * 3.6); }
+      Z.Rural.loot(c, f, -3.4, 0, H + 0.1, 3);
+    }
     f.box(3.0, 1.2, 0.04, M.paintW, 0, H + 2.4, -3.22); // a blank painted panel where the town's name was
     f.done(H + 6);
     c.avoid.push([x, z, 4.2]);
     yield;
-    return { kind: 'tower', x, z };
+    return { kind: 'tower', x, z, ladder: lad };
   };
 
   // a grain elevator: four concrete bins, the head house on top, a leg down to the loading shed, and a spur of

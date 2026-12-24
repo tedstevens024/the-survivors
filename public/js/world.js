@@ -113,6 +113,8 @@
     return inf;
   }
   W.chunkInfo = chunkInfo;
+  // is this block part of a town? (from the noise alone, so it can be asked while a block next to it is being planned)
+  W.townBlock = (cx, cz) => { const th = W.theme; return fbm(cx * 0.21 + th.townOff, cz * 0.21 - th.townOff, 3, N2) > 0.66 - th.town * 0.2 || Math.hypot(cx - th.townAt[0], cz - th.townAt[1]) < 1.3; };
 
   // ---------------------------------------------------------------- terrain height (layered ridges, rolling hills & micro-erosion)
   const bigH = (x, z) => (fbm(x * 0.0075 + 100, z * 0.0075 - 50, 4, N3) - 0.5) * 11.5 + (Z.ridge(x * 0.0055 + 23, z * 0.0055 + 17, 3, N2) - 0.45) * 5.2;
@@ -169,6 +171,7 @@
       if (inf.roadEW && Math.abs(x - mx) <= CH / 2 + 0.01) fw = Math.max(fw, smooth(10, 4.5, Math.abs(z - mz)));
       if (inf.roadNS && Math.abs(z - mz) <= CH / 2 + 0.01) fw = Math.max(fw, smooth(10, 4.5, Math.abs(x - mx)));
       if (inf.rail && Math.abs(x - mx) <= CH / 2 + 0.01) { const wd = Z.Rail.wide(inf), f = smooth(wd + 6, wd, Math.abs(z - mz)); if (f > railW) { railW = f; railY = Z.Rail.y(x, mz); } }
+      const pad = inf.country && inf.country.pad; if (pad) { const d = Math.hypot(Math.max(Math.abs(x - mx - pad[0]) - pad[2], 0), Math.max(Math.abs(z - mz - pad[1]) - pad[3], 0)); if (d < 8) fw = Math.max(fw, smooth(8, 0, d)); } // round 11j: a levelled yard
       const s = inf.site; if (s) { const d = rectDist(x, z, s.x, s.z, HALF + 2); if (d < sd) { sd = d; site = s; } }
     }
     if (fw > 0) h = lerp(h, big, fw);

@@ -10,6 +10,7 @@
     const top = (a) => a[Math.min(f, a.length - 1)];
     if (use === 'hospital') return top([['reception', 'er', 'ward'], ['theatre', 'ward', 'office'], ['ward', 'ward', 'storage']]);
     if (use === 'police') return top(rec.motor ? [['motor', 'cells'], ['dispatch', 'evidence', 'armory'], ['office', 'lockers', 'meeting']] : floors > 1 ? [['reception', 'cells', 'dispatch'], ['evidence', 'armory', 'office'], ['lockers', 'office', 'meeting']] : [['dispatch', 'cells', 'evidence']]);
+    if (use === 'townhall' && !f && rec.motor) return ['vbay', 'hall']; // round 11j
     if (use === 'school') return top([['classroom', 'cafeteria', 'lab'], ['gym'], ['classroom', 'lockers', 'classroom']]);
     if (use === 'recenter' && f) return ['weights', 'lockers', 'office'];
     if (use === 'department') return f < 2 ? ['dept'] : null;
@@ -22,13 +23,14 @@
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.clearRect(0, 0, 128, 128); g.lineWidth = 3.4;
     for (const [c, o] of [['#5d6266', 1], ['#aab0b4', 0]]) { g.strokeStyle = c; for (let k = -4; k <= 8; k++) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(k * 32 + o, s > 0 ? 0 : 128); g.lineTo(k * 32 + 128 + o, s > 0 ? 128 : 0); g.stroke(); } }
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.4, alphaTest: 0.3, side: THREE.DoubleSide });
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.4, alphaTest: 0.42, side: THREE.DoubleSide });
   }
   let mats = null;
   const MM = () => mats || (mats = {
     green: new THREE.MeshStandardMaterial({ color: Z.lc(0x4c7a3a), roughness: 0.9 }), red: new THREE.MeshStandardMaterial({ color: Z.lc(0xa8281c), roughness: 0.6 }), orange: new THREE.MeshStandardMaterial({ color: Z.lc(0xc97a1e), roughness: 0.8 }),
     yellow: new THREE.MeshStandardMaterial({ color: Z.lc(0xc9a82a), roughness: 0.7 }), blue: new THREE.MeshStandardMaterial({ color: Z.lc(0x2c4f78), roughness: 0.6 }), meat: new THREE.MeshStandardMaterial({ color: Z.lc(0x7a3228), roughness: 0.6 }), bag: new THREE.MeshStandardMaterial({ color: Z.lc(0xb9c2c6), roughness: 0.25, metalness: 0.1 }),
     chain: chainLink(),
+    sludge: new THREE.MeshStandardMaterial({ color: Z.lc(0x22352f), roughness: 0.12, metalness: 0.1 }),
     plate: new THREE.MeshStandardMaterial({ color: Z.lc(0x20262b), roughness: 0.6 }), boxcar: new THREE.MeshStandardMaterial({ color: Z.lc(0x5e2e22), roughness: 0.8 }),
     screen: new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.05, 0.16, 0.12) }), mat: new THREE.MeshStandardMaterial({ color: Z.lc(0x2f5a4a), roughness: 0.95 }), blood: new THREE.MeshStandardMaterial({ color: Z.lc(0x3a0d0a), roughness: 0.35 }),
   });
@@ -260,6 +262,7 @@
     return true;
   };
   I.has = (kind) => !!R[kind];
+  I.add = (kind, fn) => { R[kind] = fn; }; // round 11j: a room laid out elsewhere (ruralkit.js)
   I.room = (kind, X) => R[kind](X);
   I.kinds = Object.keys(R);
 
