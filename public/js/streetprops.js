@@ -67,7 +67,7 @@
     };
     const zone = inf.zone;
     const strips = []; if (inf.roadEW) strips.push('ew'); if (inf.roadNS) strips.push('ns');
-    const both = strips.length === 2;
+    const both = strips.length === 2 || !!inf.rail;
 
     // ------------------------------------------------------------------ sidewalks
     byRoad = true;

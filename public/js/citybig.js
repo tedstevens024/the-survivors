@@ -9,7 +9,7 @@
   const F = (...a) => Z.Country.frame(...a);
 
   CB.plan = (c, inf) => {
-    const Wd = W(); if (Wd.gen < 10 || inf.zone !== 'bigcity') return null;
+    const Wd = W(); if (Wd.gen < 10 || inf.zone !== 'bigcity' || inf.railLot) return null;
     const h = Wd.hash(c.cx, c.cz, (Wd.theme.seed ^ 0x11f1) | 0), k = h % 7, a = (h >>> 4) & 1 ? 1 : -1, b = (h >>> 5) & 1 ? 1 : -1;
     // round 11h: a station's street stairs take a lot first
     if (inf.subway === 'station' && Z.Under) { const [p, q] = Z.Under.lot(c.cx, c.cz); return { kind: 'subway', lots: { [p + ',' + q]: 'plaza' } }; }

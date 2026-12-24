@@ -29,6 +29,7 @@
     green: new THREE.MeshStandardMaterial({ color: Z.lc(0x4c7a3a), roughness: 0.9 }), red: new THREE.MeshStandardMaterial({ color: Z.lc(0xa8281c), roughness: 0.6 }), orange: new THREE.MeshStandardMaterial({ color: Z.lc(0xc97a1e), roughness: 0.8 }),
     yellow: new THREE.MeshStandardMaterial({ color: Z.lc(0xc9a82a), roughness: 0.7 }), blue: new THREE.MeshStandardMaterial({ color: Z.lc(0x2c4f78), roughness: 0.6 }), meat: new THREE.MeshStandardMaterial({ color: Z.lc(0x7a3228), roughness: 0.6 }), bag: new THREE.MeshStandardMaterial({ color: Z.lc(0xb9c2c6), roughness: 0.25, metalness: 0.1 }),
     chain: chainLink(),
+    plate: new THREE.MeshStandardMaterial({ color: Z.lc(0x20262b), roughness: 0.6 }), boxcar: new THREE.MeshStandardMaterial({ color: Z.lc(0x5e2e22), roughness: 0.8 }),
     screen: new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.05, 0.16, 0.12) }), mat: new THREE.MeshStandardMaterial({ color: Z.lc(0x2f5a4a), roughness: 0.95 }), blood: new THREE.MeshStandardMaterial({ color: Z.lc(0x3a0d0a), roughness: 0.35 }),
   });
   I.mats = MM;

@@ -255,6 +255,11 @@
             ctx.fillRect(bx - 8 * MAP.zoom, by - 3 * MAP.zoom, 16 * MAP.zoom, 6 * MAP.zoom);
           }
         }
+        if (inf.rail) { // round 11j: the railway, a dark line with ties across it
+          const [x0, y0] = worldToScreen(ox - W.CH * 0.5, oz, cw, ch), [x1, y1] = worldToScreen(ox + W.CH * 0.5, oz, cw, ch);
+          ctx.save(); ctx.strokeStyle = 'rgba(205,170,120,0.85)'; ctx.lineWidth = Math.max(1, 1.6 * MAP.zoom); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.lineWidth = Math.max(1, 1.2 * MAP.zoom); const n = 6, h = Math.max(2, 4 * MAP.zoom); ctx.beginPath(); for (let k = 0; k < n; k++) { const x = x0 + (x1 - x0) * (k + 0.5) / n; ctx.moveTo(x, y0 - h); ctx.lineTo(x, y0 + h); } ctx.stroke(); ctx.restore();
+        }
         if (inf.roadNS) {
           const [x0, y0] = worldToScreen(ox, oz - W.CH * 0.5, cw, ch);
           const [x1, y1] = worldToScreen(ox, oz + W.CH * 0.5, cw, ch);

@@ -69,6 +69,7 @@
       inf.roadEW = imod(cz - 2, th.ewSpace) === 0;
       inf.roadNS = imod(cx - 3, th.nsSpace) === 0;
     }
+    if (W.gen >= 14 && Z.Rail && Z.Rail.row(cz)) Z.Rail.mark(inf); // round 11j: the railway runs here in place of a street
     // round 10b, phase 4 (world generator 4): some blocks are held by a faction (camps.js); from the block's own hash
     if (town && W.gen >= 4 && Z.Camps) inf.camp = Z.Camps.pick(cx, cz, hash(cx, cz, SEED ^ 0x6a3c1));
     // round 11b (world generator 5): four zones by how dense the town is here, from a downtown core through a
@@ -79,14 +80,14 @@
       inf.density = d;
       inf.zone = !town ? 'country' : th.hasCity ? ((tv > tThresh + 0.12 || dTown < 0.5) ? 'bigcity' : tv > tThresh + 0.025 || dTown < 1.3 ? 'city' : 'smalltown') : 'smalltown';
       const tx = th.townAt[0], tz = th.townAt[1];
-      if (inf.zone === 'smalltown') { inf.mainEW = imod(cz - tz, 3) === 0; inf.mainNS = !inf.mainEW && imod(cx - tx, 5) === 0; }
-      if (inf.zone === 'city') { inf.mainEW = imod(cz - tz, 2) === 0; inf.mainNS = imod(cx - tx, 3) === 0; }
-      if (inf.zone === 'bigcity') { inf.mainEW = inf.mainNS = true; }
+      if (inf.zone === 'smalltown') { inf.mainEW = !inf.rail && imod(cz - tz, 3) === 0; inf.mainNS = !inf.mainEW && imod(cx - tx, 5) === 0; }
+      if (inf.zone === 'city') { inf.mainEW = !inf.rail && imod(cz - tz, 2) === 0; inf.mainNS = imod(cx - tx, 3) === 0; }
+      if (inf.zone === 'bigcity') { inf.mainEW = !inf.rail; inf.mainNS = true; }
       // country roads: some lines are paved two-lane roads, the rest gravel
       inf.ewKind = town ? 'paved' : (hash(cz, 77, SEED ^ 0x11b5) % 3 === 0 ? 'paved' : 'gravel');
       inf.nsKind = town ? 'paved' : (hash(cx, 91, SEED ^ 0x11b5) % 3 === 0 ? 'paved' : 'gravel');
     }
-    const roads = inf.roadEW || inf.roadNS;
+    const roads = inf.roadEW || inf.roadNS || inf.rail;
     if (!start && !town && !roads && !forcedPoi && (forcedSite || r() < th.site)) {
       const ox = (r() - 0.5) * 8, oz = (r() - 0.5) * 8;
       let x = cx * CH + ox, z = cz * CH + oz;
@@ -102,11 +103,13 @@
       }
     }
     // round 11c (world generator 6): open country may hold a farmstead, a cabin, an abandoned homestead or a gas station
-    if (W.gen >= 6 && !town && !start && !forcedSite && !forcedPoi && !inf.site && Z.Country) inf.country = Z.Country.pick(inf, hash(cx, cz, SEED ^ 0x11c6), inf.biome === 'forest');
+    if (W.gen >= 6 && !town && !start && !forcedSite && !forcedPoi && !inf.site && !inf.rail && Z.Country) inf.country = Z.Country.pick(inf, hash(cx, cz, SEED ^ 0x11c6), inf.biome === 'forest');
     // round 11h (world generator 12): the subway runs under this block's street, perhaps with a station
     if (W.gen >= 12 && Z.Under && (inf.zone === 'bigcity' || inf.zone === 'city')) { inf.subway = Z.Under.plan(inf); if (inf.subway === 'station') inf.camp = null; }
+    if (inf.rail) { if (inf.subway === 'station') inf.subway = 'tunnel'; inf.camp = null; }
     if (infoCache.size > 6000) infoCache.clear();
     infoCache.set(k, inf);
+    if (inf.rail) Z.Rail.dress(inf);
     return inf;
   }
   W.chunkInfo = chunkInfo;
@@ -159,15 +162,17 @@
     const big = bigH(x, z);
     let h = big + detailH(x, z);
     const ccx = Math.round(x / CH), ccz = Math.round(z / CH);
-    let fw = 0, site = null, sd = 99;
+    let fw = 0, site = null, sd = 99, railW = 0, railY = 0;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const inf = chunkInfo(ccx + i, ccz + j), mx = (ccx + i) * CH, mz = (ccz + j) * CH;
       if (inf.biome === 'town' || inf.biome === 'city') { const d = rectDist(x, z, mx, mz, CH / 2); if (d < 12) fw = Math.max(fw, smooth(12, 0, d)); }
       if (inf.roadEW && Math.abs(x - mx) <= CH / 2 + 0.01) fw = Math.max(fw, smooth(10, 4.5, Math.abs(z - mz)));
       if (inf.roadNS && Math.abs(z - mz) <= CH / 2 + 0.01) fw = Math.max(fw, smooth(10, 4.5, Math.abs(x - mx)));
+      if (inf.rail && Math.abs(x - mx) <= CH / 2 + 0.01) { const wd = Z.Rail.wide(inf), f = smooth(wd + 6, wd, Math.abs(z - mz)); if (f > railW) { railW = f; railY = Z.Rail.y(x, mz); } }
       const s = inf.site; if (s) { const d = rectDist(x, z, s.x, s.z, HALF + 2); if (d < sd) { sd = d; site = s; } }
     }
     if (fw > 0) h = lerp(h, big, fw);
+    if (railW > 0) h = lerp(h, railY, railW); // round 11j: the line's own grade
     if (site && sd < 9) h = lerp(site.base, h, smooth(0, 9, sd));
     const ds = Math.hypot(x, z);
     if (ds < 14) h = lerp(rawH(0, 0), h, smooth(4, 14, ds));
@@ -1321,14 +1326,14 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 13; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
+  W.GEN = 14; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
-    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset();
+    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset(); Z.Rail && Z.Rail.reset();
   };
 
   // road ribbon following the terrain (world coords in, local mesh out)
@@ -1465,6 +1470,7 @@ void main(){
     // roads (highways and town streets run along chunk centre lines)
     if (inf.roadEW) avoid.push(['ew', oz, urban ? 9 : 5.5]);
     if (inf.roadNS) avoid.push(['ns', ox, urban ? 9 : 5.5]);
+    if (inf.rail) avoid.push(['ew', oz, urban ? 9 : 5.5]);
     const free = (x, z, rad) => {
       if (Math.hypot(x, z) < 5) return false;
       const rv = W.riverInfo(x, z);
@@ -1597,6 +1603,7 @@ void main(){
     yield;
     if (inf.roadEW || inf.roadNS) Z.Town.roads(c, inf, urban);
     yield;
+    if (inf.rail) yield* Z.Rail.build(c, inf, urban); // round 11j
     if (urban) yield* Z.Town.buildBlockGen(c, inf);
     else if (W.gen >= 6 && inf.country && Z.Country) yield* Z.Country.buildGen(c, inf);
     if (W.gen >= 12 && inf.subway && Z.Under) yield* Z.Under.subway(c, inf);

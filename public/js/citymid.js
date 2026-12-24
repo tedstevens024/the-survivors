@@ -9,7 +9,7 @@
   const F = (...a) => Z.Country.frame(...a);
 
   CM.plan = (c, inf) => {
-    const Wd = W(); if (Wd.gen < 9 || inf.zone !== 'city' || !(inf.mainEW || inf.mainNS)) return null;
+    const Wd = W(); if (inf.railLot) return null; if (Wd.gen < 9 || inf.zone !== 'city' || !(inf.mainEW || inf.mainNS)) return null;
     const h = Wd.hash(c.cx, c.cz, (Wd.theme.seed ^ 0x11e9) | 0), k = h % 10, a = (h >>> 4) & 1 ? 1 : -1, b = (h >>> 5) & 1 ? 1 : -1;
     // the lots that face the arterial: on its far side from the block centre, by its axis
     const along = inf.mainEW ? 'ew' : 'ns';

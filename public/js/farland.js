@@ -150,7 +150,7 @@
         if (cx === 0 && cz === 0) continue;
         const inf = W.chunkInfo(cx, cz), r = rng(W.hash(cx, cz, seed)), ox = cx * CH, oz = cz * CH;
         const urban = inf.biome === 'town' || inf.biome === 'city';
-        const onRoad = (x, z) => (inf.roadEW && Math.abs(z - oz) < 6.5) || (inf.roadNS && Math.abs(x - ox) < 6.5);
+        const onRoad = (x, z) => ((inf.roadEW || inf.rail) && Math.abs(z - oz) < 6.5) || (inf.roadNS && Math.abs(x - ox) < 6.5);
         const onRiver = (x, z) => { const rv = W.riverInfo(x, z); return rv.dist < rv.hw + 4; };
         // woods: the same noise the chunk builder uses for how wooded a field is
         const woods = inf.biome === 'forest' ? 1 : urban ? 0.08 : smooth(0.45, 0.7, fbm(ox * 0.006 + 7, oz * 0.006, 3, N2)) * 0.5;

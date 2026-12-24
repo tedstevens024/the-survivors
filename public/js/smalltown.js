@@ -11,7 +11,12 @@
 
   // which landmark, if any, a small-town block holds, and which of its lots take it
   S.plan = (c, inf) => {
-    const Wd = W(); if (Wd.gen < 8 || inf.zone !== 'smalltown') return null;
+    const Wd = W(); if (Wd.gen < 8) return null;
+    if (inf.rail) { // round 11j: the station, or the grain elevator and feed warehouse, stand by the railway
+      const L = inf.railLot; if (!L) return null; const at = (a, b) => (a * L[0]) + ',' + (b * L[1]);
+      return inf.railKind === 'station' ? { kind: 'depot', lots: { [at(1, 1)]: 'depot' } } : { kind: 'freight', lots: { [at(1, 1)]: 'elevator', [at(-1, 1)]: 'feed' } };
+    }
+    if (inf.zone !== 'smalltown') return null;
     const h = Wd.hash(c.cx, c.cz, (Wd.theme.seed ^ 0x11d8) | 0), k = h % 12;
     const side = !inf.mainEW && !inf.mainNS;
     if (k === 0) return { kind: 'tower', lots: { [((h >>> 4) & 1 ? 1 : -1) + ',' + ((h >>> 5) & 1 ? 1 : -1)]: 'tower' } };
@@ -75,6 +80,24 @@
     c.avoid.push([x, z, 7.5]);
     yield;
     return { kind: 'elevator', x, z, H };
+  };
+
+  // Round 11j: the feed warehouse by the elevator: a tall board shed with a raised dock and sliding door, pallets of
+  // sacks and a scale-master's desk; beside it a truck scale, its deck flush with the drive, and the beam house
+  S.feed = function* (c, x, z, theta, r) {
+    const Wd = W(), M = Wd.M, f = F(c, x, z, theta, 6.4, 6.4), I = Z.Interiors.mats(), x0 = -6.2, x1 = 2.9, z0 = -1.4, z1 = 6.2, h = 4.2, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = 0.75, t = 0.16;
+    { const lo = f.lo - f.base - 0.3; f.box(x1 - x0, y - lo, z1 - z0, M.concrete, cx, (y + lo) / 2, cz, 0.4); f.colBox(x0, x1, z0, z1, lo, y - 0.03, 'stone'); f.floorCol(x0, x1, z0, z1, y); f.box(x1 - x0, y - lo, 1.7, M.concrete, cx, (y + lo) / 2, z0 - 0.85, 0.4); f.colBox(x0, x1, z0 - 1.7, z0, lo, y - 0.03, 'stone'); f.floorCol(x0, x1, z0 - 1.7, z0, y); f.box(x1 - x0, 0.25, 0.1, M.rubber, cx, y - 0.2, z0 - 1.74); }
+    const wx = (k, a, b, l, u) => { f.box(b - a, u - l, t, M.barn, (a + b) / 2, y + (l + u) / 2, k); if (l < 1.5) f.colBox(a, b, k - t / 2, k + t / 2, y + l - 0.1, y + u, 'wood'); }, wz = (k, a, b) => { f.box(t, h, b - a, M.barn, k, y + h / 2, (a + b) / 2); f.colBox(k - t / 2, k + t / 2, a, b, y - 0.1, y + h, 'wood'); };
+    wx(z0, x0, -3.4, 0, h); wx(z0, -0.6, x1, 0, h); wx(z0, -3.4, -0.6, 2.8, h); wx(z1, x0, x1, 0, h); wz(x0, z0, z1); wz(x1, z0, z1); f.box(2.9, 2.8, 0.07, M.wood, 1.0, y + 1.4, z0 - 0.16); f.box(6.2, 0.08, 0.08, M.steel, -0.6, y + 2.92, z0 - 0.16);
+    const up = 1.5, half = (z1 - z0) / 2 + 0.4, sl = Math.hypot(half, up), an = Math.atan2(up, half); for (const s of [-1, 1]) f.box(x1 - x0 + 0.6, 0.08, sl + 0.05, M.roof, cx, y + h + up / 2, cz + s * half / 2).rotation.x = s * an; { const p = Z.Geo.path(); p.moveTo(-(z1 - z0) / 2, 0); p.lineTo((z1 - z0) / 2, 0); p.lineTo(0, up * 0.92); p.lineTo(-(z1 - z0) / 2, 0); const g = Z.Geo.extrude(p, { depth: 0.12, bevelEnabled: false }); for (const k of [x0 - 0.06, x1 - 0.06]) f.add(g, M.barn, k, y + h, cz, 0, Math.PI / 2); }
+    Z.Yards.sign(f, 'FEED & SEED', -2.0, y + h - 0.55, z0 - 0.12, 4.2, 0.75, I.green, Math.PI);
+    for (let i = 0; i < 6; i++) { const px = x0 + 1.1 + (i % 3) * 2.1, pz = z1 - 1.0 - ((i / 3) | 0) * 2.3, n = 2 + ((r() * 4) | 0); f.box(1.2, 0.13, 1.1, M.wood, px, y + 0.07, pz); for (let k = 0; k < n; k++) for (const s of [-1, 1]) f.box(0.55, 0.17, 1.0, [M.fabric, I.bag, M.rag || M.fabric][(i + k) % 3], px + s * 0.29, y + 0.22 + k * 0.175, pz, 0.8).rotation.y = (r() - 0.5) * 0.08; f.colBox(px - 0.62, px + 0.62, pz - 0.56, pz + 0.56, y, y + 0.14 + n * 0.175, 'wood'); if (i % 2 === 0) { const [lx, lz] = f.toW(px, pz); c.loot.push({ x: lx, z: lz, y: f.base + y + 0.18 + n * 0.175, tier: 1 }); } }
+    f.box(1.3, 0.05, 0.65, M.wood, x1 - 0.8, y + 0.78, z0 + 0.8); for (const s of [-0.55, 0.55]) f.box(0.05, 0.76, 0.6, M.wood, x1 - 0.8 + s, y + 0.38, z0 + 0.8); f.colBox(x1 - 1.45, x1 - 0.15, z0 + 0.47, z0 + 1.13, y, y + 0.8, 'wood'); f.box(0.5, 0.9, 0.4, M.iron, x1 - 0.4, y + 0.45, z0 + 1.9); f.box(0.45, 0.35, 0.06, M.paintW, x1 - 0.4, y + 1.05, z0 + 1.9); f.colBox(x1 - 0.65, x1 - 0.15, z0 + 1.7, z0 + 2.1, y, y + 1.2, 'metal');
+    { const [gx, gz] = f.toW(x0 + 0.7, z0 - 1.7 - 2.6), gy = Wd.heightAt(gx, gz) - f.base, m = f.box(1.3, 0.12, Math.hypot(2.6, y - gy), M.concrete, x0 + 0.7, (y + gy) / 2 - 0.06, z0 - 3.0, 0.4); m.rotation.x = -Math.atan2(y - gy, 2.6); const [ax, az] = f.toW(x0 + 0.05, z0 - 4.3), [ex, ez] = f.toW(x0 + 1.35, z0 - 1.7), [hx, hz] = f.toW(x0 + 0.7, z0 - 1.7), axis = Math.abs(hx - gx) > Math.abs(hz - gz) ? 'x' : 'z', dir = (axis === 'x' ? hx - gx : hz - gz) > 0 ? 1 : -1; c.addCol({ t: 'r', x0: Math.min(ax, ex), x1: Math.max(ax, ex), z0: Math.min(az, ez), z1: Math.max(az, ez), axis, dir, ya: f.base + gy, yb: f.base + y, mat: 'stone' }); }
+    // the truck scale: a plank and steel deck between kerbs, its beam house alongside
+    { const sx = 4.75, sy = 0.12; f.box(2.7, 0.3, 9.0, M.steel, sx, sy - 0.15, 0.2, 0.8); f.floorCol(sx - 1.35, sx + 1.35, -4.3, 4.7, sy); for (let k = 0; k < 15; k++) f.box(2.5, 0.03, 0.5, M.wood, sx, sy + 0.012, -3.98 + k * 0.6); for (const s of [-1, 1]) f.box(0.14, 0.22, 9.0, M.concrete, sx + s * 1.42, sy + 0.05, 0.2); f.box(0.7, 1.5, 0.5, M.siding, 6.35, 0.75, 0.2); f.box(0.5, 0.35, 0.02, M.glass, 6.0, 1.2, 0.2).rotation.y = Math.PI / 2; f.box(0.9, 0.08, 0.7, M.roof, 6.35, 1.55, 0.2).rotation.x = 0.1; f.colBox(6.0, 6.7, -0.05, 0.45, -0.3, 1.5, 'wood'); Z.Yards.sign(f, 'TRUCK SCALE', 5.96, 1.75, 0.2, 1.3, 0.3, I.plate, -Math.PI / 2); }
+    f.cover(-6.4, 6.6, -4.6, 6.4); f.done(9); c.avoid.push([x, z, 8]); yield;
+    return { kind: 'feed', x, z, theta, base: f.base, doors: [{ x: f.toW(x0 + 0.7, z0 - 4.7)[0], z: f.toW(x0 + 0.7, z0 - 4.7)[1], inside: f.toW(x0 + 0.7, z0 - 0.9) }], way: [f.toW(x0 + 0.7, z0 - 0.9), f.toW(-2.0, z0 - 0.9), f.toW(-2.0, z0 + 1.2)], floor: f.base + y };
   };
 
   // a single-wide trailer: a long box on blocks, a door with steps in the middle of the long side, windows, an

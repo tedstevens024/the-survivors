@@ -129,7 +129,7 @@
       const main = urban && (ew ? inf.mainEW : inf.mainNS);
       const A = (a, b) => ew ? [ox + a, oz + b] : [ox + b, oz + a];
       const seg = (a0, a1, b, w, y, mat, uv) => { const [x0, z0] = A(a0, b), [x1, z1] = A(a1, b); const m = Wd.ribbon(x0, z0, x1, z1, w, y, mat, ox, oz, uv); c.statics.add(m); return m; };
-      const skipX = (a, m) => both && Math.abs(a) < m;
+      const skipX = (a, m) => (both || inf.rail) && Math.abs(a) < m;
       if (kind === 'gravel') {
         kit.gravel++;
         seg(-H, H, 0, 6.0, yo, M.gravel, 0.32);
@@ -412,7 +412,7 @@
       const buildP = !G5 ? (city ? 0.9 : 0.72) : zone === 'bigcity' ? 0.92 : zone === 'city' ? 0.84 : 0.76;
       const lm = land && !inCamp ? land.lots[sx + ',' + sz] : null;
       if (lm && lm !== 'depot') {
-        const faceX = inf.mainNS && !inf.mainEW ? true : !inf.mainEW && !inf.mainNS ? (Wd.hash(c.cx, c.cz, 77) & 1) === 1 : false;
+        const faceX = inf.rail ? lm !== 'elevator' && lm !== 'feed' : inf.mainNS && !inf.mainEW ? true : !inf.mainEW && !inf.mainNS ? (Wd.hash(c.cx, c.cz, 77) & 1) === 1 : false;
         const theta = faceX ? (sx > 0 ? Math.PI / 2 : -Math.PI / 2) : (sz > 0 ? 0 : Math.PI);
         if (Z.CityBig && Z.CityBig[lm]) {
           // round 11f: downtown landmarks fill their lot, the front toward the street
@@ -424,6 +424,7 @@
           const px = fX ? ox + sx * back : cxL, pz = fX ? czL : oz + sz * back;
           c.landmark.parts.push(yield* Z.CityMid[lm](c, px, pz, th5, r));
         } else if (lm === 'tower') c.landmark.parts.push(yield* Z.SmallTown.waterTower(c, cxL, czL, r));
+        else if (lm === 'feed') c.landmark.parts.push(yield* Z.SmallTown.feed(c, cxL, czL, theta, r)); // round 11j
         else if (lm === 'elevator') c.landmark.parts.push(yield* Z.SmallTown.grainElevator(c, cxL, czL, theta, r));
         else if (lm === 'trailers') { const tl = yield* Z.SmallTown.trailerLot(c, cxL, czL, faceX, sx, sz, r); c.landmark.parts.push(...tl); }
         yield;
@@ -442,6 +443,7 @@
           // which street the lot faces: a main street or arterial if the block has one, else either
           const mEW = !!inf.mainEW, mNS = !!inf.mainNS;
           if (mEW !== mNS) faceX = mNS; // faceX faces the north-south street
+          if (inf.rail) faceX = true; // round 11j: the railway is behind or beside, never in front
           front = zone === 'bigcity' || (faceX ? mNS : mEW) ? 'main' : 'side';
           const sty = th.styles;
           if (zone === 'bigcity') {
@@ -472,6 +474,7 @@
         const depthHalf = Db / 2;
         if (faceX) bx = ox + sx * (lx0 + along + depthHalf); else bz = oz + sz * (lx0 + along + depthHalf);
         if (yd && yd.lat) { if (faceX) bz = oz + sz * yd.lat; else bx = ox + sx * yd.lat; }
+        if (inf.rail && lm === 'depot') { faceX = false; front = 'main'; theta = sz > 0 ? 0 : Math.PI; bx = cxL; bz = oz + sz * (7.4 + Math.min(maxW, 9.5) / 2); } // the station faces the line
         if (lm === 'depot') { style = 'brick'; floors = 1; Wb = Math.min(maxW, 10.5); Db = Math.min(maxW, 9.5); along5 = 0.6; }
         campBuild = inCamp; lotCtx = front ? { zone, front, use: lm === 'depot' ? 'depot' : proj ? 'projects' : undefined } : null;
         const b = yield* building(c, bx, bz, theta, Wb, Db, inCamp ? 1 : floors, style, r, city);
