@@ -385,7 +385,7 @@
     }
   };
   // round 11i: loot on a tower floor that was furnished after its block (the tag keeps what you searched searched)
-  S.addLoot = (c, list, tag) => {
+  S.addFloorLoot = (c, list, tag) => {
     const W = Z.World, game = Z.Game, surv = !!(game && game.activeRuleset === 'survival'), r = Z.rng((W.hash(c.cx, c.cz, 0x10a) ^ (parseInt(tag.slice(1), 10) * 7919)) | 0);
     if (!c.stations) c.stations = [];
     const add = (st) => { st.chunk = c; c.stations.push(st); S.list.push(st); W.scene.add(st.mesh); };

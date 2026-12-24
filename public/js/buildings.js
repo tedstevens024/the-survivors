@@ -776,7 +776,7 @@
         furnish: (grp2, rng, x0, x1, z0, z1, y, f, keep, kind) => { const g0 = g, r0 = r; g = grp2; r = rng; try { furnishRoom(x0, x1, z0, z1, y, f, 0, false, keep, kind); } finally { g = g0; r = r0; } },
         steps: (grp2, fn) => { const g0 = g; g = grp2; try { fn(); } finally { g = g0; } },
         // loose things and loot from a floor furnished late: hand them on once it is done
-        capture: () => { const d0 = c.dyn.length, l0 = c.loot.length; return { finish: (tag) => { const dyn = c.dyn.splice(d0), loot = c.loot.splice(l0); if (Z.Physics) Z.Physics.addLoose(c, dyn); if (Z.Stations) Z.Stations.addLoot(c, loot, tag); } }; },
+        capture: () => { const d0 = c.dyn.length, l0 = c.loot.length; return { finish: (tag) => { const dyn = c.dyn.splice(d0), loot = c.loot.splice(l0); if (Z.Physics) Z.Physics.addLoose(c, dyn); if (Z.Stations) Z.Stations.addFloorLoot(c, loot, tag); } }; },
         g,
       };
     }
