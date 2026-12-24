@@ -600,7 +600,7 @@
   }
   // getting up, the hands press on the ground: they never go through it, and while the arms carry weight they stay
   // where they were put down
-  const _aS = new Z.M.Vector3(), _aE = new Z.M.Vector3(), _aH = new Z.M.Vector3(), _aD = new Z.M.Vector3(), _aP = new Z.M.Vector3(), _aF = new Z.M.Vector3();
+  const _aS = new Z.M.Vector3(), _aE = new Z.M.Vector3(), _aH = new Z.M.Vector3(), _aD = new Z.M.Vector3(), _aP = new Z.M.Vector3(), _aF = new Z.M.Vector3(), _aH2 = new Z.M.Vector3();
   function armsBrace(zb, u, dt) {
     const b = zb.bones, y0 = zb.mesh.position.y, hold = clamp((u - 0.08) / 0.06, 0, 1) * clamp((0.6 - u) / 0.12, 0, 1);
     zb.mesh.updateMatrixWorld(true);
@@ -613,11 +613,15 @@
       if (zb.spec && (i ? zb.spec.missingR : zb.spec.missingL)) continue;
       const ua = b[i ? B.rUA : B.lUA], fa = b[i ? B.rFA : B.lFA];
       ua.getWorldPosition(_aS); fa.getWorldPosition(_aE); b[i ? B.rH : B.lH].getWorldPosition(_aH);
-      const need = _aH.y < y0 + 0.05 || _aE.y < y0 + 0.05;
+      const need = _aH.y < y0 + 0.05 || _aE.y < y0 + 0.05, hx = _aH.x, hy = _aH.y, hz = _aH.z;
       if (zb.hand && hold > 0) { _aH.x += (zb.hand[i * 2] - _aH.x) * hold; _aH.z += (zb.hand[i * 2 + 1] - _aH.z) * hold; _aH.y += (y0 + 0.05 - _aH.y) * hold; } else if (!need && !zb.armP) continue;
       if (_aH.y < y0 + 0.05) _aH.y = y0 + 0.05;
       // hands and elbows move at a hand's pace, not in one frame
       const ap = zb.armP || (zb.armP = new Float32Array(16)), o = i * 8, mv = dt * 5.5;
+      if (!ap[o + 7]) { // it starts from the arm as it lies: where the hand is, which way the elbow points
+        _aD.set(hx, hy, hz).sub(_aS).normalize(); _aP.subVectors(_aE, _aS); _aP.addScaledVector(_aD, -_aP.dot(_aD)); if (_aP.lengthSq() < 1e-5) _aP.set(0, 1, 0).addScaledVector(_aD, -_aD.y); _aP.normalize();
+        ap[o] = hx; ap[o + 1] = hy; ap[o + 2] = hz; ap[o + 3] = _aP.x; ap[o + 4] = _aP.y; ap[o + 5] = _aP.z; ap[o + 7] = 1;
+      }
       if (ap[o + 7]) { const dx = _aH.x - ap[o], dy = _aH.y - ap[o + 1], dz = _aH.z - ap[o + 2], l = Math.hypot(dx, dy, dz); if (l > mv) _aH.set(ap[o] + dx / l * mv, ap[o + 1] + dy / l * mv, ap[o + 2] + dz / l * mv); }
       // shoulder to hand with the elbow bent up and out
       const L1 = zb.dims.uaL, L2 = zb.dims.faL; _aD.subVectors(_aH, _aS); let q = _aD.length() || 1e-4; const m = (L1 + L2) * 0.995;
@@ -627,7 +631,11 @@
       if (ap[o + 7]) { const k = Math.min(1, dt * 9); _aP.set(ap[o + 3] + (_aP.x - ap[o + 3]) * k, ap[o + 4] + (_aP.y - ap[o + 4]) * k, ap[o + 5] + (_aP.z - ap[o + 5]) * k); _aP.addScaledVector(_aD, -_aP.dot(_aD)); if (_aP.lengthSq() < 1e-6) _aP.set(0, 1, 0).addScaledVector(_aD, -_aD.y); _aP.normalize(); }
       const along = clamp((L1 * L1 - L2 * L2 + q * q) / (2 * q), -L1, L1), side = Math.sqrt(Math.max(0, L1 * L1 - along * along));
       _aE.copy(_aS).addScaledVector(_aD, along).addScaledVector(_aP, side);
-      if (_aE.y < y0 + 0.05 && side > 0.01) { _aP.set(0, 1, 0).addScaledVector(_aD, -_aD.y).normalize(); _aE.copy(_aS).addScaledVector(_aD, along).addScaledVector(_aP, side); }
+      if (_aE.y < y0 + 0.05 && side > 0.01) { // through the ground: turn the elbow up round the arm just as far as it needs
+        const uy = Math.sqrt(Math.max(1e-6, 1 - _aD.y * _aD.y)), c = clamp((y0 + 0.05 - _aS.y - _aD.y * along) / side / uy, -1, 1); _aH2.set(0, 1, 0).addScaledVector(_aD, -_aD.y).multiplyScalar(1 / uy);
+        _aP.addScaledVector(_aH2, -_aP.dot(_aH2)); if (_aP.lengthSq() < 1e-6) _aP.crossVectors(_aD, _aH2); _aP.normalize().multiplyScalar(Math.sqrt(Math.max(0, 1 - c * c))).addScaledVector(_aH2, c);
+        _aE.copy(_aS).addScaledVector(_aD, along).addScaledVector(_aP, side);
+      }
       ap[o] = _aH.x; ap[o + 1] = _aH.y; ap[o + 2] = _aH.z; ap[o + 3] = _aP.x; ap[o + 4] = _aP.y; ap[o + 5] = _aP.z; ap[o + 7] = 1;
       setBoneWorld(ua, _aS.sub(_aE), _aF); setBoneWorld(fa, _aE.sub(_aH), _aF);
     }

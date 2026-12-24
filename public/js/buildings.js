@@ -1162,8 +1162,9 @@
         const dir = (axis === 'x' ? hx - lx : hz - lz) > 0 ? 1 : -1;
         c.addCol({ t: 'r', x0: Math.min(ax, bx2), x1: Math.max(ax, bx2), z0: Math.min(az, bz2), z1: Math.max(az, bz2), axis, dir, ya: base + y + 0.06, yb: base + y + FH + 0.06 });
         rec.stairs.push({ floor: f, bottom: [lx, lz], top: [hx, hz], y0: base + y, y1: base + y + FH });
-        // a solid block under the lane stops walking into the stair from the side below
-        colBox(lane0, lane1, zr0 + (even ? 0 : len * 0.5), zr1 - (even ? len * 0.5 : 0), y + 0.06, y + 0.06 + FH * 0.5 - 0.2, 'stone');
+        // a solid block under the high half of the lane stops walking into the stair from the side below (round 11i: it
+        // stood under the low half, in the way of anyone walking up)
+        colBox(lane0, lane1, zr0 + (even ? len * 0.5 : 0), zr1 - (even ? 0 : len * 0.5), y + 0.06, y + 0.06 + FH * 0.5 - 0.2, 'stone').stairBlock = true;
       }
       yield;
     }
