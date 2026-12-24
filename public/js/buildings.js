@@ -165,7 +165,7 @@
             if (skipX(a, 8.5)) continue;
             const [x0, z0] = A(a, sd * 3.55), [x1, z1] = A(a - 1.15, sd * 1.55);
             c.statics.add(Wd.ribbon(x0, z0, x1, z1, 0.1, yo + 0.013, M.paintW, ox, oz, 1)); kit.bays++;
-            if (r() < 0.22 && !skipX(a, 11)) {
+            if (r() < 0.22 && !skipX(a, 11) && !(Wd.gen >= 15 && inf.camp)) {
               const [px, pz] = A(a + 0.9, sd * 2.4);
               if (!nearRiver(px, pz, 8) && c.free(px, pz, 2.4)) {
                 const yaw = (ew ? 0 : Math.PI / 2) + sd * (ew ? 1 : -1) * 0.52 + (r() < 0.5 ? 0 : Math.PI);
@@ -226,7 +226,7 @@
       const nCars = urban ? ((r() * 3) | 0) + (zone === 'bigcity' ? 1 : 0) : (r() < 0.4 ? 1 + ((r() * 2) | 0) : 0);
       for (let i = 0; i < nCars; i++) {
         const a = (r() - 0.5) * (CH - 10), b = (r() < 0.5 ? -1 : 1) * (1.6 + r() * 0.6);
-        if (skipX(a, 7)) continue;
+        if (skipX(a, 7) || (Wd.gen >= 15 && inf.camp)) continue; // round 11k: a camp's street is its yard
         const [x, z] = A(a, b);
         if (nearRiver(x, z, 7.5) || !c.free(x, z, 3)) continue;
         c.addVehicle(x, z, (ew ? 0 : Math.PI / 2) + (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.7);
@@ -387,7 +387,8 @@
     const city = inf.biome === 'city';
     // round 10b, phase 4 (world generator 4): a faction camp takes one, two or all four lots, by its head count
     const camp = Wd.gen >= 4 && inf.camp && Z.Camps ? inf.camp : null;
-    const campLots = camp ? Z.Camps.lotsFor(camp.heads) : 0;
+    const camp15 = Wd.gen >= 15 && camp && Z.Camps.site ? { list: [], floors: {} } : null; // round 11k: one to four real buildings with a walled street between them
+    const campLots = camp15 ? Z.Camps.buildingsFor(camp.heads) : camp ? Z.Camps.lotsFor(camp.heads) : 0;
     const sr = camp ? Z.rng((Wd.hash(c.cx, c.cz, 0x6a3c1) ^ 0x2b7) | 0) : null;
     if (camp) c.camp = { faction: camp.faction, heads: camp.heads, lots: campLots, x: ox, z: oz };
     // the camp takes the first lots that are clear of the river
@@ -468,11 +469,12 @@
         if (yd && yd.kind !== 'drive') { Wb = yd.Wb; Db = yd.Db; along5 = yd.along; }
         // a camp's building is smaller and stands at the back of the lot, leaving a yard toward the street
         if (inCamp) { Wb = Math.min(Wb, 7.4 + sr() * 1.2); Db = 6.2 + sr() * 0.8; } // one storey, so it needs no stairwell
+        let sh = null; if (inCamp && camp15) { sh = Z.Camps.shape(camp, sr, camp15.floors[sx]); camp15.floors[sx] = sh.floors; Wb = sh.Wb; Db = sh.Db; floors = sh.floors; style = sh.style; faceX = false; }
         // theta so that local -z (front) points at the street
         let theta;
         if (faceX) theta = sx > 0 ? Math.PI / 2 : -Math.PI / 2; else theta = sz > 0 ? 0 : Math.PI;
         // push the building toward the street with a small setback
-        const along = inCamp ? lx1 - lx0 - 0.9 - Db : along5 != null ? along5 : 0.6;
+        const along = sh ? sh.along : inCamp ? lx1 - lx0 - 0.9 - Db : along5 != null ? along5 : 0.6;
         let bx = cxL, bz = czL;
         const depthHalf = Db / 2;
         if (faceX) bx = ox + sx * (lx0 + along + depthHalf); else bz = oz + sz * (lx0 + along + depthHalf);
@@ -480,10 +482,10 @@
         if (yd && yd.lat) { if (faceX) bz = oz + sz * yd.lat; else bx = ox + sx * yd.lat; }
         if (inf.rail && lm === 'depot') { faceX = false; front = 'main'; theta = sz > 0 ? 0 : Math.PI; bx = cxL; bz = oz + sz * (7.4 + Math.min(maxW, 9.5) / 2); } // the station faces the line
         if (lm === 'depot') { style = 'brick'; floors = 1; Wb = Math.min(maxW, 10.5); Db = Math.min(maxW, 9.5); along5 = 0.6; }
-        campBuild = inCamp; lotCtx = front ? { zone, front, use: lm === 'depot' ? 'depot' : proj ? 'projects' : h14 && h14.vic && floors > 1 && style === 'clapboard' ? 'victorian' : undefined } : null;
+        campBuild = inCamp; lotCtx = front ? { zone, front, use: lm === 'depot' ? 'depot' : proj ? 'projects' : h14 && h14.vic && floors > 1 && style === 'clapboard' ? 'victorian' : undefined } : sh ? { zone, front: 'camp', use: sh.use } : null;
         const outer = faceX ? -Math.sin(theta) * sz : Math.cos(theta) * sx; // the building's own +x, away from the crossing or toward it
         if (h14 && h14.wrap && lotCtx) lotCtx.wrap = outer > 0 ? 1 : -1;
-        const b = yield* building(c, bx, bz, theta, Wb, Db, inCamp ? 1 : floors, style, r, city);
+        const b = yield* building(c, bx, bz, theta, Wb, Db, inCamp && !sh ? 1 : floors, style, r, city);
         campBuild = false; lotCtx = null;
         if (lm === 'depot') { b.use = b.use || 'depot'; c.landmark.parts.push(b); }
         if (h14 && h14.garage) { const la = 19.75 - 1.95, dp = 13.6 + 2.8, [gx, gz] = faceX ? [ox + sx * dp, oz + sz * la] : [ox + sx * la, oz + sz * dp]; b.garage = Z.Rural.garage(c, gx, gz, theta, 3.8, 5.6, r, b.outMat); const [ax, az] = faceX ? [ox + sx * 6.1, oz + sz * la] : [ox + sx * la, oz + sz * 6.1], [ex, ez] = faceX ? [ox + sx * 13.6, oz + sz * la] : [ox + sx * la, oz + sz * 13.6]; c.statics.add(Wd.ribbon(ax, az, ex, ez, 2.7, 0.035, Wd.M.gravel, ox, oz, 0.3)); c.cover.push([Math.min(ax, ex) - 1.4, Math.max(ax, ex) + 1.4, Math.min(az, ez) - 1.4, Math.max(az, ez) + 1.4]); }
@@ -500,7 +502,8 @@
         }
         c.buildings.push(b);
         c.avoid.push([bx, bz, Math.max(Wb, Db) * 0.72]);
-        if (inCamp) {
+        if (sh) { b.camp = camp.faction; camp15.list.push({ b, sx, sz, cx: (lx0 + lx1) / 2 }); }
+        else if (inCamp) {
           b.camp = camp.faction;
           const lot = { x0: ox + Math.min(sx * lx0, sx * lx1), x1: ox + Math.max(sx * lx0, sx * lx1), z0: oz + Math.min(sz * lx0, sz * lx1), z1: oz + Math.max(sz * lx0, sz * lx1), fx: faceX ? -sx : 0, fz: faceX ? 0 : -sz };
           yield* Z.Camps.yard(c, lot, b, camp, sr);
@@ -518,6 +521,7 @@
       }
       yield;
     }
+    if (camp15 && camp15.list.length) yield* Z.Camps.site(c, camp, camp15.list, sr);
   };
   // round 11c: the building kit for the country's houses, cabins and stores (country.js)
   T.building = (...a) => building(...a);
@@ -734,11 +738,12 @@
     const outMat = S.out === 'siding' ? (r() < 0.5 ? M.siding : M.sidingB) : M[S.out];
     const inMats = M.plaster;
     let ruin = r() < 0.55 ? (r() < 0.4 ? 2 : 1) : 0;
+    const camp15 = campBuild && Wd.gen >= 15; if (camp15) ruin = 1;
     if (Wd.gen >= 6 && lotCtx && lotCtx.ruin != null) ruin = lotCtx.ruin; // round 11c: the country chooses (an abandoned homestead is a ruin)
     const hw = Wb / 2, hd = Db / 2;
     let porch = false, backDoorG = null;
     const rec = { x0: 0, x1: 0, z0: 0, z1: 0, base, floors, FH, toW, toL, theta, style, stairs: [], doors: [], wallSpots: [], rooms: [], key: c.key, hw, hd, ruin };
-    Object.defineProperty(rec, 'outMat', { value: outMat });
+    Object.defineProperty(rec, 'outMat', { value: outMat }); if (camp15) rec.breaches = []; // round 11k: holes for the camp to close
     { const [ax, az] = toW(-hw, -hd), [bx2, bz2] = toW(hw, hd); rec.x0 = Math.min(ax, bx2); rec.x1 = Math.max(ax, bx2); rec.z0 = Math.min(az, bz2); rec.z1 = Math.max(az, bz2); }
     // round 11a, step 2 (world generator 3): what the building is for, from its own random stream
     const G3 = Wd.gen >= 3;
@@ -766,7 +771,7 @@
       if ((use === 'courthouse' || use === 'firehouse' || use === 'townhall' || use === 'autoshop' || use === 'recenter' || use === 'school' || use === 'bank') && Wb < 9) use = 'office';
       rec.use = use;
     }
-    const IN = Wd.gen >= 13 && Z.Interiors && !campBuild ? Z.Interiors : null; if (IN) rec.planned = {};
+    const IN = Wd.gen >= 13 && Z.Interiors && (!campBuild || camp15) ? Z.Interiors : null; if (IN) rec.planned = {};
     c.cover.push([rec.x0 - 0.3, rec.x1 + 0.3, rec.z0 - 0.3, rec.z1 + 0.3]);
 
     const add = (geo, mat, x, y, z, ry = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
@@ -803,7 +808,7 @@
       if (cur < a1) pieces.push([cur, a1, 0, h]);
       for (const [p0, p1, q0, q1] of pieces) {
         const Ltot = p1 - p0, H2 = q1 - q0; if (Ltot < 0.02 || H2 < 0.02) continue;
-        if (holeChance && r() < holeChance && Ltot > 0.6) { broken(axis, k, p0, p1, q0, q1, y0, mOut, mIn, outSign); continue; } // ruined: a smashed-through section
+        if (holeChance && r() < holeChance && Ltot > 0.6) { broken(axis, k, p0, p1, q0, q1, y0, mOut, mIn, outSign); if (rec.breaches && mOut !== mIn && H2 > 1.2) rec.breaches.push({ axis, k, p0, p1, y0: y0 + q0, y1: y0 + q1, sign: outSign, f: Math.round(y0 / FH) }); continue; } // ruined: a smashed-through section
         // Battlefield x THE FINALS localized breaching: BOTH exterior load-bearing walls (~3.85m bays) AND interior room partitions are 100% breachable!
         // Interior partitions use distance culling (cullDist: 48) so FPS stays sky-high while room-to-room wall breaching works everywhere!
         const isInterior = mOut === mIn;
@@ -1106,7 +1111,7 @@
     }
     // round 11i (world generator 13): the stairs of a tall flat-roofed downtown building go on up to a hut on its roof, and
     // brick ones have a steel fire escape down the back into the alley, with a door onto it from every floor
-    const roofUp = Wd.gen >= 13 && multi && S.roof === 'flat' && rec.zone === 'bigcity' && floors >= 2 && ruin < 2;
+    const roofUp = Wd.gen >= 13 && multi && S.roof === 'flat' && (rec.zone === 'bigcity' || camp15) && floors >= 2 && ruin < 2;
     const FE = (() => {
       if (!(Wd.gen >= 13 && S.roof === 'flat' && rec.zone === 'bigcity' && floors >= 3 && (style === 'brick' || use === 'projects' || use === 'loft' || use === 'apartment') && hw - WT - 2.8 + hw > 6.0)) return null;
       const xa = -hw + 0.45, xb = Math.min(xa + 6.0, hx0 - 0.15), at = (k) => (k & 1 ? xb - 0.55 : xa + 0.55); // the landing at floor k
@@ -1142,7 +1147,7 @@
         colBox(xm - 0.05, xm + 0.05, zr0, zr1, y + 0.06, y + 1.06, 'metal');
       }
       const inMat = inMats[(r() * 3) | 0];
-      const hole = f > 0 && ruin ? (ruin === 2 ? 0.18 : 0.06) : 0;
+      const hole = camp15 ? (f ? 0.2 : 0.16) : f > 0 && ruin ? (ruin === 2 ? 0.18 : 0.06) : 0;
       // exterior walls: front (z=-hd) has the door on the ground floor
       const doorFront = f === 0 ? [frontDoorX] : [];
       const frontOps = [...(f === 0 ? [{ a: frontDoorX - 0.6, b: frontDoorX + 0.6, y0: 0, y1: 2.25 }] : []), ...windowsFor(-hw + 0.5, hw - 0.5, doorFront)];
@@ -1319,7 +1324,7 @@
         roofCols.push(colBox(x0, x1, z0, z1, topY + 0.06, topY + 0.88, matName(outMat)));
       }
       const onRoof = (x, z, m) => roofUp && (use === 'hospital' || (x > rec.roof.hut[0] - m && z > rec.roof.hut[2] - m && z < rec.roof.hut[3] + m)); // round 11i: nothing in the hut's way or on the helipad
-      if (r() < 0.75) {
+      if (r() < 0.75 && !camp15) {
         let ax = (r() - 0.5) * (Wb - 3), az = (r() - 0.5) * (Db - 3), ay = r() * 3; if (onRoof(ax, az, 1.8)) { ax = -hw + 1.3; az = -hd + 1.4; ay = 0; }
         addRoof(Wd.boxGeo(1.45, 0.85, 1.05, 1), M.steel, ax, topY + 0.48, az, ay);
         addRoof(Z.Geo.cylinder(0.32, 0.32, 0.12, 14), M.iron, ax, topY + 0.96, az, ay);
@@ -1327,7 +1332,7 @@
         const [awx, awz] = toW(ax, az);
         roofCols.push(c.addCol(Wd.makeOBB(awx, awz, 1.5, 1.1, theta + ay, base + topY + 0.06, base + topY + 1.04, 'metal')));
       }
-      if (city && r() < 0.35) { // water tank on legs
+      if (city && r() < 0.35 && !camp15) { // water tank on legs
         const tank = new Z.S.Group(); const body = new Z.S.Mesh(Z.Geo.cylinder(1.1, 1.1, 2, 16), M.wood); body.position.y = 2.4; tank.add(body);
         const cap = new Z.S.Mesh(Z.Geo.cone(1.2, 0.8, 16), M.roof); cap.position.y = 3.8; tank.add(cap);
         for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) { const l = new Z.S.Mesh(Z.Geo.cylinder(0.05, 0.05, 1.4, 5), M.iron); l.position.set(a, 0.7, b); tank.add(l); }
@@ -1538,7 +1543,7 @@
       if (w < 1.8 || d < 1.8) return;
       const kinds = shop ? ['shop'] : f === 0 ? ['living', 'kitchen', 'office', 'living'] : city ? ['office', 'bedroom', 'living', 'storage'] : ['bedroom', 'bedroom', 'bath', 'storage'];
       let kind = shop ? (Wd.gen >= 8 && SHOP8[use]) || 'shop' : kinds[(r() * kinds.length) | 0];
-      if (G3 && !shop) { const fl = ROOMS[use] || ROOMS.house, list = (rec.planned && rec.planned[f]) || fl[Math.min(f, fl.length - 1)]; kind = list[idx % list.length]; }
+      if (G3 && !shop) { const fl = ROOMS[use] || (camp15 && Z.Camps.ROOMS[use]) || ROOMS.house, list = (rec.planned && rec.planned[f]) || fl[Math.min(f, fl.length - 1)]; kind = list[idx % list.length]; }
       if (force) kind = force; // round 11h: cellars
       const room = { x0, x1, z0, z1, y, f, kind, clear: keep.clear, wins: keep.wins, doorPts: keep.doorPts, props: [] };
       rec.rooms.push(room);

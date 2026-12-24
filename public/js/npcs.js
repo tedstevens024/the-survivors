@@ -173,7 +173,7 @@
     if (!W || !W.scene) return null;
     const f = faction === 'ally' ? 'survivors' : faction === 'raider' ? 'raiders' : faction;
     const m = buildHumanoid(f);
-    const y = W.heightAt(x, z);
+    const y = opts.y != null ? opts.y : W.heightAt(x, z);
     m.g.position.set(x, y, z);
     W.scene.add(m.g);
     const isMil = f === 'militia', isSurv = f === 'survivors';
@@ -271,7 +271,8 @@
         const s = sp[i % sp.length], j = i < sp.length ? 0 : 0.8;
         const x = s.x + (Math.random() - 0.5) * j, z = s.z + (Math.random() - 0.5) * j;
         if (W.riverInfo && W.riverInfo(x, z).inWater) continue;
-        const u = NPCs.spawnUnit(c.camp.faction, x, z, { chunkKey: c.key });
+        const u = NPCs.spawnUnit(c.camp.faction, x, z, { chunkKey: c.key, y: s.y });
+        if (u && s.y != null) u.hold = [s.x, s.z, s.r || 1]; // round 11k: a lookout keeps to the roof, a room's people to their room
         if (u) { u.camp = c.key; u.yaw = s.yaw || 0; if (s.guard) u.campRole = 'guard'; }
       }
       return;
@@ -786,6 +787,7 @@
         }
       }
 
+      if (u.hold && !u.recruited) { const hx = u.pos.x - u.hold[0], hz = u.pos.z - u.hold[1], hd = Math.hypot(hx, hz); if (hd > u.hold[2]) { u.pos.x = u.hold[0] + hx / hd * u.hold[2]; u.pos.z = u.hold[1] + hz / hd * u.hold[2]; moveSpd = 0; } }
       W.pushOut(u.pos, 0.36, u.pos.y, 1.5);
       const gyN = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
       if (Z.Water) { NSWIM.near = dP < 30; NSWIM.speed = moveSpd; Z.Water.creature(u, W.terrainAt(u.pos.x, u.pos.z, u.pos.y), dt, NSWIM); }
