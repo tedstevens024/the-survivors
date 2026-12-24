@@ -448,7 +448,7 @@
       }
     }
     // Overhaul 14: the struck body part flinches away from the shot
-    Z.Zombies.hitReact && Z.Zombies.hitReact(zb, zh.region, zh.part, dir, Math.min(1.5, d / 40));
+    Z.Zombies.hitReact && Z.Zombies.hitReact(zb, zh.region, zh.part, dir, Math.min(1.5, d / 40), zh.point);
     // Layer 1: Realistic locational limb damage -> asymmetric limping -> double-leg collapse to crawler!
     if (zh.region === 'leg' && Z.Zombies.damageLimb) {
       Z.Zombies.damageLimb(zb, zh.part, d);
@@ -459,7 +459,7 @@
     }
     // Layer 1: Heavy non-lethal ballistic knockback sends infected sprawling -> realistic push-up recovery!
     if (zb.hp - d > 0 && d > 58 && dir && Z.Zombies.knockdown && Math.random() < (d > 95 ? 0.65 : 0.32)) {
-      Z.Zombies.knockdown(zb, dir, clamp(d / 85, 0.85, 1.45));
+      Z.Zombies.knockdown(zb, dir, clamp(d / 85, 0.85, 1.45), zh.point);
     }
     if (!turret && Math.random() < m.igniteChance) zb.burn = 4;
     // Pillar 4: Shooting a Demolisher's glowing chest C4 pack primes its breach charge early!
@@ -478,7 +478,7 @@
     if (dir) { zb.hitDir.copy(dir); zb.stagger = Math.min(1, zb.stagger + dmg / (zb.base && zb.base.heavy ? 260 : 90)); }
     if ((kind === 'melee' || kind === 'blast') && Z.Zombies.hitReact) Z.Zombies.hitReact(zb, 'torso', null, dir || _v3.subVectors(zb.pos, P.pos).normalize(), Math.min(1.6, dmg / 50));
     if (zb.hp > 0 && (kind === 'blast' || (kind === 'melee' && dmg > 120)) && Z.Zombies.knockdown) {
-      Z.Zombies.knockdown(zb, dir || _v3.subVectors(zb.pos, P.pos).normalize(), kind === 'blast' ? 1.35 : 1.0);
+      Z.Zombies.knockdown(zb, dir || _v3.subVectors(zb.pos, P.pos).normalize(), kind === 'blast' ? 1.35 : 1.0, pos || null);
     }
     if (zb.state !== 'chase') { zb.state = 'chase'; zb.alertLevel = 2; zb.alertState = 'HUNTING'; zb.perched = false; zb.memoryT = Math.max(zb.memoryT || 0, 12); }
     if (zb.hp <= 0) killZombie(zb, kind, imp || (dir ? _v3.copy(dir).multiplyScalar(4) : _v3.set(0, 2, 0)), pos || zb.pos);

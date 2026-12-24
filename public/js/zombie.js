@@ -248,7 +248,8 @@
   };
 
   // Layer 1 API: Physical Knockback Knockdown & Ground Push-Up Recovery!
-  ZM.knockdown = (zb, dir, strength = 1.0) => {
+  const _kd = new Z.M.Vector3();
+  ZM.knockdown = (zb, dir, strength = 1.0, point = null) => {
     if (!zb || !zb.alive || zb.spec.legless || zb.type === 'boss' || zb.type === 'apex') return false;
     if (zb.type === 'juggernaut' && strength < 1.5) { zb.stumbleT = Math.max(zb.stumbleT || 0, 0.45); return false; }
     if (zb.knockdownT > 0 || zb.getupT > 0) return false;
@@ -260,6 +261,11 @@
       zb.vel.x += dir.x * (3.8 * strength);
       zb.vel.z += dir.z * (3.8 * strength);
       zb.hitDir.copy(dir);
+    }
+    // round 12: it goes down as a loose body, thrown by the blow, and gets up from however it landed
+    if ((zb.lodD || 0) < 42 && !(zb.rise > 0) && !(zb.wet && zb.wet.swim)) {
+      const heavy = zb.base && zb.base.heavy ? 0.6 : 1, k = 2.6 * strength * heavy;
+      zb.rag = makeRag(zb, _kd.set(dir ? dir.x * k : 0, 0.9 * strength, dir ? dir.z * k : 0), point || null, 0.35);
     }
     if (Z.Audio && Z.Audio.thud) Z.Audio.thud(zb.pos, 0.45);
     return true;
@@ -493,10 +499,7 @@
     const swim = zb.wet && zb.wet.swim;
     const mode = zb.knockdownT > 0 ? 1 : zb.getupT > 0 ? 2 : swim ? 7 : zb.perched ? 3 : zb.climbing ? 4 : zb.state === 'dormant' ? 5 : zb.spec.legless ? 6 : 0;
     if (zb.poseMode !== undefined && mode !== zb.poseMode) {
-      const sn = zb.poseSnap || (zb.poseSnap = new Float32Array(NB * 3 + 1));
-      for (let i = 0; i < NB; i++) { const r = b[i].rotation; sn[i * 3] = r.x; sn[i * 3 + 1] = r.y; sn[i * 3 + 2] = r.z; }
-      sn[NB * 3] = b[0].position.y;
-      zb.blendDur = mode === 1 ? 0.16 : mode === 2 ? 0.14 : 0.32; zb.blendT = zb.blendDur;
+      snapPose(zb); zb.blendDur = mode === 1 ? 0.16 : mode === 2 ? (zb.fromRag ? 0.34 : 0.14) : 0.32; zb.blendT = zb.blendDur; zb.fromRag = false;
     }
     zb.poseMode = mode;
     // how fast the body is turning (for leaning into turns)
@@ -504,16 +507,52 @@
     zb._lastYaw = zb.yaw;
     zb.turnK = (zb.turnK || 0) + (clamp(yr, -4, 4) - (zb.turnK || 0)) * Math.min(1, dt * 6);
     if (mode === 7) swimPose(zb, dt, moveAmt, t); else animatePose(zb, dt, moveAmt, t);
+    if (zb.fl) applyFlinch(zb, dt);
+    // round 12: the feet are planted in the world and the legs reach for them, whatever the body above is doing
+    if (mode === 0 && !(zb.rise > 0) && (zb.lodD || 0) < 42) plantFeet(zb, dt); else Z.Gait.off(zb, b, B);
     if (zb.blendT > 0) {
       zb.blendT = Math.max(0, zb.blendT - dt);
-      const u = 1 - zb.blendT / zb.blendDur, k = u * u * (3 - 2 * u), sn = zb.poseSnap;
-      for (let i = 0; i < NB; i++) {
-        const r = b[i].rotation;
-        r.set(sn[i * 3] + angDiff(sn[i * 3], r.x) * k, sn[i * 3 + 1] + angDiff(sn[i * 3 + 1], r.y) * k, sn[i * 3 + 2] + angDiff(sn[i * 3 + 2], r.z) * k);
-      }
-      b[0].position.y = sn[NB * 3] + (b[0].position.y - sn[NB * 3]) * k;
+      const u = 1 - zb.blendT / zb.blendDur, k = u * u * (3 - 2 * u), sn = zb.poseSnap, r = b[0].position;
+      for (let i = 0; i < NB; i++) { _bq.set(sn[i * 4], sn[i * 4 + 1], sn[i * 4 + 2], sn[i * 4 + 3]).slerp(b[i].quaternion, k); b[i].quaternion.copy(_bq); }
+      r.set(lerp(sn[NB * 4], r.x, k), lerp(sn[NB * 4 + 1], r.y, k), lerp(sn[NB * 4 + 2], r.z, k));
     }
-    if (zb.fl) applyFlinch(zb, dt);
+    if (mode === 2) armsClear(zb);
+  }
+  // getting up, the hands press on the ground and don't go through it: swing an arm up until its hand clears
+  function armsClear(zb) {
+    const b = zb.bones, y0 = zb.mesh.position.y; zb.mesh.updateMatrixWorld(true);
+    for (let i = 0; i < 2; i++) {
+      const ua = b[i ? B.rUA : B.lUA], h = b[i ? B.rH : B.lH], el = b[i ? B.rFA : B.lFA];
+      for (let it = 0; it < 4; it++) {
+        const low = Math.max(0.045 - (h.matrixWorld.elements[13] - y0), 0.05 - (el.matrixWorld.elements[13] - y0));
+        if (low < 0.004) break;
+        // forward is up when it lies on its back; on its front, out to the side and up over the head
+        const a = clamp(low * 2.1, 0.02, 0.5); ua.rotation.x -= a; if (zb.upFront) ua.rotation.z += (i ? -1 : 1) * a * 0.4;
+        ua.updateMatrixWorld(true);
+      }
+    }
+  }
+  // remember the pose a body is in now, to blend out of it
+  const _bq = new Z.M.Quaternion();
+  function snapPose(zb) {
+    const sn = zb.poseSnap || (zb.poseSnap = new Float32Array(NB * 4 + 3)), b = zb.bones, r = b[0].position;
+    for (let i = 0; i < NB; i++) { const q = b[i].quaternion; sn[i * 4] = q.x; sn[i * 4 + 1] = q.y; sn[i * 4 + 2] = q.z; sn[i * 4 + 3] = q.w; }
+    sn[NB * 4] = r.x; sn[NB * 4 + 1] = r.y; sn[NB * 4 + 2] = r.z;
+  }
+  // what the feet need to know about this zombie (gait.js puts them down)
+  const FEET = { dt: 0, phase: 0, cadence: 1, vx: 0, vz: 0, duty: 0.6, lift: 0.06, hipW: 0.1, limpL: 0, limpR: 0, low: 0, yawOut: 0.08, idleSplit: 0, dip: 0, wobble: 0 };
+  function plantFeet(zb, dt) {
+    const s = zb.spec, c = FEET, d = zb.dims, run = zb.gait || 0, cw = Math.cos(zb.phase), fl = zb.fl;
+    const stumbleK = zb.stumbleT > 0 ? Math.sin(clamp(zb.stumbleT / 0.55, 0, 1) * Math.PI) : 0;
+    c.dt = dt; c.phase = zb.phase; c.cadence = zb.cadence; c.vx = zb.gvx; c.vz = zb.gvz;
+    c.limpL = s.limp > 0 ? Math.min(1, s.limp) : 0; c.limpR = s.limp < 0 ? Math.min(1, -s.limp) : 0;
+    c.duty = Z.Gait.dutyFor(zb.gSpd || 0); c.lift = (zb.base.heavy ? 0.075 : 0.045) + run * 0.11 + s.stride * 0.02;
+    c.hipW = Math.abs(zb.bones[B.lTh].position.x) * (1.15 - run * 0.45) + stumbleK * 0.05; c.yawOut = 0.1 + s.stride * 0.08;
+    c.idleSplit = (s.stride - 0.72) * 0.35; c.wobble = stumbleK * 0.12;
+    c.low = d.legLen * (0.05 + run * 0.05) + (zb.base.heavy ? 0.03 : 0);
+    c.dip = stumbleK * 0.12 + (c.limpL * Math.max(0, -cw) + c.limpR * Math.max(0, cw)) * 0.05 * clamp(zb.moveK || 0, 0, 1)
+      + (fl ? (Math.abs(fl[16]) + Math.abs(fl[20])) * 0.16 + Math.abs(fl[0]) * 0.04 : 0);
+    Z.Gait.step(zb, c, zb.pos, zb.yaw, zb.bones, B, d);
   }
   // floundering in deep water: tipped forward, clawing at the surface with alternating arms, legs kicking slowly
   function swimPose(zb, dt, moveAmt, t) {
@@ -532,23 +571,37 @@
     E(b[B.lSh], 0.5 + Math.max(0, Math.cos(p * 1.4)) * 0.4, 0, 0); E(b[B.rSh], 0.5 + Math.max(0, -Math.cos(p * 1.4)) * 0.4, 0, 0);
     E(b[B.lF], 0.4, 0, 0); E(b[B.rF], 0.4, 0, 0);
   }
-  // hit reactions: six springy zones (torso, head, arms, legs), each bent away from where the shot came from
-  const FK = 150, FC = 13;
-  ZM.hitReact = (zb, region, part, dir, strength = 1) => {
+  // hit reactions: six springy zones (torso, head, arms, legs), each bent away from where the shot came from, and
+  // (round 12) the torso and head twist about the spine when the hit is off to one side. They are added on top of
+  // whatever the body is doing, the hips are shoved, and the planted feet step to catch it. People use them too.
+  const FK = 150, FC = 13, FZ = 6, FN = FZ * 4 + 6; // 6 zones of (bend, tilt, and their speeds), then twist, its speed, head twist, its speed, left and right arm going limp
+  ZM.hitReact = (zb, region, part, dir, strength = 1, point = null) => {
     if (!zb || !zb.alive || !dir) return;
-    const fl = zb.fl || (zb.fl = new Float32Array(24));
+    if (zb.rag && point) { // already down: the shot moves the loose body where it struck
+      for (const q of zb.rag.pts) { const n = 1 / (1 + q.p.distanceTo(point) * 6); if (n > 0.25) q.o.addScaledVector(dir, -n * 1.6 * strength / 60); }
+      return;
+    }
+    const fl = zb.fl && zb.fl.length === FN ? zb.fl : (zb.fl = new Float32Array(FN));
     const c = Math.cos(zb.yaw), sn = Math.sin(zb.yaw);
     const lx = dir.x * c - dir.z * sn, lz = dir.x * sn + dir.z * c;
     const left = part ? part.charAt(0) === 'l' : false;
     const zone = region === 'head' ? 1 : region === 'arm' ? (left ? 2 : 3) : region === 'leg' ? (left ? 4 : 5) : 0;
-    const k = clamp(strength, 0.1, 1.6) * (zb.base && zb.base.heavy ? 3.5 : 7);
+    const heavy = zb.base && zb.base.heavy, k = clamp(strength, 0.1, 1.6) * (heavy ? 3.5 : 7);
     fl[zone * 4 + 2] += lz * k; fl[zone * 4 + 3] -= lx * k;
     if (zone !== 0) { fl[2] += lz * k * 0.35; fl[3] -= lx * k * 0.35; }
+    // the turning force about the spine: how far off centre it struck, across the shot
+    let ox = zone === 2 ? 0.2 : zone === 3 ? -0.2 : 0, oz = 0;
+    if (point) { const dx = point.x - zb.pos.x, dz = point.z - zb.pos.z; ox = clamp(dx * c - dz * sn, -0.3, 0.3); oz = clamp(dx * sn + dz * c, -0.3, 0.3); }
+    const tw = (oz * lx - ox * lz) * k * 4.5;
+    if (zone === 1) fl[26 + 1] += tw * 1.4; else if (zone < 4) fl[24 + 1] += tw;
+    if (zone === 2) fl[28] = Math.min(1, fl[28] + 0.5 * strength); if (zone === 3) fl[29] = Math.min(1, fl[29] + 0.5 * strength);
+    // and the body is shoved a little; the feet step to keep under it
+    if (zb.vel && !(zb.knockdownT > 0)) { const p = clamp(strength, 0, 1.6) * (heavy ? 0.35 : 1.0) * (zone === 0 ? 1 : 0.6); zb.vel.x += dir.x * p; zb.vel.z += dir.z * p; }
   };
   function applyFlinch(zb, dt) {
     const fl = zb.fl, b = zb.bones, n = dt > 1 / 50 ? 2 : 1, h = Math.min(dt, 1 / 20) / n;
     let any = false;
-    for (let z = 0; z < 6; z++) {
+    for (let z = 0; z < FZ; z++) {
       const o = z * 4;
       for (let it = 0; it < n; it++) {
         fl[o + 2] += (-FK * fl[o] - FC * fl[o + 2]) * h; fl[o + 3] += (-FK * fl[o + 1] - FC * fl[o + 3]) * h;
@@ -557,14 +610,69 @@
       if (Math.abs(fl[o]) + Math.abs(fl[o + 1]) + Math.abs(fl[o + 2]) + Math.abs(fl[o + 3]) > 1e-3) any = true;
       else fl[o] = fl[o + 1] = fl[o + 2] = fl[o + 3] = 0;
     }
+    for (let o = 24; o < 28; o += 2) {
+      for (let it = 0; it < n; it++) { fl[o + 1] += (-110 * fl[o] - 12 * fl[o + 1]) * h; fl[o] = clamp(fl[o] + fl[o + 1] * h, -0.8, 0.8); }
+      if (Math.abs(fl[o]) + Math.abs(fl[o + 1]) > 1e-3) any = true; else fl[o] = fl[o + 1] = 0;
+    }
+    for (let o = 28; o < 30; o++) { fl[o] = Math.max(0, fl[o] - h * n * 1.1); if (fl[o] > 0) any = true; }
     if (!any) return;
-    const R = (i) => b[i].rotation;
+    const R = (i) => b[i].rotation, tw = fl[24];
+    // a shot arm drops and hangs for a moment before it comes back up
+    for (let i = 0; i < 2; i++) {
+      const w = fl[28 + i]; if (!w) continue;
+      const k = w * w * (3 - 2 * w) * 0.8, u = i ? B.rUA : B.lUA, f = i ? B.rFA : B.lFA, sd = i ? -1 : 1;
+      R(u).x += (0.12 - R(u).x) * k; R(u).z += (sd * 0.1 - R(u).z) * k; R(f).x += (-0.18 - R(f).x) * k;
+    }
     R(B.spine).x += fl[0] * 0.55; R(B.chest).x += fl[0] * 0.45; R(B.neck).x -= fl[0] * 0.3; R(B.spine).z += fl[1] * 0.5; R(B.chest).z += fl[1] * 0.4;
+    R(B.spine).y += tw * 0.5; R(B.chest).y += tw * 0.6; R(B.neck).y += fl[26] * 0.4 - tw * 0.45; R(B.head).y += fl[26] * 0.7 - tw * 0.3;
     R(B.neck).x += fl[4] * 0.5; R(B.head).x += fl[4] * 0.8; R(B.head).z += fl[5] * 0.6; R(B.neck).z += fl[5] * 0.3;
-    R(B.lUA).x += fl[8] * 1.2; R(B.lUA).z += fl[9] * 0.8; R(B.lFA).x += fl[8] * 0.6;
-    R(B.rUA).x += fl[12] * 1.2; R(B.rUA).z += fl[13] * 0.8; R(B.rFA).x += fl[12] * 0.6;
+    // the arms lag behind a chest that is thrown about
+    const lag = clamp((Math.abs(fl[2]) + Math.abs(fl[25])) * 0.03, 0, 0.35);
+    R(B.lUA).x += fl[8] * 1.2 - fl[2] * 0.03; R(B.lUA).z += fl[9] * 0.8 + lag; R(B.lFA).x += fl[8] * 0.6;
+    R(B.rUA).x += fl[12] * 1.2 - fl[2] * 0.03; R(B.rUA).z += fl[13] * 0.8 - lag; R(B.rFA).x += fl[12] * 0.6;
     R(B.lTh).x += fl[16] * 0.8; R(B.lSh).x += Math.abs(fl[16]) * 1.0; R(B.rTh).x += fl[20] * 0.8; R(B.rSh).x += Math.abs(fl[20]) * 1.0;
     if (zb.poseMode === 0) b[B.root].position.y -= (Math.abs(fl[16]) + Math.abs(fl[20])) * 0.06 + Math.abs(fl[0]) * 0.03;
+  }
+  ZM.applyFlinch = applyFlinch;
+
+  // ---- getting up (round 12): from the back or from the front, whichever way it came to rest. Each row is a moment
+  // (0 to 1) and the bend of: hips, spine, chest, neck, head, left hip, left knee, right hip, right knee,
+  // left arm (swing, out), left elbow, right arm (swing, out), right elbow.
+  const UP_BACK = [ // sit up on the hands, draw the feet in, push off
+    [0.00, -1.50, 0.05, 0.05, 0.20, 0.10, -0.15, 0.35, -0.05, 0.20, -0.20, 0.50, -0.30, -0.30, -0.50, -0.30],
+    [0.33, -1.00, 0.45, 0.35, 0.10, 0.10, -1.10, 1.60, -0.40, 0.70, 0.05, 0.45, -0.15, 0.10, -0.40, -0.20],
+    [0.54, -0.20, 0.55, 0.40, -0.30, -0.20, -1.85, 2.10, -1.20, 2.10, -0.50, 0.30, -0.50, 0.30, -0.50, -0.40],
+    [0.78, 0.35, 0.50, 0.30, -0.50, -0.30, -1.45, 1.65, -0.95, 1.60, -0.60, 0.20, -0.50, -0.35, -0.25, -0.50],
+    [1.00, 0.06, 0.15, 0.10, -0.10, -0.05, -0.30, 0.45, -0.15, 0.40, -0.20, 0.12, -0.30, -0.20, -0.12, -0.30]];
+  const UP_FRONT = [ // push up on the arms, one foot under, then the other
+    [0.00, 1.50, -0.05, -0.10, -0.30, -0.20, 0.00, 0.15, 0.05, 0.30, -2.30, 0.50, -1.20, -2.10, -0.50, -1.30],
+    [0.30, 1.15, -0.20, -0.15, -0.50, -0.40, 0.10, 0.50, -0.10, 0.80, -1.35, 0.20, -0.25, -1.35, -0.20, -0.25],
+    [0.56, 1.00, 0.10, 0.10, -0.70, -0.40, -1.90, 1.90, -0.90, 1.50, -1.20, 0.15, -0.15, -1.20, -0.15, -0.15],
+    [0.80, 0.55, 0.30, 0.20, -0.60, -0.30, -1.45, 1.60, -0.35, 1.05, -0.70, 0.20, -0.50, -0.30, -0.30, -0.50],
+    [1.00, 0.06, 0.15, 0.10, -0.10, -0.05, -0.30, 0.45, -0.15, 0.40, -0.20, 0.12, -0.30, -0.20, -0.12, -0.30]];
+  const _k = new Float32Array(16), GETUP = 1.3;
+  const REST = [[B.root, 0.12], [B.neck, 0.11], [B.head, 0.10], [B.lSh, 0.06], [B.rSh, 0.06], [B.lF, 0.075], [B.rF, 0.075], [B.lH, 0.04], [B.rH, 0.04], [B.lFA, 0.05], [B.rFA, 0.05]];
+  function getupPose(zb, u, t) {
+    const T = zb.upFront ? UP_FRONT : UP_BACK, b = zb.bones;
+    let i = 1; while (i < T.length - 1 && u > T[i][0]) i++;
+    const A = T[i - 1], C = T[i], w0 = clamp((u - A[0]) / (C[0] - A[0]), 0, 1), w = w0 * w0 * (3 - 2 * w0);
+    for (let k = 1; k < 16; k++) _k[k] = A[k] + (C[k] - A[k]) * w;
+    const mir = zb.seed & 1, L = mir ? 3 : 0; // half of them lead with the other leg and arm
+    E(b[B.root], _k[1], 0, Math.sin(Math.PI * Math.min(1, u * 1.2)) * (mir ? -0.1 : 0.1));
+    E(b[B.spine], _k[2], 0, 0); E(b[B.chest], _k[3], 0, 0); E(b[B.neck], _k[4], 0, 0);
+    E(b[B.head], _k[5], (zb.headYaw || 0) * 0.5 * u, Math.sin(t * 5 + zb.seed) * 0.05);
+    const lT = mir ? 8 : 6, rT = mir ? 6 : 8;
+    E(b[B.lTh], _k[lT], 0, 0.1 * (1 - u)); E(b[B.lSh], _k[lT + 1], 0, 0); E(b[B.rTh], _k[rT], 0, -0.1 * (1 - u)); E(b[B.rSh], _k[rT + 1], 0, 0);
+    const lA = 10 + L, rA = 13 - L;
+    E(b[B.lUA], _k[lA], 0, Math.abs(_k[lA + 1])); E(b[B.lFA], _k[lA + 2], 0, 0); E(b[B.rUA], _k[rA], 0, -Math.abs(_k[rA + 1])); E(b[B.rFA], _k[rA + 2], 0, 0);
+    // soles flat once they carry weight, pointed while lying
+    const flat = clamp((u - 0.25) / 0.2, 0, 1), lie = zb.upFront ? 0.9 : 0.35;
+    E(b[B.lF], lerp(lie, clamp(-(_k[1] + _k[lT] + _k[lT + 1]), -0.7, 0.9), flat), 0, 0); E(b[B.rF], lerp(lie, clamp(-(_k[1] + _k[rT] + _k[rT + 1]), -0.7, 0.9), flat), 0, 0);
+    E(b[B.lH], 0.15, 0, 0); E(b[B.rH], 0.15, 0, 0); E(b[B.jaw], 0.32, 0, 0);
+    // rest on whatever is lowest: hips, back, hands, knees or feet, so it never floats or sinks
+    b[B.root].position.set(0, 0, 0); zb.mesh.updateMatrixWorld(true);
+    let up = 0.1; for (const [bi, r] of REST) { const y = b[bi].matrixWorld.elements[13] - zb.mesh.position.y; if (r - y > up) up = r - y; }
+    b[B.root].position.y = up;
   }
   function animatePose(zb, dt, moveAmt, t) {
     const s = zb.spec, b = zb.bones, d = zb.dims, ik = zb.ik;
@@ -579,20 +687,15 @@
     const cyc = (4.8 + 4.0 * run) * (0.6 + Math.min(1.2, zb.moveK) * 0.5) * (zb.base.heavy ? 0.72 : 1);
     // round 12: the step rate follows how fast the body really moves over the ground, so planted feet don't slide.
     // A foot is planted for half a cycle (pi of phase) while the body passes over it by one step length.
-    const tNow = t;
-    if (zb._at != null && tNow - zb._at > 1e-4 && tNow - zb._at < 0.25) {
-      const g = clamp(Math.hypot(zb.pos.x - zb._ax, zb.pos.z - zb._az) / (tNow - zb._at), 0, 14);
-      zb.gSpd = zb.gSpd == null ? g : zb.gSpd + (g - zb.gSpd) * Math.min(1, (tNow - zb._at) * 9);
-    } else if (zb._at == null || tNow - zb._at >= 0.25) zb.gSpd = 0;
-    zb._at = tNow; zb._ax = zb.pos.x; zb._az = zb.pos.z;
+    Z.Gait.track(zb, zb.pos, zb._at == null ? 0 : t - zb._at > 0.25 ? 0 : t - zb._at); zb._at = t;
     const m0 = clamp(zb.moveK, 0, 1);
     // turning on the spot takes small shuffling steps
     const turnStep = clamp(Math.abs(zb.turnK || 0) * 0.07, 0, 0.22) * (1 - m0);
-    zb.strideNow = s.stride * (1 + 0.28 * run) * m0 * (zb.stumbleT > 0 ? 0.72 : 1) + turnStep;
-    zb.stepLen = 2 * d.legLen * Math.sin(Math.max(0.12, zb.strideNow));
+    zb.stepLen = Z.Gait.stepFor(zb.gSpd, d.legLen, clamp(0.55 + s.stride * 0.62, 0.8, 1.2) * (zb.stumbleT > 0 ? 0.72 : 1));
+    zb.strideNow = Math.asin(Math.min(0.9, zb.stepLen / (2 * d.legLen))) * clamp(zb.gSpd / 0.4, 0, 1) * m0 + turnStep; // the leg's swing, far away
     const oldRate = 1.2 + (cyc - 1.2) * clamp(zb.moveK / 0.1, 0, 1);
-    const matched = clamp(Math.PI * (zb.gSpd || 0) / zb.stepLen, 1.2, 16) + turnStep * 14;
-    const wMatch = (zb.lungeT > 0 || zb.stumbleT > 0 || zb.evadeT > 0 || s.legless) ? 0 : clamp((zb.gSpd || 0) / 0.35, 0, 1);
+    const matched = clamp(Math.PI * (zb.gSpd || 0) / zb.stepLen, 1.2, 18) + turnStep * 14;
+    const wMatch = s.legless ? 0 : clamp((zb.gSpd || 0) / 0.35, 0, 1);
     zb.cadence = frantic * (oldRate + (matched - oldRate) * Math.max(wMatch, turnStep > 0.02 ? 1 : 0));
     zb.phase += dt * zb.cadence;
     const p = zb.phase, sw = Math.sin(p), cw = Math.cos(p), m = Math.max(m0, turnStep * 2.5);
@@ -618,25 +721,7 @@
 
     // 1B. Realistic 2-Stage Ground Push-Up Recovery (hands brace against ground -> knees tuck -> chest rises!)
     if (zb.getupT > 0) {
-      const u = clamp(1 - zb.getupT / 1.15, 0, 1); // 0 = flat on dirt -> 1 = standing upright
-      const sU = u * u * (3 - 2 * u);
-      b[B.root].position.y = lerp(0.20, d.legLen - 0.05, sU);
-      E(b[B.root], lerp(-1.35, 0.12, sU), 0, (1 - sU) * 0.18);
-      E(b[B.lTh], lerp(-0.35, -1.15, Math.sin(u * Math.PI)) * (1 - sU * 0.7), 0, 0.15 * (1 - sU));
-      E(b[B.rTh], lerp(-0.15, -0.95, Math.sin(u * Math.PI)) * (1 - sU * 0.7), 0, -0.15 * (1 - sU));
-      E(b[B.lSh], lerp(0.55, 1.55, Math.sin(u * Math.PI)) * (1 - sU * 0.8), 0, 0);
-      E(b[B.rSh], lerp(0.45, 1.35, Math.sin(u * Math.PI)) * (1 - sU * 0.8), 0, 0);
-      E(b[B.spine], lerp(0.25, 0.65, Math.sin(u * Math.PI)), 0, 0);
-      E(b[B.chest], lerp(0.15, 0.38, Math.sin(u * Math.PI)), 0, 0);
-      E(b[B.neck], -0.45 * (1 - sU), 0, 0);
-      E(b[B.head], -0.35 * (1 - sU), zb.headYaw * 0.5, 0);
-      // Arms push downward against the dirt to lever torso back upright!
-      const brace = Math.sin(u * Math.PI);
-      E(b[B.lUA], -0.55 - brace * 0.95, 0.15, 0.35 * brace);
-      E(b[B.rUA], -0.55 - brace * 0.95, -0.15, -0.35 * brace);
-      E(b[B.lFA], -0.95 * (1 - u * 0.5), 0, 0);
-      E(b[B.rFA], -0.95 * (1 - u * 0.5), 0, 0);
-      E(b[B.jaw], 0.35, 0, 0);
+      getupPose(zb, clamp((1 - zb.getupT / GETUP - 0.08) / 0.92, 0, 1), t);
       return;
     }
 
@@ -873,13 +958,20 @@
       // Layer 1: Active Knockdown Sliding -> Ground Push-Up Recovery State!
       if (zb.knockdownT > 0) {
         zb.knockdownT -= dt;
+        if (zb.rag) {
+          stepRag(zb.rag, dt); poseRag(zb.rag);
+          const pl = zb.rag.pts[0].p; zb.poseMode = 1; zb.blendT = 0; zb._at = null;
+          zb.pos.set(pl.x, W.groundAt(pl.x, pl.z, pl.y + 0.4), pl.z); zb.vel.set(0, 0, 0);
+          if (zb.knockdownT <= 0) { endRag(zb); zb.getupT = GETUP; }
+          continue;
+        }
         zb.vel.x *= Math.exp(-5.5 * dt); zb.vel.z *= Math.exp(-5.5 * dt);
         zb.pos.x += zb.vel.x * dt; zb.pos.z += zb.vel.z * dt;
         W.pushOut(zb.pos, 0.36, zb.pos.y, 1.0);
         zb.pos.y = damp(zb.pos.y, W.groundAt(zb.pos.x, zb.pos.z, zb.pos.y + 0.5), 16, dt);
         zb.mesh.position.copy(zb.pos); zb.mesh.rotation.set(0, zb.yaw, 0);
         animate(zb, dt, 0, t);
-        if (zb.knockdownT <= 0) zb.getupT = 1.15;
+        if (zb.knockdownT <= 0) { zb.upFront = false; zb.getupT = GETUP; }
         continue;
       }
       if (zb.getupT > 0) {
@@ -893,6 +985,7 @@
 
       const toP = tmp.set(P.pos.x - zb.pos.x, 0, P.pos.z - zb.pos.z), dist = toP.length();
       const dy = P.pos.y - zb.pos.y;
+      zb.lodD = dist;
       if (dist > 105) { ZM.remove(zb, idx); continue; }
 
       // ---- LAYER 2: REALISTIC SENSORY PERCEPTION (Sight Cones + Flashlight + Crouch Stealth + Hearing + Memory Decay)
@@ -1636,14 +1729,14 @@
   const RP = [B.root, B.neck, B.head, B.lUA, B.lFA, B.lH, B.rUA, B.rFA, B.rH, B.lTh, B.lSh, B.lF, B.rTh, B.rSh, B.rF];
   const RMIN = [[0, 2, 0.75], [2, 11, 0.55], [2, 14, 0.55], [11, 14, 0.45], [10, 13, 0.45], [5, 8, 0.3], [2, 5, 0.3], [2, 8, 0.3]];
   const RC = [[0, 1], [1, 2], [1, 3], [1, 6], [3, 6], [0, 9], [0, 12], [9, 12], [3, 9], [6, 12], [3, 12], [6, 9], [3, 4], [4, 5], [6, 7], [7, 8], [9, 10], [10, 11], [12, 13], [13, 14], [0, 3], [0, 6], [2, 3], [2, 6]];
-  ZM.kill = (zb, impulse, hitPoint) => {
-    zb.alive = false;
-    const i = ZM.list.indexOf(zb); if (i >= 0) ZM.list.splice(i, 1);
+  // a loose body made from the pose it is in now. tone: how long (seconds) the muscles hold that pose
+  function makeRag(zb, impulse, hitPoint, tone = 0.5) {
     zb.mesh.updateMatrixWorld(true);
     const pts = RP.map(bi => { const p = new Z.M.Vector3(); zb.bones[bi].getWorldPosition(p); return { p, o: p.clone(), m: 1 }; });
     pts[2].p.add(_v.set(0, 0.1 * zb.dims.hs, 0)); pts[2].o.copy(pts[2].p);
     // feet/hands use the end of their bone
     const cons = RC.map(([a, b]) => [a, b, pts[a].p.distanceTo(pts[b].p)]);
+    if (zb.rag) zb.rag.pts.forEach((q, i) => { pts[i].o.sub(q.p).add(q.o); }); // it was already falling: keep how it moved
     // initial velocity from the impulse, stronger near the hit
     for (const q of pts) {
       const near = hitPoint ? 1 / (1 + q.p.distanceTo(hitPoint) * 3) : 0.5;
@@ -1654,7 +1747,28 @@
     for (const [a, b, f] of RMIN) cons.push([a, b, pts[a].p.distanceTo(pts[b].p) * f, true]);
     // the pose at death, relative to the pelvis: held for a moment, then let go (no instant rag at the shot)
     const pose = pts.map(q => q.p.clone().sub(pts[0].p));
-    const rd = { zb, pts, cons, pose, t: 0, sleep: 0, mesh: zb.mesh, bones: zb.bones, rest: zb.rest, fade: 0 };
+    return { zb, pts, cons, pose, tone, t: 0, sleep: 0, mesh: zb.mesh, bones: zb.bones, rest: zb.rest, fade: 0 };
+  }
+  // the ragdoll is over: work out which way it lies, and hand the body back to the animation in the same pose
+  const _qi = new Z.M.Quaternion(), _pv = new Z.M.Vector3();
+  function endRag(zb) {
+    const P = zb.rag.pts, b = zb.bones, root = b[B.root];
+    const hx = P[1].p.x - P[0].p.x, hz = P[1].p.z - P[0].p.z;
+    _v.subVectors(P[3].p, P[6].p); _v2.subVectors(P[1].p, P[0].p); _v3.crossVectors(_v, _v2); // out of the chest
+    zb.upFront = _v3.y < 0;
+    if (hx * hx + hz * hz > 0.01) zb.yaw = zb.upFront ? Math.atan2(hx, hz) : Math.atan2(-hx, -hz);
+    zb.prevYaw = zb._lastYaw = zb.yaw; zb.turnK = 0; zb.moveK = 0; zb.gait = 0;
+    zb.mesh.updateMatrixWorld(true); root.getWorldPosition(_pv); root.getWorldQuaternion(_qi);
+    zb.mesh.position.copy(zb.pos); zb.mesh.rotation.set(0, zb.yaw, 0);
+    const c = Math.cos(zb.yaw), s = Math.sin(zb.yaw), dx = _pv.x - zb.pos.x, dy = _pv.y - zb.pos.y, dz = _pv.z - zb.pos.z;
+    root.position.set(dx * c - dz * s, dy, dx * s + dz * c);
+    _bq.copy(zb.mesh.quaternion).invert().multiply(_qi); root.quaternion.copy(_bq);
+    zb.rag = null; zb.fromRag = true; zb.poseMode = 1;
+  }
+  ZM.kill = (zb, impulse, hitPoint) => {
+    zb.alive = false;
+    const i = ZM.list.indexOf(zb); if (i >= 0) ZM.list.splice(i, 1);
+    const rd = makeRag(zb, impulse, hitPoint); zb.rag = null;
     ZM.corpses.push(rd);
     while (ZM.corpses.length > (Z.quality ? Z.quality.corpses : 18)) disposeCorpse(ZM.corpses[0]);
     return rd;
@@ -1677,13 +1791,17 @@
   }
   const _fl = new Z.M.Vector3();
   ZM.updateRagdolls = (dt) => {
-    const W = Z.World, g = -16 * dt * dt;
-    const sdt = Math.min(dt, 1 / 30);
     for (let ci = ZM.corpses.length - 1; ci >= 0; ci--) {
       const rd = ZM.corpses[ci];
       rd.t += dt;
       if (rd.t > 40) { rd.fade += dt * 0.25; rd.mesh.position.y -= dt * 0.15; if (rd.fade > 1) { disposeCorpse(rd); continue; } }
       if (rd.sleep > 1.2) continue;
+      stepRag(rd, dt); poseRag(rd);
+    }
+  };
+  function stepRag(rd, dt) {
+      const W = Z.World, g = -16 * dt * dt, sdt = Math.min(dt, 1 / 30);
+      if (rd.zb.rag === rd) rd.t += dt;
       let motion = 0;
       for (const q of rd.pts) {
         const vx = (q.p.x - q.o.x) * 0.972, vy = (q.p.y - q.o.y) * 0.978, vz = (q.p.z - q.o.z) * 0.972;
@@ -1708,8 +1826,8 @@
         }
       }
       // muscle tone fading out over half a second: the body keeps its last pose and then goes limp
-      if (rd.pose && rd.t < 0.5) {
-        const w = (1 - rd.t / 0.5) * (1 - rd.t / 0.5) * 0.22, P0 = rd.pts[0].p;
+      if (rd.pose && rd.t < rd.tone) {
+        const w = (1 - rd.t / rd.tone) * (1 - rd.t / rd.tone) * 0.22, P0 = rd.pts[0].p;
         for (let i = 1; i < rd.pts.length; i++) {
           const q = rd.pts[i], tp = rd.pose[i];
           const ex = (P0.x + tp.x - q.p.x) * w, ey = (P0.y + tp.y - q.p.y) * w, ez = (P0.z + tp.z - q.p.z) * w;
@@ -1736,14 +1854,17 @@
         }
       }
       if (motion < 1e-6) rd.sleep += dt; else rd.sleep = 0;
-      // drive bones from particles
+  }
+  // drive bones from particles. The mesh itself sits at the hips, because the renderer decides whether to draw it,
+  // and with which shadows, by where the mesh is (at 0, 0, 0 a body only showed while the map's centre was in view).
+  function poseRag(rd) {
       const P = rd.pts, bones = rd.bones, mesh = rd.mesh;
       const pel = P[0].p, chest = P[1].p;
       const right = _v.subVectors(P[3].p, P[6].p).normalize(); // l shoulder - r shoulder (local +x is left)
       const spineDir = _v2.subVectors(chest, pel).normalize();
       const fwdV = new Z.M.Vector3().crossVectors(right, spineDir).normalize();
-      mesh.position.set(0, 0, 0); mesh.rotation.set(0, 0, 0); mesh.updateMatrixWorld(true);
-      bones[B.root].position.copy(pel);
+      mesh.position.copy(pel); mesh.rotation.set(0, 0, 0); mesh.updateMatrixWorld(true);
+      bones[B.root].position.set(0, 0, 0);
       bones[B.root].quaternion.identity(); bones[B.root].updateMatrixWorld(true);
       setBoneWorld(bones[B.root], spineDir, fwdV);
       setBoneWorld(bones[B.spine], spineDir, fwdV);
@@ -1753,6 +1874,5 @@
       const limb = (bone, a, b) => { setBoneWorld(bones[bone], _v3.subVectors(P[a].p, P[b].p), fwdV); };
       limb(B.lUA, 3, 4); limb(B.lFA, 4, 5); limb(B.rUA, 6, 7); limb(B.rFA, 7, 8);
       limb(B.lTh, 9, 10); limb(B.lSh, 10, 11); limb(B.rTh, 12, 13); limb(B.rSh, 13, 14);
-    }
-  };
+  }
 })();

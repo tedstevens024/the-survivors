@@ -105,17 +105,19 @@
     b[B.lSh].rotation.set(0.3 + kick * 1.1, 0, 0); b[B.rSh].rotation.set(0.3 + kick * 1.1, 0, 0);
     b[B.lF].rotation.set(0.5, 0, 0); b[B.rF].rotation.set(0.5, 0, 0);
   }
+  const FEET = { dt: 0, phase: 0, cadence: 1, vx: 0, vz: 0, duty: 0.6, lift: 0.07, hipW: 0.1, limpL: 0, limpR: 0, low: 0, yawOut: 0.1, idleSplit: 0.05, dip: 0, wobble: 0 };
   function animateNPC(npc, dt, moveSpd, aiming, crouching, swimming) {
     const b = npc.bones, d = npc.dims, B = Z.Zombies.B;
     if (!b || !B) return;
     if (npc.riflePivot) npc.riflePivot.visible = !swimming;
-    if (swimming) { swimNPC(npc, dt, moveSpd, b, d, B); return; }
+    if (swimming) { Z.Gait.off(npc, b, B); swimNPC(npc, dt, moveSpd, b, d, B); return; }
     npc.crouchBlend = damp(npc.crouchBlend || 0, crouching ? 1 : 0, 9, dt);
     npc.recoil = Math.max(0, (npc.recoil || 0) - dt * 6.5);
     const c = npc.crouchBlend, m = clamp(moveSpd / 4.2, 0, 1);
     // round 12: step rate matched to ground speed, so a planted foot stays put (half a cycle per step length)
-    const stepLen = 2 * d.legLen * Math.sin(Math.max(0.12, 0.68 * m)) * (1 - c * 0.35);
-    const matched = Math.PI * moveSpd / stepLen, old = moveSpd * 2.9 + 1.4, wM = clamp(moveSpd / 0.4, 0, 1);
+    Z.Gait.track(npc, npc.pos, dt);
+    const gs = npc.gSpd, stepLen = Z.Gait.stepFor(gs, d.legLen, 1.06 * (1 - c * 0.3));
+    const matched = Math.PI * gs / stepLen, old = gs * 2.9 + 1.4, wM = clamp(gs / 0.4, 0, 1);
     npc.cadence = old + (clamp(matched, 1.4, 15) - old) * wM; npc.stepLen = stepLen;
     npc.phase += dt * npc.cadence;
     const sw = Math.sin(npc.phase) * 0.68 * m, cw = Math.cos(npc.phase);
@@ -145,6 +147,14 @@
       npc.riflePivot.position.set(-0.09, d.chestL * (aiming ? 0.68 : 0.56), 0.25 - rec * 0.06);
       npc.riflePivot.rotation.set(-aimLift * 0.22 - rec * 0.26, 0.05, 0);
     }
+    if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
+    // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
+    if ((npc.lodD || 0) < 45) {
+      const F = FEET; F.dt = dt; F.phase = npc.phase; F.cadence = npc.cadence; F.vx = npc.gvx; F.vz = npc.gvz;
+      F.duty = Z.Gait.dutyFor(gs); F.lift = 0.06 + m * 0.09; F.hipW = Math.abs(b[B.lTh].position.x) * (1.1 - m * 0.35 + c * 0.35);
+      F.low = d.legLen * (0.035 + m * 0.04) + c * 0.34; F.idleSplit = 0.05 + c * 0.16; F.yawOut = 0.1 + c * 0.12; F.dip = npc.fl ? Math.abs(npc.fl[0]) * 0.05 : 0;
+      Z.Gait.step(npc, F, npc.pos, npc.yaw, b, B, d);
+    } else Z.Gait.off(npc, b, B);
   }
 
   function syncSubsets() {
@@ -343,6 +353,8 @@
     }
     u.hp -= finalDmg;
     u.lastHitCause = cause;
+    // round 12: people flinch away from a hit too, on top of whatever they are doing
+    if (dir && u.bones && Z.Zombies.hitReact) Z.Zombies.hitReact(u, head ? 'head' : opts.region || 'torso', opts.part || null, dir, Math.min(1.2, dmg / 35), opts.point || null);
     // round 10b: remember being hit, and learn that what it was doing cost it
     if (Z.AI) { Z.AI.know(u, 'hurt', true, 5); Z.AI.learn.credit(u, u.hp <= 0 ? -1 : -Math.min(0.6, finalDmg / Math.max(1, u.maxHp))); }
     u.crouchT = 1.6;
@@ -432,7 +444,7 @@
   };
   NPCs.damageRaider = (hit, dmg, dir, G) => {
     if (!hit || !hit.target) return;
-    NPCs.damageUnit(hit.target, dmg, dir, { head: hit.region === 'head', kind: hit.kind || (hit.region === 'head' ? 'head' : 'bullet'), point: hit.point, G, srcFaction: G ? 'player' : 'zombies' });
+    NPCs.damageUnit(hit.target, dmg, dir, { head: hit.region === 'head', region: hit.region, kind: hit.kind || (hit.region === 'head' ? 'head' : 'bullet'), point: hit.point, G, srcFaction: G ? 'player' : 'zombies' });
   };
 
   NPCs.nearestInteract = (P) => {
@@ -774,7 +786,7 @@
       if (Z.Water) { NSWIM.near = dP < 30; NSWIM.speed = moveSpd; Z.Water.creature(u, W.heightAt(u.pos.x, u.pos.z), dt, NSWIM); }
       if (!(u.wet && u.wet.swim)) u.pos.y = gyN;
       u.mesh.position.copy(u.pos);
-      u.mesh.rotation.y = u.yaw;
+      u.mesh.rotation.y = u.yaw; u.lodD = dP;
       animateNPC(u, dt, moveSpd, !!(tgt || u.warnT > 0) && !(u.wet && u.wet.swim), u.crouchT > 0, u.wet && u.wet.swim);
     }
   };
