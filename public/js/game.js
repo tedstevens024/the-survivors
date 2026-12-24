@@ -229,7 +229,7 @@
     const sy = Z.World.groundAt(sx, sz);
     R.spawnPos = { x: sx, y: sy, z: sz };
     P.pos.set(sx, sy, sz); P.vel.set(0, 0, 0); P.yaw = Math.random() * 6.28; P.pitch = 0;
-    P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
+    P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.limp = 0; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
     G.flashlight = false; G.comfort = false; if (Z.Structural) Z.Structural.showOverlay = false;
     reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0;
     G.state = 'play';
@@ -554,11 +554,13 @@
       G.hurtDir = Z.angDiff(P.yaw + Math.PI, worldAng);
       G.onHurtDir && G.onHurtDir(worldAng);
     }
-    if (kind !== 'blast' && kind !== 'fall' && kind !== 'starve') {
+    if (kind !== 'blast' && kind !== 'fall' && kind !== 'starve' && kind !== 'drown') {
       // claws open wounds — and in Survival mode can cause 7DTD/DayZ Infection!
       if (Math.random() < 0.3) { P.bleed = Math.min(3, P.bleed + 1); G.msg('You are bleeding. Use a bandage [X]'); }
       // Round 6: a hard hit can hurt your arm, which shakes your aim until you splint it or use a medkit
-      if (!P.arm && dmg >= 8 && Math.random() < 0.15) { P.arm = true; G.msg('Your arm is hurt and your aim shakes. Use a splint or medkit'); }
+      if (!P.arm && dmg >= 8 && Math.random() < 0.15) { P.arm = true; G.msg('Your arm is hurt: shaky aim, slow reloads, weak swings. Use a splint or medkit'); }
+      // a crawler goes for your legs, and so does the odd low swipe
+      if (!P.leg && !(P.limp > 0) && kind !== 'acid' && kind !== 'drown' && Math.random() < (kind === 'low' ? 0.3 : 0.05)) { P.limp = 90; G.msg('Your leg is hurt: you limp and tire faster. A splint, bandage or medkit fixes it'); }
       if (G.isSurvival() && Math.random() < 0.18) { P.infect = clamp((P.infect || 0) + 12, 0, 100); G.msg('Wound infected! Take Antibiotics [X] or craft them [Tab]'); }
       if (src && (G.perks.has('ember') || Math.random() < m.thorns)) for (const zb of Z.Zombies.list) if (zb.alive && zb.pos.distanceTo(src) < 0.5) zb.burn = 4;
     }
@@ -611,17 +613,17 @@
     if (d.food) { P.hunger = clamp(P.hunger + d.food, 0, 100); used = true; }
     if (d.drink) { P.thirst = clamp(P.thirst + d.drink, 0, 100); used = true; }
     if (d.heal) { P.hp = Math.min(P.maxHp, P.hp + d.heal * m.medMul); used = true; }
-    if (d.bandage) { P.bleed = 0; used = true; }
+    if (d.bandage) { P.bleed = 0; P.limp = 0; used = true; }
     if (it.id === 'antib' || it.id === 'serum') { if (P.infect > 0) { P.infect = 0; G.msg('Infection cured!'); } used = true; }
-    if (d.splint) { if (!P.leg && !P.arm) { G.msg('Your arms and legs are fine'); return false; } P.leg = false; P.arm = false; used = true; }
-    if (it.id === 'medkit' && P.arm) { P.arm = false; used = true; }
+    if (d.splint) { if (!P.leg && !P.arm && !(P.limp > 0)) { G.msg('Your arms and legs are fine'); return false; } P.leg = false; P.arm = false; P.limp = 0; used = true; }
+    if (it.id === 'medkit' && (P.arm || P.limp > 0)) { P.arm = false; P.limp = 0; used = true; }
     if (!used) { G.msg(`${d.name} is for trading or crafting`); return false; }
     G.pack.remove(it); Z.Audio.pickup(); G.msg(`Used ${d.name}`);
     return true;
   };
   G.dropItem = (it) => { G.pack.remove(it); };
   G.quickHeal = () => {
-    const order = P.bleed ? ['bandage', 'medkit', 'serum'] : P.infect > 5 ? ['antib', 'serum'] : P.leg ? ['splint'] : P.arm ? ['splint', 'medkit'] : ['pills', 'medkit', 'antib', 'serum', 'bandage'];
+    const order = P.bleed ? ['bandage', 'medkit', 'serum'] : P.infect > 5 ? ['antib', 'serum'] : P.leg ? ['splint'] : P.arm ? ['splint', 'medkit'] : P.limp > 0 && P.hp >= P.maxHp - 5 ? ['bandage', 'splint', 'medkit'] : ['pills', 'medkit', 'antib', 'serum', 'bandage'];
     for (const id of order) { const it = G.pack.items.find(x => x.id === id); if (it) return G.useItem(it); }
     G.msg(P.bleed ? 'No bandages. Craft one from 2 cloth [Tab]' : P.infect > 5 ? 'No antibiotics. Craft from Painkillers + Water + Cloth [Tab]' : 'Nothing to heal with');
   };
@@ -745,9 +747,11 @@
     if (i === G.slot || !G.guns[i] || i >= G.mods.gunSlots) return;
     G.slot = i; G.refreshGun(); Z.Audio.reload(G.weapon().def, 'out');
   };
+  // Round 6: a hurt arm makes everything your hands do slower
+  const armK = (k) => P.arm ? k : 1;
   G.reload = () => {
     const w = G.weapon(); if (!w || reloadT > 0 || w.mag >= w.magSize || w.reserve <= 0) return;
-    const d = w.def, k = G.mods.reloadMul;
+    const d = w.def, k = G.mods.reloadMul * armK(1.35);
     if (d.reloadKind === 'shell') { reloadPhase = 'shell'; reloadT = d.reload * k; }
     else { reloadPhase = 'mag'; reloadT = d.reload * k * (w.mag === 0 ? 1.15 : 1); }
     vm.startReload(reloadT * (reloadPhase === 'shell' ? 1 : 1));
@@ -762,7 +766,7 @@
     if (reloadT <= 0) {
       if (reloadPhase === 'shell') {
         w.mag++; w.reserve--; Z.Audio.reload(d, 'shell');
-        if (w.mag < w.magSize && w.reserve > 0) { reloadT = d.reload * G.mods.reloadMul; vm.startReload(reloadT); }
+        if (w.mag < w.magSize && w.reserve > 0) { reloadT = d.reload * G.mods.reloadMul * armK(1.35); vm.startReload(reloadT); }
         else if (d.mode === 'pump' || d.mode === 'lever') { Z.Audio.reload(d, 'rack'); vm.cycle(0.35); }
       } else {
         const need = w.magSize - w.mag, n = Math.min(need, w.reserve);
@@ -876,11 +880,11 @@
         best.stagger = 1; best.vel.addScaledVector(dir, tool.id === 'sledge' ? 6.5 : 4.2);
         if (Math.random() < (tool.sever || 0.35)) {
           const parts = ['lFA', 'rFA', 'lUA', 'rUA', 'head'];
-          const sevPart = best.hp <= tool.dmg * G.mods.meleeMul ? 'head' : parts[(Math.random() * 4) | 0];
+          const sevPart = best.hp <= tool.dmg * G.mods.meleeMul * armK(0.7) ? 'head' : parts[(Math.random() * 4) | 0];
           Z.Zombies.sever(best, sevPart);
         }
         hitmarkT = 0.22;
-        G.damageZombie(best, tool.dmg * G.mods.meleeMul, dir, 'melee', dir.clone().multiplyScalar(tool.id === 'sledge' ? 11 : 7.5), hitP);
+        G.damageZombie(best, tool.dmg * G.mods.meleeMul * armK(0.7), dir, 'melee', dir.clone().multiplyScalar(tool.id === 'sledge' ? 11 : 7.5), hitP);
         shakeAmt += tool.id === 'sledge' ? 0.32 : 0.22;
       } else if (Z.Destruct && Z.Destruct.harvestSwing(eye, fwd, tool.harvest * G.mods.meleeMul, tool)) {
         if (vm && vm.triggerHitstop) vm.triggerHitstop(0.038);
@@ -946,6 +950,10 @@
     const kg = carriedKg();
     const over = Math.max(0, kg - G.carryCap());
     G.overweight = over;
+    // Round 6: a full pack is felt before it is too much. From half your limit up you walk a little slower and tire faster
+    const load = clamp((kg / Math.max(1, G.carryCap()) - 0.5) / 0.5, 0, 1);
+    G.load = load;
+    const limp = P.limp > 0 && !P.leg ? 1 : 0;
     const wdep = P.waterDepth || 0; // how deep the water is at your feet (last frame), 0 on dry ground
     const wantSprint = kh('sprint', 'ShiftLeft') && f > 0 && !P.leg && P.crouch < 0.3 && !mouse.r && wdep < 0.8;
     const tireless = G.perks.has('fleetfoot');
@@ -954,7 +962,8 @@
     if (P.sprinting) speed = 6.8 * m.moveMul * m.sprintMul;
     if (P.crouch > 0.5) speed = 2.1 * m.crouchMul;
     if (vm.ads > 0.5) speed *= 0.6;
-    if (P.leg) speed *= 0.6;
+    if (P.leg) speed *= 0.6; else if (limp) speed *= P.sprinting ? 0.78 : 0.85;
+    speed *= 1 - 0.1 * load;
     speed *= clamp(1 - over * 0.035, 0.45, 1);
     if (R.rushT > 0) speed *= 1.25;
     { const w = G.weapon(); if (w && w.def.moveMul) speed *= w.def.moveMul; }
@@ -962,8 +971,8 @@
     if (P.swimming) speed = (kh('sprint', 'ShiftLeft') && P.stamina > 5 && !P.exhausted ? 3.3 : 2.2) * m.moveMul * (P.leg ? 0.7 : 1);
     else if (wdep > 0.1) speed *= lerp(1, 0.42, smooth(0.15, 1.2, wdep));
     // stamina (Campfire Comfort accelerates stamina recovery by +55%)
-    const stamRec = (P.exhausted ? 12 : 22) * (G.comfort ? 1.55 : 1);
-    if (P.sprinting && !tireless) { P.stamina -= dt * 17 / m.staminaMul; if (P.stamina <= 0) { P.exhausted = true; } }
+    const stamRec = (P.exhausted ? 12 : 22) * (G.comfort ? 1.55 : 1) * (1 - 0.25 * load);
+    if (P.sprinting && !tireless) { P.stamina -= dt * 17 * (1 + 0.35 * load + 0.4 * limp) / m.staminaMul; if (P.stamina <= 0) { P.exhausted = true; } }
     else if (P.swimming && !tireless) { P.stamina -= dt * (kh('sprint', 'ShiftLeft') ? 14 : 3) / m.staminaMul; if (P.stamina <= 0) { P.stamina = 0; P.exhausted = true; } }
     else P.stamina = Math.min(100, P.stamina + dt * stamRec);
     if (P.exhausted && P.stamina > 35) P.exhausted = false;
@@ -1045,7 +1054,7 @@
           Z.Audio.step(surfaceAt(), true, P.pos, R ? R.wx.rain : 0);
           if (P.inWater && Z.FX && Z.FX.waterSplash) Z.FX.waterSplash(P.pos, 1.2);
         }
-        if (vy > 11.5 && !m.noFall && !P.inWater) { G.hurtPlayer((vy - 11.5) * 8, null, 'fall'); if (vy > 13.5) { P.leg = true; G.msg('Your leg is broken. Craft or use a splint'); } }
+        if (vy > 11.5 && !m.noFall && !P.inWater) { G.hurtPlayer((vy - 11.5) * 8, null, 'fall'); if (vy > 13.5) { P.leg = true; G.msg('Your leg is broken. Craft or use a splint'); } else if (!P.leg) { P.limp = 60; G.msg('You landed badly: you limp for a while'); } }
       }
       if (!P.swimming) { P.pos.y = gy; P.vel.y = 0; P.onGround = true; }
     } else if (!P.swimming) P.onGround = false;
@@ -1100,7 +1109,10 @@
     const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
     const bobY = Math.sin(P.bobPhase * 2) * 0.035 * P.bob * (1 - vm.ads * 0.8), bobX = Math.cos(P.bobPhase) * 0.025 * P.bob * (1 - vm.ads * 0.8);
     const lean = P.lean * 0.38;
-    camera.position.set(P.pos.x + cos * (lean + bobX), P.pos.y + eyeH + bobY - P.landDip * 0.12 - Math.abs(P.lean) * 0.06, P.pos.z - sin * (lean + bobX));
+    // Round 6: with a hurt or broken leg the view dips and tips on every second step
+    G.limpK = damp(G.limpK || 0, P.leg ? 1 : P.limp > 0 ? 0.65 : 0, 4, dt);
+    const lm = G.limpK * Math.min(1, P.bob * 1.5) * Math.pow(Math.max(0, Math.sin(P.bobPhase)), 2) * (1 - vm.ads * 0.6);
+    camera.position.set(P.pos.x + cos * (lean + bobX), P.pos.y + eyeH + bobY - lm * 0.05 - P.landDip * 0.12 - Math.abs(P.lean) * 0.06, P.pos.z - sin * (lean + bobX));
     shakeAmt = damp(shakeAmt, 0, 5, dt);
     G.killKick = damp(G.killKick || 0, 0, 14, dt);
     const sh = shakeAmt * shakeAmt * 0.02;
@@ -1109,7 +1121,7 @@
     G.armShake = damp(G.armShake || 0, P.arm && !P.dead ? 1 : 0, 3, dt);
     const tr = G.armShake * (0.005 + vm.ads * 0.005), tt = G.time || 0;
     const trP = tr * (Math.sin(tt * 7.3) * 0.6 + Math.sin(tt * 12.9 + 1.1) * 0.4), trY = tr * (Math.sin(tt * 5.1 + 2.3) * 0.6 + Math.sin(tt * 11.7) * 0.4);
-    camera.rotation.set(P.pitch + trP + (Math.random() - 0.5) * sh, P.yaw + trY + (Math.random() - 0.5) * sh, -P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + G.killKick * 0.018);
+    camera.rotation.set(P.pitch + trP + (Math.random() - 0.5) * sh, P.yaw + trY + (Math.random() - 0.5) * sh, -P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + lm * 0.022 + G.killKick * 0.018);
     G.strafeRoll = damp(G.strafeRoll || 0, ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)) * 0.012, 6, dt);
     // aim zoom
     const w = G.weapon();
@@ -1381,6 +1393,9 @@
     R.beatT = (R.beatT || 0) - dt; if (G.lowHp > 0 && R.beatT <= 0) { R.beatT = 0.9 - G.lowHp * 0.35; Z.Audio.heartbeat(G.lowHp); }
     R.breathT = (R.breathT || 0) - dt;
     if ((P.exhausted || P.stamina < 25) && R.breathT <= 0) { R.breathT = 1.15; Z.Audio.breath && Z.Audio.breath(1 - P.stamina / 40); }
+    // Round 6: badly hurt, you breathe hard and ragged even standing still
+    else if (G.lowHp > 0.15 && !P.underwater && R.breathT <= 0) { R.breathT = 1.7 - G.lowHp * 0.6; Z.Audio.breath && Z.Audio.breath(0.3 + G.lowHp * 0.5); }
+    if (P.limp > 0) P.limp = Math.max(0, P.limp - dt);
     if (m.grenadeRegen) { R.grenT = (R.grenT || 0) + dt * m.grenadeRegen; if (R.grenT > 45) { R.grenT = 0; G.grenades = Math.min(G.maxGrenades, G.grenades + 1); } }
   }
 
@@ -1557,7 +1572,7 @@
       vm.root.visible = !G._hideVm && !drivingNow && !heliNow;
       const vaultK = P.vault ? clamp(P.vault.t / Math.max(0.05, P.vault.dur), 0, 1) : 0;
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);
-      _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul, ads: mouse.r && !P.sprinting && !P.swimming && reloadT <= 0 && !build.on && live, sprint: P.sprinting || P.swimming, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
+      _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul * armK(1.3), hurt: G.armShake || 0, ads: mouse.r && !P.sprinting && !P.swimming && reloadT <= 0 && !build.on && live, sprint: P.sprinting || P.swimming, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
     }
     render(dt, t);
     hitmarkT = Math.max(0, hitmarkT - dt);

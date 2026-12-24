@@ -379,7 +379,7 @@
     const st = [];
     if (P.bleed) st.push(`<span class="bad">BLEEDING ×${P.bleed}</span>`);
     if (P.infect > 0) st.push(`<span class="bad">INFECTED ${Math.ceil(P.infect)}%</span>`);
-    if (P.leg) st.push('<span class="bad">BROKEN LEG</span>');
+    if (P.leg) st.push('<span class="bad">BROKEN LEG</span>'); else if (P.limp > 0) st.push('<span class="bad">HURT LEG</span>');
     if (P.arm) st.push('<span class="bad">HURT ARM</span>');
     if (G.overweight > 0) st.push(`<span class="warn">OVERWEIGHT</span>`);
     if (P.hunger <= 0) st.push('<span class="bad">STARVING</span>'); if (P.thirst <= 0) st.push('<span class="bad">DEHYDRATED</span>');
@@ -401,7 +401,7 @@
     }
     setHTML(H.gren, `<b>◉</b> ${G.grenades}` + (G.fireGrens ? `  <b class="fire">◉</b> ${G.fireGrens}` : ''));
     const kg = G.carriedKg(), cap = G.carryCap();
-    H.wt.textContent = `${kg.toFixed(1)} / ${cap} KG`; H.wt.classList.toggle('warn', kg > cap);
+    H.wt.textContent = `${kg.toFixed(1)} / ${cap} KG`; H.wt.classList.toggle('warn', kg > cap); H.wt.classList.toggle('full', kg > cap * 0.75 && kg <= cap);
     // build bar
     if (G.build.on) {
       const have = G.have();

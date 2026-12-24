@@ -874,9 +874,11 @@
       pos.x += Math.sin(st.bobPhase) * 0.013 * bobA + this.swayX * (1 - a * 0.9) + this.side - sp * 0.075 + spPumpX - wp * 0.045 + Math.sin(bT * 0.85) * 0.0022 * (1 - a * 0.8);
       pos.y += -Math.abs(Math.cos(st.bobPhase)) * 0.013 * bobA - this.swayY * (1 - a * 0.9) + sp * 0.015 + spPumpY - wp * 0.058 - this.swap * 0.3 + Math.sin(bT * 1.7) * 0.0028 * (1 - a * 0.8) + st.landDip * 0.048;
       pos.z += this.kick * (1 - a * 0.4) + sp * 0.04 + wp * 0.165;
+      // Round 6: a hurt arm can't carry the front of the gun: it sags, trembles and dips when you hurry
+      if (st.hurt > 0.01) { const h = st.hurt; this.hurtT = (this.hurtT || 0) + dt; const q = this.hurtT; pos.y -= h * (0.012 + 0.004 * Math.sin(q * 9.1) * Math.sin(q * 2.3)) * (1 - a * 0.85); pos.x += h * 0.003 * Math.sin(q * 7.7 + 1) * (1 - a * 0.85); }
       // aimed in, the gun stays square to the eye (sway and roll fade out) so the sights line up
       const steady = 1 - a * 0.95;
-      let rx = this.kickRot * (1 - a * 0.5) + this.swayY * 2.2 * steady + this.swap * -0.8 + sp * 0.28 + wp * 0.36;
+      let rx = this.kickRot * (1 - a * 0.5) + this.swayY * 2.2 * steady + this.swap * -0.8 + sp * 0.28 + wp * 0.36 - (st.hurt || 0) * (0.05 + 0.02 * Math.sin((this.hurtT || 0) * 6.3)) * (1 - a);
       let ry = this.swayX * 2.8 * steady + sp * 0.78 + wp * 0.55 + (this.hipYaw || 0) * (1 - a) * (1 - sp);
       // on the way up to the eye the gun swings in a shallow arc and cants a little
       if (this.w.def.look.hand !== 'pistol') rx += 0.055 * (1 - a) * (1 - sp); // the stock sits down by the shoulder, out of view

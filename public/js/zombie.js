@@ -135,7 +135,7 @@
   // Layer 4: 6 Coordinated Grounded Infected Archetypes (Screamer, Stalker, Runner, Bloater, Juggernaut, Spitter)
   // ----------------------------------------------------------------
   const sepGrid = new Map();
-  let ringT = 0; const ringList = [];   // Round 6: surround ring
+  let zbNo = 0;                          // every zombie gets a number (which way it searches, its place in a pack)
   const PACK = (ZM.pack = {
     lastAlertT: -99,
     lastKnown: new Z.M.Vector3(),
@@ -160,12 +160,15 @@
   // Layer 2: Acoustic Event Propagation (gunshots, breaking doors/glass, footsteps, vehicle engine, Raider fire, Screamer shrieks)
   ZM.notifySound = (pos, radius = 32, loudness = 1.0, kind = 'sound') => {
     if (!pos) return;
+    const W = Z.World, bIn = W.buildingAt(pos.x, pos.z), wx = Z.Game && Z.Game.run && Z.Game.run.wx, rainK = 1 - 0.3 * clamp((wx && wx.rain) || 0, 0, 1);
     for (const zb of ZM.list) {
       if (!zb.alive || zb.rise > 0) continue;
       const d = Math.hypot(zb.pos.x - pos.x, zb.pos.z - pos.z);
       const earMul = zb.type === 'screamer' ? 1.35 : zb.type === 'stalker' ? 1.2 : 1.0;
       if (d > radius * earMul) continue;
-      const heard = loudness * (1 - d / (radius * earMul));
+      let heard = loudness * (1 - d / (radius * earMul)) * rainK;
+      // Round 6: walls dull a sound, so a shot fired inside a house carries less far outside
+      if (bIn !== W.buildingAt(zb.pos.x, zb.pos.z)) heard *= kind === 'shriek' ? 0.85 : 0.62;
       if (heard < 0.12) continue;
       const scatter = kind === 'shriek' ? 1.2 : clamp(d * 0.08, 0.8, 3.8);
       zb.investPos.set(pos.x + (Math.random() - 0.5) * scatter, pos.y, pos.z + (Math.random() - 0.5) * scatter);
@@ -188,6 +191,82 @@
       }
     }
   };
+
+  // Round 6: packs surround you. Zombies chasing you in the open are given places on a ring around you. If they all
+  // come from one side, the slow ones take the near places and the fast ones the far side; if they are already spread
+  // out, each keeps to the nearest place. A place is kept until the pack changes, so nobody swaps sides on the last
+  // few steps. Each zombie only circles as far as its legs are good for (ringLeft, in radians), then comes straight in.
+  const ringList = []; let ringT = 0, ringAge = 0, ringIds = '';
+  const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const RING_R = 26;
+  function placeRing(P, on) {
+    ringList.length = 0;
+    let ids = '';
+    for (const zb of ZM.list) {
+      let ok = on && zb.alive && zb.state === 'chase' && !zb.perched && !zb.spec.legless && zb.type !== 'spitter' && zb.type !== 'screamer' && zb.intent !== 'siege_weak';
+      if (ok) {
+        const dx = zb.pos.x - P.pos.x, dz = zb.pos.z - P.pos.z, d2 = dx * dx + dz * dz;
+        ok = d2 < RING_R * RING_R && Math.abs(zb.pos.y - P.pos.y) < 2.2;
+        zb._ang = Math.atan2(dx, dz); zb._rd = Math.sqrt(d2);
+      }
+      if (!ok) { if (zb.ringAng != null) { zb.ringAng = null; zb._ra = null; } if (!on || zb._rd > RING_R) zb.ringLeft = null; continue; }
+      ringList.push(zb); ids += zb.no + ',';
+    }
+    const n = ringList.length;
+    ZM.surrounding = n >= 3 ? n : 0;
+    if (n < 3) { for (const zb of ringList) { zb.ringAng = null; zb._ra = null; } ringIds = ''; return; }
+    if (ids === ringIds && ringAge < 6) return;
+    // someone fell or left: the others keep their places until the next reshuffle
+    if (ringAge < 6 && ringIds && ringList.every(z => z.ringAng != null)) return;
+    ringIds = ids; ringAge = 0;
+    const step = (Math.PI * 2) / n;
+    ringList.sort((a, b) => a._ang - b._ang);
+    let gap = 0, gapAt = 0;
+    for (let k = 0; k < n; k++) { const g = ((ringList[(k + 1) % n]._ang - ringList[k]._ang) + Math.PI * 4) % (Math.PI * 2); if (g > gap) { gap = g; gapAt = k; } }
+    if (gap > Math.PI * 0.9) {
+      // all on one side: the middle of the pack is the front
+      const axis = wrapPi(ringList[(gapAt + 1) % n]._ang + (Math.PI * 2 - gap) / 2);
+      const slots = []; for (let k = 0; k < n; k++) slots.push(wrapPi((k % 2 ? 1 : -1) * Math.ceil(k / 2) * step));
+      ringList.sort((a, b) => a.speed - b.speed || a._ang - b._ang);
+      for (const zb of ringList) {
+        const side = wrapPi(zb._ang - axis);
+        let bi = 0, bs = 1e9;
+        for (let k = 0; k < slots.length; k++) { const s = Math.abs(slots[k]) + (slots[k] * side < 0 && Math.abs(side) > 0.05 ? 0.9 : 0); if (s < bs) { bs = s; bi = k; } }
+        zb.ringAng = wrapPi(axis + slots[bi]); slots.splice(bi, 1);
+      }
+    } else {
+      // already round you: turn the evenly spaced ring so it sits as close as it can to where they are (the ones
+      // that are nearly on you count most, they are not going to move)
+      let sx = 0, sz = 0;
+      for (let k = 0; k < n; k++) { const o = ringList[k]._ang - k * step, w = ringList[k]._rd < 5 ? 4 : 1; sx += Math.sin(o) * w; sz += Math.cos(o) * w; }
+      const base = Math.atan2(sx, sz);
+      for (let k = 0; k < n; k++) ringList[k].ringAng = wrapPi(base + k * step);
+    }
+    for (const zb of ringList) if (zb.ringLeft == null) zb.ringLeft = Math.PI * 1.1 * clamp(zb.speed / 3.4, 0.3, 1);
+  }
+
+  // Round 6: searching. Each zombie takes its own direction from the spot where the trail ended, looks into the bushes
+  // on its way, stops to look round, and works outward, so a group combs the ground instead of milling about.
+  function searchStep(zb, dt) {
+    if (!zb.searchPt) { zb.searchPt = { x: zb.investPos.x, z: zb.investPos.z }; zb.searchN = 0; zb.searchWait = 0; zb.searchAge = 0; }
+    zb.searchAge += dt;
+    const d = Math.hypot(zb.searchPt.x - zb.pos.x, zb.searchPt.z - zb.pos.z);
+    if (zb.searchWait > 0) {
+      zb.searchWait -= dt;
+      const a = zb.yaw + Math.sin((zb.searchWait + zb.no) * 2.6) * 0.9;
+      zb.lookAtPos.set(zb.pos.x + Math.sin(a) * 5, zb.pos.y, zb.pos.z + Math.cos(a) * 5); zb.lookT = 0.3;
+      return;
+    }
+    if (d > 1.1 && zb.searchAge < 6) return;
+    if (zb.searchN > 0 || d < 1.1) zb.searchWait = 0.7 + (zb.no % 3) * 0.35;
+    const n = zb.searchN++; zb.searchAge = 0;
+    const a = zb.no * 2.39996 + n * 0.9, r = 3.5 + n * 2.6;
+    let x = zb.investPos.x + Math.sin(a) * r, z = zb.investPos.z + Math.cos(a) * r;
+    // a bush close to that point is worth a look
+    const c = Z.World.chunkAt(x, z), sb = c && c.shrubs; let bd = 4.5;
+    if (sb) for (let i = 0; i < sb.length; i += 3) { const q = Math.hypot(sb[i] - x, sb[i + 1] - z); if (q < bd) { bd = q; zb.searchPt.x = sb[i]; zb.searchPt.z = sb[i + 1]; } }
+    if (bd >= 4.5) { zb.searchPt.x = x; zb.searchPt.z = z; }
+  }
 
   // Domino Pack Alert: calls nearby infected to converge on confirmed visual/acoustic contact
   function broadcastPackAlert(caller, targetPos, radius = 24, isShriek = false) {
@@ -450,7 +529,7 @@
       stumbleT: 0, knockdownT: 0, getupT: 0, perched, climbing: false,
       // Layer 2 & 3: Sensory Perception, Target Velocity Prediction & Utility AI
       thinkT: Math.random() * 0.28, utilityScores: null, packSurging: false, weakTarget: null,
-      flankSide: Math.random() < 0.5 ? -1 : 1, ringAng: null, _ang: 0,
+      no: ++zbNo, flankSide: Math.random() < 0.5 ? -1 : 1, ringAng: null, _ang: 0,
       flankShiftT: 4 + Math.random() * 5,
       hasLos: false, losT: Math.random() * 0.35, lostLosT: 0,
       lastSeen: new Z.M.Vector3(x, startY, z), lastTargetVel: new Z.M.Vector3(), memoryT: opts.wander || dormant ? 0 : 12,
@@ -889,7 +968,9 @@
     }
     const pHidden = P.crouch > 0.5 && !lightOn;
     const ringOpen = !activeVeh && !W.buildingAt(P.pos.x, P.pos.z);   // packs only fan out around you in the open
-    const coverK = pCover * (pHidden ? 0.75 : 0.35);
+    const pMove = Math.hypot(_pVel.x, _pVel.z);
+    // pushing through the leaves is easier to spot than sitting still in them
+    const coverK = pCover * (pHidden ? 0.75 : 0.35) * (1 - 0.45 * clamp((pMove - 0.6) / 5, 0, 1));
     ZM.playerCover = pCover; ZM.playerConceal = coverK;
 
     // Spatial separation & pack density grid
@@ -906,31 +987,8 @@
     // Round 6: packs surround you. Every half second, three or more zombies chasing you in the open
     // are given evenly spread places on a ring around you, in the order they already stand, so they
     // fan out and come at you from every side instead of queueing up in one line.
-    ringT -= dt;
-    if (ringT <= 0) {
-      ringT = 0.5;
-      ringList.length = 0;
-      for (const zb of ZM.list) {
-        zb.ringAng = null;
-        if (!zb.alive || zb.state !== 'chase' || zb.perched || zb.spec.legless) continue;
-        if (zb.type === 'spitter' || zb.type === 'screamer' || zb.intent === 'siege_weak') continue;
-        const dx = zb.pos.x - P.pos.x, dz = zb.pos.z - P.pos.z, d2 = dx * dx + dz * dz;
-        if (d2 < 3.5 * 3.5 || d2 > 26 * 26 || Math.abs(zb.pos.y - P.pos.y) > 2.2) continue;
-        zb._ang = Math.atan2(dx, dz);
-        ringList.push(zb);
-      }
-      const n = ringList.length;
-      if (n >= 3) {
-        ringList.sort((a, b) => a._ang - b._ang);
-        const step = (Math.PI * 2) / n;
-        // turn the evenly spaced ring so it sits as close as it can to where they already are
-        let sx = 0, sz = 0;
-        for (let k = 0; k < n; k++) { const o = ringList[k]._ang - k * step; sx += Math.sin(o); sz += Math.cos(o); }
-        const base = Math.atan2(sx, sz);
-        for (let k = 0; k < n; k++) ringList[k].ringAng = base + k * step;
-      }
-      ZM.surrounding = n >= 3 ? n : 0;
-    }
+    ringT -= dt; ringAge += dt;
+    if (ringT <= 0) { ringT = 0.5; placeRing(P, ringOpen && pMove < 4.6); }
 
     for (let idx = ZM.list.length - 1; idx >= 0; idx--) {
       const zb = ZM.list[idx];
@@ -1069,7 +1127,13 @@
         zb.lostLosT += dt;
       }
 
-      if ((zb.hasLos && (zb.suspicion >= 0.85 || zb.state === 'chase')) || sensedClose || zb.hp < zb.maxHp) {
+      const struck = zb.hp < (zb.seenHp == null ? zb.maxHp : zb.seenHp); zb.seenHp = zb.hp;
+      // Round 6: hiding shakes off a chase. Crouched in cover, out of sight for a moment, they go to where they last
+      // saw you and search there instead of walking up to you, and they give up sooner.
+      const lost = zb.state === 'chase' && !zb.hasLos && !sensedClose && !bigEvent && coverK > 0.3 && zb.lostLosT > 0.8;
+      if (lost) zb.memoryT = Math.min(zb.memoryT, 5);
+      zb.lostYou = lost;
+      if ((zb.hasLos && (zb.suspicion >= 0.85 || zb.state === 'chase')) || sensedClose || struck) {
         if (zb.state !== 'chase') {
           zb.state = 'chase'; zb.alertLevel = 2; zb.alertState = 'HUNTING';
           zb.alertT = 0.55;
@@ -1097,9 +1161,10 @@
         }
       } else if (zb.state === 'chase') {
         zb.memoryT -= dt;
-        if (zb.memoryT <= 0 && !bigEvent && dist > 13) {
+        const atSpot = lost && Math.hypot(zb.lastSeen.x - zb.pos.x, zb.lastSeen.z - zb.pos.z) < 1.8;
+        if ((zb.memoryT <= 0 && !bigEvent && (dist > 13 || lost)) || atSpot) {
           zb.state = 'search'; zb.alertLevel = 1; zb.alertState = 'SEARCHING'; zb.intent = 'search';
-          zb.searchT = 6.0;
+          zb.searchT = 12 + (zb.no % 5); zb.searchPt = null; zb.suspicion = 0;
           // Target-tracking prediction around cover where survivor was heading!
           const leadT = clamp(zb.lostLosT, 0.4, 2.2);
           zb.investPos.set(zb.lastSeen.x + zb.lastTargetVel.x * leadT, zb.lastSeen.y, zb.lastSeen.z + zb.lastTargetVel.z * leadT);
@@ -1284,14 +1349,13 @@
         speed *= 0.42;
       } else if (zb.state === 'investigate') {
         const dxI = zb.investPos.x - zb.pos.x, dzI = zb.investPos.z - zb.pos.z, dI = Math.hypot(dxI, dzI);
-        if (dI < 1.6) { zb.state = 'search'; zb.alertState = 'SEARCHING'; zb.searchT = 5.2 + Math.random() * 3; }
+        if (dI < 1.6) { zb.state = 'search'; zb.alertState = 'SEARCHING'; zb.searchT = 9 + Math.random() * 4; zb.searchPt = null; }
         else { steer.set(dxI / dI, 0, dzI / dI); speed *= 0.72; }
       } else if (zb.state === 'search') {
-        speed *= 0.24;
-        zb.wanderT -= dt;
-        if (zb.wanderT <= 0) { zb.wanderT = 1.4 + Math.random() * 1.4; zb.wanderDir += (Math.random() - 0.5) * 2.8; }
+        searchStep(zb, dt);
+        if (zb.searchWait > 0) { steer.set(0, 0, 0); speed *= 0.2; }
+        else { steer.set(zb.searchPt.x - zb.pos.x, 0, zb.searchPt.z - zb.pos.z); if (steer.lengthSq() > 1e-6) steer.normalize(); speed *= 0.55; }
         avoidDeep(zb);
-        steer.set(Math.cos(zb.wanderDir), 0, Math.sin(zb.wanderDir));
       } else if (zb.intent === 'siege_weak' && zb.weakTarget && zb.weakTarget.hp > 0) {
         steer.set(zb.weakTarget.x - zb.pos.x, 0, zb.weakTarget.z - zb.pos.z);
         if (steer.lengthSq() > 0.04) steer.normalize();
@@ -1316,7 +1380,7 @@
         // Chase steering: Flow Field + Velocity-Predicted Cover Tracking + Blind-Spot Flanking Arcs
         let ok = false;
         const u = NAV.upperF;
-        if (zb.hasLos || zb.memoryT > 4 || dist < 10) {
+        if (!zb.lostYou && (zb.hasLos || zb.memoryT > 4 || dist < 10)) {
           if (upstairs && u.ok && Math.abs(zb.pos.y - u.y) < 1.2) ok = fieldDir(u, zb.pos.x, zb.pos.z, steer);
           else if (!upstairs) ok = fieldDir(NAV.ground, zb.pos.x, zb.pos.z, steer);
           else {
@@ -1329,7 +1393,7 @@
           }
         } else {
           // Lost LOS around cover: track toward velocity-predicted intercept point!
-          const leadT = clamp(zb.lostLosT, 0, 2.0);
+          const leadT = clamp(zb.lostLosT, 0, zb.lostYou ? 0.6 : 2.0);
           const px = zb.lastSeen.x + zb.lastTargetVel.x * leadT;
           const pz = zb.lastSeen.z + zb.lastTargetVel.z * leadT;
           steer.set(px - zb.pos.x, 0, pz - zb.pos.z);
@@ -1337,18 +1401,29 @@
         }
         zb.navOk = ok;
         if (!ok) steer.copy(toP).normalize();
-        if (dist < 6 && Math.abs(dy) < 1.0) steer.lerp(tmp2.copy(toP).normalize(), 0.5).normalize();
+        if (dist < 6 && Math.abs(dy) < 1.0 && !zb.lostYou) steer.lerp(tmp2.copy(toP).normalize(), 0.5).normalize();
 
         // Round 6: take your place on the ring around the survivor, then close in from there
-        if (zb.ringAng != null && ringOpen && dist > 4.6 && dist < 24 && Math.abs(dy) < 2.2 && !upstairs && !W.buildingAt(zb.pos.x, zb.pos.z)) {
-          // walk around the survivor toward its place first, and only close in once it is nearly there
-          const cur = Math.atan2(zb.pos.x - P.pos.x, zb.pos.z - P.pos.z);
-          let err = zb.ringAng - cur; err = Math.atan2(Math.sin(err), Math.cos(err));
-          const k = clamp(Math.abs(err) / 0.6, 0, 1), sg = err >= 0 ? 1 : -1;
-          const inK = (1 - 0.8 * k) * clamp((dist - 3.5) / 3, 0.35, 1);
+        const cur = Math.atan2(zb.pos.x - P.pos.x, zb.pos.z - P.pos.z);
+        if (zb.ringAng != null && zb._ra != null) zb.ringLeft -= Math.abs(wrapPi(cur - zb._ra));
+        zb._ra = zb.ringAng != null ? cur : null;
+        if (zb.ringOff > 0) zb.ringOff -= dt;
+        if (zb.ringAng != null && ringOpen && zb.ringLeft > 0 && !(zb.ringOff > 0) && dist > 4.6 && dist < RING_R && Math.abs(dy) < 2.2 && !upstairs && !W.buildingAt(zb.pos.x, zb.pos.z)) {
+          const err = wrapPi(zb.ringAng - cur), k = clamp(Math.abs(err) / 0.6, 0, 1), sg = err >= 0 ? 1 : -1;
+          const tx = Math.cos(cur) * sg, tz = -Math.sin(cur) * sg;
+          // something solid in the way of the swing: give it up for a while and follow the path field instead
+          zb.ringP = (zb.ringP || 0) - dt;
+          if (k > 0.3 && zb.ringP <= 0) {
+            zb.ringP = 0.4;
+            tmp2.set(zb.pos.x + tx * 1.3, zb.pos.y, zb.pos.z + tz * 1.3); const qx = tmp2.x, qz = tmp2.z;
+            W.pushOut(tmp2, 0.32, zb.pos.y + 0.1, 1.5);
+            if (Math.hypot(tmp2.x - qx, tmp2.z - qz) > 0.12) zb.ringOff = 2.6;
+          }
+          // spiral in to about seven metres while it swings round, and close in once it is nearly in place
+          const inK = (1 - k) * clamp((dist - 3.5) / 3, 0.35, 1) + k * (0.12 + 0.95 * clamp((dist - 6.5) / 7, 0, 1));
           const nav = 0.3 * (1 - 0.7 * k);
-          steer.x = steer.x * nav + (toP.x / dist) * inK + Math.cos(cur) * sg * k * 1.15;
-          steer.z = steer.z * nav + (toP.z / dist) * inK - Math.sin(cur) * sg * k * 1.15;
+          steer.x = steer.x * nav + (toP.x / dist) * inK + tx * k * 1.05;
+          steer.z = steer.z * nav + (toP.z / dist) * inK + tz * k * 1.05;
           steer.normalize();
         } else if ((zb.intent === 'flank' || zb.role === 'flanker') && dist > 4.6 && dist < 24 && Math.abs(dy) < 2.2) {
           zb.flankShiftT -= dt;
@@ -1394,7 +1469,7 @@
         if (zb.pendingAtk.t <= 0) {
           const pa = zb.pendingAtk; zb.pendingAtk = null;
           if (pa.kind === 'player' && !P.dead && Math.hypot(P.pos.x - zb.pos.x, P.pos.z - zb.pos.z) < pa.reach + 0.42 && !(Z.Vehicles && Z.Vehicles.active)) {
-            game && game.hurtPlayer && game.hurtPlayer(pa.dmg, zb.pos);
+            game && game.hurtPlayer && game.hurtPlayer(pa.dmg, zb.pos, zb.type === 'crawler' || zb.spec.legless ? 'low' : undefined);
             Z.AI && Z.AI.learn.credit(zb, 0.4);
           } else if (pa.kind === 'veh' && pa.veh && pa.veh.alive && Math.hypot(pa.veh.pos.x - zb.pos.x, pa.veh.pos.z - zb.pos.z) < 3.4) {
             Z.Vehicles.damage(pa.veh, pa.dmg);
@@ -1475,6 +1550,14 @@
       for (let ks = 0; ks < zSub; ks++) {
         zb.pos.x += zmx / zSub; zb.pos.z += zmz / zSub;
         W.pushOut(zb.pos, zRad, zb.pos.y, 1.6);
+      }
+      // Round 6: they press up against you, never stand inside you
+      if (!activeVeh && !P.dead && Math.abs(P.pos.y - zb.pos.y) < 1.5) {
+        const ex = zb.pos.x - P.pos.x, ez = zb.pos.z - P.pos.z, ed = Math.hypot(ex, ez), min = zRad + 0.34;
+        if (ed < min) {
+          const a = ed > 0.05 ? Math.atan2(ex, ez) : zb.no * 2.4, push = Math.min(min - ed, dt * 5);
+          zb.pos.x += Math.sin(a) * push; zb.pos.z += Math.cos(a) * push; W.pushOut(zb.pos, zRad, zb.pos.y, 1.6);
+        }
       }
       if (!zb.climbing && !(zb.wet && zb.wet.swim)) {
         const gy = W.groundAt(zb.pos.x, zb.pos.z, zb.pos.y);
