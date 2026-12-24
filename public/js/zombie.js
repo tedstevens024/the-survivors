@@ -91,13 +91,14 @@
   ZM.updateNav = (P) => {
     const W = Z.World, S = NAV.size;
     const ox = Math.floor(P.pos.x) - S / 2, oz = Math.floor(P.pos.z) - S / 2;
-    const terrain = W.heightAt(P.pos.x, P.pos.z), upstairs = P.pos.y - terrain > 1.5;
+    const terrain = W.terrainAt(P.pos.x, P.pos.z, P.pos.y), below = Z.Under && Z.Under.entrance(P.pos), upstairs = !below && P.pos.y - terrain > 1.5;
     const b = upstairs ? W.buildingAt(P.pos.x, P.pos.z) : null;
     // ground layer: target the player, or the foot of the stairs of the building they climbed
     const g = NAV.ground; g.ox = ox; g.oz = oz;
     rasterize(g, ox, oz, null, null);
     let src = [[Math.floor(P.pos.x) - ox, Math.floor(P.pos.z) - oz]];
-    if (b && b.stairs.length) { const st = b.stairs[0]; src = [[Math.floor(st.bottom[0]) - ox, Math.floor(st.bottom[1]) - oz]]; }
+    if (below) src = [[Math.floor(below[0]) - ox, Math.floor(below[2]) - oz]]; // you are underground: make for the way down
+    else if (b && b.stairs.length) { const st = b.stairs[0]; src = [[Math.floor(st.bottom[0]) - ox, Math.floor(st.bottom[1]) - oz]]; }
     else if (upstairs) { // on a roof, truck or something: aim at the spot under the player
       src = [[Math.floor(P.pos.x) - ox, Math.floor(P.pos.z) - oz]];
     }
@@ -477,7 +478,7 @@
     const sY = Math.sin(zb.yaw), cY = Math.cos(zb.yaw);
     const rx = cY * 0.16, rz = -sY * 0.16;
     const fx = sY * 0.42, fz = cY * 0.42;
-    const inBldg = zb.pos.y - W.heightAt(zb.pos.x, zb.pos.z) > 0.65;
+    const inBldg = zb.pos.y - W.heightAt(zb.pos.x, zb.pos.z) > 0.65 || !!(Z.Under && Z.Under.at(zb.pos.x, zb.pos.z, zb.pos.y));
     const probe = (px, pz) => inBldg ? W.groundAt(px, pz, zb.pos.y + 0.65) : W.heightAt(px, pz);
     const gL = probe(zb.pos.x + rx, zb.pos.z + rz);
     const gR = probe(zb.pos.x - rx, zb.pos.z - rz);
@@ -500,11 +501,11 @@
     // roaming and sleeping zombies start on dry land (or in shallows), never floating mid-lake
     if (opts.wander && !opts.rise && Z.Water && Z.Water.dryNear) { const d = Z.Water.dryNear(x, z, 0.9, 24); if (d) { x = d.x; z = d.z; } }
     const bldg = W && W.buildingAt ? W.buildingAt(x, z) : null;
-    const perched = type === 'stalker' && (!!opts.perch || !!bldg) && !opts.rise;
+    const perched = type === 'stalker' && opts.y == null && (!!opts.perch || !!bldg) && !opts.rise;
     const dormant = perched || (!!opts.wander && !opts.rise && (type === 'walker' || type === 'stalker') && Math.random() < 0.28);
     const maxHp = t.hp * (opts.hpMul || 1);
     const legMax = maxHp * 0.34;
-    const startY = perched && bldg ? W.groundAt(x, z, (bldg.y || W.heightAt(x, z)) + 0.5) + 2.55 : W.heightAt(x, z);
+    const startY = perched && bldg ? W.groundAt(x, z, (bldg.y || W.heightAt(x, z)) + 0.5) + 2.55 : opts.y != null ? opts.y : W.heightAt(x, z);
     const weakpoints = (type === 'juggernaut' || type === 'apex') ? [
       { id: 'crown', bone: B.head, off: [0, 0.14, 0.04], rad: 0.22, hp: maxHp * 0.22, broken: false },
       { id: 'lNode', bone: B.lUA, off: [0.09, 0.08, 0.04], rad: 0.20, hp: maxHp * 0.18, broken: false },
@@ -967,7 +968,7 @@
       pCover = W.coverAt(P.pos.x, P.pos.z) * (1 - clamp(((game && game.noise) || 0) * 2.2, 0, 1));
     }
     const pHidden = P.crouch > 0.5 && !lightOn;
-    const ringOpen = !activeVeh && !W.buildingAt(P.pos.x, P.pos.z);   // packs only fan out around you in the open
+    const ringOpen = !activeVeh && !(Z.Under && Z.Under.inside) && !W.buildingAt(P.pos.x, P.pos.z);   // packs only fan out around you in the open
     const pMove = Math.hypot(_pVel.x, _pVel.z);
     // pushing through the leaves is easier to spot than sitting still in them
     const coverK = pCover * (pHidden ? 0.75 : 0.35) * (1 - 0.45 * clamp((pMove - 0.6) / 5, 0, 1));
@@ -1319,7 +1320,7 @@
 
       // ---- STEERING (Flow Field + Utility Intent + Target Prediction + Flanking Curves + Pack Staging)
       steer.set(0, 0, 0);
-      const terrain = W.heightAt(zb.pos.x, zb.pos.z), upstairs = zb.pos.y - terrain > 1.5;
+      const terrain = W.terrainAt(zb.pos.x, zb.pos.z, zb.pos.y), upstairs = zb.pos.y - terrain > 1.5;
 
       if (zb.howlT > 0 || zb.spitT > 0 || zb.hurlT > 0) {
         speed *= 0.10;
@@ -1380,7 +1381,9 @@
         // Chase steering: Flow Field + Velocity-Predicted Cover Tracking + Blind-Spot Flanking Arcs
         let ok = false;
         const u = NAV.upperF;
-        if (!zb.lostYou && (zb.hasLos || zb.memoryT > 4 || dist < 10)) {
+        const um = zb.um || (zb.um = {}), belowGo = Z.Under && Z.Under.count > 0 && !zb.lostYou && Z.Under.steer(zb.pos, P.pos, um, steer, dt); // round 11h: down the stairs after you, or up out of a cellar
+        if (belowGo) ok = true;
+        else if (!zb.lostYou && (zb.hasLos || zb.memoryT > 4 || dist < 10)) {
           if (upstairs && u.ok && Math.abs(zb.pos.y - u.y) < 1.2) ok = fieldDir(u, zb.pos.x, zb.pos.z, steer);
           else if (!upstairs) ok = fieldDir(NAV.ground, zb.pos.x, zb.pos.z, steer);
           else {
@@ -1401,14 +1404,14 @@
         }
         zb.navOk = ok;
         if (!ok) steer.copy(toP).normalize();
-        if (dist < 6 && Math.abs(dy) < 1.0 && !zb.lostYou) steer.lerp(tmp2.copy(toP).normalize(), 0.5).normalize();
+        if (dist < 6 && Math.abs(dy) < 1.0 && !zb.lostYou && !belowGo) steer.lerp(tmp2.copy(toP).normalize(), 0.5).normalize();
 
         // Round 6: take your place on the ring around the survivor, then close in from there
         const cur = Math.atan2(zb.pos.x - P.pos.x, zb.pos.z - P.pos.z);
         if (zb.ringAng != null && zb._ra != null) zb.ringLeft -= Math.abs(wrapPi(cur - zb._ra));
         zb._ra = zb.ringAng != null ? cur : null;
         if (zb.ringOff > 0) zb.ringOff -= dt;
-        if (zb.ringAng != null && ringOpen && zb.ringLeft > 0 && !(zb.ringOff > 0) && dist > 4.6 && dist < RING_R && Math.abs(dy) < 2.2 && !upstairs && !W.buildingAt(zb.pos.x, zb.pos.z)) {
+        if (!belowGo && zb.ringAng != null && ringOpen && zb.ringLeft > 0 && !(zb.ringOff > 0) && dist > 4.6 && dist < RING_R && Math.abs(dy) < 2.2 && !upstairs && !W.buildingAt(zb.pos.x, zb.pos.z)) {
           const err = wrapPi(zb.ringAng - cur), k = clamp(Math.abs(err) / 0.6, 0, 1), sg = err >= 0 ? 1 : -1;
           const tx = Math.cos(cur) * sg, tz = -Math.sin(cur) * sg;
           // something solid in the way of the swing: give it up for a while and follow the path field instead
@@ -1425,7 +1428,7 @@
           steer.x = steer.x * nav + (toP.x / dist) * inK + tx * k * 1.05;
           steer.z = steer.z * nav + (toP.z / dist) * inK + tz * k * 1.05;
           steer.normalize();
-        } else if ((zb.intent === 'flank' || zb.role === 'flanker') && dist > 4.6 && dist < 24 && Math.abs(dy) < 2.2) {
+        } else if (!belowGo && (zb.intent === 'flank' || zb.role === 'flanker') && dist > 4.6 && dist < 24 && Math.abs(dy) < 2.2) {
           zb.flankShiftT -= dt;
           if (zb.flankShiftT <= 0) { zb.flankShiftT = 4.2 + Math.random() * 4; if (Math.random() < 0.35) zb.flankSide = -zb.flankSide; }
           const perpX = -toP.z / dist * zb.flankSide, perpZ = toP.x / dist * zb.flankSide;
@@ -1568,7 +1571,7 @@
       // so the few ripple slots go to what you can see)
       if (Z.Water && !zb.climbing) {
         const o = zb.base.heavy ? ZSWIM_HEAVY : ZSWIM; o.near = dist < 30;
-        const wet = Z.Water.creature(zb, W.heightAt(zb.pos.x, zb.pos.z), dt, o);
+        const wet = Z.Water.creature(zb, W.terrainAt(zb.pos.x, zb.pos.z, zb.pos.y), dt, o);
         zb.wDep = wet.dep;
         if (wet.swim) zb.vy = 0;
       }

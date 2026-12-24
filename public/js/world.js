@@ -103,6 +103,8 @@
     }
     // round 11c (world generator 6): open country may hold a farmstead, a cabin, an abandoned homestead or a gas station
     if (W.gen >= 6 && !town && !start && !forcedSite && !forcedPoi && !inf.site && Z.Country) inf.country = Z.Country.pick(inf, hash(cx, cz, SEED ^ 0x11c6), inf.biome === 'forest');
+    // round 11h (world generator 12): the subway runs under this block's street, perhaps with a station
+    if (W.gen >= 12 && Z.Under && (inf.zone === 'bigcity' || inf.zone === 'city')) { inf.subway = Z.Under.plan(inf); if (inf.subway === 'station') inf.camp = null; }
     if (infoCache.size > 6000) infoCache.clear();
     infoCache.set(k, inf);
     return inf;
@@ -180,6 +182,8 @@
     return h;
   }
   W.heightAt = heightAt;
+  // the ground under feet at (x, y, z): the land, or the floor of the cellar, tunnel or stairwell they are in (underground.js)
+  W.terrainAt = (x, z, y) => { const U = Z.Under; if (U && U.count) { const k = U.at(x, z, y); if (k) return k.y0; } return heightAt(x, z); };
   W.normalAt = (x, z, out) => { const e = 0.35; out.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize(); return out; };
 
   // ---------------------------------------------------------------- geometry helpers
@@ -313,6 +317,7 @@
     M.concrete = std({ map: T.concrete, normalMap: T.concreteN, roughness: 0.94, _pom: 0.022 });
     M.plaster = [0, 1, 2].map(k => std({ map: T['plaster' + k], normalMap: T['plaster' + k + 'N'], roughness: 0.95 }));
     M.tile = std({ map: T.tile, normalMap: T.tileN, roughness: 0.6 });
+    M.metro = std({ map: T.metro, normalMap: T.metroN, roughness: 0.38 }); M.terrazzo = std({ map: T.terrazzo, normalMap: T.terrazzoN, roughness: 0.55 });
     M.carpet = std({ map: T.carpet, normalMap: T.carpetN, roughness: 1 });
     M.floor = std({ map: T.wood, normalMap: T.woodN, roughness: 0.8, color: lc(0x9a8a78) });
     M.paint = std({ color: lc(0xb8a040), roughness: 0.8 });
@@ -757,6 +762,9 @@ void main(){
       W.hemi.color.lerp(tmpC.setRGB(phZ[0] / zm * 0.98, phZ[1] / zm * 0.98, phZ[2] / zm * 0.98), 0.5 * day);
     }
     W.hemi.groundColor.copy(lc(0x1b1610)).lerp(tmpC.setRGB(0.28, 0.24, 0.18), day);
+    // round 11h: down below there is no sky; what is left is the lamps and your light
+    const uk = (Z.Under && Z.Under.K) || 0;
+    if (uk > 0.002) { const ss = W.skyState; ss.fogCap *= 1 - 0.985 * uk; for (let i = 0; i < 3; i++) ss.night[i] *= 1 - 0.9 * uk; W.hemi.intensity *= 1 - 0.9 * uk; W.moon.intensity *= 1 - uk; if (W.scene.fog) { W.scene.fog.color.multiplyScalar(1 - 0.97 * uk); W.scene.fog.density = lerp(W.scene.fog.density, 0.02, uk); } }
     const silo = 0.0025 + day * 0.12;
     W.treeline.material.color.copy(cH).multiplyScalar(0.22).addScalar(0.002 * (1 - day));
     W.skyline.material.color.copy(cH).multiplyScalar(0.42 + day * 0.1);
@@ -1313,14 +1321,14 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 11; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props
+  W.GEN = 12; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
-    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear();
+    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset();
   };
 
   // road ribbon following the terrain (world coords in, local mesh out)
@@ -1361,6 +1369,7 @@ void main(){
         rec.geo.setAttribute('normal', new Z.S.BufferAttribute(nrm, 3));
         rec.geo.setAttribute('uv', new Z.S.BufferAttribute(uv, 2));
         rec.geo.setAttribute('color', new Z.S.BufferAttribute(col, 3));
+        if (rec.c && rec.c.cuts.length && Z.Under) Z.Under.cut(rec.geo, rec.c.cuts, rec.c.ox, rec.c.oz);
         rec.geo.computeBoundingSphere();
       };
       tWorker.onerror = () => { tWorker = null; };
@@ -1372,7 +1381,7 @@ void main(){
     if (!tWorker) W.initTerrainWorker();
     const inf = chunkInfo(cx, cz), r = rng(hash(cx, cz, SEED) ^ 0x9e3779b9), th = W.theme;
     const ox = cx * CH, oz = cz * CH;
-    const c = { cx, cz, key: cx + ',' + cz, biome: inf.biome, group: new Z.S.Group(), cols: [], site: null, slots: [], emitters: [], fires: [], dispose: [], loot: [], buildings: [], dyn: [] };
+    const c = { cx, cz, key: cx + ',' + cz, biome: inf.biome, group: new Z.S.Group(), cols: [], site: null, slots: [], emitters: [], fires: [], dispose: [], loot: [], buildings: [], dyn: [], cuts: [], ox, oz };
     c.group.position.set(ox, 0, oz);
     if (W.gen >= 5) { c.zone = inf.zone; c.weeds = []; }
     // terrain (off-thread worker refinement for non-spawn chunks while immediate coarse mesh prevents pop-in!)
@@ -1399,7 +1408,7 @@ void main(){
         col[i * 3] = 0.85; col[i * 3 + 1] = 0.85; col[i * 3 + 2] = 0.82;
       }
       const jid = tJobId++;
-      tPending.set(jid, { geo });
+      tPending.set(jid, { geo, c }); c.tJob = jid;
       tWorker.postMessage({ id: jid, ox, oz, CH, seg, seed: SEED, urban, snow: th.snow || 0, heights }, [heights.buffer]);
     } else {
       for (let i = 0; i < pos.count; i++) {
@@ -1590,6 +1599,7 @@ void main(){
     yield;
     if (urban) yield* Z.Town.buildBlockGen(c, inf);
     else if (W.gen >= 6 && inf.country && Z.Country) yield* Z.Country.buildGen(c, inf);
+    if (W.gen >= 12 && inf.subway && Z.Under) yield* Z.Under.subway(c, inf);
     if (W.gen >= 11 && Z.StreetProps) yield* Z.StreetProps.build(c, inf, urban); // round 11g: street and yard props
     yield;
     // Animated Reflective River Strip + Walkable/Drivable Road Bridges wherever this chunk intersects the river!
@@ -1897,6 +1907,7 @@ void main(){
     }
     c.group.remove(statics);
     for (const m of baked) { c.group.add(m); c.dispose.push(m.geometry); }
+    if (c.cuts.length && Z.Under) { Z.Under.cut(geo, c.cuts, ox, oz); geo.computeBoundingSphere(); } // stairwells down through the ground
     c.group.userData.cullRadius = 46;
     c.group.userData.cullY = 8;
 
@@ -1985,6 +1996,7 @@ void main(){
   }
 
   function unloadChunk(c) {
+    if (c.tJob) tPending.delete(c.tJob); // still waiting for its ground: forget it, or the whole block stays in memory
     W.scene.remove(c.group);
     // crash fix: free the GPU buffers of everything the chunk drew (cars, crates, buildings and props kept live,
     // as well as the baked meshes); geometry marked shared stays
@@ -1995,6 +2007,7 @@ void main(){
     if (c.flowers && c.flowers.dispose) c.flowers.dispose();
     if (c.pebbles && c.pebbles.dispose) c.pebbles.dispose();
     for (const cl of c.cols) W.removeCol(cl);
+    if (c.caves && Z.Under) Z.Under.unloadChunk(c);
     if (c.site) { W.siteState.set(c.key, c.site.state); W.sites = W.sites.filter(s => s !== c.site); }
     if (c.buildings.length) W.buildings = W.buildings.filter(b => !c.buildings.includes(b));
     Z.Stations && Z.Stations.unloadChunk(c);
@@ -2099,6 +2112,7 @@ void main(){
   W.groundAt = (x, z, y) => {
     let g = heightAt(x, z);
     if (y === undefined) return g;
+    if (Z.Under && Z.Under.count) { const k = Z.Under.at(x, z, y); if (k) g = k.y0; }
     const cs = colsAt(x, z);
     if (cs) for (const c of cs) {
       if (c.off) continue;
@@ -2200,11 +2214,12 @@ void main(){
   W.ray = (o, d, maxD) => {
     let best = Infinity, mat = 'dirt', nx = 0, ny = 1, nz = 0, hitCol = null;
     let prev = 0;
+    const under = Z.Under && Z.Under.count > 0; // cellars, tunnels and stairwells are open air inside the land
     for (let t = 0.35; t < maxD; t += 0.35 + t * 0.02) {
       const y = o.y + d.y * t;
-      if (y < heightAt(o.x + d.x * t, o.z + d.z * t)) {
+      if (y < heightAt(o.x + d.x * t, o.z + d.z * t) && !(under && Z.Under.air(o.x + d.x * t, y, o.z + d.z * t))) {
         let a = prev, b = t;
-        for (let i = 0; i < 7; i++) { const m = (a + b) / 2; if (o.y + d.y * m < heightAt(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
+        for (let i = 0; i < 7; i++) { const m = (a + b) / 2, my = o.y + d.y * m, mx = o.x + d.x * m, mz = o.z + d.z * m; if (my < heightAt(mx, mz) && !(under && Z.Under.air(mx, my, mz))) b = m; else a = m; }
         best = b; W.normalAt(o.x + d.x * b, o.z + d.z * b, _n); nx = _n.x; ny = _n.y; nz = _n.z; break;
       }
       prev = t;
@@ -2313,12 +2328,12 @@ void main(){
 
   // assign pooled point lights to the nearest emitters
   const _tmp = [];
-  W.updateLights = (px, pz, time, extra) => {
+  W.updateLights = (px, pz, time, extra, py) => {
     _tmp.length = 0;
     const night = 1 - (W.dayness || 0) * 0.85;
     // Overhaul 12: rank lights by how much they light where you are (bright, wide and near first), not only by distance
     const score = (d, e) => d / Math.max(0.2, (e.i || 1) * (e.d || 10));
-    for (const e of W.emitters) { const d = (e.x - px) ** 2 + (e.z - pz) ** 2; if (d < 60 * 60) _tmp.push([d, e, score(d, e)]); }
+    for (const e of W.emitters) { const dy = py != null && Math.abs(e.y - py) > 3.5 ? (Math.abs(e.y - py) - 3.5) * 4 : 0, d = (e.x - px) ** 2 + (e.z - pz) ** 2 + dy * dy; if (d < 60 * 60) _tmp.push([d, e, score(d, e)]); }
     if (extra) for (const e of extra) { const d = (e.x - px) ** 2 + (e.z - pz) ** 2; _tmp.push([d, e, score(d, e)]); }
     _tmp.sort((a, b) => a[2] - b[2]);
     W.pool.forEach((l, i) => {

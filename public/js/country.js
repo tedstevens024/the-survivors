@@ -565,7 +565,7 @@
       if (!nearRiver(x, z, 8)) { c.country.tower = yield* lookout(c, x, z, faceTheta(s), r); part('lookout'); }
     } else if (plan.kind === 'bunker') {
       const [x, z] = P((r() - 0.5) * 10, s * (6 + r() * 4));
-      if (!nearRiver(x, z, 8)) { const b = yield* bunker(c, x, z, faceTheta(s), r); c.buildings.push(Object.assign(b, { use: 'bunker' })); c.avoid.push([b.doors[0].x, b.doors[0].z, 2.4]); part('bunker'); }
+      if (!nearRiver(x, z, 8)) { const b = Wd.gen >= 12 && Z.Under ? yield* Z.Under.bunker(c, x, z, faceTheta(s), r) : yield* bunker(c, x, z, faceTheta(s), r); c.buildings.push(Object.assign(b, { use: 'bunker' })); c.avoid.push([b.doors[0].x, b.doors[0].z, 2.4]); part('bunker'); }
     } else if (plan.kind === 'greenhouse') {
       const [x, z] = P((r() - 0.5) * 10, s * (8 + r() * 4));
       if (!nearRiver(x, z, 6)) { greenhouse(c, x, z, faceTheta(s), r); part('greenhouse'); const [kx, kz] = P(0, s * 2); if (!nearRiver(kx, kz, 3) && c.free(kx, kz, 1.6)) { smokehouse(c, kx, kz, faceTheta(s)); part('smokehouse'); } }

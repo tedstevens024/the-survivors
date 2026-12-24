@@ -1074,7 +1074,7 @@
     }
     P.landDip = damp(P.landDip, 0, 6, dt);
     // fell off the world? put them back
-    if (P.pos.y < W.heightAt(P.pos.x, P.pos.z) - 5) P.pos.y = W.heightAt(P.pos.x, P.pos.z) + 1;
+    if (P.pos.y < W.terrainAt(P.pos.x, P.pos.z, P.pos.y) - 5) P.pos.y = W.heightAt(P.pos.x, P.pos.z) + 1;
   }
   function surfaceAt() {
     const W = Z.World;
@@ -1087,6 +1087,7 @@
         if (Math.abs(top - P.pos.y) < 0.35 && c.mat) return c.mat;
       }
     }
+    if (Z.Under && Z.Under.inside) return 'stone';
     if (P.pos.y - W.heightAt(P.pos.x, P.pos.z) > 0.25) return 'wood';
     const th = W.theme; if (th && th.snow > 0.5) return 'snow';
     const c = W.chunkAt(P.pos.x, P.pos.z);
@@ -1621,8 +1622,9 @@
     const extra = [];
     if (R && R.exfils) for (const ex of R.exfils) if (ex.open && !ex.closed) extra.push(ex.emitter);
     if (vm && vm.light && vm.light.intensity > 0) { /* muzzle light is its own point light */ }
-    W.updateLights(cp.x, cp.z, t, extra);
-    const indoors = !!W.buildingAt(cp.x, cp.z) && W.ceilingAt(cp.x, cp.z, cp.y - 0.5) < cp.y + 6;
+    if (Z.Under) Z.Under.update(dt, cp, P, G);
+    W.updateLights(cp.x, cp.z, t, extra, cp.y);
+    const below = !!(Z.Under && Z.Under.K > 0.3), indoors = below || (!!W.buildingAt(cp.x, cp.z) && W.ceilingAt(cp.x, cp.z, cp.y - 0.5) < cp.y + 6);
     G.indoors = indoors;
     const x = R ? R.wx : { rain: 0, snow: 0, ash: 0, storm: 0, wind: 0.3 };
     const day = W.dayness || 0;
@@ -1630,7 +1632,7 @@
     Z.FX.updateBirds(dt, t, cp, day);
     Z.FX.update(dt, scene.fog);
     if (G.state === 'play' || G.state === 'title') {
-      const inBunker = Z.POIs && Z.POIs.list && Z.POIs.list.some(p => (p.kind === 'bunker' || p.kind === 'police' || p.kind === 'hospital' || p.kind === 'firehouse') && Math.hypot(p.x - cp.x, p.z - cp.z) < 9.5);
+      const inBunker = below || Z.POIs && Z.POIs.list && Z.POIs.list.some(p => (p.kind === 'bunker' || p.kind === 'police' || p.kind === 'hospital' || p.kind === 'firehouse') && Math.hypot(p.x - cp.x, p.z - cp.z) < 9.5);
       const inCabin = !!(Z.Vehicles && Z.Vehicles.active && Z.Vehicles.camMode === 1 && Z.Vehicles.active.kind !== 'atv');
       const acZone = P.underwater ? 'underwater' : inCabin ? 'cabin' : inBunker ? 'bunker' : indoors ? 'room' : 'outdoor';
       Z.Audio.updateListener(camera, indoors, acZone);
@@ -1660,7 +1662,7 @@
     const at = renderer._atmo || (renderer._atmo = { on: false, baseY: 0, mist: 0 });
     at.on = !!W.physSky;
     if (at.on) {
-      const gy = W.heightAt ? W.heightAt(cp.x, cp.z) : 0;
+      const gy = W.terrainAt(cp.x, cp.z, cp.y - 1);
       at.baseY = Number.isFinite(gy) ? damp(at.baseY || gy, gy, 0.6, dt) : at.baseY;
       const calm = 1 - clamp(R ? (R.wx.wind || 0) : 0.3, 0, 1);
       at.mist = smooth(0.19, 0.25, G.tod) * smooth(0.36, 0.29, G.tod) * (0.35 + calm * 0.65) * 0.28; // round 10c: lighter, it was washing whole streets out

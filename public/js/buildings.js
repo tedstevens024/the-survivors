@@ -680,6 +680,8 @@
   const SHOP8 = { store: 'shop', diner: 'diner', tavern: 'bar', barber: 'barber', printshop: 'press', sporting: 'shop', general: 'shop', grocery: 'aisles', hardware: 'racks', bodega: 'shop', department: 'dept', pharmacy: 'aisles', laundromat: 'laundry', pawn: 'pawn', fastfood: 'diner' };
   const HALL8 = new Set(['firehouse', 'courthouse', 'townhall', 'depot', 'autoshop', 'library', 'recenter', 'bank']);
   let policeMat = null, fireMat = null;
+  // round 11h (world generator 12): which buildings have a cellar, and what it is for
+  const BASEMENTS = { brownstone: 'flat', bodega: 'store', general: 'store', department: 'store', tavern: 'cellar', hospital: 'morgue', library: 'archive', courthouse: 'archive', colonial: 'cellar', victorian: 'cellar', boarding: 'cellar', apartment: 'store' };
   let lotCtx = null; // round 11b: the zone and street a lot's building is for, while it is made
   let campBuild = false; // set while a camp's building is made (camps.js clears its yard itself)
   // round 11a, step 3: a few plain materials for fittings (ceramic, black plastic, picture canvases)
@@ -952,8 +954,15 @@
       }
       add(Wd.boxGeo(Wb + 0.4, 0.35, 1.2, 0.33), M.concrete, 0, FH + 0.35, -hd - 0.55);
     }
+    // round 11h (world generator 12): a cellar, for the kinds of building that had one
+    let bsm = null;
+    if (Wd.gen >= 12 && Z.Under && !campBuild && Db >= 8.4 && Wb >= 6.6 && ruin < 3) {
+      const farm = use === 'house' && c.country && c.country.kind === 'farm', bk = farm ? 'root' : BASEMENTS[use];
+      const br = Z.rng(((bx * 5413) ^ (bz * 8737) ^ 0x11b) | 0), rv = Wd.riverInfo(bx, bz);
+      if (bk && rv.dist > rv.hw + Math.max(hw, hd) + 5 && br() < (use === 'colonial' || use === 'apartment' ? 0.6 : 1)) bsm = { kind: bk, r: br, storm: use === 'victorian' || farm, BH: 2.95 };
+    }
     // foundation plinth hides any slope under the building (with solid concrete box collider so nothing clips underneath!)
-    { const ph = base - loG + 0.5; add(Wd.boxGeo(Wb + 0.2, ph, Db + 0.2, 0.33), M.concrete, 0, -0.05 - ph / 2, 0); colBox(-hw - 0.1, hw + 0.1, -hd - 0.1, hd + 0.1, -0.05 - ph, 0.02, 'stone'); }
+    if (!bsm) { const ph = base - loG + 0.5; add(Wd.boxGeo(Wb + 0.2, ph, Db + 0.2, 0.33), M.concrete, 0, -0.05 - ph / 2, 0); colBox(-hw - 0.1, hw + 0.1, -hd - 0.1, hd + 0.1, -0.05 - ph, 0.02, 'stone'); }
     // steps from the ground up to a door sill: concrete treads and a ramp collider, when the drop is more than a step
     // Steps from the ground up to a sill at local height top0 on the wall face at local z = out * from:
     // concrete treads down to the ground plus a ramp collider, when the drop is more than one step.
@@ -976,6 +985,7 @@
     const zr0 = zs + 1.4, zr1 = zs + 6.8;             // ramp section
     const xm = hx0 + 1.4;                             // lane divider
     const frontDoorX = (hx0 + hx1) / 2;
+    if (bsm) basement();
     const duplex2 = Wd.gen >= 9 && use === 'duplex' && Wb > 7.2 ? -hw + WT + 1.0 : null;
     if (Wd.gen >= 9 && use === 'colonial') {
       // round 11e: a columned portico over the front door
@@ -1040,7 +1050,13 @@
       const y = f * FH;
       const fm = floorMats[(r() * floorMats.length) | 0];
       // floor slab (with the stair hole on upper floors; upper slabs collapse with building!)
-      if (f === 0 || !multi) slab(-hw, hw, -hd, hd, y + 0.06, f === 0 && city ? M.tile : fm, M.concrete, f);
+      if (f === 0 && bsm) { // the way down to the cellar, beside the stairs up
+        const tm = city ? M.tile : fm;
+        slab(-hw, xm, -hd, hd, y + 0.06, tm, M.concrete, f); slab(xm, hw, -hd, zr0, y + 0.06, tm, M.concrete, f); slab(xm, hw, zr1, hd, y + 0.06, tm, M.concrete, f); slab(hx1, hw, zr0, zr1, y + 0.06, tm, M.concrete, f);
+        for (const yy of [0.55, 1.0]) { add(Wd.boxGeo(0.05, 0.05, zr1 - zr0, 1), M.wood, xm, y + 0.06 + yy, (zr0 + zr1) / 2); add(Wd.boxGeo(hx1 - xm, 0.05, 0.05, 1), M.wood, (xm + hx1) / 2, y + 0.06 + yy, zr1); }
+        for (let k = 0; k <= 4; k++) add(Wd.boxGeo(0.06, 1.0, 0.06, 1), M.wood, xm, y + 0.56, zr0 + (zr1 - zr0) * k / 4);
+        colBox(xm - 0.05, xm + 0.05, zr0, zr1, y + 0.06, y + 1.1, 'wood'); colBox(xm, hx1, zr1 - 0.05, zr1 + 0.05, y + 0.06, y + 1.1, 'wood');
+      } else if (f === 0 || !multi) slab(-hw, hw, -hd, hd, y + 0.06, f === 0 && city ? M.tile : fm, M.concrete, f);
       else {
         slab(-hw, hx0, -hd, hd, y + 0.06, fm, M.concrete, f);
         slab(hx0, hw, -hd, zr0, y + 0.06, fm, M.concrete, f);
@@ -1065,7 +1081,8 @@
         frontOps.push({ a: duplex2 - 0.6, b: duplex2 + 0.6, y0: 0, y1: 2.25 });
       }
       wall('x', -hd + WT / 2, -hw, hw, y, FH, frontOps, outMat, inMat, -1, hole);
-      const backDoor = f === 0 && r() < 0.5 ? -hw + 1.5 + r() * Math.max(0.5, hx0 - (-hw) - 3) : null;
+      let backDoor = f === 0 && r() < 0.5 ? -hw + 1.5 + r() * Math.max(0.5, hx0 - (-hw) - 3) : null;
+      if (backDoor != null && bsm && bsm.storm && backDoor < -hw + 4) backDoor = -hw + 4 < hx0 - 1.5 ? -hw + 4 : null; // clear of the storm doors
       const backOps = [...(backDoor != null ? [{ a: backDoor - 0.55, b: backDoor + 0.55, y0: 0, y1: 2.2 }] : []), ...windowsFor(-hw + 0.5, hw - 0.5, backDoor != null ? [backDoor] : [])];
       wall('x', hd - WT / 2, -hw, hw, y, FH, backOps, outMat, inMat, 1, hole);
       wall('z', -hw + WT / 2, -hd + WT, hd - WT, y, FH, windowsFor(-hd + 0.5, hd - 0.5, []), outMat, inMat, -1, hole);
@@ -1090,7 +1107,7 @@
         const z0 = cuts[i], z1 = cuts[i + 1], zc = (z0 + z1) / 2;
         // doorway into the hall strip, kept off the stair ramps (their side is walled in) so it always opens onto floor
         let dz = clamp(zc + (r() - 0.5) * (z1 - z0 - 2), z0 + 0.7, z1 - 0.7);
-        if (multi && dz > zs - 0.25 && dz < zr1 + 0.6) dz = zs - 0.8 >= z0 + 0.6 ? Math.min(zs - 0.8, z1 - 0.6) : zr1 + 0.65 <= z1 - 0.55 ? zr1 + 0.65 : null;
+        if ((multi || bsm) && dz > zs - 0.25 && dz < zr1 + 0.6) dz = zs - 0.8 >= z0 + 0.6 ? Math.min(zs - 0.8, z1 - 0.6) : zr1 + 0.65 <= z1 - 0.55 ? zr1 + 0.65 : null;
         hallDoor.push(dz);
         if (dz != null && !openFloor) partitionOps.push({ a: dz - 0.5, b: dz + 0.5, y0: 0, y1: 2.15 });
         if (i > 0) {
@@ -1272,7 +1289,7 @@
       const s = 0.5 + r() * 0.8, rk = Wd.makeRock(r, s); rk.material = outMat === M.brick ? M.brick : M.concrete;
       const px = (r() - 0.5) * Wb, pz = r() < 0.5 ? -hd - 1.4 - r() : hd + 1.4 + r();
       // (generator 3 on: never in front of the door, and none in a camp's swept yard)
-      if (G3 && (campBuild || (pz < 0 && Math.abs(px - (hw - WT - 1.4)) < 1.8) || (pz > 0 && backDoorG != null && Math.abs(px - backDoorG) < 1.6))) continue;
+      if (G3 && (campBuild || (pz < 0 && Math.abs(px - (hw - WT - 1.4)) < 1.8) || (pz > 0 && backDoorG != null && Math.abs(px - backDoorG) < 1.6) || (rec.storm && pz > 0 && px < -hw + 4))) continue;
       rk.position.set(px, -0.1, pz); g.add(rk);
       const [wx, wz] = toW(px, pz); c.addCol({ t: 'c', x: wx, z: wz, r: rk.userData.col.r * 0.9, y0: base - 0.5, y1: base + rk.userData.col.h - 0.2, mat: 'stone' });
     }
@@ -1280,6 +1297,62 @@
     return rec;
 
     // ---------------------------------------------------------- helpers that close over this building
+    // Round 11h: the cellar: foundation walls down to a floor, stairs beside the ones going up, the rooms for what the
+    // building is, a boiler, and for some houses storm doors out to the back yard.
+    function basement() {
+      const { BH, kind } = bsm, br = bsm.r, K = Z.Under.kit(c, 'cellar'), yF = base - BH, yC = base - 0.19, t = 0.3;
+      const B = (lx0, lx1, lz0, lz1) => { const [ax, az] = toW(lx0, lz0), [ex, ez] = toW(lx1, lz1); return [Math.min(ax, ex), Math.max(ax, ex), Math.min(az, ez), Math.max(az, ez)]; };
+      const S2 = (lx0, lx1, y0, y1, lz0, lz1, mat, cm, uv) => { const b = B(lx0, lx1, lz0, lz1); return K.solid(b[0], b[1], base + y0, base + y1, b[2], b[3], mat, cm, uv); };
+      const wm = kind === 'morgue' ? M.tile : style === 'brick' || kind === 'root' ? M.brick : M.concrete, fm2 = kind === 'flat' ? M.floor : kind === 'morgue' ? M.tile : M.concrete;
+      { const b = B(-hw + 0.02, hw - 0.02, -hd + 0.02, hd - 0.02); c.cuts.push(b); K.cave(b[0], b[1], b[2], b[3], yF, yC, false); K.box(b[0], b[1], yF - 0.2, yF, b[2], b[3], fm2, 0.4); K.floor(b[0], b[1], b[2], b[3], yF); }
+      { const b = B(xm, hx1, zr0, zr1); K.cave(b[0], b[1], b[2], b[3], yF, base + 0.06, true); }
+      // foundation walls, up to the sill all round (the storm doors open through the back one)
+      const st0 = -hw + 1.2, st1 = st0 + 1.2, top = 0.02;
+      S2(-hw - 0.02, hw + 0.02, -BH - 0.2, top, -hd - 0.02, -hd + t, wm); S2(-hw - 0.02, -hw + t, -BH - 0.2, top, -hd + t, hd - t, wm); S2(hw - t, hw + 0.02, -BH - 0.2, top, -hd + t, hd - t, wm);
+      if (bsm.storm) { S2(-hw - 0.02, st0, -BH - 0.2, top, hd - t, hd + 0.02, wm); S2(st1, hw + 0.02, -BH - 0.2, top, hd - t, hd + 0.02, wm); S2(st0, st1, -0.5, top, hd - t, hd + 0.02, wm); }
+      else S2(-hw - 0.02, hw + 0.02, -BH - 0.2, top, hd - t, hd + 0.02, wm);
+      // the stairs down, in the lane beside the stairs up
+      const zAxis = Math.abs(cth) > 0.5, [ka, kb] = toW((xm + hx1) / 2, zr0), [ea, eb] = toW((xm + hx1) / 2, zr1);
+      K.stairs(zAxis ? 'z' : 'x', zAxis ? ka : kb, hx1 - xm, zAxis ? kb : ka, zAxis ? eb : ea, base + 0.06, yF, M.wood, { foot: yF - 0.05, walled: true });
+      S2(xm - 0.12, xm, -BH, -0.19, zr0, zr1 - 0.15, wm, 'wood');
+      const nd = (lx, lz, y, e) => { const [x, z] = toW(lx, lz); return K.node(x, base + y, z, e); };
+      const n0 = nd((xm + hx1) / 2, zr0 - 0.6, 0.06, true), n1 = nd((xm + hx1) / 2, zr1 + 0.45, -BH), n2 = nd(xm - 0.75, zr1 + 0.4, -BH), n3 = nd(xm - 0.75, -hd + 1.2, -BH); K.link(n0, n1, n2, n3);
+      const ix0 = -hw + t, iz0 = -hd + t, iz1 = hd - t, y0 = -BH;
+      const lightB = (lx, lz, o) => { const [x, z] = toW(lx, lz); K.light(x, yC - 0.05, z, o); };
+      if (kind === 'flat') {
+        // a basement flat: two rooms off a passage beside the stairs
+        const px = hx0, mid = (iz0 + iz1) / 2, gap = (z0, z1, d) => { S2(px - 0.06, px + 0.06, y0, -0.19, z0, d - 0.5, M.plaster[1], 'wood'); S2(px - 0.06, px + 0.06, y0 + 2.1, -0.19, d - 0.5, d + 0.5, M.plaster[1], 'wood'); S2(px - 0.06, px + 0.06, y0, -0.19, d + 0.5, z1, M.plaster[1], 'wood'); };
+        const d1 = mid - 1.2, d2 = mid + 1.2; gap(iz0, mid, d1); gap(mid, iz1, d2); S2(ix0, px, y0, -0.19, mid - 0.06, mid + 0.06, M.plaster[1], 'wood');
+        furnishRoom(ix0, px - 0.06, iz0, mid - 0.06, y0, 0, 0, false, { clear: [{ x0: px - 1.1, x1: px, z0: d1 - 0.6, z1: d1 + 0.6 }], wins: [], doorPts: [] }, 'living');
+        furnishRoom(ix0, px - 0.06, mid + 0.06, iz1, y0, 0, 1, false, { clear: [{ x0: px - 1.1, x1: px, z0: d2 - 0.6, z1: d2 + 0.6 }], wins: [], doorPts: [] }, 'bedroom');
+        const a = nd(px + 0.6, d1, y0), b = nd(px - 0.8, d1, y0), e = nd(px + 0.6, d2, y0), f = nd(px - 0.8, d2, y0); K.link(n2, e, f); K.link(e, a, b); K.link(a, n3);
+        lightB((ix0 + px) / 2, d1, { i: 1.6, d: 8, dead: br() < 0.3 }); lightB((ix0 + px) / 2, d2, { i: 1.4, d: 8, off: br() < 0.4 });
+        if (br() < 0.5) { const [x, z] = toW((ix0 + px) / 2, d1); K.spot(x, yF, z, 1); }
+      } else {
+        const x1 = xm - 0.16, clear = [{ x0: x1 - 1.4, x1: x1 + 0.4, z0: iz0 - 1, z1: iz1 + 1 }]; if (bsm.storm) clear.push({ x0: st0 - 0.2, x1: st1 + 0.2, z0: iz1 - 1.4, z1: iz1 + 1 });
+        furnishRoom(ix0, x1, iz0, iz1, y0, 0, 0, false, { clear, wins: [], doorPts: [] }, kind === 'morgue' ? 'morgue' : kind === 'archive' ? 'records' : kind === 'store' ? 'storage' : 'cellar');
+        // a spot in the middle of the room clear of the furniture, for the paths
+        const pr = rec.rooms[rec.rooms.length - 1].props, openAt = (lx, lz) => !pr.some(o => lx > o.x0 - 0.45 && lx < o.x1 + 0.45 && lz > o.z0 - 0.45 && lz < o.z1 + 0.45);
+        const lane = x1 - 0.7; let a = -1; for (const lz of [iz1 - 1.3, 0.8, -0.8, iz0 + 2, iz1 - 2.4]) for (const k of [0.45, 0.6, 0.3]) { const lx = ix0 + (x1 - ix0) * k; let free = a < 0; for (let q = lx; free && q < lane; q += 0.4) if (!openAt(q, lz)) free = false; if (free) { a = nd(lx, lz, y0); const b = nd(lane, lz, y0); K.link(n2, b, a); K.link(b, n3); } }
+        lightB((ix0 + x1) / 2, iz0 + 2, { i: 1.5, d: 9, dead: br() < 0.4 }); lightB((ix0 + x1) / 2, iz1 - 2, { i: 1.3, d: 9, off: br() < 0.5 });
+        const [sx, sz] = toW(ix0 + 1.6, 0); if (br() < 0.6) K.spot(sx, yF, sz, kind === 'morgue' ? 3 : 1);
+      }
+      // the boiler, its pipes along the ceiling
+      { const [x, z] = toW(hw - t - 0.55, -hd + t + 0.6); K.mesh(Z.Geo.cylinder(0.38, 0.38, 1.7, 16), M.rust, x, yF + 0.95, z); c.addCol({ t: 'c', x, z, r: 0.4, y0: yF, y1: yF + 1.8, mat: 'metal' }); K.mesh(Z.Geo.cylinder(0.08, 0.08, yC - yF - 1.7, 8), M.steel, x, (yC + yF + 1.7) / 2, z);
+        const b = B(-hw + 0.5, hw - 0.9, -hd + 0.55, -hd + 0.62); K.box(b[0], b[1], yC - 0.2, yC - 0.12, b[2], b[3], M.rust); }
+      if (bsm.storm) {
+        // storm doors: a stairwell of its own out to the yard, two sloping doors, one thrown open
+        const run = 3.7, zo = hd + run, xc = (st0 + st1) / 2, [wx, wz] = toW(xc, zo + 0.3), gy = Wd.heightAt(wx, wz) + 0.04, [gx, gz] = toW(xc, hd), [ox2, oz2] = toW(xc, zo);
+        const b = B(st0, st1, hd - t - 0.05, zo); K.cave(b[0], b[1], b[2], b[3], yF, gy, true); const cb = B(st0, st1, hd - 0.03, zo); c.cuts.push(cb); { const q = B(st0, st1, hd - t - 0.05, hd + 0.1); K.box(q[0], q[1], yF - 0.2, yF, q[2], q[3], M.concrete); }
+        K.stairs(zAxis ? 'z' : 'x', zAxis ? gx : gz, st1 - st0, zAxis ? oz2 : ox2, zAxis ? gz : gx, gy, yF, M.concrete, { foot: yF - 0.05, walled: true });
+        for (const s of [-1, 1]) { const q = B(s < 0 ? st0 - 0.2 : st1, s < 0 ? st0 : st1 + 0.2, hd, zo + 0.15); K.solid(q[0], q[1], yF - 0.2, gy + 0.16, q[2], q[3], M.concrete); }
+        for (const s of [-1, 1]) { const dl = new Z.S.Group(), lf = new Z.S.Mesh(Wd.boxGeo(0.62, 0.06, 1.9, 1), M.wood); lf.position.set(0.31, 0, 0); dl.add(lf); const h2 = new Z.S.Mesh(Wd.boxGeo(0.05, 0.05, 0.3, 1), M.iron); h2.position.set(0.5, 0.06, 0); dl.add(h2); const [qx, qz] = toW(s < 0 ? st0 - 0.1 : st1 + 0.1, hd + 1.0); dl.position.set(qx - c.ox, gy + 0.2, qz - c.oz); dl.rotation.set(0, theta + (s < 0 ? 0 : Math.PI), s < 0 ? 2.3 : 1.9); K.g.add(dl); }
+        const o0 = nd(xc, zo + 0.7, gy - base, true), o1 = nd(xc, hd - t - 0.7, y0); K.link(o0, o1, n2); const [ax, az] = toW(xc, hd + 2.0); c.avoid.push([ax, az, 2.8]); { const q = B(st0 - 0.3, st1 + 0.3, hd, zo + 0.6); c.cover.push(q); }
+        rec.storm = { x: wx, z: wz };
+      }
+      const [mx, mz] = toW(0, 0); rec.cellar = { kind, yF, top: K.sys.nodes[n0], foot: K.sys.nodes[n1], room: K.sys.nodes[n3] };
+      K.done({ near: [[mx, mz, 17]] });
+    }
     function mergeOps(ops) { return ops.sort((a, b) => a.a - b.a).filter((o, i, arr) => i === 0 || o.a > arr[i - 1].b + 0.05); }
     function lootAt(lx, lz, y, tier) { const [x, z] = toW(lx, lz); c.loot.push({ x, z, y: base + y, tier }); }
     function lightAt(lx, lz, y, f) {
@@ -1289,12 +1362,13 @@
       if (r() < 0.6) c.emitters.push({ x, y: base + y - 0.1, z, color: new Z.M.Color(r() < 0.7 ? 0xffb46a : 0xcfe0ff), i: 1.6, d: 9, flick: 0.08, dead: r() < 0.35, always: true });
     }
     function colFurn(lx0, lx1, lz0, lz1, y0, h, mat = 'wood') { return colBox(lx0, lx1, lz0, lz1, y0, y0 + h, mat); }
-    function furnishRoom(x0, x1, z0, z1, y, f, idx, shop, keep) {
+    function furnishRoom(x0, x1, z0, z1, y, f, idx, shop, keep, force) {
       const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       if (w < 1.8 || d < 1.8) return;
       const kinds = shop ? ['shop'] : f === 0 ? ['living', 'kitchen', 'office', 'living'] : city ? ['office', 'bedroom', 'living', 'storage'] : ['bedroom', 'bedroom', 'bath', 'storage'];
       let kind = shop ? (Wd.gen >= 8 && SHOP8[use]) || 'shop' : kinds[(r() * kinds.length) | 0];
       if (G3 && !shop) { const fl = ROOMS[use] || ROOMS.house, list = fl[Math.min(f, fl.length - 1)]; kind = list[idx % list.length]; }
+      if (force) kind = force; // round 11h: cellars
       const room = { x0, x1, z0, z1, y, f, kind, clear: keep.clear, wins: keep.wins, doorPts: keep.doorPts, props: [] };
       rec.rooms.push(room);
       const tossed = ruin ? 0.35 : 0.1; // chance a small piece is knocked over
@@ -1519,6 +1593,16 @@
         add(Z.Geo.cylinder(0.9, 0.9, 0.25, 20), M.steel, cx, y + 1.1, z1 - 0.15).rotation.x = Math.PI / 2;
         add(Wd.boxGeo(0.12, 0.6, 0.12, 1), M.iron, cx + 0.5, y + 1.1, z1 - 0.32);
         const [vx, vz] = toW(cx, z1 - 0.6); lootAt(cx, z1 - 0.7, y + 0.05, 2); void vx; void vz;
+      } else if (kind === 'cellar') {
+        // round 11h: a cellar: shelves of jars, barrels on their sides, a workbench, sacks and boxes
+        for (let i = 0; i < 3; i++) { const sz = z0 + 1.3 + i * 2.5; if (sz > z1 - 1.0) break; const sh = place(shelf(Math.min(2.1, d - 1)), x0 + 0.28, sz, Math.PI / 2, 'shelf'); if (sh) { sh.tier = 1; if (i !== 1) lootOn(sh, -0.75); } }
+        const wb = place(table(1.8, 0.7, 0.9), cx - 0.3, z1 - 0.42, 0, 'table'); if (wb) { wb.tier = 1; lootOn(wb); }
+        for (let i = 0; i < 2; i++) place(grp([[Z.Geo.cylinder(0.33, 0.33, 0.9, 14), M.barn, 0, 0.45, 0], [Z.Geo.torus(0.335, 0.02, 6, 16), M.iron, 0, 0.45, 0]]), cx - 0.2 + i * 0.75, z0 + 0.45, 0, 'crate');
+      } else if (kind === 'morgue') {
+        // round 11h: a hospital's morgue: a wall of drawers, some pulled out, two steel tables, a sink
+        for (let i = 0; i < 4; i++) { const sx = x0 + 0.55 + i * 0.95; if (sx > x1 - 0.5) break; const dr2 = place(grp([[Wd.boxGeo(0.9, 2.1, 0.7, 1), M.steel, 0, 1.05, 0], ...[0, 1, 2].flatMap(k => [[Wd.boxGeo(0.8, 0.6, 0.04, 1), FM().white, 0, 0.38 + k * 0.67, 0.36], [Wd.boxGeo(0.22, 0.03, 0.04, 1), M.iron, 0, 0.42 + k * 0.67, 0.4]])]), sx, z0 + 0.42, 0, 'locker'); if (dr2 && i === 1) { dr2.tier = 2; } }
+        for (const sd of [-1, 1]) { const tb = place(grp([[Wd.boxGeo(0.8, 0.05, 2.0, 1), M.steel, 0, 0.86, 0], [Wd.boxGeo(0.5, 0.8, 0.5, 1), M.steel, 0, 0.42, 0], ...(sd < 0 ? [[Wd.boxGeo(0.5, 0.26, 1.7, 1), M.fabricB, 0, 1.0, 0]] : [])]), cx + sd * 0.9, cz + 0.6, 0, 'table'); if (tb && sd > 0) { tb.tier = 2; lootOn(tb); } }
+        const sk = place(counter(1.6), x0 + 0.35, z1 - 1.2, Math.PI / 2, 'counter'); if (sk) { sk.tier = 2; lootOn(sk); }
       } else if (kind === 'ward') {
         // a hospital ward: beds along both walls, curtains between them, drip stands
         for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) {

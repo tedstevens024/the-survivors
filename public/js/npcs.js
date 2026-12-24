@@ -783,7 +783,7 @@
 
       W.pushOut(u.pos, 0.36, u.pos.y, 1.5);
       const gyN = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
-      if (Z.Water) { NSWIM.near = dP < 30; NSWIM.speed = moveSpd; Z.Water.creature(u, W.heightAt(u.pos.x, u.pos.z), dt, NSWIM); }
+      if (Z.Water) { NSWIM.near = dP < 30; NSWIM.speed = moveSpd; Z.Water.creature(u, W.terrainAt(u.pos.x, u.pos.z, u.pos.y), dt, NSWIM); }
       if (!(u.wet && u.wet.swim)) u.pos.y = gyN;
       u.mesh.position.copy(u.pos);
       u.mesh.rotation.y = u.yaw; u.lodD = dP;

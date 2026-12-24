@@ -632,6 +632,35 @@
     }, true);
     T.carpet = tex(carpet.canvas, true, 2, 2); T.carpetN = tex(normalFrom(carpet, 3), false, 2, 2);
   });
+  // round 11h: the underground stations: small white glazed tiles laid like bricks (chipped, stained, some gone), and a
+  // speckled poured-stone floor worn dark where people walked
+  job('metro', () => {
+    const p = paint(1024, 1024, (u, v, x, y, o) => {
+      const ry = v * 24, row = Math.floor(ry), rx = u * 12 + (row & 1) * 0.5, col = Math.floor(rx) % 12, fx = rx % 1, fy = ry % 1;
+      const face = smooth(0, 0.045, fx) * smooth(1, 0.955, fx) * smooth(0, 0.09, fy) * smooth(1, 0.91, fy);
+      const id = N2(col * 7.3 + 0.5, row * 3.7 + 0.5, 512), n = fbm(u * 10, v * 10, 4, N1, 10), big = fbm(u * 3, v * 3, 4, N3, 3);
+      const gone = smooth(0.8, 0.82, id) * smooth(0.52, 0.6, big), crack = smooth(0.955, 0.985, ridge(u * 5, v * 5, 4, N2, 5));
+      const c = 0.6 + (id - 0.5) * 0.1 + (n - 0.5) * 0.06;
+      o[0] = c; o[1] = c * 0.985; o[2] = c * 0.93;
+      mix3(o, o, [0.1, 0.09, 0.075], 1 - face);
+      mix3(o, o, [0.2, 0.18, 0.15], gone);
+      const run = smooth(0.52, 0.8, fbm(u * 26, 3.5, 4, N3, 26)) * smooth(0.35, 0.65, big); // rusty water running down
+      mix3(o, o, [0.3, 0.17, 0.08], run * 0.55);
+      const dirt = smooth(0.42, 0.85, fbm(u * 5 + 3, v * 5, 5, N2, 5)); o[0] *= 1 - dirt * 0.5; o[1] *= 1 - dirt * 0.52; o[2] *= 1 - dirt * 0.56;
+      o[0] *= 1 - crack * 0.5; o[1] *= 1 - crack * 0.5; o[2] *= 1 - crack * 0.5;
+      o[4] = face * 0.6 * (1 - gone) + gone * n * 0.25 - crack * 0.2;
+    }, true);
+    T.metro = tex(p.canvas); T.metroN = tex(normalFrom(p, 3.2), false);
+    const q = paint(512, 512, (u, v, x, y, o) => {
+      const chip = cell(u, v, 46, 5), s = N2(Math.floor(u * 512) * 0.37, Math.floor(v * 512) * 0.61, 512), n = fbm(u * 6, v * 6, 4, N1, 6);
+      const c = 0.27 + (n - 0.5) * 0.1; o[0] = c; o[1] = c * 0.97; o[2] = c * 0.91;
+      const k = smooth(0.32, 0.22, chip[0]); mix3(o, o, chip[2] > 0.66 ? [0.5, 0.47, 0.42] : chip[2] > 0.33 ? [0.12, 0.11, 0.1] : [0.34, 0.2, 0.15], k * 0.75);
+      const seam = Math.max(smooth(0.006, 0.002, Math.abs((u * 2 % 1) - 0.5)), smooth(0.006, 0.002, Math.abs((v * 2 % 1) - 0.5))); mix3(o, o, [0.3, 0.24, 0.12], seam); // brass strips
+      const dirt = smooth(0.45, 0.8, fbm(u * 4 + 1, v * 4, 5, N3, 4)); o[0] *= 1 - dirt * 0.55; o[1] *= 1 - dirt * 0.56; o[2] *= 1 - dirt * 0.58;
+      o[4] = 0.5 + s * 0.05 - seam * 0.05 - dirt * 0.08;
+    }, true);
+    T.terrazzo = tex(q.canvas); T.terrazzoN = tex(normalFrom(q, 1.5), false);
+  });
   job('skyline', () => {
     // distant ruined city skyline silhouette (alpha), with a few dead window lights
     const c = canvasOf(2048, 256), ctx = c.getContext('2d'), r = rng(77);
@@ -655,7 +684,7 @@
   Z.runTexJob = (name) => { const j = jobs.find(q => q[0] === name); if (j) j[1](); };
 
   // Rough cost of each job, so the heavy ones start first and the workers finish together.
-  const COST = { skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
+  const COST = { metro: 9, skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
   const canUseWorkers = () => {
     try {
       if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return false;

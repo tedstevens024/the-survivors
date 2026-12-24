@@ -53,7 +53,8 @@
     else if (c.cx === -2 && c.cz === 0) kind = 'gas';
     else {
       const h = W.hash(c.cx, c.cz, 918273);
-      if ((h % 13) === 0) {
+      // round 11h (world generator 12): never on top of a farm, a cabin or anything else already on this block
+      if ((h % 13) === 0 && !(W.gen >= 12 && c.country)) {
         const ks = ['police', 'hospital', 'gas', 'firehouse', 'convoy', 'bunker'];
         kind = ks[(h >>> 4) % ks.length];
       }

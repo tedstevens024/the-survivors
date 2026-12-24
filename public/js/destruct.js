@@ -236,7 +236,7 @@
     const W = Z.World, M = W && W.M;
     if (!W || !M) return;
     const grp = new Z.S.Group();
-    const gy = W.heightAt ? W.heightAt(d.x, d.z) : d.y;
+    const gy = W.terrainAt ? W.terrainAt(d.x, d.z, d.y) : d.y;
     grp.position.set(d.x, gy - 0.04, d.z);
     const r0 = 0.24 + Math.random() * 0.08, sh = 0.48 + Math.random() * 0.22;
     const barkCyl = new Z.S.Mesh(Z.Geo.cylinder(r0 * 0.88, r0 * 1.18, sh, 14, 2), M.bark);

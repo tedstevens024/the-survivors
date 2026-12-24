@@ -11,6 +11,8 @@
   CB.plan = (c, inf) => {
     const Wd = W(); if (Wd.gen < 10 || inf.zone !== 'bigcity') return null;
     const h = Wd.hash(c.cx, c.cz, (Wd.theme.seed ^ 0x11f1) | 0), k = h % 7, a = (h >>> 4) & 1 ? 1 : -1, b = (h >>> 5) & 1 ? 1 : -1;
+    // round 11h: a station's street stairs take a lot first
+    if (inf.subway === 'station' && Z.Under) { const [p, q] = Z.Under.lot(c.cx, c.cz); return { kind: 'subway', lots: { [p + ',' + q]: 'plaza' } }; }
     if (k === 0) return { kind: 'garage', lots: { [a + ',' + b]: 'garage' } };
     if (k === 1) return { kind: 'construction', lots: { [a + ',' + b]: 'construction' } };
     return null;
@@ -82,6 +84,9 @@
     const [ex, ez] = f.toW((R0 + S) / 2, -S - 1.5), [ix, iz] = f.toW((R0 + S) / 2, -S + 1.0);
     return { kind: 'garage', x, z, theta, base: f.base, decks: [f.base + 0.1, f.base + DH, f.base + 2 * DH], doors: [{ x: ex, z: ez, inside: [ix, iz] }], ramp0: [f.toW((R0 + S) / 2, -RZ + 0.4), f.toW((R0 + S) / 2, RZ - 0.4)], ramp1: [f.toW(-(R0 + S) / 2, RZ - 0.4), f.toW(-(R0 + S) / 2, -RZ + 0.4)] };
   };
+
+  // round 11h: the lot over a subway station's stairs; underground.js paves it and builds what is below
+  CB.plaza = function* (c, x, z) { yield; return { kind: 'plaza', x, z, base: W().heightAt(x, z) }; };
 
   // A construction site: a chain-link fence with a gate, a slab, a steel frame two storeys high with a plank floor
   // on the first level and a plank ramp up to it, a tower crane in the corner, rebar, pipes, a site office box.

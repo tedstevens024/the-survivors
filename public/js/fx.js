@@ -52,7 +52,7 @@
       q.vy -= q.grav * dt;
       if (q.drag > 0) { const dr = Math.pow(1 - q.drag, dt * 60); q.vx *= dr; q.vy *= dr; q.vz *= dr; }
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.rot += q.vr * dt;
-      if (q.ground && q.vy < 0) { const gy = W.heightAt(q.x, q.z); if (q.y < gy + 0.02) { q.y = gy + 0.02; if (q.decal) { FX.decal(_v.set(q.x, q.y, q.z), _v2.set(0, 1, 0), q.decal, 0.08 + frand() * 0.12); q.decal = null; q.alive = false; continue; } q.vy *= -0.3; q.vx *= 0.5; q.vz *= 0.5; } }
+      if (q.ground && q.vy < 0) { const gy = W.terrainAt(q.x, q.z, q.y + 0.3); if (q.y < gy + 0.02) { q.y = gy + 0.02; if (q.decal) { FX.decal(_v.set(q.x, q.y, q.z), _v2.set(0, 1, 0), q.decal, 0.08 + frand() * 0.12); q.decal = null; q.alive = false; continue; } q.vy *= -0.3; q.vx *= 0.5; q.vz *= 0.5; } }
       const k = q.life / q.max, fade = (1 - k) * (q.fadeIn ? Math.min(1, q.life / q.fadeIn) : 1);
       pos[n * 3] = q.x; pos[n * 3 + 1] = q.y; pos[n * 3 + 2] = q.z;
       col[n * 4] = q.r; col[n * 4 + 1] = q.g; col[n * 4 + 2] = q.b; col[n * 4 + 3] = q.a * fade;
