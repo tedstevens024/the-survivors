@@ -112,8 +112,12 @@
     if (swimming) { swimNPC(npc, dt, moveSpd, b, d, B); return; }
     npc.crouchBlend = damp(npc.crouchBlend || 0, crouching ? 1 : 0, 9, dt);
     npc.recoil = Math.max(0, (npc.recoil || 0) - dt * 6.5);
-    npc.phase += dt * (moveSpd * 2.9 + 1.4);
     const c = npc.crouchBlend, m = clamp(moveSpd / 4.2, 0, 1);
+    // round 12: step rate matched to ground speed, so a planted foot stays put (half a cycle per step length)
+    const stepLen = 2 * d.legLen * Math.sin(Math.max(0.12, 0.68 * m)) * (1 - c * 0.35);
+    const matched = Math.PI * moveSpd / stepLen, old = moveSpd * 2.9 + 1.4, wM = clamp(moveSpd / 0.4, 0, 1);
+    npc.cadence = old + (clamp(matched, 1.4, 15) - old) * wM; npc.stepLen = stepLen;
+    npc.phase += dt * npc.cadence;
     const sw = Math.sin(npc.phase) * 0.68 * m, cw = Math.cos(npc.phase);
     const bob = Math.abs(cw) * 0.045 * m;
 

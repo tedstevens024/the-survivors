@@ -401,6 +401,8 @@ Frame rate is checked in every sub-round: interiors and far floors are built onl
 
 ### Round 12: animation overhaul
 
+- Step 1 built: zombies and people now step at the rate their bodies really cover the ground (a planted foot stays put; the walker's feet slid about 30% of a step before), and a zombie turning on the spot shuffles its feet. Weapon sway, inertia and spring recoil were already in from round 4. Test `tests/round12.cjs`.
+
 - Zombies and the player body: blended walk and run cycles matched to ground speed (no foot sliding), feet placed on slopes and steps, turning in place, layered hit reactions, smoother transitions into and out of ragdoll.
 - First person: weapon sway and inertia, hands that stay on the gun through reloads, smoother aim in and out.
 

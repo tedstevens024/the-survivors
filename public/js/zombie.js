@@ -577,8 +577,25 @@
     const run = zb.gait;
     const frantic = zb.lungeT > 0 ? 1.45 : zb.evadeT > 0 ? 1.25 : zb.stumbleT > 0 ? 1.35 : 1.0;
     const cyc = (4.8 + 4.0 * run) * (0.6 + Math.min(1.2, zb.moveK) * 0.5) * (zb.base.heavy ? 0.72 : 1);
-    zb.phase += dt * frantic * (1.2 + (cyc - 1.2) * clamp(zb.moveK / 0.1, 0, 1));
-    const p = zb.phase, sw = Math.sin(p), cw = Math.cos(p), m = clamp(zb.moveK, 0, 1);
+    // round 12: the step rate follows how fast the body really moves over the ground, so planted feet don't slide.
+    // A foot is planted for half a cycle (pi of phase) while the body passes over it by one step length.
+    const tNow = t;
+    if (zb._at != null && tNow - zb._at > 1e-4 && tNow - zb._at < 0.25) {
+      const g = clamp(Math.hypot(zb.pos.x - zb._ax, zb.pos.z - zb._az) / (tNow - zb._at), 0, 14);
+      zb.gSpd = zb.gSpd == null ? g : zb.gSpd + (g - zb.gSpd) * Math.min(1, (tNow - zb._at) * 9);
+    } else if (zb._at == null || tNow - zb._at >= 0.25) zb.gSpd = 0;
+    zb._at = tNow; zb._ax = zb.pos.x; zb._az = zb.pos.z;
+    const m0 = clamp(zb.moveK, 0, 1);
+    // turning on the spot takes small shuffling steps
+    const turnStep = clamp(Math.abs(zb.turnK || 0) * 0.07, 0, 0.22) * (1 - m0);
+    zb.strideNow = s.stride * (1 + 0.28 * run) * m0 * (zb.stumbleT > 0 ? 0.72 : 1) + turnStep;
+    zb.stepLen = 2 * d.legLen * Math.sin(Math.max(0.12, zb.strideNow));
+    const oldRate = 1.2 + (cyc - 1.2) * clamp(zb.moveK / 0.1, 0, 1);
+    const matched = clamp(Math.PI * (zb.gSpd || 0) / zb.stepLen, 1.2, 16) + turnStep * 14;
+    const wMatch = (zb.lungeT > 0 || zb.stumbleT > 0 || zb.evadeT > 0 || s.legless) ? 0 : clamp((zb.gSpd || 0) / 0.35, 0, 1);
+    zb.cadence = frantic * (oldRate + (matched - oldRate) * Math.max(wMatch, turnStep > 0.02 ? 1 : 0));
+    zb.phase += dt * zb.cadence;
+    const p = zb.phase, sw = Math.sin(p), cw = Math.cos(p), m = Math.max(m0, turnStep * 2.5);
     const turnLean = clamp(zb.turnK || 0, -4, 4) * 0.045 * (0.4 + m);
     const jerk = s.jerk * Math.sin(t * 13 + zb.seed) * Math.sin(t * 7.1) * 0.12;
     const stag = zb.stagger;
@@ -680,7 +697,7 @@
       E(b[B.lTh], 0.2, 0, 0.2); E(b[B.rTh], 0.2, 0, -0.2);
     } else {
       // 1F. Active Ragdoll Balance + Terrain-Conforming 2-Bone Foot IK + Limb-Damage Limp + Momentum Stumble!
-      const stride = s.stride * (1 + 0.28 * run) * m * (zb.stumbleT > 0 ? 0.72 : 1);
+      const stride = zb.strideNow; // round 12: matched to the step rate above
       const limpL = s.limp > 0 ? s.limp : 0, limpR = s.limp < 0 ? -s.limp : 0;
       // 2-Bone IK flexion lifts the uphill foot and plants the downhill foot cleanly on uneven rubble/slopes/stairs!
       const lLift = clamp(ik.lDelta + ik.pelvisDrop, 0, 0.42);
