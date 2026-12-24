@@ -1143,6 +1143,8 @@
     if (P.vault) { b[B.lTh].rotation.x = -1.2; b[B.rTh].rotation.x = -0.4; b[B.lSh].rotation.x = 1.4; }
     if (!P.onGround && !P.vault) { b[B.lTh].rotation.x = -0.5; b[B.lSh].rotation.x = 0.9; b[B.rTh].rotation.x = 0.1; b[B.rSh].rotation.x = 0.4; }
     body.mesh.visible = G.state === 'play' || G.state === 'paused' || G.state === 'menu';
+    // test hook: a camera anywhere, looking at a point (for checking animation from outside)
+    if (G._cam) { const c = G._cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); camera.updateMatrixWorld(true); }
     // test hook: a side camera to check the body pose from outside
     if (G._debugCam) { body.mesh.updateMatrixWorld(true); const s = G._debugCam; camera.position.set(P.pos.x + Math.cos(P.yaw) * s, P.pos.y + 1.2, P.pos.z - Math.sin(P.yaw) * s); camera.lookAt(P.pos.x, P.pos.y + 1.0, P.pos.z); camera.updateMatrixWorld(true); }
   }

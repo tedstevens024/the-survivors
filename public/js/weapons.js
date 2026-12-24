@@ -527,7 +527,16 @@
     // hand positions (for the arms)
     const handR = new Z.M.Vector3(0, 0.0, recB - 0.035);
     const handL = L.hand === 'pistol' ? new Z.M.Vector3(-0.012, -0.02, recB - 0.02) : new Z.M.Vector3(0, boreY - 0.035, L.pump ? recF - 0.08 : Math.max(recF - 0.12, muzzleZ + 0.06));
-    return { group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
+    // where the off hand holds the magazine (its lower half), and the part it pulls to chamber a round; for shotguns
+    // and lever guns, the loading port under the receiver
+    let magGrip = null;
+    if (magMesh && !['cylinder'].includes(L.mag)) {
+      magMesh.geometry.computeBoundingBox(); const bb = magMesh.parent.children[0].geometry; bb.computeBoundingBox(); const q = bb.boundingBox;
+      magGrip = new Z.M.Vector3((q.min.x + q.max.x) / 2, q.min.y + Math.min(0.04, (q.max.y - q.min.y) * 0.35), (q.min.z + q.max.z) / 2);
+    }
+    const rackP = handgun ? new Z.M.Vector3(0, 0.06 + rh * 0.8, recB - 0.04) : new Z.M.Vector3(rw * 0.5, 0.06 + rh * 0.75, recB - 0.05);
+    const loadP = L.mag === 'cylinder' ? new Z.M.Vector3(-0.03, boreY - 0.02, recF * 0.25) : new Z.M.Vector3(0, 0.06 - rh * 0.5 - 0.02, recF * 0.35);
+    return { magGrip, rackP, loadP, group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
   };
 
   // Building a gun's shape takes up to about 30 ms, and the same gun is built again for every wall-buy, world gun,
@@ -729,6 +738,14 @@
   };
 
   // ---------------------------------------------------------------- viewmodel controller
+  const _t1 = new Z.M.Vector3(), _px = new Z.M.Vector3(), _py = new Z.M.Vector3(), _pz = new Z.M.Vector3(), _pm = new Z.M.Matrix4(), _pe = new Z.M.Euler(), _pq = new Z.M.Quaternion();
+  // point an arm (modelled along +z, hand at the origin) from the hand to the elbow, the palm turned with the gun
+  function poseArm(arm, hand, elbow, rx, ry, rz) {
+    _pz.subVectors(elbow, hand).normalize();
+    _pe.set(rx, ry, rz); _pq.setFromEuler(_pe); _py.set(0, 1, 0).applyQuaternion(_pq);
+    _px.crossVectors(_py, _pz); if (_px.lengthSq() < 1e-5) _px.set(1, 0, 0); _px.normalize(); _py.crossVectors(_pz, _px);
+    _pm.makeBasis(_px, _py, _pz); arm.quaternion.setFromRotationMatrix(_pm);
+  }
   GN.Viewmodel = class {
     constructor(scene, camera) {
       this.scene = scene; this.camera = camera;
@@ -789,7 +806,8 @@
       this.swap = 1;
       // hip and ADS placement: in ADS the sight line sits on the camera axis
       const pistol = w.def.look.hand === 'pistol';
-      this.hip = new Z.M.Vector3(pistol ? 0.13 : 0.15, pistol ? -0.15 : -0.16, pistol ? -0.33 : -0.36 - this.gun.recB * 0.2);
+      this.hip = new Z.M.Vector3(pistol ? 0.13 : 0.135, pistol ? -0.15 : -0.195, pistol ? -0.35 : -0.20 - this.gun.recB);
+      this.hipYaw = pistol ? 0.03 : 0.045; this.lh = null; this.reload = null;
       // ADS: the gun's sight line on the camera axis, the eye at the sight's own eye relief
       this.adsPos = new Z.M.Vector3(0, -this.gun.sightY, -this.gun.adsZ);
       if (this.gun.scope) this.gun.scope.ocular.material = scopeLensMat();
@@ -819,7 +837,7 @@
       this.casings.push({ m, v: new Z.M.Vector3(0.9 + Math.random() * 0.6, 0.9 + Math.random() * 0.5, 0.2 + Math.random() * 0.3), r: new Z.M.Vector3(Math.random() * 20, Math.random() * 20, 0), t: 0 });
       if (this.casings.length > 14) { const c = this.casings.shift(); this.root.remove(c.m); }
     }
-    startReload(dur) { this.reloadT = dur; this.reloadDur = dur; this.magDropped = false; this.inspectT = 0; }
+    startReload(dur) { this.reloadT = dur; this.reloadDur = dur; this.magDropped = false; this.seated = false; this.inspectT = 0; this.reloadEmpty = !!(this.w && this.w.mag === 0); }
     startInspect() { if (this.reloadT <= 0 && this.cycleT <= 0) this.inspectT = 3.2; }
     cycle(dur) { this.cycleT = dur; this.cycleDur = dur; }
     update(dt, st) {
@@ -830,7 +848,11 @@
         Z.FX.muzzleSmoke(g.muzzle.getWorldPosition(new Z.M.Vector3()), new Z.M.Vector3(0, 0.35, 0));
       }
       if (g.moving.flLens) g.moving.flLens.material = st.flashlight ? flashLensOnMat() : flashLensOffMat();
-      this.ads = damp(this.ads, st.ads ? 1 : 0, 1 / Math.max(0.05, this.w.def.ads * (st.adsMul || 1)) * 2.2, dt);
+      // round 12: aiming starts gently, moves fast and settles without a jerk at either end (a critically damped spring
+      // that is 95% there after the gun's own aiming time)
+      { const T = Math.max(0.05, this.w.def.ads * (st.adsMul || 1)), w = 4.75 / T, to = st.ads ? 1 : 0; const n = Math.max(1, Math.ceil(dt * w * 4)), h = dt / n;
+        for (let i = 0; i < n; i++) { this.adsV = (this.adsV || 0) + ((to - this.ads) * w * w - 2 * w * (this.adsV || 0)) * h; this.ads += this.adsV * h; }
+        if (Math.abs(to - this.ads) < 0.002 && Math.abs(this.adsV) < 0.02) { this.ads = to; this.adsV = 0; } this.ads = clamp(this.ads, 0, 1); }
       this.sprint = damp(this.sprint, st.sprint ? 1 : 0, 9, dt);
       // Upgrade #17: True Barrel-to-Wall Proximity Retraction (prevents gun barrels clipping into walls/pillars!)
       this.wallPull = damp(this.wallPull || 0, st.wallPull || 0, 14, dt);
@@ -842,8 +864,7 @@
       spring(this, 'side', 'sideV', 0, 180, 16, dt); spring(this, 'roll', 'rollV', 0, 160, 14, dt);
       spring(this, 'swayX', 'swayXV', clamp(-st.lookDX * 0.0009 - (st.latV || 0) * 0.0035, -0.05, 0.05), 110, 11, dt);
       spring(this, 'swayY', 'swayYV', clamp(st.lookDY * 0.0009 + clamp(st.vy || 0, -8, 8) * 0.0035, -0.05, 0.05), 110, 11, dt);
-      const aE = this.ads * this.ads * (3 - 2 * this.ads);
-      const a = aE * (1 - wp * 0.75), sp = this.sprint * (1 - a);
+      const a = this.ads * (1 - wp * 0.75), arc = 4 * a * (1 - a), sp = this.sprint * (1 - a);
       const bobA = st.bob * (1 - a * 0.85);
       const pos = this.hip.clone().lerp(this.adsPos, a);
       const bT = st.breathT || 0;
@@ -856,8 +877,11 @@
       // aimed in, the gun stays square to the eye (sway and roll fade out) so the sights line up
       const steady = 1 - a * 0.95;
       let rx = this.kickRot * (1 - a * 0.5) + this.swayY * 2.2 * steady + this.swap * -0.8 + sp * 0.28 + wp * 0.36;
-      let ry = this.swayX * 2.8 * steady + sp * 0.78 + wp * 0.55;
-      let rz = (Math.sin(st.bobPhase) * 0.024 * bobA + sp * 0.48 + st.lean * -0.25 + (st.strafe || 0) * -0.09) * steady + wp * 0.22 + this.roll * (1 - a * 0.7) - this.swayX * 1.4 * steady;
+      let ry = this.swayX * 2.8 * steady + sp * 0.78 + wp * 0.55 + (this.hipYaw || 0) * (1 - a) * (1 - sp);
+      // on the way up to the eye the gun swings in a shallow arc and cants a little
+      if (this.w.def.look.hand !== 'pistol') rx += 0.055 * (1 - a) * (1 - sp); // the stock sits down by the shoulder, out of view
+      pos.y -= arc * 0.012; pos.x += arc * 0.006; pos.z += arc * 0.012;
+      let rz = (Math.sin(st.bobPhase) * 0.024 * bobA + sp * 0.48 + st.lean * -0.25 + (st.strafe || 0) * -0.09) * steady + wp * 0.22 + this.roll * (1 - a * 0.7) - this.swayX * 1.4 * steady - arc * 0.07;
       // Pass 28: Smooth Weapon Inspect [I] choreography (tilt across viewport to admire receiver, rails & bolt)
       if (this.inspectT > 0) {
         this.inspectT = Math.max(0, this.inspectT - dt);
@@ -867,60 +891,64 @@
         pos.x -= 0.085 * env; pos.y += 0.025 * env; pos.z += 0.035 * env;
         ry += (0.82 + turn * 0.4) * env; rz += (0.55 - turn * 0.65) * env; rx += 0.14 * env;
       }
-      // Pillar 2: Choreographed 4-Phase Two-Handed Reload (Mag Pull + Physical Bouncing Mag Drop + Fresh Insertion + Slide/Bolt Rack!)
-      let magOff = 0, handLReload = null, rackK = 0;
-      if (this.reloadT > 0) {
+      // round 12: reloads. The off hand goes to the magazine, takes it out, fetches a full one from the vest and pushes
+      // it home, then works the slide or charging handle if the gun ran dry. The magazine rides in the hand, so hand
+      // and gun never part except when they should. All in the gun's own space; the way there and back is eased.
+      let rackK = 0, magOut = 0, magShow = true;
+      const LH = this._lt || (this._lt = new Z.M.Vector3()), grip = g.magGrip || g.loadP, seg = (k, k0, k1) => { const u = clamp((k - k0) / (k1 - k0), 0, 1); return u * u * (3 - 2 * u); };
+      LH.copy(g.handL); let tight = 0;
+      const reloading = this.reloadT > 0;
+      this.tilt = damp(this.tilt || 0, reloading && this.reloadT > 0.22 ? 1 : 0, reloading ? 9 : 8, dt);
+      if (reloading) {
         this.reloadT -= dt;
         const k = 1 - clamp(this.reloadT / Math.max(0.1, this.reloadDur), 0, 1);
-        const dip = Math.sin(k * Math.PI);
-        if (this.w.def.reloadKind === 'shell') {
-          // Shell-by-shell tactical loading: cant receiver right & pump left hand smoothly into loading gate
-          rz += 0.44 * dip; rx += 0.14 * dip; pos.y -= 0.028 * dip;
-          const shellPulse = Math.max(0, Math.sin(k * Math.PI * 3));
-          handLReload = { x: -0.02, y: -0.14 + shellPulse * 0.13, z: -0.02 + shellPulse * 0.03 };
-          magOff = 0;
+        // the vest, low and left of the view, in the gun's space (from where the gun was last frame)
+        const pouch = this._po || (this._po = new Z.M.Vector3()); pouch.set(-0.13, -0.44, -0.20); this.root.localToWorld(pouch); this.holder.worldToLocal(pouch);
+        const bez = (u, A, M, C) => { const v = 1 - u; LH.set(v * v * A.x + 2 * u * v * M.x + u * u * C.x, v * v * A.y + 2 * u * v * M.y + u * u * C.y, v * v * A.z + 2 * u * v * M.z + u * u * C.z); };
+        const below = this._be || (this._be = new Z.M.Vector3()); below.set(grip.x - 0.02, grip.y - 0.17, grip.z + 0.03);
+        if (this.w.def.reloadKind === 'shell') { // one shell a time: from the vest to the port, thumbed in
+          if (k < 0.5) bez(seg(k, 0, 0.5), pouch, below, g.loadP); else if (k < 0.64) { LH.copy(g.loadP); LH.z -= 0.03 * seg(k, 0.5, 0.64); } else bez(seg(k, 0.64, 1), g.loadP, below, pouch);
+          this.shellK = k < 0.55 ? 1 : 0; tight = 0.5;
         } else {
-          // Phase 1 (0..0.28): Tilt & pull empty mag -> drop physical bouncing mag at 0.28
-          // Phase 2 (0.28..0.56): Left hand sweeps down to vest rig to draw fresh mag
-          // Phase 3 (0.56..0.80): Left hand slams fresh mag straight up into mag well (+ snappy bump!)
-          // Phase 4 (0.80..1.00): Left hand reaches up & racks slide / charging handle!
-          pos.y -= dip * 0.05; pos.x -= dip * 0.025;
-          rz += dip * 0.58; rx += dip * 0.18; ry += dip * 0.22;
-          if (k < 0.28) {
-            const p1 = k / 0.28;
-            magOff = p1;
-            handLReload = { x: -0.015, y: -0.04 - p1 * 0.22, z: 0.04 * p1 };
-          } else if (k < 0.56) {
-            if (!this.magDropped) { this.magDropped = true; this.dropEmptyMag(); }
-            magOff = 1;
-            const p2 = (k - 0.28) / 0.28;
-            handLReload = { x: -0.08, y: -0.28 - Math.sin(p2 * Math.PI) * 0.14, z: 0.08 };
-          } else if (k < 0.80) {
-            const p3 = (k - 0.56) / 0.24;
-            magOff = 1 - p3;
-            handLReload = { x: -0.015, y: -0.26 * (1 - p3) - 0.02, z: 0.04 * (1 - p3) };
-            if (p3 > 0.82) pos.y += Math.sin((p3 - 0.82) / 0.18 * Math.PI) * 0.016; // crisp seated mag bump!
-          } else {
-            magOff = 0;
-            const p4 = (k - 0.80) / 0.20;
-            rackK = Math.sin(p4 * Math.PI);
-            handLReload = { x: -0.03, y: 0.065, z: -0.04 + rackK * 0.085 };
-            rx += rackK * 0.09;
+          const S = g.handL, rack = this.reloadEmpty && g.rackP;
+          const kI = 0.655; // the game plays the click of the magazine seating here
+          if (k < 0.1) LH.copy(S).lerp(grip, seg(k, 0, 0.1));
+          else if (k < 0.36) bez(seg(k, 0.1, 0.36), grip, below, pouch);
+          else if (k < kI) bez(seg(k, 0.4, kI), pouch, below, grip);
+          else if (rack && k < 0.69) LH.copy(grip);
+          else if (rack) { rackK = Math.sin(Math.PI * clamp((k - 0.81) / 0.08, 0, 1)); LH.copy(k < 0.81 ? grip : S).lerp(g.rackP, k < 0.81 ? seg(k, 0.69, 0.81) : 1 - seg(k, 0.88, 1.0)); LH.x -= 0.02; LH.y += 0.015; LH.z += rackK * 0.045; }
+          else LH.copy(grip).lerp(S, seg(k, 0.72, 0.95));
+          tight = k > 0.09 && k < 0.72 ? 1 : 0.4;
+          if (g.magGrip) {
+            if (k >= 0.1 && k < kI) magOut = 1;
+            if (k > 0.27 && k < 0.42) magShow = false;
           }
+          if (k > 0.24 && !this.magDropped) { this.magDropped = true; if (g.magGrip) this.dropEmptyMag(); }
+          if (k > kI && !this.seated) { this.seated = true; this.kickV -= 0.5; this.kickRotV += 0.9; this.rollV -= 0.6; } // the bump of it going home
         }
-        if (this.w.def.cls === 'breach' || (this.w.def.cls === 'launcher' && !g.moving.mag.children.length)) rx -= dip * 0.5;
+      } else this.shellK = 0;
+      {
+        const T = this.tilt, sh = this.w.def.reloadKind === 'shell';
+        // brought up and in, muzzle raised, the underside turned toward the off hand so you see what it does
+        pos.y += T * (sh ? 0.045 : 0.05); pos.x -= T * 0.035; pos.z -= T * (this.w.def.look.hand === 'pistol' ? 0.03 : 0.08);
+        rz -= T * (sh ? 0.55 : 0.42); rx += T * (sh ? 0.2 : 0.3); ry += T * (sh ? 0.16 : 0.2);
+        if (rackK) { rx += rackK * 0.06; pos.z += rackK * 0.008; }
+        if (this.w.def.cls === 'breach' || (this.w.def.cls === 'launcher' && !g.moving.mag.children.length)) rx -= T * 0.5;
       }
-      g.moving.mag.position.y = -clamp(magOff, 0, 1) * 0.25; g.moving.mag.position.z = clamp(magOff, 0, 1) * 0.05;
-      g.moving.mag.visible = magOff < 0.95;
+      // the hand has weight: it follows its path closely when it holds the magazine and trails a little otherwise
+      if (!this.lh) this.lh = LH.clone(); else { const f = 1 - Math.exp(-dt * (reloading ? 22 + tight * 60 : 16)); this.lh.lerp(LH, f); }
+      const mg = g.moving.mag;
+      if (magOut) { mg.position.set(this.lh.x - grip.x, this.lh.y - grip.y, this.lh.z - grip.z); mg.rotation.x = clamp(-mg.position.y * 1.6, 0, 0.5) * 0.6; } else { mg.position.set(0, 0, 0); mg.rotation.x = 0; }
+      mg.visible = magShow;
       // pump / bolt / lever cycling
       if (this.cycleT > 0) {
         this.cycleT -= dt; const k = 1 - clamp(this.cycleT / this.cycleDur, 0, 1), s2 = Math.sin(k * Math.PI);
         if (g.moving.pump) g.moving.pump.position.z = s2 * 0.08;
-        if (g.moving.bolt) { g.moving.bolt.rotation.z = -Math.min(1, s2 * 2) * 1.1; g.moving.bolt.position.z = Math.max(0, s2 * 2 - 1) * 0.08; rz += s2 * 0.2; }
+        if (g.moving.bolt) { const th = -Math.min(1, s2 * 2) * 1.1, by = g.boreY; g.moving.bolt.rotation.z = th; g.moving.bolt.position.set(by * Math.sin(th), by - by * Math.cos(th), Math.max(0, s2 * 2 - 1) * 0.08); rz += s2 * 0.12; }
         if (g.moving.lever) g.moving.lever.rotation.x = s2 * 0.9;
         if (g.moving.string) g.moving.string.scale.z = 1 - s2 * 0.2;
         rx += s2 * 0.08;
-      } else { if (g.moving.pump) g.moving.pump.position.z = 0; if (g.moving.bolt) { g.moving.bolt.rotation.z = 0; g.moving.bolt.position.z = 0; } if (g.moving.lever) g.moving.lever.rotation.x = 0; }
+      } else { if (g.moving.pump) g.moving.pump.position.z = 0; if (g.moving.bolt) { g.moving.bolt.rotation.z = 0; g.moving.bolt.position.set(0, 0, 0); } if (g.moving.lever) g.moving.lever.rotation.x = 0; }
       if (g.moving.arrow) g.moving.arrow.visible = this.w.mag > 0 && this.reloadT <= 0;
       if (g.moving.slide) { this.slideT = Math.max(0, (this.slideT || 0) - dt); g.moving.slide.position.z = Math.max(this.slideT > 0 ? 0.032 : (this.w.mag === 0 && rackK < 0.1) ? 0.032 : 0, rackK * 0.038); }
       if (g.moving.carrier) { this.carrierT = Math.max(0, (this.carrierT || 0) - dt); g.moving.carrier.position.z = Math.max(this.carrierT > 0 ? 0.048 * (this.carrierT / 0.065) : 0, rackK * 0.052); }
@@ -971,23 +999,31 @@
       this.holder.visible = true; this.armR.visible = this.armL.visible = true;
       // arms follow the hand anchors (or melee tool handle / vaulting hand!)
       this.holder.updateMatrixWorld(true);
-      const hr = g.handR.clone(); this.holder.localToWorld(hr); this.root.worldToLocal(hr);
-      const hl = g.handL.clone();
-      if (handLReload) { hl.x += handLReload.x; hl.y += handLReload.y; hl.z += handLReload.z; }
-      this.holder.localToWorld(hl); this.root.worldToLocal(hl);
-      if (this.cycleT > 0 && g.moving.pump) hl.z += Math.sin((1 - this.cycleT / this.cycleDur) * Math.PI) * 0.08;
+      const hr = this._hr || (this._hr = new Z.M.Vector3()), hl = this._hl || (this._hl = new Z.M.Vector3());
+      hr.copy(g.handR); hl.copy(this.lh);
+      if (this.cycleT > 0) { // the hand that works the action stays on it
+        const ck = 1 - clamp(this.cycleT / this.cycleDur, 0, 1), on = seg(ck, 0, 0.18) * (1 - seg(ck, 0.82, 1));
+        if (g.moving.pump) hl.z += g.moving.pump.position.z;
+        if (g.moving.bolt) { const bp = g.moving.bolt.position, th = g.moving.bolt.rotation.z, kx = 0.075, ky = g.boreY + 0.01; _t1.set(kx * Math.cos(th) - ky * Math.sin(th) + bp.x + 0.012, kx * Math.sin(th) + ky * Math.cos(th) + bp.y, g.recB - 0.08 + bp.z + 0.02); hr.lerp(_t1, on); }
+        if (g.moving.lever) { const la = g.moving.lever.rotation.x; hr.y -= la * 0.035; hr.z -= la * 0.05; }
+      }
+      this.holder.localToWorld(hr); this.root.worldToLocal(hr); this.holder.localToWorld(hl); this.root.worldToLocal(hl);
+      // a shell in the off hand
+      if (this.shellK > 0 && !this.shellMesh) { const sg = Z.Geo.cylinder(0.0085, 0.0085, 0.05, 12); this.shellMesh = new Z.S.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x8a1c14, roughness: 0.55 })); const bs = new Z.S.Mesh(Z.Geo.cylinder(0.0092, 0.0092, 0.014, 12).translate(0, -0.024, 0), GN.mats.brassMat()); this.shellMesh.add(bs); this.shellMesh.frustumCulled = bs.frustumCulled = false; this.root.add(this.shellMesh); }
+      if (this.shellMesh) { this.shellMesh.visible = this.shellK > 0 && this.w.def.cls === 'pump'; this.shellMesh.position.set(hl.x + 0.006, hl.y + 0.028, hl.z - 0.034); this.shellMesh.rotation.set(-Math.PI / 2 + rx, 0, rz * 0.5); }
+      // forearms run from the hand back to elbows held low at the sides, so they never cross the view
       if (meleeActive) {
-        this.armR.position.copy(this.meleeHolder.position).add(new Z.M.Vector3(0.02, -0.02, 0.06));
+        this.armR.position.copy(this.meleeHolder.position).add(_t1.set(0.02, -0.02, 0.06));
         this.armR.rotation.set(this.meleeHolder.rotation.x - 0.35, this.meleeHolder.rotation.y + 0.18, this.meleeHolder.rotation.z - 0.3);
       } else {
-        this.armR.position.copy(hr); this.armR.rotation.set(rx - 0.25 - a * 0.14, ry + 0.25, rz - 0.4);
+        this.armR.position.copy(hr); poseArm(this.armR, hr, _t1.set(0.27 + sp * 0.05, -0.40 - sp * 0.04, 0.02 + this.kick), rx, ry, rz - 0.4);
       }
       if (vk > 0.001) {
         const ve = Math.sin(vk * Math.PI);
         this.armL.position.set(-0.22 + ve * 0.06, -0.14 + ve * 0.06 - vk * 0.10, -0.34 - ve * 0.18);
         this.armL.rotation.set(0.55 - vk * 0.85, -0.25, 0.35);
       } else {
-        this.armL.position.copy(hl); this.armL.rotation.set(rx + 0.36 - a * 0.10 + (rackK * -0.25), ry - 0.45, rz + 0.5);
+        const T = this.tilt; this.armL.position.copy(hl); poseArm(this.armL, hl, _t1.set(-0.25, -0.40, -0.03), rx, ry, rz + 0.5 + T * 0.3);
       }
       // muzzle flash (brighter punch illuminating gun slide & surroundings!)
       this.flashT = Math.max(0, (this.flashT || 0) - dt);

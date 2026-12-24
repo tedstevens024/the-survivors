@@ -516,20 +516,44 @@
       for (let i = 0; i < NB; i++) { _bq.set(sn[i * 4], sn[i * 4 + 1], sn[i * 4 + 2], sn[i * 4 + 3]).slerp(b[i].quaternion, k); b[i].quaternion.copy(_bq); }
       r.set(lerp(sn[NB * 4], r.x, k), lerp(sn[NB * 4 + 1], r.y, k), lerp(sn[NB * 4 + 2], r.z, k));
     }
-    if (mode === 2) armsClear(zb);
+    if (mode === 2) armsBrace(zb, clamp((1 - zb.getupT / GETUP - 0.08) / 0.92, 0, 1), dt);
   }
-  // getting up, the hands press on the ground and don't go through it: swing an arm up until its hand clears
-  function armsClear(zb) {
-    const b = zb.bones, y0 = zb.mesh.position.y; zb.mesh.updateMatrixWorld(true);
+  // getting up, the hands press on the ground: they never go through it, and while the arms carry weight they stay
+  // where they were put down
+  const _aS = new Z.M.Vector3(), _aE = new Z.M.Vector3(), _aH = new Z.M.Vector3(), _aD = new Z.M.Vector3(), _aP = new Z.M.Vector3(), _aF = new Z.M.Vector3();
+  function armsBrace(zb, u, dt) {
+    const b = zb.bones, y0 = zb.mesh.position.y, hold = clamp((u - 0.08) / 0.06, 0, 1) * clamp((0.6 - u) / 0.12, 0, 1);
+    zb.mesh.updateMatrixWorld(true);
+    // while it is still easing out of the way it lay, a foot or knee can dip under: lift the hips by that much
+    let dip = 0; for (const bi of [B.lF, B.rF, B.lSh, B.rSh]) dip = Math.max(dip, 0.045 - (b[bi].matrixWorld.elements[13] - y0));
+    if (dip > 0) { b[B.root].position.y += Math.min(dip, 0.2); zb.mesh.updateMatrixWorld(true); }
+    if (u < 0.1 || !zb.hand) zb.hand = null;
+    const e = b[B.chest].matrixWorld.elements; _aF.set(e[8], e[9], e[10]);
     for (let i = 0; i < 2; i++) {
-      const ua = b[i ? B.rUA : B.lUA], h = b[i ? B.rH : B.lH], el = b[i ? B.rFA : B.lFA];
-      for (let it = 0; it < 4; it++) {
-        const low = Math.max(0.045 - (h.matrixWorld.elements[13] - y0), 0.05 - (el.matrixWorld.elements[13] - y0));
-        if (low < 0.004) break;
-        // forward is up when it lies on its back; on its front, out to the side and up over the head
-        const a = clamp(low * 2.1, 0.02, 0.5); ua.rotation.x -= a; if (zb.upFront) ua.rotation.z += (i ? -1 : 1) * a * 0.4;
-        ua.updateMatrixWorld(true);
-      }
+      if (zb.spec && (i ? zb.spec.missingR : zb.spec.missingL)) continue;
+      const ua = b[i ? B.rUA : B.lUA], fa = b[i ? B.rFA : B.lFA];
+      ua.getWorldPosition(_aS); fa.getWorldPosition(_aE); b[i ? B.rH : B.lH].getWorldPosition(_aH);
+      const need = _aH.y < y0 + 0.05 || _aE.y < y0 + 0.05;
+      if (zb.hand && hold > 0) { _aH.x += (zb.hand[i * 2] - _aH.x) * hold; _aH.z += (zb.hand[i * 2 + 1] - _aH.z) * hold; _aH.y += (y0 + 0.05 - _aH.y) * hold; } else if (!need && !zb.armP) continue;
+      if (_aH.y < y0 + 0.05) _aH.y = y0 + 0.05;
+      // hands and elbows move at a hand's pace, not in one frame
+      const ap = zb.armP || (zb.armP = new Float32Array(16)), o = i * 8, mv = dt * 5.5;
+      if (ap[o + 7]) { const dx = _aH.x - ap[o], dy = _aH.y - ap[o + 1], dz = _aH.z - ap[o + 2], l = Math.hypot(dx, dy, dz); if (l > mv) _aH.set(ap[o] + dx / l * mv, ap[o + 1] + dy / l * mv, ap[o + 2] + dz / l * mv); }
+      // shoulder to hand with the elbow bent up and out
+      const L1 = zb.dims.uaL, L2 = zb.dims.faL; _aD.subVectors(_aH, _aS); let q = _aD.length() || 1e-4; const m = (L1 + L2) * 0.995;
+      if (q > m) { _aD.multiplyScalar(m / q); _aH.copy(_aS).add(_aD); if (_aH.y < y0 + 0.05) _aH.y = y0 + 0.05; q = m; }
+      _aD.multiplyScalar(1 / _aD.length());
+      _aP.subVectors(_aE, _aS); _aP.y += clamp(0.5 - (_aE.y - y0) * 1.5, 0.05, 0.5); _aP.addScaledVector(_aD, -_aP.dot(_aD)); if (_aP.lengthSq() < 1e-5) _aP.set(0, 1, 0).addScaledVector(_aD, -_aD.y); _aP.normalize();
+      if (ap[o + 7]) { const k = Math.min(1, dt * 9); _aP.set(ap[o + 3] + (_aP.x - ap[o + 3]) * k, ap[o + 4] + (_aP.y - ap[o + 4]) * k, ap[o + 5] + (_aP.z - ap[o + 5]) * k); _aP.addScaledVector(_aD, -_aP.dot(_aD)); if (_aP.lengthSq() < 1e-6) _aP.set(0, 1, 0).addScaledVector(_aD, -_aD.y); _aP.normalize(); }
+      const along = clamp((L1 * L1 - L2 * L2 + q * q) / (2 * q), -L1, L1), side = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+      _aE.copy(_aS).addScaledVector(_aD, along).addScaledVector(_aP, side);
+      if (_aE.y < y0 + 0.05 && side > 0.01) { _aP.set(0, 1, 0).addScaledVector(_aD, -_aD.y).normalize(); _aE.copy(_aS).addScaledVector(_aD, along).addScaledVector(_aP, side); }
+      ap[o] = _aH.x; ap[o + 1] = _aH.y; ap[o + 2] = _aH.z; ap[o + 3] = _aP.x; ap[o + 4] = _aP.y; ap[o + 5] = _aP.z; ap[o + 7] = 1;
+      setBoneWorld(ua, _aS.sub(_aE), _aF); setBoneWorld(fa, _aE.sub(_aH), _aF);
+    }
+    if (u >= 0.1 && u < 0.5 && !zb.hand) { // put down where they are now
+      zb.hand = [0, 0, 0, 0];
+      for (let i = 0; i < 2; i++) { b[i ? B.rH : B.lH].getWorldPosition(_aH); zb.hand[i * 2] = _aH.x; zb.hand[i * 2 + 1] = _aH.z; }
     }
   }
   // remember the pose a body is in now, to blend out of it
@@ -1763,6 +1787,8 @@
     const c = Math.cos(zb.yaw), s = Math.sin(zb.yaw), dx = _pv.x - zb.pos.x, dy = _pv.y - zb.pos.y, dz = _pv.z - zb.pos.z;
     root.position.set(dx * c - dz * s, dy, dx * s + dz * c);
     _bq.copy(zb.mesh.quaternion).invert().multiply(_qi); root.quaternion.copy(_bq);
+    zb.armP = new Float32Array(16); zb.hand = null;
+    for (let i = 0; i < 2; i++) { const h = P[i ? 8 : 5].p, e = P[i ? 7 : 4].p, a = P[i ? 6 : 3].p; _v.subVectors(e, a); _v2.subVectors(h, a).normalize(); _v.addScaledVector(_v2, -_v.dot(_v2)); if (_v.lengthSq() < 1e-5) _v.set(0, 1, 0); _v.normalize(); zb.armP.set([h.x, h.y, h.z, _v.x, _v.y, _v.z, 0, 1], i * 8); }
     zb.rag = null; zb.fromRag = true; zb.poseMode = 1;
   }
   ZM.kill = (zb, impulse, hitPoint) => {
