@@ -435,6 +435,42 @@ The owner's full spec (2026-12-16), word for word, is in `docs/WORLDGEN_SPEC.md`
 
 Frame rate is checked in every sub-round: interiors and far floors are built only near the player, and repeated furniture is batched.
 
+### Round 11, second half: what the spec has and the game didn't (compared item by item, 2026-12-24)
+
+The owner (2026-12-23): "dont skip any parts". Every line of `docs/WORLDGEN_SPEC.md` was checked against the code. Anything not listed here was already built. `[ ]` is still to build, `[x]` is built.
+
+**11h, underground (generator 12).** The terrain was solid everywhere, so nothing below ground existed.
+- [ ] The ground can be cut open: rooms and stairs below ground for the player, zombies, people, bullets and loose things
+- [ ] Basements: brownstone basement flats, bodega and general store cellars, hospital morgue, library archives, colonial, Victorian (with storm doors) and farmhouse (root cellar) basements
+- [ ] Subway: lines under downtown, stations with street stairs, turnstiles, ticket booth, two platforms, tunnels between stations, maintenance rooms, abandoned trains
+- [ ] Prepper bunker underground: hatch, stairs, generator room, food shelves, bunk room, solar panels on top
+
+**11i, the city's missing parts (generator 13).**
+- [ ] High-rise apartments, 10 to 30 floors: lobby with a security desk, elevator shafts, stairwells, flats, a penthouse
+- [ ] Elevators and freight elevators you can open and climb, stairs out onto roofs, a hospital helipad
+- [ ] Fire escapes you can climb (projects, lofts, tall brick buildings)
+- [ ] Projects: several blocks round a courtyard, shared hallways, boarded-up flats
+- [ ] Shops: ATM lobby and manager's office (bank), prescription counter (pharmacy), dry cleaner's garment racks, walk-in freezer and fryers (fast food, diner), escalator, cosmetics counters and loading dock (department store), window bars and a locked back office (pawn), back alley doors (bodega, tavern)
+- [ ] Hospital operating theatre and ER bay; police evidence room, dispatch and garage; fire station truck
+- [ ] Medium city: attached two-car garages, carports, back sheds, patios; garden apartments round a pool; produce and meat counters; garden center and forklift; strip mall trades (nail salon, dojo, pizza, smoke shop, insurance, dry cleaner); oil pit and waiting room; walk-in cooler, tank hatches and car wash; storage office and gate; motel ice machine and laundry in an L or U shape
+- [ ] School lockers, gym, cafeteria, science lab; rec centre weight room and locker rooms; library computers and study rooms; vet grooming tubs
+
+**11j, small towns, rail and country (generator 14).**
+- [ ] Rail lines that cross the map, with level crossings and bridges, a depot, freight cars, a switch tower, loading platforms and a rail yard
+- [ ] Junkyards at the edge of towns: stacked crushed cars, guard shack, office trailer, scrap piles, a crane
+- [ ] Water treatment plant: fenced pumps, tanks, catwalks
+- [ ] General store with a post counter and hardware corner; tavern dartboard; locked gun racks and fishing gear; paper store at the print shop; feed warehouse and truck scale at the elevator; siren tower and volunteer fire bay at the town hall
+- [ ] Wrap-around porches and detached garages (Victorian, farmhouse), double-wide trailers
+- [ ] Farmhouse mudroom and wood stove; A-frame cabins with a loft bed, fireplace, gun cabinet and deck; homesteads with a fallen-in roof and a rusted tractor; barn hayloft you can climb to and a tack room; welding station; nursery tables and pipes
+- [ ] Rural gas station with bait coolers and the owner's rooms; campground (bathhouse, pavilions, RV pads, fire pits); sawmill conveyor and sawdust; radio tower with its shack
+
+**11k, faction camps from the building kit (generator 15).** Modern broken-down ruins sized by head count: real buildings (one to four), breached walls patched with scrap, roof lookouts, rooms people live in, walls between the buildings.
+
+**Overhaul 9 leftovers.** [ ] Layered branch models. [ ] Flat far stand-ins for forests.
+
+**Checks for all of it:** every room reachable, doors and stairs clear, sightlines and collisions, no two buildings alike side by side, frame rate.
+
+
 ### Round 12: animation overhaul
 
 - Step 1 built: zombies and people now step at the rate their bodies really cover the ground (a planted foot stays put; the walker's feet slid about 30% of a step before), and a zombie turning on the spot shuffles its feet. Weapon sway, inertia and spring recoil were already in from round 4. Test `tests/round12.cjs`.
