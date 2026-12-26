@@ -78,6 +78,7 @@
       this.height = Math.max(1, height | 0);
       this.depthBuffer = opts.depthBuffer !== undefined ? !!opts.depthBuffer : true;
       this.stencilBuffer = !!opts.stencilBuffer;
+      this.hdr = !!opts.hdr; // round 13: holds light, not screen colours (16-bit floats)
       this.texture = new Texture(null);
       this.texture._isRT = true;
       this.texture.flipY = false;
@@ -272,6 +273,15 @@
       this.isRawShaderMaterial = true;
     }
   }
+
+  const ACES = `// round 13: the film curve (ACES, Hill's fit). It lets very bright colours run toward white instead of
+// turning into flat, over-strong ones the way a curve on each channel by itself does
+vec3 aces(vec3 x) {
+  vec3 v = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * (x * 1.6667);
+  v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
+  return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * v, 0.0, 1.0);
+}
+`;
 
   const PBR_VS = `#version 300 es
 precision highp float;
@@ -629,11 +639,7 @@ vec3 evalLight(vec3 N, vec3 V, vec3 L, vec3 rad, vec3 albedo, float rough, float
   return (kD * albedo / PI + spec) * rad * max(dot(N, L), 0.0);
 }
 
-vec3 aces(vec3 x) {
-  const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
-  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-}
-
+${ACES}
 void main() {
   // one build of a tree dissolves into the next: x < 1 keeps that share of the dots, 2 + x keeps the others
   if (uTreeMode > 0 && vTree.x != 1.0) { float dn = hash21(gl_FragCoord.xy + vec2(uNoiseFrame * 5.17, uNoiseFrame * 2.93)); if (vTree.x < 1.5 ? dn >= vTree.x : dn < vTree.x - 2.0) discard; }
@@ -1056,8 +1062,7 @@ uniform int uToSRGB;
 uniform float uExposure;
 in vec2 vUv;
 out vec4 fragColor;
-vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
-void main() {
+${ACES}void main() {
   vec4 t = uUseMap == 1 ? texture(uMap, vUv) : vec4(1.0);
   vec3 col = t.rgb * uColor;
   float a = t.a * uOpacity;
@@ -1097,6 +1102,8 @@ void main() {
       this._anisoExt = gl.getExtension('EXT_texture_filter_anisotropic');
       this._maxAniso = this._anisoExt ? Math.min(8, gl.getParameter(this._anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1) : 1;
       this.capabilities = { getMaxAnisotropy: () => this._maxAniso };
+      // round 13: can the picture be kept as light (16-bit floats) until the last step?
+      this.canHdr = !!(gl.RGBA16F && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')));
 
       // Round 8: the haze uses the sky model from atmo.js (loaded after this file, before the renderer is made)
       const atmoGLSL = (typeof Z !== 'undefined' && Z.Atmo && Z.Atmo.GLSL) || 'vec3 atmoSky(vec3 v, vec3 s){ return vec3(0.0); }\n';
@@ -1183,6 +1190,7 @@ void main() {
     getSize(out) { return out.set(this._width, this._height); }
 
     setRenderTarget(rt) {
+      this._hdrOut = !!(rt && rt.hdr && this.canHdr); // drawing light, not screen colours
       this._target = rt || null;
       const gl = this.gl;
       if (!rt) {
@@ -1300,6 +1308,9 @@ void main() {
       if (mat.defines) for (const k of Object.keys(mat.defines)) defs += `#define ${k} ${mat.defines[k]}\n`;
       let vs = mat.vertexShader || '';
       let fs = mat.fragmentShader || '';
+      // round 13: a shader marked `light` (sky, water, sparks, rain) gives light; drawn straight to a screen picture
+      // (a scope's view, or no 16-bit targets) the film curve is put on the end of it here
+      if (mat.light) fs = fs.replace(/void\s+main\s*\(/, 'void sceneMain(') + '\nuniform float uOutExp;\n' + ACES + 'void main(){ sceneMain(); if (uOutExp > 0.0) gl_FragColor.rgb = pow(max(aces(gl_FragColor.rgb * uOutExp), vec3(0.0)), vec3(1.0 / 2.2)); }\n';
       if (!mat.isRawShaderMaterial) {
         const vsHeader =
           'precision highp float;\n' + defs +
@@ -1325,7 +1336,8 @@ void main() {
       const fbo = gl.createFramebuffer();
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, rt.width, rt.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      if (rt.hdr && this.canHdr) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, rt.width, rt.height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, rt.width, rt.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1870,7 +1882,7 @@ void main() {
       gl.uniformMatrix4fv(pr.u.uFlashLightSpace, false, this._flashSpace.elements);
       gl.uniform1f(pr.u.uTime, (Z.World && Z.World.time) ? Z.World.time.value : performance.now() * 0.001);
       gl.uniform1f(pr.u.uExposure, this.toneMappingExposure);
-      gl.uniform1i(pr.u.uToSRGB, this.outputEncoding === sRGBEncoding ? 1 : 0);
+      gl.uniform1i(pr.u.uToSRGB, this.outputEncoding === sRGBEncoding && !this._hdrOut ? 1 : 0);
       gl.uniform1i(pr.u.uFlashlightOn, this._flashlightOn ? 1 : 0);
       gl.uniform1i(pr.u.uHeadlightOn, this._headlightOn ? 1 : 0);
       if (this._vehPos) gl.uniform3f(pr.u.uVehPos, this._vehPos.x, this._vehPos.y, this._vehPos.z);
@@ -2004,8 +2016,8 @@ void main() {
       gl.uniform1f(sp.u.uRot, mat.rotation || 0);
       gl.uniform3f(sp.u.uColor, mat.color.r, mat.color.g, mat.color.b);
       gl.uniform1f(sp.u.uOpacity, mat.opacity !== undefined ? mat.opacity : 1);
-      gl.uniform1i(sp.u.uToneMapped, mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
-      gl.uniform1i(sp.u.uToSRGB, this.outputEncoding === sRGBEncoding ? 1 : 0);
+      gl.uniform1i(sp.u.uToneMapped, !this._hdrOut && mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
+      gl.uniform1i(sp.u.uToSRGB, this.outputEncoding === sRGBEncoding && !this._hdrOut ? 1 : 0);
       gl.uniform1f(sp.u.uExposure, this.toneMappingExposure);
       if (mat.map) {
         gl.activeTexture(gl.TEXTURE0);
@@ -2041,6 +2053,7 @@ void main() {
         if (pr.u.normalMatrix) gl.uniformMatrix3fv(pr.u.normalMatrix, false, this._m3.elements);
         if (pr.u.cameraPosition) gl.uniform3f(pr.u.cameraPosition, camPos.x, camPos.y, camPos.z);
 
+        if (pr.u.uOutExp) gl.uniform1f(pr.u.uOutExp, this._hdrOut ? 0 : this.toneMappingExposure);
         let texUnit = 0;
         for (const k in mat.uniforms) {
           const loc = pr.u[k];
@@ -2108,7 +2121,7 @@ void main() {
         const off = (mat.map && mat.map.offset) || (mat.normalMap && mat.normalMap.offset);
         gl.uniform2f(pr.u.uUvRepeat, rep ? rep.x : 1, rep ? rep.y : 1);
         gl.uniform2f(pr.u.uUvOffset, off ? off.x : 0, off ? off.y : 0);
-        gl.uniform3f(pr.u.uColor, mat.color.r, mat.color.g, mat.color.b);
+        { const gn = mat._gain || (mat.map && mat.map._gain); if (gn) gl.uniform3f(pr.u.uColor, mat.color.r * gn[0], mat.color.g * gn[1], mat.color.b * gn[2]); else gl.uniform3f(pr.u.uColor, mat.color.r, mat.color.g, mat.color.b); }
         gl.uniform1f(pr.u.uOpacity, mat.opacity !== undefined ? mat.opacity : 1);
         gl.uniform1f(pr.u.uAlphaTest, mat.alphaTest || 0);
         gl.uniform1f(pr.u.uRoughness, mat.roughness !== undefined ? mat.roughness : 0.85);
@@ -2118,7 +2131,7 @@ void main() {
         gl.uniform3f(pr.u.uEmissive, mat.emissive ? mat.emissive.r : 0, mat.emissive ? mat.emissive.g : 0, mat.emissive ? mat.emissive.b : 0);
         gl.uniform1f(pr.u.uEmissiveInt, mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1);
         gl.uniform1f(pr.u.uEnvInt, mat.envMapIntensity !== undefined ? mat.envMapIntensity : 0.85);
-        gl.uniform1i(pr.u.uToneMapped, mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
+        gl.uniform1i(pr.u.uToneMapped, !this._hdrOut && mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
         gl.uniform1i(pr.u.uUseFog, scene.fog && mat.fog !== false ? 1 : 0);
         const fh = mat._farHole;
         gl.uniform4f(pr.u.uFarHole, fh ? fh[0] : 0, fh ? fh[1] : 0, fh ? fh[2] : 0, fh && fh[3] ? 1 : 0);
@@ -2197,4 +2210,5 @@ void main() {
     Matrix3: M.Matrix3, Matrix4: M.Matrix4, Quaternion: M.Quaternion, Euler: M.Euler, Color: M.Color,
   };
   Z.EngineGL = window.THREE;
+  Z.ACES = ACES;
 })();

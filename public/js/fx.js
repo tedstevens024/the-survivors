@@ -25,9 +25,10 @@
         void main(){ vC = color; vR = rot; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; gl_PointSize = size * scale / max(0.1, -mv.z); float d = -mv.z; vFog = 1.0 - exp(-fogDensity * 0.25 * d); }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 fogColor; varying vec4 vC; varying float vR; varying float vFog;
         void main(){ vec2 p = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); p = vec2(c*p.x - s*p.y, s*p.x + c*p.y) + 0.5; vec4 t = texture2D(map, p);
-        vec4 o = vec4(vC.rgb, vC.a * t.a); ${additive ? 'o.rgb *= t.rgb * (1.0 - vFog);' : 'o.rgb = mix(o.rgb * mix(vec3(1.0), t.rgb, 0.5), fogColor, vFog);'} if (o.a < 0.004) discard; gl_FragColor = o; }`,
+        vec4 o = vec4(pow(vC.rgb, vec3(2.2)), vC.a * t.a); ${additive ? 'o.rgb *= t.rgb * (1.0 - vFog) * 1.7;' : 'o.rgb = mix(o.rgb * mix(vec3(1.0), t.rgb, 0.5), fogColor, vFog);'} if (o.a < 0.004) discard; gl_FragColor = o; }`,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: true,
     });
+    mat.light = true; // its colours are picked by eye, so the shader turns them into light first (round 13)
     const pts = new Z.S.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = additive ? 5 : 4;
     const P = { geo, mat, pts, max, n: 0, p: [] };
     for (let i = 0; i < max; i++) P.p.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, s0: 0, s1: 0, r: 1, g: 1, b: 1, a: 1, fade: 1, rot: 0, vr: 0, grav: 0, drag: 0, alive: false, ground: false });
@@ -316,11 +317,11 @@
           float along = sin(vUv.y * 3.14159);
           float a = across * across * along * 0.24 * vA;
           if (a < 0.005) discard;
-          gl_FragColor = vec4(color, a);
+          gl_FragColor = vec4(pow(color, vec3(2.2)), a);
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     });
-    rain = new Z.S.Mesh(geo, mat); rain.frustumCulled = false; rain.renderOrder = 6; scene.add(rain);
+    mat.light = true; rain = new Z.S.Mesh(geo, mat); rain.frustumCulled = false; rain.renderOrder = 6; scene.add(rain);
     // snow and ash share a point field
     const M = 4000, g2 = new Z.S.BufferGeometry(), p2 = new Float32Array(M * 3);
     for (let i = 0; i < M; i++) p2.set([R(25), frand() * 20, R(25)], i * 3);
@@ -331,8 +332,8 @@
         void main(){ vec3 p = position; float id = vid; vA = step(fract(id * 0.6180339), amount);
         float y = mod(p.y - t * speed, 20.0); vec3 w = vec3(mod(p.x + sin(t * 0.7 + id) * 0.8 - center.x + 25.0, 50.0) - 25.0, y - 6.0, mod(p.z + cos(t * 0.5 + id * 1.3) * 0.8 - center.z + 25.0, 50.0) - 25.0);
         vec4 mv = viewMatrix * vec4(center + w, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = 60.0 / max(1.0, -mv.z); }`,
-      fragmentShader: `uniform vec3 color; uniform sampler2D map; varying float vA; void main(){ if (vA < 0.5) discard; float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(color, a * 0.85); }`, transparent: true, depthWrite: false });
-    snow = new Z.S.Points(g2, m2); snow.frustumCulled = false; scene.add(snow);
+      fragmentShader: `uniform vec3 color; uniform sampler2D map; varying float vA; void main(){ if (vA < 0.5) discard; float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(color, vec3(2.2)), a * 0.85); }`, transparent: true, depthWrite: false });
+    m2.light = true; snow = new Z.S.Points(g2, m2); snow.frustumCulled = false; scene.add(snow);
   }
   FX.weather = (dt, t, s, camPos) => {
     rain.material.uniforms.t.value = t; rain.material.uniforms.center.value.copy(camPos); rain.material.uniforms.amount.value = s.indoors ? 0 : s.rain;

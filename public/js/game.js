@@ -1634,7 +1634,7 @@
     vm.root.visible = false; if (body) body.mesh.visible = false;
     renderer.setRenderTarget(scopeRT); renderer.render(scene, scopeCam); renderer.setRenderTarget(null);
     vm.root.visible = vv; if (body) body.mesh.visible = bv;
-    mat.uniforms.uView.value = scopeRT.texture; mat.uniforms.uOn.value = 1;
+    mat.uniforms.uView.value = scopeRT.texture; mat.uniforms.uOn.value = 1; if (mat.uniforms.uExp) mat.uniforms.uExp.value = G.post && G.post.hdr ? renderer.toneMappingExposure : 0;
     mat.uniforms.uOff.value.set(vm.swayX * 5 + vm.side * 4, -vm.swayY * 5 + vm.kick * 2).addScalar((1 - vm.ads) * 0.5);
   }
   G.renderScope = renderScope;

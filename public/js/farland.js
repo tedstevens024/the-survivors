@@ -24,7 +24,7 @@
     const ground = W.std({ map: T.ground, normalMap: T.groundN, normalScale: new Z.M.Vector2(0.9, 0.9), roughness: 0.96, vertexColors: true, _terrainSplat: !!(T.rock && T.rockN), _rockMap: T.rock, _rockNormal: T.rockN });
     const tree = W.std({ color: 0xffffff, roughness: 0.92, vertexColors: true });
     const house = W.std({ color: 0xffffff, roughness: 0.9, vertexColors: true });
-    for (const m of [ground, tree, house]) m._farHole = hole();
+    for (const m of [ground, tree, house]) m._farHole = hole(); ground._gain = W.M.ground._gain;
     return { ground, tree, house };
   }
 

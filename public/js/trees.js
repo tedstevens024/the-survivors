@@ -134,6 +134,7 @@
     if (M) return M; const W = Z.World, T = W.T || {}, D = THREE.DoubleSide, col = (h) => { const c = new Z.M.Color(h); return c.convertSRGBToLinear ? c.convertSRGBToLinear() : c; };
     const leaves = W.std({ color: 0xffffff, roughness: 0.74, map: T.foliage, normalMap: T.foliageN, normalScale: new Z.M.Vector2(0.75, 0.75), alphaTest: 0.42, side: D, vertexColors: true, _canopyWind: true, _treeMode: 1 });
     const bark = (map, n, c) => W.std({ color: c, roughness: 0.93, map: T[map] || T.bark, normalMap: T[n] || T.barkN, normalScale: new Z.M.Vector2(1.1, 1.1), vertexColors: true, _treeMode: 2 });
+    leaves._gain = [1.4, 1.35, 1.9]; // the paint was judged by eye; this is what sunlit leaves really give back
     M = { leaves, bark: bark('bark', 'barkN', col(0xffffff)), barkPine: bark('barkPine', 'barkPineN', col(0xffffff)), barkBirch: bark('barkBirch', 'barkBirchN', col(0xffffff)), near: null, far: null }; return M;
   };
   // region tint (snow, haze): the same leanings the old leaf colours had
@@ -169,7 +170,7 @@ void main(){ vec4 t = texture(uMap, vUv); if (uCut > 0.0 && t.a < uCut * 0.8) di
   let quad = null;
   function pictures() {
     const m = TR.mats(); if (m.near) return true; const t = bakePictures(); if (!t) return false; const W = Z.World;
-    const mat = () => W.std({ color: 0xffffff, roughness: 0.8, map: t[0], normalMap: t[1], alphaTest: 0.36, side: THREE.DoubleSide, _canopyWind: true, _treeMode: 3 }); m.near = mat(); m.far = mat(); m.near.color.copy(m.leaves.color); m.far.color.copy(m.leaves.color);
+    const mat = () => W.std({ color: 0xffffff, roughness: 0.8, map: t[0], normalMap: t[1], alphaTest: 0.36, side: THREE.DoubleSide, _canopyWind: true, _treeMode: 3 }); m.near = mat(); m.far = mat(); m.near._gain = m.far._gain = m.leaves._gain; m.near.color.copy(m.leaves.color); m.far.color.copy(m.leaves.color);
     quad = new Z.S.BufferGeometry(); quad.setAttribute('position', new Z.S.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); quad.setAttribute('normal', new Z.S.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); quad.setAttribute('uv', new Z.S.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); quad.setIndex(new Z.S.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1)); quad.computeBoundingSphere(); quad.userData.shared = true;
     return true;
   }

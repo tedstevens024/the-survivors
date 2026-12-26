@@ -288,6 +288,30 @@
   }
   W._collapseRange = collapseRange;
 
+  // Round 13: how much light real surfaces give back. The painted textures were far darker than the things they stand for
+  // (asphalt gave back 1.6% of the light, real asphalt about 9%; concrete 3%, really about 30%), so shadow sides went black
+  // however bright the day. Each surface keeps its painted detail and is scaled so its average matches the real one.
+  const REFLECT = {
+    ground: [0.105, 0.112, 0.056], barn: [0.17, 0.058, 0.038], wood: [0.22, 0.155, 0.10], siding: [0.36, 0.33, 0.275], sidingB: [0.21, 0.255, 0.27], crate: [0.25, 0.18, 0.11], bark: [0.115, 0.088, 0.062], rock: [0.225, 0.215, 0.195],
+    hay: [0.38, 0.28, 0.115], barrelA: [0.15, 0.062, 0.03], barrelB: [0.19, 0.075, 0.03], truck: [0.065, 0.095, 0.125], roof: [0.17, 0.105, 0.085], iron: [0.055, 0.058, 0.062], steel: [0.36, 0.37, 0.385], rubber: [0.022, 0.022, 0.022],
+    soil: [0.09, 0.064, 0.042], rag: [0.15, 0.115, 0.08], hat: [0.09, 0.065, 0.045], lampOff: [0.05, 0.047, 0.036], asphalt: [0.085, 0.086, 0.089], sidewalk: [0.27, 0.26, 0.24], brick: [0.215, 0.098, 0.068], concrete: [0.30, 0.29, 0.27],
+    plaster0: [0.46, 0.42, 0.32], plaster1: [0.34, 0.40, 0.35], plaster2: [0.46, 0.33, 0.28], cars0: [0.20, 0.022, 0.016], cars1: [0.52, 0.49, 0.44], cars2: [0.026, 0.028, 0.032], cars3: [0.066, 0.095, 0.042], cars4: [0.095, 0.05, 0.03],
+    tile: [0.42, 0.41, 0.38], metro: [0.52, 0.50, 0.45], terrazzo: [0.30, 0.28, 0.25], carpet: [0.14, 0.052, 0.044], floor: [0.20, 0.125, 0.072], fabric: [0.13, 0.068, 0.046], fabricB: [0.066, 0.082, 0.105], burnt: [0.024, 0.021, 0.019],
+    gravel: [0.235, 0.205, 0.165], crack: [0.024, 0.022, 0.019], rust: [0.175, 0.083, 0.046], dumpster: [0.05, 0.125, 0.068], pole: [0.125, 0.088, 0.058], signal: [0.05, 0.05, 0.036],
+  };
+  W.REFLECT = REFLECT;
+  const meanOf = (t) => { // the average light a texture gives back (linear)
+    if (!t || !t.image) return [1, 1, 1]; if (t._mean) return t._mean; let m = null;
+    try { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 32, 32); const d = x.getImageData(0, 0, 32, 32).data, s = [0, 0, 0]; let a = 0; for (let i = 0; i < d.length; i += 4) { const w = d[i + 3] / 255; a += w; for (let k = 0; k < 3; k++) s[k] += Math.pow(d[i + k] / 255, 2.2) * w; } if (a > 1) m = s.map(v => v / a); } catch (e) { m = null; }
+    return (t._mean = m && m[0] + m[1] + m[2] > 1e-4 ? m : [0, 0, 0]);
+  };
+  W.trueColours = (M) => {
+    const fix = (name, m) => { const want = REFLECT[name]; if (!want || !m || !m.color) return; const a = meanOf(m.map), c = m.color; if (a[0] + a[1] + a[2] <= 0) return; m._gain = [0, 1, 2].map(k => clamp(want[k] / Math.max(1e-4, a[k] * [c.r, c.g, c.b][k]), 0.4, 14)); };
+    // a texture used elsewhere with a tint of its own (painted brick, a cellar's concrete) is scaled the same way
+    for (const k of ['asphalt', 'sidewalk', 'brick', 'concrete', 'wood', 'plaster0', 'plaster1', 'plaster2', 'tile', 'metro', 'terrazzo', 'carpet', 'rag', 'rock', 'barn', 'crate', 'hay']) { const t = W.T && W.T[k], a = meanOf(t); if (t && a[0] + a[1] + a[2] > 0) t._gain = REFLECT[k].map((v, i) => clamp(v / Math.max(1e-4, a[i]), 0.4, 14)); }
+    for (const k of Object.keys(M)) if (Array.isArray(M[k])) M[k].forEach((m, i) => fix(k + i, m)); else fix(k, M[k]);
+  };
+
   // ---------------------------------------------------------------- static scene (built once per page)
   W.buildStatic = (scene, T, quality) => {
     W.scene = scene; W.T = T;
@@ -341,6 +365,8 @@
     M.dumpster = std({ color: lc(0x2c4a34), roughness: 0.6, metalness: 0.55 });
     M.pole = std({ map: T.wood, normalMap: T.woodN, color: lc(0x6a5440), roughness: 0.95 });
     M.signal = std({ color: lc(0x2a2a1e), roughness: 0.5, metalness: 0.4 });
+
+    W.trueColours(M);
 
     W.waterMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -441,7 +467,7 @@
           gl_FragColor = vec4(max(col, vec3(0.0)), clamp(mix(0.86, 0.5, vShore) + foam * 0.28 + fres * 0.14, 0.35, 0.97) * edge);
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    });
+    }); W.waterMat.light = true;
     W.chunkSeg = quality.terrainSeg;
 
     // sky dome: day/night gradient, sun, moon, stars, clouds with weather cover, lightning, blood moon
@@ -521,7 +547,7 @@ void main(){
 }`,
       side: THREE.BackSide, depthWrite: false, depthTest: false,
     })));
-    sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+    sky.material.light = true; sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
     // distant silhouettes: treeline and a ruined city skyline
     const tl = (W.treeline = new Z.S.Mesh(Z.Geo.cylinder(150, 150, 46, 64, 1, true), new THREE.MeshBasicMaterial({ map: T.treeline, transparent: true, color: new Z.M.Color(0.0025, 0.0035, 0.0045), fog: false, side: THREE.BackSide, depthWrite: false })));
@@ -763,14 +789,17 @@ void main(){
       W.moon.intensity += lFlash * 6.5;
       W.hemi.intensity += lFlash * 1.4;
     }
-    W.hemi.intensity = lerp(0.32, 0.78, day) * (1 - cover * 0.22) + lFlash * 1.4;
+    // round 13: more of the sky's light reaches the shade, and it is paler (cloud, dust and lit ground all add to it)
+    W.hemi.intensity = lerp(0.32, 1.02, day) * (1 - cover * 0.12) + lFlash * 1.4;
     W.hemi.color.copy(lc(0x4a6aa0)).lerp(tmpC.setRGB(0.62, 0.76, 0.98), day);
     if (phys) {
       // ambient light takes half its colour from the sky overhead (bluer at noon, warmer at dusk)
       const zm = Math.max(phZ[0], phZ[1], phZ[2], 1e-4);
       W.hemi.color.lerp(tmpC.setRGB(phZ[0] / zm * 0.98, phZ[1] / zm * 0.98, phZ[2] / zm * 0.98), 0.5 * day);
     }
-    W.hemi.groundColor.copy(lc(0x1b1610)).lerp(tmpC.setRGB(0.28, 0.24, 0.18), day);
+    { const l = W.hemi.color.r * 0.3 + W.hemi.color.g * 0.5 + W.hemi.color.b * 0.2; W.hemi.color.lerp(tmpC.setRGB(l, l, l), 0.42 * day); }
+    // light thrown back up by sunlit ground: more when the sun is high, in the sun's own colour
+    { const up = clamp(W.lightDir.y, 0, 1) * (1 - cover * 0.5); W.hemi.groundColor.copy(lc(0x1b1610)).lerp(tmpC.setRGB(0.17 + 0.30 * up, 0.155 + 0.265 * up, 0.125 + 0.20 * up), day); }
     // round 11h: down below there is no sky; what is left is the lamps and your light
     const uk = (Z.Under && Z.Under.K) || 0;
     if (uk > 0.002) { const ss = W.skyState; ss.fogCap *= 1 - 0.985 * uk; for (let i = 0; i < 3; i++) ss.night[i] *= 1 - 0.9 * uk; W.hemi.intensity *= 1 - 0.9 * uk; W.moon.intensity *= 1 - uk; if (W.scene.fog) { W.scene.fog.color.multiplyScalar(1 - 0.97 * uk); W.scene.fog.density = lerp(W.scene.fog.density, 0.02, uk); } }

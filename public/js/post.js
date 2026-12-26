@@ -12,7 +12,7 @@
     g.setAttribute('uv', new Z.S.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     return g;
   }
-  const rt = (w, h, depth, depthTex) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: !!depth, depthTexture: !!depthTex, stencilBuffer: false });
+  const rt = (w, h, depth, depthTex, hdr) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { hdr: !!hdr, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: !!depth, depthTexture: !!depthTex, stencilBuffer: false });
   const mat = (o) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, depthTest: false, depthWrite: false }, o));
   const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater, uUnder; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis, uTaaOn; uniform mat4 uMbInvVP, uMbPrevVP; uniform float uMotionOn, uMbScale, uDofOn, uMenuBlur, uLensOn; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
@@ -259,14 +259,17 @@
   }
   class Post {
     constructor(renderer, scene, camera, o = {}) {
+      // round 13: the scene is kept as light (16-bit floats) through anti-aliasing and bloom, then goes through the film
+      // curve once, for everything alike. Before, the sky and water skipped that curve and never matched the land.
+      this.hdr = !!renderer.canHdr;
       this.r = renderer; this.scene = scene; this.camera = camera;
       this.bloomOn = o.bloom !== false; this.strength = o.strength ?? 0.24; this.radius = o.radius ?? 0.5; this.threshold = o.threshold ?? 0.97;
       this.cam = new Z.S.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.quad = new Z.S.Mesh(fullTri(), null); this.quad.frustumCulled = false;
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
       this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uUnder: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
-      this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr; varying vec2 vUv;
-        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + 0.02, l), c.a); }` });
+      this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 }, uExp: { value: 1 }, uKnee: { value: 0.02 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr, uExp, uKnee; varying vec2 vUv;
+        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb *= uExp; c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + uKnee, l), c.a); }` });
       this.blurs = KERNELS.map(blurMat);
       const tU = {}; for (let i = 0; i < LEVELS; i++) tU['t' + i] = { value: null };
       this.combine = mat({
@@ -310,13 +313,16 @@
       // Overhaul 6: temporal anti-aliasing. Each frame the camera is nudged by a fraction of a pixel
       // (Halton 2,3), and the new frame is blended with the last ones re-projected to where they now are.
       // A 3 x 3 colour range around each pixel clips old colours that no longer fit (stops ghosting).
-      this.taaOn = false; this.taaRT = [rt(1, 1), rt(1, 1)]; this._taaI = 0; this._taaReset = true; this._jit = 0;
+      this.taaOn = false; this.taaRT = [rt(1, 1, false, false, this.hdr), rt(1, 1, false, false, this.hdr)]; this._taaI = 0; this._taaReset = true; this._jit = 0;
       this._vpPrev = new Z.M.Matrix4(); this._vpCur = new Z.M.Matrix4(); this._vpInv = new Z.M.Matrix4();
       this.taa = mat({
         uniforms: { tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, uInvVP: { value: this._vpInv }, uPrevVP: { value: this._vpPrev },
-          uInv: { value: new Z.M.Vector2(1, 1) }, uReset: { value: 1 }, uNear: { value: 0.03 }, uFar: { value: 650 } },
-        fragmentShader: `uniform sampler2D tCur, tHist, tDepth; uniform mat4 uInvVP, uPrevVP; uniform vec2 uInv; uniform float uReset, uNear, uFar; varying vec2 vUv;
-          vec3 toY(vec3 c){ return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
+          uInv: { value: new Z.M.Vector2(1, 1) }, uReset: { value: 1 }, uNear: { value: 0.03 }, uFar: { value: 650 }, uExp: { value: 0 } },
+        fragmentShader: `uniform sampler2D tCur, tHist, tDepth; uniform mat4 uInvVP, uPrevVP; uniform vec2 uInv; uniform float uReset, uNear, uFar, uExp; varying vec2 vUv;
+          // light is squeezed into 0..1 while frames are blended, so one very bright spark can't flicker across the frame
+          vec3 sq(vec3 c){ if (uExp <= 0.0) return c; c = max(c, 0.0) * uExp; return c / (1.0 + max(c.r, max(c.g, c.b))); }
+          vec3 unsq(vec3 c){ if (uExp <= 0.0) return c; return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.002) / uExp; }
+          vec3 toY(vec3 c){ c = sq(c); return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
           vec3 toRGB(vec3 c){ return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
           void main(){
             vec3 cur = toY(texture2D(tCur, vUv).rgb);
@@ -344,14 +350,18 @@
             float a = mix(0.12, 0.45, clamp(px / 12.0, 0.0, 1.0));
             if (isNear) a = max(a, 0.5); // the gun sways and bobs, which the camera's motion doesn't cover: keep little history
             if (uReset > 0.5 || pUv.x < 0.0 || pUv.y < 0.0 || pUv.x > 1.0 || pUv.y > 1.0) a = 1.0;
-            gl_FragColor = vec4(max(toRGB(mix(hist, cur, a)), 0.0), 1.0);
+            gl_FragColor = vec4(unsq(max(toRGB(mix(hist, cur, a)), 0.0)), 1.0);
           }` });
       this.copy = mat({ uniforms: { tIn: { value: null } }, fragmentShader: 'uniform sampler2D tIn; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tIn, vUv).rgb, 1.0); }' });
       // Overhaul 5: dynamic resolution. The 3D view drops in steps of 10% (to 60% at most) when frames run
       // slower than about 50 a second and climbs back when there is room; menus and the HUD stay sharp.
       this.dyn = { on: false, scale: 1, min: 0.6, avg: 16.7, t: 0, lastDown: -1e9, clock: 0, steps: 0 };
-      this.sceneRT = rt(1, 1, true, true); this.brightRT = rt(1, 1); this.h = []; this.v = [];
-      for (let i = 0; i < LEVELS; i++) { this.h.push(rt(1, 1)); this.v.push(rt(1, 1)); }
+      this.sceneRT = rt(1, 1, true, true, this.hdr); this.brightRT = rt(1, 1, false, false, this.hdr); this.h = []; this.v = [];
+      for (let i = 0; i < LEVELS; i++) { this.h.push(rt(1, 1, false, false, this.hdr)); this.v.push(rt(1, 1, false, false, this.hdr)); }
+      this.ldrRT = this.hdr ? rt(1, 1) : null;
+      this.tone = this.hdr ? mat({ uniforms: { tIn: { value: null }, tBloom: { value: null }, uExp: { value: 1 }, uBloom: { value: 0 } }, fragmentShader: `uniform sampler2D tIn, tBloom; uniform float uExp, uBloom; varying vec2 vUv;
+        ${Z.ACES}
+        void main(){ vec3 c = max(texture2D(tIn, vUv).rgb, vec3(0.0)) * uExp; if (uBloom > 0.0) c += texture2D(tBloom, vUv).rgb; gl_FragColor = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0); }` }) : null;
       this._s = new Z.M.Vector2();
       const s = renderer.getSize(new Z.M.Vector2()); this.setSize(s.x, s.y);
     }
@@ -360,7 +370,7 @@
       const ds = this.dyn ? this.dyn.scale : 1;
       const pr = this.r.getPixelRatio(), W = Math.max(1, Math.round(w * pr * ds)), H = Math.max(1, Math.round(h * pr * ds));
       this.w = W; this.hgt = H;
-      this.sceneRT.setSize(W, H);
+      this.sceneRT.setSize(W, H); if (this.ldrRT) this.ldrRT.setSize(W, H);
       if (this.taaRT) { this.taaRT[0].setSize(W, H); this.taaRT[1].setSize(W, H); this._taaReset = true; this.taa.uniforms.uInv.value.set(1 / W, 1 / H); }
       if (this.grade && this.grade.uniforms.uInvSize) this.grade.uniforms.uInvSize.value.set(1 / Math.max(1, W), 1 / Math.max(1, H));
       let bw = Math.round(W / 2), bh = Math.round(H / 2);
@@ -395,7 +405,7 @@
         this.lum = m > 0.004 ? m : -1; // an all-black read means no data (or a black screen): hold exposure
       }
       if ((this._lumN++ & 3) !== 0) return;
-      this.lumMat.uniforms.tIn.value = this.sceneRT.texture;
+      this.lumMat.uniforms.tIn.value = (this.hdr ? this.ldrRT : this.sceneRT).texture;
       this.pass(this.lumMat, this.lumRT);
       if (!this._pbo) {
         this._pbo = gl.createBuffer();
@@ -442,7 +452,7 @@
         this._vpInv.copy(this._vpCur).invert();
         const T = this.taa.uniforms, cur = this.taaRT[this._taaI], prev = this.taaRT[this._taaI ^ 1];
         T.tCur.value = this.sceneRT.texture; T.tHist.value = prev.texture; T.tDepth.value = this.sceneRT.depthTexture;
-        T.uReset.value = this._taaReset ? 1 : 0; T.uNear.value = cam.near || 0.03; T.uFar.value = cam.far || 650;
+        T.uReset.value = this._taaReset ? 1 : 0; T.uExp.value = this.hdr ? r.toneMappingExposure : 0; T.uNear.value = cam.near || 0.03; T.uFar.value = cam.far || 650;
         r.autoClear = true; this.pass(this.taa, cur);
         // the blended frame goes back into the scene target (its depth stays for SSAO, SSR and fog)
         this.copy.uniforms.tIn.value = cur.texture; r.autoClear = false; this.pass(this.copy, this.sceneRT);
@@ -458,10 +468,10 @@
         const fdt = this.frameDt > 0 ? this.frameDt : 1 / 60;
         U.uMbScale.value = this.motionScale != null ? this.motionScale : 0.5 * Math.min(2, Math.max(0.25, (1 / 60) / fdt));
       }
-      if (this.autoExp) { r.autoClear = true; this.measure(); }
+      if (this.autoExp && !this.hdr) { r.autoClear = true; this.measure(); }
       r.autoClear = false;
       if (this.bloomOn) {
-        this.bright.uniforms.tIn.value = this.sceneRT.texture; this.bright.uniforms.uThr.value = this.threshold;
+        this.bright.uniforms.tIn.value = this.sceneRT.texture; this.bright.uniforms.uThr.value = this.hdr ? 1.05 : this.threshold; this.bright.uniforms.uKnee.value = this.hdr ? 1.6 : 0.02; this.bright.uniforms.uExp.value = this.hdr ? r.toneMappingExposure : 1;
         r.autoClear = true; this.pass(this.bright, this.brightRT);
         let src = this.brightRT;
         for (let i = 0; i < LEVELS; i++) {
@@ -473,9 +483,13 @@
         const C = this.combine.uniforms; C.uStr.value = this.strength;
         for (let i = 0; i < LEVELS; i++) { C['t' + i].value = this.v[i].texture; C.uF.value[i] = FACTORS[i] + (1.2 - 2 * FACTORS[i]) * this.radius; }
         this.pass(this.combine, this.h[0]);
-        r.autoClear = false; this.add.uniforms.tIn.value = this.h[0].texture; this.pass(this.add, this.sceneRT);
+        if (!this.hdr) { r.autoClear = false; this.add.uniforms.tIn.value = this.h[0].texture; this.pass(this.add, this.sceneRT); }
       }
-      this.grade.uniforms.tDiffuse.value = this.sceneRT.texture;
+      if (this.hdr) { // light becomes a picture here, once
+        const U = this.tone.uniforms; U.tIn.value = this.sceneRT.texture; U.tBloom.value = this.h[0].texture; U.uBloom.value = this.bloomOn ? 1 : 0; U.uExp.value = r.toneMappingExposure; r.autoClear = true; this.pass(this.tone, this.ldrRT);
+        if (this.autoExp) this.measure();
+      }
+      this.grade.uniforms.tDiffuse.value = (this.hdr ? this.ldrRT : this.sceneRT).texture;
       if (this.grade.uniforms.uTaaOn) this.grade.uniforms.uTaaOn.value = taa ? 1 : 0;
       if (this.grade.uniforms.tDepth) this.grade.uniforms.tDepth.value = this.sceneRT.depthTexture;
       if (this.grade.uniforms.uNear) this.grade.uniforms.uNear.value = this.camera.near || 0.08;
