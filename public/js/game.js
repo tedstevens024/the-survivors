@@ -30,7 +30,7 @@
   let renderer, scene, camera, composer, gradePass, vm, body, clock, T;
   const keys = {}, mouse = { l: false, r: false, dx: 0, dy: 0, lPressed: false };
   let shakeAmt = 0, hitmarkT = 0, hitmarkKill = false, fireCd = 0, burstLeft = 0, reloadT = 0, reloadPhase = null, cycleT = 0, swapT = 0, meleeT = 0, meleeCd = 0, holdT = 0, holdTarget = null, navT = 0, hudT = 0;
-  const rockets = [];
+  const rockets = []; let pickNo = 0;
   G.rockets = rockets;
 
   // ---------------------------------------------------------------- boot
@@ -1298,7 +1298,7 @@
     }
     if (!target && Z.Physics && Z.Physics.nearestPickup) { // round 11a: a can, a bottle, a box of nails lying about
       const pb = Z.Physics.nearestPickup(P), it = pb && Z.Prog.ITEMS[pb.item];
-      if (it) target = { pickup: pb, text: `Hold F to take ${it.name}`, hold: 0.25, key: 'pk:' + pb.pos.x.toFixed(2) + ',' + pb.pos.z.toFixed(2) };
+      if (it) target = { pickup: pb, text: `Hold F to take ${it.name}`, hold: 0.25, key: 'pk:' + (pb.pickNo || (pb.pickNo = ++pickNo)) }; // by the thing itself: a can that rolls while you reach for it is still the same can
     }
     if (!target && Z.Vehicles) {
       const vi = Z.Vehicles.nearestInteract(P);
