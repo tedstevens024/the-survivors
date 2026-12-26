@@ -297,6 +297,7 @@ layout(location = 7) in vec4 iCol1;
 layout(location = 8) in vec4 iCol2;
 layout(location = 9) in vec4 iCol3;
 layout(location = 10) in vec3 iColor;
+layout(location = 12) in vec3 aBody; // round 13 (dress.js): blood, dirt and a third number for each point of a body
 layout(location = 11) in float swayH; // canopy sway height for leaves baked into a chunk mesh; -10000 when absent
 
 uniform mat4 uModel;
@@ -324,6 +325,7 @@ uniform int uFarMask;
 uniform highp sampler2D uField; // round 13 (turf.js): the ground round you: height, grass, fallen leaves, bare earth
 uniform vec4 uPush[8];
 uniform vec3 uTurfCol;
+uniform int uBody;        // what a body part is made of: 1 living skin, 2 dead skin, 3 cloth, 4 hair, 5 eyes and teeth, 6 kit
 
 out vec3 vTree;           // how much of this copy shows (see the fragment shader), and its heading (cos, sin)
 out vec3 vWorldPos;
@@ -433,6 +435,7 @@ void main() {
     if (uTreeMode > 0) { vTree.x = iColor.z; float warm = fract(iColor.y * 0.5) * 2.0; vColor *= iColor.x; if (uTreeMode != 2) vColor *= mix(vec3(0.95, 1.0, 0.92), vec3(1.42, 1.06, 0.62), warm); }
     else vColor *= iColor;
   }
+  if (uBody > 0) vTree = aBody;
   vLightPos = uLightSpace * wp;
   vLightPosFar = uLightSpaceFar * wp;
   vFlashPos = uFlashLightSpace * wp;
@@ -513,6 +516,7 @@ uniform highp sampler2D uField;
 uniform mediump sampler2DArray uLayC, uLayN;
 uniform vec3 uLayG[4];
 uniform vec3 uRockG;
+uniform int uBody;
 uniform int uWear; // round 13: outside walls weather by where they stand: mud splashed up from the ground, rain runs, dull and bright patches
 uniform float uSkyFogCap; // round 10c: brightest the haze may get (see world.js)
 uniform vec2 uSkyCB;     // cloud cover, blood moon
@@ -741,6 +745,20 @@ void main() {
       baseCol = mix(baseCol, vec3(0.105, 0.085, 0.060) * (0.7 + 0.6 * w2), sp * 0.62); baseCol = mix(baseCol, vec3(0.055, 0.075, 0.030), sp * smoothstep(0.55, 0.8, vNoise2(vec2(hz * 0.6, up * 2.0) + 31.0)) * 0.5);
     }
   }
+  float bodyWet = 0.0, bodyMetal = 0.0, bodyGloss = 0.0;
+  if (uBody > 0) {
+    vec2 q = vUv; float n1 = vNoise2(q * 41.0), n2 = vNoise2(q * 173.0 + 5.0), n3 = vNoise2(q * 9.0 - 3.0);
+    if (uBody == 2) { // the dead: blotched where the blood settled, dark veins under thin skin
+      baseCol *= mix(vec3(1.0), vec3(0.60, 0.52, 0.66), smoothstep(0.42, 0.80, n3 * 0.65 + n1 * 0.35)); float w = n3 * 1.6, ve = 1.0 - abs(2.0 * vNoise2(q * 13.0 + w) - 1.0); baseCol *= mix(vec3(1.0), vec3(0.50, 0.46, 0.62), smoothstep(0.90, 0.985, ve) * smoothstep(0.3, 0.6, vNoise2(q * 5.0 + 20.0)) * 0.8);
+      baseCol *= mix(1.0, 0.70, smoothstep(0.66, 0.78, vNoise2(q * 74.0 + 11.0)));
+    } else if (uBody == 1) baseCol *= mix(vec3(1.02, 0.97, 0.95), vec3(0.98, 1.02, 1.02), n3 * 0.6 + n1 * 0.4);
+    if (uBody <= 2) { float raw = smoothstep(0.32, 0.62, vTree.z + (n1 - 0.5) * 0.45); vec3 fl = mix(vec3(0.085, 0.008, 0.007), vec3(0.30, 0.055, 0.040), n1 * 0.55 + n2 * 0.45); fl = mix(fl, vec3(0.42, 0.33, 0.20), smoothstep(0.72, 0.86, vNoise2(q * 60.0 + 40.0)) * 0.5); baseCol = mix(baseCol, fl, raw); bodyWet = raw * 0.9; }
+    if (uBody != 5) {
+      float g = smoothstep(0.18, 1.0, vTree.y + (n1 - 0.5) * 0.45 + (n3 - 0.5) * 0.55); baseCol = mix(baseCol, vec3(0.074, 0.058, 0.041) * (0.65 + 0.7 * n2), g * (uBody <= 2 ? 0.55 : 0.72)); bodyWet *= 1.0 - g * 0.5;
+      float b = smoothstep(0.50, 0.60, vTree.x + (n3 - 0.5) * 0.55 + (n1 - 0.5) * 0.42 + (n2 - 0.5) * 0.10), old = vNoise2(q * 17.0 + 60.0); vec3 bc = mix(vec3(0.105, 0.007, 0.006), vec3(0.030, 0.008, 0.006), old * 0.8 + n2 * 0.2); baseCol = mix(baseCol, bc, b * 0.93); bodyWet = max(bodyWet, b * (uBody <= 2 ? 0.85 : 0.45) * (1.0 - old * 0.7));
+    }
+    if (uBody == 6) { if (vTree.z > 1.5) { float worn = smoothstep(0.35, 0.7, n1 * 0.6 + n3 * 0.4); bodyMetal = 0.75 * worn; baseCol *= mix(0.55, 1.35, worn); bodyGloss = 0.42; } else if (vTree.z > 0.5) bodyGloss = 0.9; }
+  }
   if (uUnlit == 1) {
     color = baseCol;
   } else {
@@ -806,9 +824,10 @@ void main() {
     float metal = uMetalness;
     if (uUseRoughMap == 1) rough *= texture(uRoughMap, uv).g;
     if (uUseMetalMap == 1) metal *= texture(uMetalMap, uv).b;
+    if (uBody > 0) { rough = mix(rough, 0.24, bodyWet); rough = mix(rough, 0.10, bodyGloss); metal = bodyMetal; }
     // World-space multi-scale micro-detail breakup on close matte terrain/surfaces (crisp detail right at boots!)
     float camDist = camDist0;
-    if (metal < 0.12 && rough > 0.65 && camDist < 28.0) {
+    if (uBody == 0 && metal < 0.12 && rough > 0.65 && camDist < 28.0) {
       float fade = 1.0 - smoothstep(10.0, 28.0, camDist);
       float mn1 = vNoise2(vWorldPos.xz * 8.5 + vWorldPos.y * 3.1);
       float mn2 = vNoise2(vWorldPos.xz * 31.0 - vWorldPos.y * 11.0);
@@ -886,6 +905,9 @@ void main() {
       float sh = (i == 0) ? calcShadow(vLightPos, vLightPosFar, Ngeom, L) : 0.0;
       float sunVis = (1.0 - sh * mix(0.86, 1.0, slIn)) * (i == 0 ? cloudSh : 1.0);
       Lo += sunVis * evalLight(N, V, L, uDirCol[i], baseCol, rough, metal, F0) * msComp;
+      if (uBody == 1 || uBody == 2) { // light that goes into skin comes out again redder and further round
+        float nl = dot(N, L), wr = max(0.0, (dot(Ngeom, L) + 0.45) / 1.45); Lo += uDirCol[i] * sunVis * baseCol * (uBody == 1 ? vec3(0.50, 0.15, 0.08) : vec3(0.24, 0.14, 0.10)) * max(0.0, wr * wr - max(nl, 0.0) * 0.75) * 0.6;
+      } else if (uBody == 4) { vec3 T = normalize(cross(N, cross(vec3(0.0, 1.0, 0.0), N)) + N * 0.12), Hh = normalize(L + V); float th = dot(T, Hh), sn = sqrt(max(0.0, 1.0 - th * th)); Lo += uDirCol[i] * sunVis * (vec3(0.05) * pow(sn, 60.0) + baseCol * 0.55 * pow(sn, 14.0)) * smoothstep(-0.2, 0.5, dot(N, L)); }
       // Backlit foliage subsurface translucency & soft organic wrap (rich warm emerald-gold glow, never clips white!)
       if (i == 0 && (foliage || (rough > 0.84 && metal < 0.05))) {
         // Overhaul 9: leaves glow when the sun is behind them, most when it is low
@@ -1029,6 +1051,7 @@ void main() {
     rimCol *= mix(1.0, slRefl, slIn);
 #endif
 
+    if (uBody == 3) rimCol += skyIrr * baseCol * pow(1.0 - NdotV, 3.0) * 0.55; // the fuzz of cloth against the light
     vec3 em = uEmissive * uEmissiveInt;
     if (uUseEmissiveMap == 1) em *= texture(uEmissiveMap, vUv).rgb;
 
@@ -1632,6 +1655,7 @@ ${ACES}void main() {
         setA(5, 'skinWeight', 4, 0);
         // swayH: the height a leaf had in its own tree, kept when trees are baked into one chunk mesh. Without it the
         // shader reads the constant -10000 and uses the vertex's own height, as before.
+        if (rec.bufs.aBody) setA(12, 'aBody', 3, 0); else { gl.disableVertexAttribArray(12); gl.vertexAttrib3f(12, 0, 0, 0); }
         if (rec.bufs.swayH) setA(11, 'swayH', 1, 0); else { gl.disableVertexAttribArray(11); gl.vertexAttrib1f(11, -10000); }
         if (rec.idxBuf) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rec.idxBuf);
         gl.bindVertexArray(null);
@@ -2251,7 +2275,7 @@ ${ACES}void main() {
         gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
         gl.uniform1i(pr.u.uTreeMode, mat._treeMode || 0);
         const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
-        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); gl.uniform1i(pr.u.uWear, mat._wear ? 1 : 0);
+        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); gl.uniform1i(pr.u.uWear, mat._wear ? 1 : 0); gl.uniform1i(pr.u.uBody, mat._body || 0);
         if (useSplat) {
           gl.activeTexture(gl.TEXTURE6);
           gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockMap));

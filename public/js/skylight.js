@@ -105,7 +105,7 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
 
 
     _want(cam) { const s = SNAP * CELL, h = NX * CELL / 2; return [Math.round(cam.x / s) * s - h, Math.round((cam.y - 0.4 * NY * CELL) / 1.5) * 1.5, Math.round(cam.z / s) * s - h]; }
-    _collect(scene) { // everything solid near the grid, whatever direction it is in
+    _collect(scene) { this.scene = scene; // everything solid near the grid, whatever direction it is in
       const L = this.list; L.length = 0; const cx = this.org[0] + NX * CELL / 2, cz = this.org[2] + NX * CELL / 2;
       const walk = (o) => {
         if (!o.visible) return; const ud = o.userData, e = o.matrixWorld.elements;
@@ -144,6 +144,8 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
     _quad(p, to, org) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, TW, TH); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.useProgram(p.p); if (p.u.uOrg) gl.uniform3f(p.u.uOrg, org[0], org[1], org[2]); gl.bindVertexArray(this.vao); }
     _tex(unit, t, loc) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc, unit); }
     _look(d) { // the depth map along direction d
+      // streets left behind are thrown away while a round is still going: drawing them again would bring their buffers back
+      { const L = this.list; let n = 0; for (let i = 0; i < L.length; i++) { let q = L[i]; while (q.parent) q = q.parent; if (q === this.scene) L[n++] = L[i]; } L.length = n; }
       const gl = this.gl, c = this.cam, cx = this.org[0] + NX * CELL / 2, cy = this.org[1] + NY * CELL / 2, cz = this.org[2] + NX * CELL / 2;
       c.position.set(cx + d[0] * DEPTH, cy + d[1] * DEPTH, cz + d[2] * DEPTH); this.look.set(cx, cy, cz); c.up.set(0, d[1] > 0.99 ? 0 : 1, d[1] > 0.99 ? 1 : 0); c.lookAt(this.look); c.updateMatrixWorld(true); this.ls.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); this.r._drawDepth(this.dFbo, this.size, this.ls, this.list, true);

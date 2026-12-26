@@ -65,7 +65,7 @@
     await new Promise(r => setTimeout(r, 0));
     Z.World.buildStatic(scene, T, Z.quality);
     scene.environment = Z.makeEnv(renderer);
-    Z.Zombies.init(scene, T); Z.FX.init(scene, camera); Z.Base.init();
+    Z.Zombies.init(scene, T); Z.Zombies.startSculpting(); Z.FX.init(scene, camera); Z.Base.init();
     vm = G.vm = new Z.Guns.Viewmodel(scene, camera);
     // post: our own chain (js/post.js): bloom and a grade (contrast, vignette, grain, damage and low-health colour)
     composer = new Z.Post(renderer, scene, camera, { bloom: Z.quality.bloom, strength: 0.24, radius: 0.5, threshold: 0.97 }); // round 8: only the sun and real highlights glow
@@ -1570,7 +1570,7 @@
         const la = Math.random() * 6.28, ld = 38 + Math.random() * 55;
         Z.FX.lightningBolt(_v.set(P.pos.x + Math.cos(la) * ld, W.heightAt(P.pos.x + Math.cos(la) * ld, P.pos.z + Math.sin(la) * ld), P.pos.z + Math.sin(la) * ld));
       }
-      Z.Zombies.update(dt, P, t, G);
+      Z.Zombies.details(camera); Z.Zombies.update(dt, P, t, G);
       Z.Physics.update(dt, P);
       Z.Destruct && Z.Destruct.update(dt);
       updateRockets(dt);

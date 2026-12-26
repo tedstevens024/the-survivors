@@ -501,33 +501,6 @@
     T.leafN = tex(normalFrom({ w: 512, h: 512, height: lH }, 4.6), false, 1, 1); T.leafN.wrapS = T.leafN.wrapT = THREE.ClampToEdgeWrapping;
   });
 
-  // ---------- zombie skin: mottled, veined, bruised, wounded ----------
-  function skin(base, seed) {
-    const b = hex3(base), vein = hex3(0x3d2a3f), bruise = hex3(0x4a2c3f), wound = hex3(0x3a0707), woundL = hex3(0x8c2a1c);
-    const off = seed * 13.1;
-    return paint(512, 512, (u, v, x, y, o) => {
-      const m = fbm(u * 8 + off, v * 8, 4, N1, 8);
-      mix3(o, [b[0] * 0.75, b[1] * 0.75, b[2] * 0.72], [b[0] * 1.15, b[1] * 1.12, b[2] * 1.05], m);
-      const spots = smooth(0.62, 0.75, fbm(u * 24 + off, v * 24, 3, N3, 24));
-      mix3(o, o, [b[0] * 0.55, b[1] * 0.5, b[2] * 0.45], spots * 0.6);
-      const vr = ridge(u * 5 + off, v * 5, 5, N2, 5);
-      const vn = smooth(0.9, 0.97, vr) * smooth(0.35, 0.6, fbm(u * 3, v * 3 + off, 3, N1, 3));
-      mix3(o, o, vein, vn * 0.75);
-      const br = smooth(0.6, 0.75, fbm(u * 4 + 9 + off, v * 4, 4, N3, 4));
-      mix3(o, o, bruise, br * 0.5);
-      // wounds: cellular gashes
-      const [d1, , id] = cell(u, v, 5, 7 + seed);
-      const gash = id > 0.72 ? smooth(0.22, 0.08, d1 * (1 + N1(u * 40, v * 40, 40) * 0.6)) : 0;
-      const rim = id > 0.72 ? smooth(0.3, 0.2, d1) - gash : 0;
-      const wc = [0, 0, 0]; mix3(wc, wound, woundL, N2(u * 80, v * 80, 80));
-      mix3(o, o, [0.32, 0.12, 0.1], rim * 0.6);
-      mix3(o, o, wc, gash);
-      // dried and glistening arterial blood drips
-      const drip = smooth(0.80, 0.91, N2(u * 60, v * 3 + off, 60)) * smooth(0.48, 0.64, fbm(u * 4, v * 2 + off, 3, N3, 4));
-      mix3(o, o, [0.24, 0.025, 0.018], drip * 0.90);
-      o[4] = m * 0.45 + vn * 0.85 - gash * 1.9 + rim * 0.7 + spots * 0.25 + N3(u * 128, v * 128, 128) * 0.3;
-    }, true);
-  }
   // living skin for the survivor: HD 384px dermal pores, micro-creases & warm subsurface variation
   function skinLive(seed) {
     const off = seed * 7.3;
@@ -542,12 +515,31 @@
     }, true);
   }
   job('skinL', () => { const l = skinLive(4); T.skinL = tex(l.canvas); T.skinLN = tex(normalFrom(l, 3.4), false); });
-  job('skin', () => {
-    const a = skin(0x8a9472, 1), b = skin(0x9a9790, 2), c = skin(0x7d6f78, 3);
-    T.skinA = tex(a.canvas); T.skinAN = tex(normalFrom(a, 7.2), false);
-    T.skinB = tex(b.canvas); T.skinBN = tex(normalFrom(b, 7.2), false);
-    T.skinC = tex(c.canvas); T.skinCN = tex(normalFrom(c, 7.2), false);
+  // ---------- round 13: skin and cloth at true size for the sculpted bodies (dress.js). Colour comes from the dye, so these stay pale
+  const worn = (key, tile, srgbMap, p, strength) => { T[key] = tex(p.canvas, srgbMap, 1 / tile, 1 / tile); T[key + 'N'] = tex(normalFrom(p, strength), false, 1 / tile, 1 / tile); };
+  const crinkle = (u, v, s) => { const a = 1 - Math.abs(fbm(u * 5 + s, v * 5, 3, N1, 5) * 2 - 1), b = 1 - Math.abs(fbm(u * 11, v * 11 + s, 3, N2, 11) * 2 - 1); return a * a * 0.65 + b * b * 0.35; };
+  job('wskin', () => worn('w_skin', 0.17, true, paint(512, 512, (u, v, x, y, o) => {
+    const pore = cell(u, v, 58, 3), p = smooth(0.42, 0.12, pore[0]) * (0.4 + pore[2] * 0.6), line = Math.max(ridge(u * 26 + v * 9, v * 24, 3, N2, 0) - 0.72, 0), l2 = 1 - Math.abs(fbm(u * 30, v * 30, 2, N1, 30) * 2 - 1), m = fbm(u * 6, v * 6, 4, N3, 6), mole = cell(u, v, 7, 19), ml = mole[2] > 0.8 ? smooth(0.10, 0.05, mole[0]) : 0;
+    const c = 0.93 + (m - 0.5) * 0.12 - p * 0.07 - l2 * l2 * 0.03; o[0] = c - ml * 0.25; o[1] = c - p * 0.02 - ml * 0.38; o[2] = c - p * 0.02 - ml * 0.42; o[4] = 0.55 + m * 0.25 - p * 0.30 - l2 * l2 * l2 * 0.22 + ml * 0.2 + line * 0;
+  }, true), 2.0));
+  job('wclothA', () => { const S = 512;
+    worn('w_jersey', 0.30, true, paint(S, S, (u, v, x, y, o) => { const rib = 0.5 + 0.5 * Math.cos(u * 128 * Math.PI * 2), f = N3(u * 256, v * 256, 256), k = crinkle(u, v, 3), m = fbm(u * 7, v * 7, 4, N1, 7), c = 0.90 + (rib - 0.5) * 0.06 + (f - 0.5) * 0.08 + (m - 0.5) * 0.10; o[0] = o[1] = o[2] = c; o[4] = 0.3 + rib * 0.05 + f * 0.05 + k * 0.42; }, true), 2.4);
+    worn('w_twill', 0.30, true, paint(S, S, (u, v, x, y, o) => { const w = (x + y) & 1, f = N3(u * 256, v * 256, 256), k = crinkle(u, v, 9), m = fbm(u * 6, v * 6, 4, N2, 6), sl = N1(u * 256, v * 10, 256), c = 0.91 + w * 0.03 + (f - 0.5) * 0.05 + (m - 0.5) * 0.08 + (sl - 0.5) * 0.05; o[0] = o[1] = o[2] = c; o[4] = 0.3 + w * 0.03 + f * 0.03 + k * 0.5; }, true), 2.6);
+    worn('w_canvas', 0.26, true, paint(S, S, (u, v, x, y, o) => { const a = 0.5 + 0.5 * Math.cos(u * 170 * Math.PI * 2), b = 0.5 + 0.5 * Math.cos(v * 170 * Math.PI * 2), over = ((Math.floor(u * 170) + Math.floor(v * 170)) & 1) ? a : b, sl = N1(u * 170, v * 14, 170) * 0.5 + N2(u * 14, v * 170, 14) * 0.5, k = crinkle(u, v, 5), m = fbm(u * 8, v * 8, 4, N1, 8), c = 0.84 + over * 0.09 + (sl - 0.5) * 0.12 + (m - 0.5) * 0.14 - k * 0.02; o[0] = o[1] = o[2] = c; o[4] = 0.25 + over * 0.10 + sl * 0.06 + k * 0.36; }, true), 2.6);
   });
+  job('wclothB', () => { const S = 512;
+    worn('w_denim', 0.26, true, paint(S, S, (u, v, x, y, o) => { const tw = 0.5 + 0.5 * Math.cos((u * 128 + v * 256) * Math.PI * 2), sl = N1(u * 256, v * 8, 256), f = N3(u * 256, v * 256, 256), m = fbm(u * 5, v * 5, 4, N2, 5), k = crinkle(u, v, 12), hi = smooth(0.62, 0.9, k), c = 0.74 + tw * 0.13 + (sl - 0.5) * 0.24 + (f - 0.5) * 0.10 + (m - 0.5) * 0.22 + hi * 0.10; o[0] = c + hi * 0.02; o[1] = c; o[2] = c - hi * 0.01; o[4] = 0.25 + tw * 0.08 + sl * 0.05 + k * 0.40; }, true), 2.6);
+    worn('w_fleece', 0.30, true, paint(S, S, (u, v, x, y, o) => { const f = fbm(u * 64, v * 64, 3, N3, 64), g = N1(u * 256, v * 256, 256), k = crinkle(u, v, 21), m = fbm(u * 5, v * 5, 3, N2, 5), c = 0.86 + (f - 0.5) * 0.18 + (g - 0.5) * 0.10 + (m - 0.5) * 0.08; o[0] = o[1] = o[2] = c; o[4] = 0.3 + f * 0.16 + g * 0.06 + k * 0.30; }, true), 2.6);
+    worn('w_leather', 0.28, true, paint(S, S, (u, v, x, y, o) => { const q = cell(u, v, 46, 5), e = smooth(0.0, 0.22, q[1] - q[0]), m = fbm(u * 6, v * 6, 4, N1, 6), k = crinkle(u, v, 31), wearing = smooth(0.66, 0.92, k) * smooth(0.4, 0.7, m), c = 0.78 + e * 0.12 + (m - 0.5) * 0.18; o[0] = c + wearing * 0.16; o[1] = c + wearing * 0.12; o[2] = c + wearing * 0.07; o[4] = 0.25 + e * 0.12 + k * 0.42; }, true), 2.8);
+  });
+  job('wclothC', () => { const S = 512;
+    const plaid = (key, A, B, C) => worn(key, 0.21, true, paint(S, S, (u, v, x, y, o) => {
+      const band = (t) => { t = (t * 2) % 1; return t < 0.42 ? 1 : 0; }, thin = (t) => { t = (t * 2) % 1; return (t > 0.67 && t < 0.70) || (t > 0.75 && t < 0.78) ? 1 : 0; }, tw = ((x + y) >> 1) & 1, h = band(u), w = band(v), hx3 = thin(u), wx = thin(v), warp = h ? B : A, weft = w ? B : A, f = N3(u * 256, v * 256, 256), fz = fbm(u * 60, v * 60, 2, N1, 60), k = crinkle(u, v, 17);
+      for (let i = 0; i < 3; i++) { const a = hx3 ? C[i] : warp[i], b = wx ? C[i] : weft[i]; o[i] = (tw ? a * 0.62 + b * 0.38 : a * 0.38 + b * 0.62) * (0.86 + f * 0.14 + fz * 0.14); } o[4] = 0.28 + tw * 0.03 + f * 0.05 + fz * 0.08 + k * 0.42;
+    }, true), 2.5);
+    plaid('w_plaidR', hex3(0x8a2a22), hex3(0x1d1716), hex3(0xb8a27a)); plaid('w_plaidB', hex3(0x35566e), hex3(0x1a2028), hex3(0xa8b0ae)); plaid('w_plaidG', hex3(0x4d6148), hex3(0x20241c), hex3(0xb39a5a));
+  });
+  job('whair', () => worn('w_hair', 0.10, true, paint(512, 512, (u, v, x, y, o) => { const wv = Math.sin(v * Math.PI * 2) * 0.006, a = N1((u + wv) * 256, v * 5, 256), b = N2((u - wv) * 128, v * 3, 128), c2 = N3(u * 36, v * 2, 36), c = 0.52 + a * 0.26 + b * 0.20 + c2 * 0.16; o[0] = c; o[1] = c * 0.985; o[2] = c * 0.96; o[4] = a * 0.35 + b * 0.35 + c2 * 0.4; }, true), 3.2));
 
   // ---------- clothing: crisp 256px woven fabric, plaid, stitching, mud & tears (alpha) ----------
   function cloth(kind, cA, cB, tearAmt, seed, clean) {
@@ -588,14 +580,7 @@
     }, true);
   }
   job('cloth', () => {
-    const defs = {
-      plaidR: ['plaid', 0x2a0e0c, 0x8c2a1e, 0.26, 1], plaidB: ['plaid', 0x102030, 0x2e5a6a, 0.24, 2], shirtW: ['plain', 0x9a978a, 0xc8c3b0, 0.3, 3],
-      tee: ['plain', 0x2b2d30, 0x3d4044, 0.28, 4], teeR: ['plain', 0x5a1f1a, 0x7a2e24, 0.3, 8], denim: ['denim', 0x1d2a44, 0x34507a, 0, 5], khaki: ['plain', 0x5d5236, 0x7a6c48, 0, 6],
-      overall: ['denim', 0x23324a, 0x3a5578, 0, 7], rag: ['plain', 0x3a3428, 0x4e4535, 0, 9],
-    };
-    for (const k in defs) { const [kind, a, b, tear, s] = defs[k]; const p = cloth(kind, a, b, tear, s); T[k] = tex(p.canvas); T[k + 'N'] = tex(normalFrom(p, 3.2), false); }
-    // clean, untorn versions for the survivor's own clothes
-    for (const k of ['plaidR', 'plaidB', 'shirtW', 'tee', 'denim', 'khaki', 'overall']) { const [kind, a, b, tear, s] = defs[k]; const p = cloth(kind, a, b, tear, s, true); T['c_' + k] = tex(p.canvas); T['c_' + k + 'N'] = tex(normalFrom(p, 3.0), false); }
+    const p = cloth('plain', 0x3a3428, 0x4e4535, 0, 9); T.rag = tex(p.canvas); T.ragN = tex(normalFrom(p, 3.2), false);
   });
 
   // ---------- decals and sprites ----------
@@ -859,7 +844,7 @@
   Z.runTexJob = (name) => { const j = jobs.find(q => q[0] === name); if (j) j[1](); };
 
   // Rough cost of each job, so the heavy ones start first and the workers finish together.
-  const COST = { gTurf: 9, gLitter: 8, gDirt: 8, gMoss: 8, metro: 9, foliage: 9, skin: 10, cars: 10, plaster: 12, floor: 7, clap: 7, wood: 7, cloth: 7, asphalt: 6, brick: 8, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 9, barn: 7, bark: 2, tile: 6 };
+  const COST = { gTurf: 9, gLitter: 8, gDirt: 8, gMoss: 8, metro: 9, foliage: 9, wskin: 11, wclothA: 10, wclothB: 10, wclothC: 10, whair: 7, cars: 10, plaster: 12, floor: 7, clap: 7, wood: 7, cloth: 2, asphalt: 6, brick: 8, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 9, barn: 7, bark: 2, tile: 6 };
   const canUseWorkers = () => {
     try {
       if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return false;

@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   const Z = window.Z;
-  const { clamp, damp, angDiff, lc } = Z;
+  const { clamp, damp, lerp, angDiff, lc } = Z;
 
   const ALLY_NAMES = ['Cpl. Vance', 'Sgt. Reyes', 'Spc. Mercer', 'Pfc. Kowalski', 'Doc Chen', 'Lt. Ortiz'];
   const MILITIA_NAMES = ['Cmdr. Thorne', 'Sgt. Kael', 'Operative Ward', 'Spec. Hale'];
@@ -105,6 +105,32 @@
     b[B.lSh].rotation.set(0.3 + kick * 1.1, 0, 0); b[B.rSh].rotation.set(0.3 + kick * 1.1, 0, 0);
     b[B.lF].rotation.set(0.5, 0, 0); b[B.rF].rotation.set(0.5, 0, 0);
   }
+  // round 13: both hands really hold the rifle. Shoulder, elbow and wrist are worked out from where the grips are,
+  // all in the chest's own space, so it holds in any stance.
+  const _hS = new Z.M.Vector3(), _hW = new Z.M.Vector3(), _hE = new Z.M.Vector3(), _hD = new Z.M.Vector3(), _hP = new Z.M.Vector3(), _hF = new Z.M.Vector3(), _hB = new Z.M.Vector3(), _hX = new Z.M.Vector3();
+  const _hQ = new Z.M.Quaternion(), _hR = new Z.M.Quaternion(), _hT = new Z.M.Quaternion(), _hM = new Z.M.Matrix4(), _hN = new Z.M.Matrix4(), DOWN = new Z.M.Vector3(0, -1, 0);
+  const HOLD = [ // right on the grip, left under the barrel: [point on the rifle, fingers, back of the hand, elbow]
+    { k: -1, at: [0, -0.050, -0.062], f: [0.10, -0.42, 0.90], b: [-0.98, 0.0, 0.12], e: [-0.75, -0.65, -0.25] },
+    { k: 1, at: [0, -0.012, 0.185], f: [-0.55, 0.22, 0.80], b: [0.62, -0.76, 0.18], e: [0.55, -0.85, 0.05] },
+  ];
+  const basis = (m, f, b) => { _hX.crossVectors(b, f).normalize(); _hP.crossVectors(f, _hX).normalize(); m.set(_hX.x, f.x, _hP.x, 0, _hX.y, f.y, _hP.y, 0, _hX.z, f.z, _hP.z, 0, 0, 0, 0, 1); return m; };
+  function holdRifle(npc, b, B, d) {
+    const pv = npc.riflePivot, U = d.H / 1.75;
+    for (const h of HOLD) {
+      const ua = b[h.k > 0 ? B.lUA : B.rUA], fa = b[h.k > 0 ? B.lFA : B.rFA], hb = b[h.k > 0 ? B.lH : B.rH];
+      // how the hand must lie, in chest space
+      _hF.set(h.f[0], h.f[1], h.f[2]).applyQuaternion(pv.quaternion).normalize(); _hB.set(h.b[0], h.b[1], h.b[2]).applyQuaternion(pv.quaternion); _hB.addScaledVector(_hF, -_hB.dot(_hF)).normalize();
+      basis(_hM, _hF, _hB); _hD.set(h.k * 0.7833, 0, 0.6216); basis(_hN, DOWN, _hD); _hM.multiply(_hN.transpose()); _hR.setFromRotationMatrix(_hM); // from how it is sculpted (human.js) to how it must be
+      _hW.set(h.at[0], h.at[1], h.at[2]).applyQuaternion(pv.quaternion).add(pv.position).addScaledVector(_hF, -0.078 * U).addScaledVector(_hB, 0.026 * U);
+      _hS.copy(ua.position); _hD.subVectors(_hW, _hS); const L1 = d.uaL, L2 = d.faL, far = (L1 + L2) * 0.995; let q = _hD.length() || 1e-4; if (q > far) { _hD.multiplyScalar(far / q); _hW.copy(_hS).add(_hD); q = far; } _hD.multiplyScalar(1 / q);
+      _hE.set(h.e[0], h.e[1], h.e[2]); _hE.addScaledVector(_hD, -_hE.dot(_hD)).normalize(); const a = clamp((L1 * L1 - L2 * L2 + q * q) / (2 * q), -L1, L1);
+      _hE.multiplyScalar(Math.sqrt(Math.max(0, L1 * L1 - a * a))).addScaledVector(_hD, a).add(_hS);
+      _hP.subVectors(_hE, _hS).normalize(); ua.quaternion.setFromUnitVectors(DOWN, _hP);
+      _hP.subVectors(_hW, _hE).normalize(); _hQ.setFromUnitVectors(DOWN, _hP);
+      _hT.copy(_hQ).invert().multiply(_hR); let tw = 2 * Math.atan2(_hT.y, _hT.w); if (tw > Math.PI) tw -= Math.PI * 2; if (tw < -Math.PI) tw += Math.PI * 2; _hX.set(0, 1, 0); _hT.setFromAxisAngle(_hX, tw * 0.6); _hQ.multiply(_hT); // the forearm turns with the hand
+      _hT.copy(ua.quaternion).invert(); fa.quaternion.multiplyQuaternions(_hT, _hQ); _hT.copy(_hQ).invert(); hb.quaternion.multiplyQuaternions(_hT, _hR);
+    }
+  }
   const FEET = { dt: 0, phase: 0, cadence: 1, vx: 0, vz: 0, duty: 0.6, lift: 0.07, hipW: 0.1, limpL: 0, limpR: 0, low: 0, yawOut: 0.1, idleSplit: 0.05, dip: 0, wobble: 0 };
   function animateNPC(npc, dt, moveSpd, aiming, crouching, swimming) {
     const b = npc.bones, d = npc.dims, B = Z.Zombies.B;
@@ -144,8 +170,10 @@
     b[B.lFA].rotation.set(-0.78 - aimLift * 0.2, 0, -0.42);
     b[B.lH].rotation.set(0.20, 0, 0);
     if (npc.riflePivot) {
-      npc.riflePivot.position.set(-0.09, d.chestL * (aiming ? 0.68 : 0.56), 0.25 - rec * 0.06);
-      npc.riflePivot.rotation.set(-aimLift * 0.22 - rec * 0.26, 0.05, 0);
+      const k = (npc.aimK = damp(npc.aimK === undefined ? (aiming ? 1 : 0) : npc.aimK, aiming ? 1 : 0, 10, dt)), pv = npc.riflePivot, br = Math.sin(npc.phase * 0.4) * 0.004;
+      pv.position.set(lerp(-0.045, -0.105, k), d.chestL * lerp(0.42, 0.90, k) + br, lerp(0.315, 0.375, k) - rec * 0.05);
+      pv.rotation.set(lerp(0.52, -0.10, k) - rec * 0.10 - c * 0.10 * k, lerp(0.62, 0.04, k), lerp(0.10, 0, k));
+      holdRifle(npc, b, B, d);
     }
     if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
     // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
@@ -157,6 +185,7 @@
     } else Z.Gait.off(npc, b, B);
   }
 
+  NPCs.animate = animateNPC; NPCs.holdRifle = holdRifle;
   function syncSubsets() {
     NPCs.raiders.length = 0; NPCs.allies.length = 0; NPCs.militia.length = 0;
     for (const u of NPCs.units) {
