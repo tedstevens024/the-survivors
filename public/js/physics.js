@@ -32,11 +32,18 @@
     box: { h: 0.32, r: 0.19, mass: 3, mat: 'wood', box: [0.38, 0.32, 0.3], items: [['nails', 0.2], ['scrap', 0.3]] },
     jar: { h: 0.16, r: 0.05, mass: 0.5, mat: 'metal', items: [['jerky', 0.25]] },
     mug: { h: 0.1, r: 0.045, mass: 0.3, mat: 'stone', items: [] },
+    // round 15 (world generator 16): chairs and stools; `flat` ones settle on a side and don't roll, `hp` ones break up
+    chair: { h: 0.93, r: 0.23, mass: 5, mat: 'wood', items: [], flat: true, hp: 45, far: 34, parts: () => [[[0.42, 0.04, 0.42], 0, 0.46, 0], [[0.42, 0.45, 0.04], 0, 0.7, -0.19], [[0.035, 0.45, 0.035], -0.18, 0.22, -0.18], [[0.035, 0.45, 0.035], 0.18, 0.22, -0.18], [[0.035, 0.45, 0.035], -0.18, 0.22, 0.18], [[0.035, 0.45, 0.035], 0.18, 0.22, 0.18], [[0.36, 0.025, 0.02], 0, 0.2, 0.18], [[0.02, 0.025, 0.36], 0.18, 0.26, 0]] },
+    stool: { h: 0.77, r: 0.2, mass: 6, mat: 'metal', items: [], hp: 90, far: 34 },
   };
   PH.SMALL = SMALL;
   const smallGeo = {};
   function makeSmall(kind, rr) {
     const W = Z.World, M = W.M, d = SMALL[kind];
+    if (kind === 'chair' || kind === 'stool') {
+      if (!smallGeo[kind]) { const at = (g, x, y, z) => { g.translate(x, y, z); return g; }, C = Z.Geo.cylinder; smallGeo[kind] = kind === 'chair' ? [[W.merge(d.parts().map(([s, x, y, z]) => at(W.boxGeo(...s, 1), x, y, z))), 'wood']] : [[at(C(0.18, 0.18, 0.07, 12), 0, 0.74, 0), 'fabric'], [W.merge([at(C(0.035, 0.035, 0.7, 6), 0, 0.36, 0), at(C(0.2, 0.22, 0.03, 12), 0, 0.02, 0)]), 'steel']]; for (const [q] of smallGeo[kind]) q.userData.shared = true; }
+      const g = new Z.S.Group(); for (const [geo, mt] of smallGeo[kind]) { const m = new Z.S.Mesh(geo, M[mt]); m.castShadow = false; m.receiveShadow = true; g.add(m); } g.userData.cullDist = d.far; return g;
+    }
     if (!smallGeo[kind]) {
       const geo = d.box ? Z.Geo.box(d.box[0], d.box[1], d.box[2]) : Z.Geo.cylinder(d.r, d.r, d.h, kind === 'can' ? 10 : 8);
       geo.translate(0, d.h / 2, 0); geo.userData.shared = true; smallGeo[kind] = geo;
@@ -66,6 +73,7 @@
         tilt: 0, tiltV: 0, tiltDir: 0, down: false, roll: 0, rollV: 0, h: sm ? sm.h : gas ? 0.42 : 1.22, r: sm ? sm.r : gas ? 0.2 : 0.4,
         mass: sm ? sm.mass : gas ? 8 : 40, hp: gas ? 25 : 1e9, chunk: c, sleep: sm ? 9 : 0, gone: false,
       };
+      if (sm && sm.hp) { b.hp = sm.hp; if (sm.flat) b.flat = true; } // (only on chairs and stools, so the rest stay as they were)
       if (sm) b.small = true; // (only on small things, so barrels and gas cans stay exactly as before)
       if (sm) {
         // what it holds, if anything, is decided once where it was placed
@@ -104,6 +112,11 @@
     b.sleep = 0;
   };
   PH.damage = (b, dmg, point) => {
+    if (b.small && SMALL[b.kind].hp && !b.gone) { // a chair or a stool breaks up
+      b.hp -= dmg; if (b.hp > 0) return; b.gone = true; const W = Z.World, p = b.pos.clone(); p.y += b.down ? b.r : b.h * 0.5; W.scene.remove(b.mesh); Z.disposeObj(b.mesh); W.removeCol(b.col); b.chunk.bodies = b.chunk.bodies.filter(o => o !== b);
+      if (Z.FX && Z.FX.impact) for (const n of [[0, 1, 0], [0.7, 0.5, 0.2], [-0.6, 0.6, -0.3]]) Z.FX.impact(p, _b.set(n[0], n[1], n[2]).normalize(), SMALL[b.kind].mat, null, true);
+      if (Z.Litter && Z.Litter.spill) Z.Litter.spill(p, SMALL[b.kind].mat, 5); Z.Audio && Z.Audio.impact && Z.Audio.impact(p, SMALL[b.kind].mat); return;
+    }
     if (b.kind !== 'gascan' || b.gone) return;
     b.hp -= dmg;
     if (b.hp <= 0) { b.gone = true; Z.World.scene.remove(b.mesh); Z.disposeObj(b.mesh); Z.World.removeCol(b.col); PH.explode(b.pos.clone().add(_v.set(0, 0.3, 0)), 5.5, 260, { fire: true, src: 'gas' }); }
@@ -139,7 +152,7 @@
         if (sub > 0.05) b.sleep = 0;
       } else b.wet = false;
       b.pos.addScaledVector(b.vel, dt);
-      if (b.pos.y <= gy) { b.pos.y = gy; if (b.vel.y < -2) { Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.4 : 0.9); } b.vel.y = Math.max(0, -b.vel.y * 0.25); b.vel.x *= Math.pow(b.down ? 0.4 : 0.05, dt); b.vel.z *= Math.pow(b.down ? 0.4 : 0.05, dt); }
+      if (b.pos.y <= gy) { b.pos.y = gy; if (b.vel.y < -2) { Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.4 : 0.9); } b.vel.y = Math.max(0, -b.vel.y * 0.25); b.vel.x *= Math.pow(b.flat ? 0.01 : b.down ? 0.4 : 0.05, dt); b.vel.z *= Math.pow(b.flat ? 0.01 : b.down ? 0.4 : 0.05, dt); }
       // tip over: an inverted pendulum that falls once past its balance angle
       if (!b.down) {
         const crit = Math.atan2(b.r, b.h * 0.5);
@@ -148,11 +161,12 @@
           b.tiltV += acc * dt; b.tiltV *= Math.pow(0.6, dt);
           b.tilt += b.tiltV * dt;
           if (b.tilt <= 0) { b.tilt = 0; b.tiltV = Math.abs(b.tiltV) > 0.4 ? -b.tiltV * 0.3 : 0; }
-          if (b.tilt >= Math.PI / 2) { b.tilt = Math.PI / 2; b.down = true; b.yaw = b.tiltDir + Math.PI / 2; b.rollV = b.tiltV * 0.3 * (Math.random() < 0.5 ? -1 : 1); b.tiltV = 0; Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.5 : 1.2); }
+          if (b.tilt >= Math.PI / 2) { b.tilt = Math.PI / 2; b.down = true; b.roll = b.flat ? b.yaw - b.tiltDir - Math.PI / 2 : b.roll; b.yaw = b.tiltDir + Math.PI / 2; b.rollV = b.tiltV * 0.3 * (Math.random() < 0.5 ? -1 : 1); b.tiltV = 0; Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.5 : 1.2); }
         }
       } else {
         // lying: roll along its side, slowing on the ground
-        b.roll += b.rollV * dt / b.r; b.rollV *= Math.pow(0.35, dt);
+        if (b.flat) { const q = Math.round(b.roll / (Math.PI / 2)) * Math.PI / 2; b.roll = Z.damp(b.roll, q, 9, dt); b.rollV *= Math.pow(0.002, dt); if (Math.abs(b.rollV) < 0.03) b.rollV = 0; } else b.roll += b.rollV * dt / b.r;
+        b.rollV *= Math.pow(0.35, dt);
         b.pos.x += Math.cos(b.yaw) * b.rollV * dt; b.pos.z -= Math.sin(b.yaw) * b.rollV * dt;
       }
       // two loose things that meet share the blow by weight, and the second one tips, rolls or slides off with its part
@@ -224,7 +238,7 @@
       const d = b.pos.distanceTo(pos); if (d > radius * 1.3) continue;
       const k = 1 - d / (radius * 1.3);
       PH.impulse(b, _a.subVectors(b.pos, pos).normalize().multiplyScalar(b.mass * 9 * k).setY(b.mass * 4 * k), pos);
-      if (b.kind === 'gascan') setTimeout(() => PH.damage(b, 100), 120 + Math.random() * 200);
+      if (b.kind === 'gascan') setTimeout(() => PH.damage(b, 100), 120 + Math.random() * 200); else if (b.small && SMALL[b.kind].hp) PH.damage(b, dmg * k * 0.6);
     }
     // Battlefield / 7DTD environment destruction, player base fortifications & vehicle blast damage
     if (Z.Destruct) Z.Destruct.explode(pos, radius, dmg);

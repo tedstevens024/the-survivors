@@ -21,6 +21,7 @@
       if (Wd.gen >= 13) lots[along === 'ew' ? -a + ',' + b : a + ',' + -b] = (h >>> 6) & 1 ? 'mart' : 'carwash';
       return { kind: 'gas', along, lots };
     }
+    if (Wd.gen >= 16 && k >= 5 && k <= 7) { const w = k === 7 ? 'church' : 'warehouse'; return { kind: w, along, lots: { [a + ',' + b]: w } }; } // round 15 (halls.js)
     if (Wd.gen >= 13 && k === 4) return { kind: 'pool', along, lots: { [a + ',' + b]: 'pool' } };
     return null;
   };

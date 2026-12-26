@@ -250,7 +250,7 @@ The owner played the game after step 16 and asked for 20 big engine and gameplay
 ### Round 3 (overhauls 8 to 12): ground, trees, water, rain and wind, night lights (done 2026-12-15)
 
 - **8. Ground detail.** Each chunk scatters small flowers and pebbles (two instanced meshes, a few hundred per chunk) away from roads, buildings, the river and anything solid. They fade into the ground between about 16 and 26 m, and grass now shrinks away with distance too (52 to 72 m on High and Ultra, 40 to 58 m below) instead of popping. New setting **Ground Detail** (off on the Low preset). They use their own random numbers, so the world layout is unchanged.
-- **9. Trees and foliage.** Each leaf cluster gets one more card, so crowns look fuller, and leaf colour now varies across the land. Leaves glow more when the sun is low behind them. Not done yet: layered branch models and flat far stand-ins for distant trees; these stay on the list for later.
+- **9. Trees and foliage.** Each leaf cluster gets one more card, so crowns look fuller, and leaf colour now varies across the land. Leaves glow more when the sun is low behind them. (Layered branch models and flat far stand-ins came later, in the new trees of overhaul 9, `trees.js`.)
 - **10. Water.** New river shader: four wave layers that flow along the river's direction, Fresnel reflection (more mirror-like at low angles), a sun glint, caustic light on the shallows, foam streaks, depth colour that follows the time of day, and rain rings on the surface. River banks look wet and darker.
 - **11. Rain and wind.** The ground gets wet slowly in rain (about 40 s to soak), stays wet after it stops and dries over a few minutes, faster by day. Wet ground is darker and shinier, puddles form in dips, and rain ripples show only while it rains. Rain throws small splashes where it lands. One wind blows across the world, changing direction slowly and gusting; grass, flowers and leaves sway with it, harder in storms.
 - **12. Night lighting.** The renderer now handles up to 24 nearby lights (16 on High, 10 on Medium, 6 on Low), picking the brightest and nearest that are on screen instead of the first ones found. Fires flicker with a mix of four rhythms and their light moves slightly, so shadows dance. Muzzle flashes and other effect lights go up from 3 to 6.
@@ -354,7 +354,7 @@ Cause: only the 5 x 5 chunks around you (about 100 m) exist, so the fog was made
 - Step 2, building uses (`buildings.js` ROOMS): house, apartment, store, office, police (front counter, locked holding cells, lockers, armory), firehouse (engine bay with a wide door and hose reels, bunks), courthouse (courtroom, records, columns). Chosen from the building's own random stream; generator 1 and 2 worlds don't consume it, so they are unchanged.
 - Step 3, lived-in rooms (`buildings.js` decorate): fittings by room, skirting boards broken at doorways, ceiling lights, pictures and curtains kept off windows and doors, rubbish and paper in ruins. Decor is baked with the chunk, so it costs geometry, not draw calls.
 - Checks: `tests/round11a.cjs` (and a third line in `tests/layout.expected.txt`).
-- Still to do from 11a: stairs to basements, elevators and fire escapes; more room kinds (hospital ward, school classroom, church, warehouse, garage); wall and floor wear by room; chairs and stools as loose bodies.
+- Left over from 11a, all built since: basements (11h), elevators (11i), fire escapes (11f), hospital wards, classrooms and garages (11f, 11i, 11j); churches, warehouses, wear by room and loose chairs and stools (round 15).
 
 ### Round 10b: one AI for every creature (owner, 2026-12-16, with a written spec)
 
@@ -387,7 +387,7 @@ What was built (2026-12-23), smaller than the file list above: `ai/ai_core.js` h
 - Phase 3, zombies (`zombie.js`): their existing tactic scorer (assault, flank, siege, spit, ...) now adds what each kind has learned; bites reward the tactic, damage and death punish it.
 - Learning is per archetype and situation (health band, distance band, outnumbered or not), capped at 0.25, saved with the run (`ai` in the save), reset for a new world.
 - Phase 4, faction camps (built, `public/js/camps.js`, generator 4): Z.Camps.pick gives a town block a camp from its own hash (about 1 in 10, none near spawn). Head counts: raiders 5 to 12, survivors 3 to 9, militia 7 to 14; 1 to 4 lots by size. Camp buildings are one storey at the back of the lot; the yard has the faction's walls with a gate toward the street and a claimed lane to the door, a cook fire, tents (raiders, survivors) or containers (militia), a watchtower from 6 people, garden beds and a water tank (survivors), sandbags and floodlights (militia), a burnt car (raiders). People spawn at c.campSpots with u.camp set. Test: `tests/camps.cjs`.
-- Still to do from this round: camp daily routines and saving camp state, NPC looks and animations (idle, cover peek, reloads, sit and sleep), daily routines.
+- Left over from this round, built in round 15: camp daily routines and saving camp state, NPC animations (idle, cover peek, reloads, sit and sleep), the boss profile.
 
 ### Round 10: realistic object placement (done 2026-12-16)
 
@@ -397,7 +397,7 @@ What was built (2026-12-23), smaller than the file list above: `ai/ai_core.js` h
 - Crates, burning barrels, lamp posts, loose barrels and cars go by roads, farm gates, yards and camps; cars are pulled over on the verge lined up with the road; bales lie in rows in fields; rocks lie in clusters.
 - Nothing goes in the water, on a road, on a building lot, on steep ground, or in the strip along a town block next door (whose houses reach over the shared edge).
 - `tests/round10.cjs` checks all of it around five places.
-- Still to do in round 11: fallen logs at forest edges, farm gear by barns, junk around buildings.
+- Left over, built in round 15: fallen logs at forest edges, farm gear by barns, junk around buildings.
 
 ### Round 11: world generation overhaul
 
@@ -424,13 +424,13 @@ The owner's full spec (2026-12-16), word for word, is in `docs/WORLDGEN_SPEC.md`
 - 11b built (`buildings.js` roads5, alleys; `world.js` chunkInfo zone, mainEW/mainNS, ewKind/nsKind; test `tests/round11b.cjs`).
 - 11c step 1 built (`public/js/country.js`, generator 6): Z.Country.pick gives about a third of open country blocks a farm (farmhouse from the kit, barn with big door, stalls and loft, silo, coop, pole barn, gravel drive, split-rail fence), cabin (kit, use 'cabin', woodpile, outhouse), abandoned homestead (kit, ruin 2, well, wreck, weeds) or gas station at a paved crossroads (canopy, pumps, sign, store from the kit). Test `tests/round11c.cjs`. Step 2 built (generator 7, same file; covered bridges in `world.js`; test `tests/round11c2.cjs`): lookout (switchback ramps to a glassed cab), ranger station (kit, use 'ranger'), bunker (concrete room under a mound), greenhouse, smokehouse, sawmill, substation (fenced, gate), pier and boathouse on river blocks, covered bridges on two in three country road crossings. Barns get a walkable floor and door ramps from generator 7.
 - **11c, Country.** Farmhouse, cabin, bunker, abandoned homestead, barn, pole barn, greenhouse, coop, silo, smokehouse, rural gas station, lookout tower, ranger station, sawmill, substation, covered bridge, pier, boathouse.
-- 11d built (generator 8): new kit uses in `buildings.js` (diner, tavern, barber, printshop, sporting, general, townhall, depot, boarding, victorian) with rooms diner, bar, barber, press, hall, waiting and their furniture; shop boards and a barber pole; Victorian corner towers. `public/js/smalltown.js`: S.plan picks a block landmark (water tower 1 in 12, depot with grain elevator, spur and boxcar 1 in 12, trailer park 1 in 12 on outer side-street blocks). Test `tests/round11d.cjs`. Still to do from the 11d list: junkyard (an existing farm site kind), rail lines across the map.
+- 11d built (generator 8): new kit uses in `buildings.js` (diner, tavern, barber, printshop, sporting, general, townhall, depot, boarding, victorian) with rooms diner, bar, barber, press, hall, waiting and their furniture; shop boards and a barber pole; Victorian corner towers. `public/js/smalltown.js`: S.plan picks a block landmark (water tower 1 in 12, depot with grain elevator, spur and boxcar 1 in 12, trailer park 1 in 12 on outer side-street blocks). Test `tests/round11d.cjs`. Left over from the 11d list, built in 11j: the junkyard and rail lines across the map.
 - **11d, Small town.** Victorian house, trailer park, boarding house, general store, diner, tavern, sporting goods, barber, print shop, grain elevator, rail depot and yard, fire hall and town hall, water tower, junkyard.
 - 11e built (generator 9): kit uses colonial (portico, shutters), ranch (long and low), duplex (second front door), garden, grocery (aisles), hardware (racks), autoshop (bay door, car on a two-post lift you walk under), library (stacks), vetclinic (exam), school (classroom), recenter (gym). `public/js/citymid.js`: CM.plan gives about 4 in 10 arterial blocks a strip mall, motel, self-storage yard or gas station; row() builds walk-in units. Test `tests/round11e.cjs`.
 - **11e, Medium city.** Colonial and ranch houses, garden apartments, duplexes, grocery, hardware store, strip mall units, auto shop, gas station, self storage, motel, school, rec center, library, vet clinic.
 - 11f built (generator 10): kit uses bodega, department (clothes rails, mannequins), bank (teller counter behind glass, vault door, front columns), pharmacy, laundromat (rows of machines), pawn (glass cases), fastfood, hospital (wards of beds, entrance canopy, cross board), brownstone (cornice, lintels, stoop railings), projects (floor bands, roof tank), loft (fire escape). `public/js/citybig.js`: CB.plan gives about 2 in 7 downtown blocks a parking garage (three decks, two ramps, cars on each level) or a construction site (fence, steel frame with a plank deck and ramp, tower crane, materials). Left out for now: subway stations (the terrain has no underground yet). Test `tests/round11f.cjs`.
 - **11f, Big city.** High-rises (10 to 30 floors, the upper floors simplified until you go up), brownstones, housing projects, lofts, bodega, department store, bank, pharmacy, laundromat, pawn shop, fast food, hospital, police precinct, fire station, subway station, parking garage, construction site.
-- 11g built (generator 11): `public/js/streetprops.js`, run after the block or country build from its own random stream. Sidewalk props by zone (physical, registered with Destruct), bus shelters with glass you can break through, scaffolding with plank decks, yard grills, bins, swing sets, clotheslines, propane tanks, dog houses, cars on blocks, country mailboxes at the gates, mile markers and culverts. Still to do: rebuilding the faction camps from the building kit. Test `tests/round11g.cjs`.
+- 11g built (generator 11): `public/js/streetprops.js`, run after the block or country build from its own random stream. Sidewalk props by zone (physical, registered with Destruct), bus shelters with glass you can break through, scaffolding with plank decks, yard grills, bins, swing sets, clotheslines, propane tanks, dog houses, cars on blocks, country mailboxes at the gates, mile markers and culverts. (The faction camps were rebuilt from the building kit in 11k.) Test `tests/round11g.cjs`.
 - **11g, street and yard props** for every zone, and the faction camps rebuilt from the same kit as modern ruins.
 
 Frame rate is checked in every sub-round: interiors and far floors are built only near the player, and repeated furniture is batched.
@@ -538,16 +538,20 @@ Built (2026-12-26), in `public/js/contact.js` (`Z.Contact`), tested by `tests/ro
 
 ### Round 15: what the older notes left open (found 2026-12-26)
 
-The check behind "every line is built" covered `docs/WORLDGEN_SPEC.md` only. Reading every "Still to do" and "Not done yet" in this file against the code found these never built. `[ ]` is still to build.
+The check behind "every line is built" covered `docs/WORLDGEN_SPEC.md` only. Reading every "Still to do" and "Not done yet" in this file against the code found these never built. All are built now (1.0.16).
 
-- [ ] Camp daily routines by role: guard, lookout, cook, medic, scavenger; work, eat, socialise, sleep, stand watch; dropped when danger comes (round 10b)
-- [ ] People's animations: idle weight shifts, sit, sleep, cook and work, reload, sprint, peek from cover; they fall as ragdolls instead of vanishing (round 10b)
-- [ ] Camps keep their state: who died stays dead after you leave and in saves (round 10b)
-- [ ] Real cover: people go to something solid between them and the enemy, crouch, lean out to shoot, reload behind it (round 10b)
-- [ ] Zombies: frenzy sprints and crowds that break a door faster together (round 10b)
-- [ ] Generator 16: fallen logs and undergrowth at forest edges, farm gear by barns, junk around buildings, hedgerows and field edges, ponds, vines on old towers (rounds 10 and 11)
-- [ ] Generator 16: churches and warehouses (round 11a)
-- [ ] Generator 16: chairs and stools as loose bodies; wall and floor wear by room (round 11a)
+- [x] Camp daily routines by role: guard, lookout, cook, medic, scavenger; work, eat, socialise, sleep, stand watch; dropped when danger comes (round 10b). `public/js/people.js`: `Z.Routine`, with `Z.Path` for finding the way on foot; places come from `campsite.js` and `camps.js` (`c.campPlaces`).
+- [x] People's animations: idle weight shifts, sit, sleep, cook and work, reload, sprint, peek from cover; they fall as ragdolls instead of vanishing (round 10b). `Z.Pose`.
+- [x] Camps keep their state: who died stays dead after you leave and in saves (round 10b). `NPCs.campDead`.
+- [x] Real cover: people go to something solid between them and the enemy, crouch, lean out to shoot, reload behind it (round 10b). `Z.Cover`.
+- [x] Zombies: frenzy sprints when you bleed close by, and crowds that break a door faster together (round 10b).
+- [x] Bosses with a profile of their own (round 10b): `AI.profiles.boss` and `.apex`. A roar and a straight charge you can step out of, reeling when they hit a wall; they rally the dead when hurt, throw rubble at you when you stand out of reach, and rage near the end.
+- [x] Generator 16, `public/js/wild.js`: fallen logs and undergrowth at forest edges, farm gear by barns, junk against walls, hedgerows, field fences and gates, ponds (they answer through `W.riverInfo`, so all the water rules hold in them), ivy on old towers (rounds 10 and 11).
+- [x] Generator 16: woods thin out by the land's own noise instead of ending at a block's edge (round 11). Kept as it was: a block still has one biome for what is built on it; the ground cover and the trees blend across.
+- [x] Generator 16, `public/js/halls.js`: churches (small towns, the city, alone in the country with a graveyard) and warehouses (round 11a).
+- [x] Generator 16: chairs and stools as loose bodies (`PH.SMALL`); wall and floor wear by room (`wear` in `buildings.js`, the `wear` sheet in `textures.js`) (round 11a).
+
+Tests: `tests/round15.cjs` (people, bosses, frenzy), `tests/round15b.cjs` (the new world parts). Generators 1 to 15 build exactly what they did (`tests/layout.cjs`).
 
 ## Next, in order
 

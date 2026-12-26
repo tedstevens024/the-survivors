@@ -994,6 +994,7 @@
     // Round 9: wading gets harder the deeper it is; swimming is slow, faster with sprint (costs more stamina)
     if (P.swimming) speed = (kh('sprint', 'ShiftLeft') && P.stamina > 5 && !P.exhausted ? 3.3 : 2.2) * m.moveMul * (P.leg ? 0.7 : 1);
     else if (wdep > 0.1) speed *= lerp(1, 0.42, smooth(0.15, 1.2, wdep));
+    if (Z.Wild) { const hk = P.pos.y - W.heightAt(P.pos.x, P.pos.z) < 1.2 ? Z.Wild.hedgeAt(P.pos.x, P.pos.z) : 0; P.inHedge = hk; if (hk > 0) speed *= 1 - 0.62 * hk; } // round 15: pushing through a hedge
     // stamina (Campfire Comfort accelerates stamina recovery by +55%)
     const stamRec = (P.exhausted ? 12 : 22) * (G.comfort ? 1.55 : 1) * (1 - 0.25 * load);
     if (P.sprinting && !tireless) { P.stamina -= dt * 17 * (1 + 0.35 * load + 0.4 * limp) / m.staminaMul; if (P.stamina <= 0) { P.exhausted = true; } }

@@ -592,6 +592,7 @@
         continue;
       }
 
+      if (Z.Wild && Math.abs(v.speed) > 1) { const hk = Z.Wild.hedgeAt(v.pos.x, v.pos.z); if (hk > 0) v.speed *= Math.pow(0.35, dt * hk); } // round 15: ploughing through a hedge
       // Engine force, braking, aerodynamic drag & rolling resistance
       v.braking = driven && ((throttle < 0 && v.speed > 0.5) || (throttle > 0 && v.speed < -0.5) || handbrake);
       if (throttle > 0) {

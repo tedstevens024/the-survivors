@@ -38,6 +38,7 @@
       if (!wide) for (const k of ['junkyard', 'waterworks', 'campground', 'radio']) delete w[k];
       kind = wpick(r, w);
     }
+    if (W().gen >= 16 && !both && kind !== 'pier' && r() < (one ? 0.1 : 0.05) && Math.abs(inf.cx * W().CH - W().riverCenterX(inf.cz * W().CH)) > 38) kind = 'church'; // round 15: alone in the country, with its graveyard
     const axis = inf.roadEW ? 'ew' : inf.roadNS ? 'ns' : (r() < 0.5 ? 'ew' : 'ns');
     if (g14 && Z.Rural.KINDS.includes(kind)) {
       const s = r() < 0.5 ? -1 : 1, ac = s * (kind === 'radio' ? 3 : kind === 'doublewide' ? 13.4 : 12.8), h = kind === 'radio' ? [10, 7] : kind === 'doublewide' ? [9, 6] : [18, 7.2], ew = axis === 'ew';
@@ -158,7 +159,7 @@
     }
     c.avoid.push([x, z, rad + 1]);
     f.done(h);
-    return { kind: 'silo', x, z, h };
+    return { kind: 'silo', x, z, h, r: rad };
   }
 
   // chicken coop with a wire run
@@ -327,7 +328,7 @@
     c.avoid.push([x, z, 5]);
     f.done(H + 3);
     yield;
-    return { kind: 'lookout', x, z, theta, top: f.base + H + 0.16, foot: f.toW(-(S + 0.6), -run / 2 - 0.6) };
+    return { kind: 'lookout', x, z, theta, top: f.base + H + 0.16, foot: f.toW(-(S + 0.6), -run / 2 - 0.6), legs: [[-S, -S], [S, -S], [-S, S], [S, S]].map(([a, b]) => f.toW(a, b)) };
   }
 
   // a bunker dug into a mound: concrete room with a steel door frame, earth heaped over the back and sides
@@ -515,7 +516,7 @@
     return { kind: 'pier', x: xm, z: oz, deckY, x0, x1, boathouse: { x: bx, z: bz } };
   }
 
-  C.canopy = canopy; C.priceSign = priceSign; // round 11e: gas stations in the medium city
+  C.railFence = railFence; C.canopy = canopy; C.priceSign = priceSign; // round 11e: gas stations in the medium city
   // ---------------------------------------------------------------- the block builders
   // positions are in a road frame: along the road and across it (side +1 or -1), turned into world coordinates
   C.buildGen = function* (c, inf) {
@@ -587,6 +588,10 @@
         for (let k = 0; k < 40; k++) { const [gx, gz] = P(along + (r() - 0.5) * 18, ac + (r() - 0.5) * 12); c.weeds.push([gx, gz, 0.45 + r() * 0.45]); }
         if (plan.road && !plan.cross) { const [a0x, a0z] = P(along - 11, s * 6.2), [a1x, a1z] = P(along + 11, s * 6.2); railFence(c, a0x, a0z, a1x, a1z, [{ at: 11, half: 1.8 }, { at: 4 + r() * 6, half: 1.5 }], r); part('fence'); }
       }
+    } else if (plan.kind === 'church') {
+      const [x, z] = P(-3.5, s * 12.9), ch = yield* Z.Halls.church(c, x, z, faceTheta(s), r); c.country.place = ch; part('church'); if (plan.road) drive(-3.5, s * 3.6, s * 6.0, 2.2);
+      const [gx, gz] = P(9.8, s * 13.6); c.country.graves = Z.Halls.graves(c, gx, gz, faceTheta(s), r, 4, 6); part('graveyard');
+      const [a0x, a0z] = P(3.6, s * 8.6), [a1x, a1z] = P(16.4, s * 8.6), [b1x, b1z] = P(16.4, s * 18.6); railFence(c, a0x, a0z, a1x, a1z, [{ at: 2.5, half: 1.4 }], r); railFence(c, a1x, a1z, b1x, b1z, [], r);
     } else if (plan.kind === 'lookout') {
       const [x, z] = P((r() - 0.5) * 10, (r() - 0.5) * 10);
       if (!nearRiver(x, z, 8)) { c.country.tower = yield* lookout(c, x, z, faceTheta(s), r); part('lookout'); }

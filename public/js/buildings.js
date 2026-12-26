@@ -415,7 +415,8 @@
       if (lm && lm !== 'depot') {
         const faceX = inf.rail ? lm !== 'elevator' && lm !== 'feed' : inf.mainNS && !inf.mainEW ? true : !inf.mainEW && !inf.mainNS ? (Wd.hash(c.cx, c.cz, 77) & 1) === 1 : false;
         const theta = faceX ? (sx > 0 ? Math.PI / 2 : -Math.PI / 2) : (sz > 0 ? 0 : Math.PI);
-        if (Z.CityBig && Z.CityBig[lm]) {
+        if (lm === 'church' || lm === 'warehouse') c.landmark.parts.push(yield* Z.Halls[lm](c, cxL, czL, land.along ? (land.along === 'ns' ? (sx > 0 ? Math.PI / 2 : -Math.PI / 2) : (sz > 0 ? 0 : Math.PI)) : theta, r)); // round 15
+        else if (Z.CityBig && Z.CityBig[lm]) {
           // round 11f: downtown landmarks fill their lot, the front toward the street
           const pt = yield* Z.CityBig[lm](c, cxL, czL, theta, r); c.landmark.parts.push(pt);
           if (lm === 'highrise') { c.buildings.push(pt); c.avoid.push([cxL, czL, 8]); }
@@ -1571,6 +1572,9 @@
             if (fp.h > 0.95 && keep.wins.some(o => over(o, fp))) continue;
             fp.top = y + fp.h; fp.y = y; fp.tag = tag || ''; fp.tipped = !!tp;
             room.props.push(fp);
+            if (Wd.gen >= 16 && (tag === 'chair' || tag === 'stool')) { // round 15: a chair is a loose body: it slides, tips over and can be thrown about (physics.js)
+              const [qx, qz] = toW((fp.x0 + fp.x1) / 2, (fp.z0 + fp.z1) / 2); c.dyn.push({ kind: tag, x: qx, z: qz, y: base + y + 0.01, rot: theta + pr, down: !!tp }); return fp;
+            }
             obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
             const info = FURN_NAMES[tag] || ['Furniture', 'wood', 55];
             const fCol = colFurn(fp.x0 + 0.02, fp.x1 - 0.02, fp.z0 + 0.02, fp.z1 - 0.02, y, fp.h, info[1]);
@@ -1823,7 +1827,7 @@
       }
       }
       // round 11a (world generator 3): small loose things on the surfaces and the floor
-      if (Wd.gen >= 3) { decorate(room, kind, x0, x1, z0, z1, y, keep, over, place); scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over); }
+      if (Wd.gen >= 3) { decorate(room, kind, x0, x1, z0, z1, y, keep, over, place); scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over); if (Wd.gen >= 16) wear(room, kind, x0, x1, z0, z1, y, keep, over); }
       if (r() < 0.5) lightAt(cx, cz, y + FH - 0.4, f);
       // debris and blood stains on the floor
       if (ruin && r() < 0.6) for (let t = 0; t < 6; t++) {
@@ -1919,6 +1923,29 @@
         if (dr() < 0.35) deco(Z.Geo.sphere(0.24, 8, 6), fm.black, px, y + 0.16, pz).scale.set(1, 0.75, 0.9);
         else for (let k = 0; k < 3; k++) deco(Wd.boxGeo(0.21, 0.004, 0.29, 1), fm.white, px + (dr() - 0.5) * 0.5, y + 0.004 + k * 0.001, pz + (dr() - 0.5) * 0.5, dr() * 6.28);
       }
+    }
+    // Round 15 (world generator 16): how each kind of room wears. Damp and mould creep down bathroom and cellar walls,
+    // grease and soot hang over a kitchen's stove, oil soaks a garage floor, feet scuff a path from the door, paint
+    // lifts off old walls, rain rings the ceiling under the roof, and dirt gathers along every skirting board.
+    // One mesh a room; the pictures are cells of one sheet (textures.js, 'wear').
+    function wear(room, kind, x0, x1, z0, z1, y, keep, over) {
+      if (!M.wear) return; const [wx0, wz0] = toW(x0, z0), q = Z.rng(((wx0 * 12289) ^ (wz0 * 40961) ^ ((base + y) * 769)) | 0), H = FH - 0.09, w = x1 - x0, d = z1 - z0, pos = [], nor = [], uv = [], idx = [], old = ruin ? 1.6 : 1;
+      const quad = (cell, P, U, V, N, fl) => { const cx = cell % 4, cy = (cell / 4) | 0, i0 = pos.length / 3; for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { pos.push(P[0] + U[0] * a + V[0] * b, P[1] + U[1] * a + V[1] * b, P[2] + U[2] * a + V[2] * b); nor.push(...N); uv.push((cx + 0.5 + a * (fl ? -0.96 : 0.96)) / 4, 1 - (cy + 0.5 - b * 0.96) / 2); } const cr = (U[1] * V[2] - U[2] * V[1]) * N[0] + (U[2] * V[0] - U[0] * V[2]) * N[1] + (U[0] * V[1] - U[1] * V[0]) * N[2]; if (cr > 0) idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); else idx.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3); };
+      const walls = [['x', z0, 1], ['x', z1, -1], ['z', x0, 1], ['z', x1, -1]], G = 0.012;
+      // a patch on a wall: s which wall, t where along it (0..1), its middle height and size; none over a doorway or a window
+      const onWall = (cell, s, t, my, sw, sh) => { const [ax, k, o] = walls[s], L = ax === 'x' ? w : d; sw = Math.min(sw, L - 0.1); const m = (ax === 'x' ? x0 : z0) + sw / 2 + 0.05 + t * (L - sw - 0.1), a = m - sw / 2, b = m + sw / 2, fp = ax === 'x' ? { x0: a, x1: b, z0: k - 0.25, z1: k + 0.25 } : { x0: k - 0.25, x1: k + 0.25, z0: a, z1: b }; if (keep.clear.some(p => over(p, fp)) || (my + sh / 2 > 0.7 && keep.wins.some(p => over(p, fp)))) return false; my = Math.min(H - sh / 2, Math.max(sh / 2 + 0.01, my)); quad(cell, ax === 'x' ? [m, y + my, k + o * G] : [k + o * G, y + my, m], ax === 'x' ? [sw, 0, 0] : [0, 0, sw], [0, sh, 0], ax === 'x' ? [0, 0, o] : [o, 0, 0], q() < 0.5); return true; };
+      const onFlat = (cell, x, z, a, b, turn, up) => { a = Math.min(a, w - 0.1); b = Math.min(b, d - 0.1); const c1 = Math.cos(turn), s1 = Math.sin(turn), ex = (Math.abs(a * c1) + Math.abs(b * s1)) / 2, ez = (Math.abs(a * s1) + Math.abs(b * c1)) / 2; if (ex * 2 > w || ez * 2 > d) return; x = Math.min(x1 - ex, Math.max(x0 + ex, x)); z = Math.min(z1 - ez, Math.max(z0 + ez, z)); quad(cell, [x, y + (up ? H - 0.012 : 0.012 + q() * 0.004), z], [a * c1, 0, -a * s1], [b * s1, 0, b * c1], [0, up ? -1 : 1, 0], q() < 0.5); };
+      const some = (n) => { const k = n * old; return Math.floor(k) + (q() < k % 1 ? 1 : 0); }, wet = kind === 'bath' || kind === 'lockers' || room.y < -0.5, cook = kind === 'kitchen' || kind === 'cafeteria' || /diner|tavern|bait/.test(kind), oily = ['bay', 'motor', 'vbay', 'garage', 'workshop', 'storage'].includes(kind), top = room.f === floors - 1;
+      for (let s = 0; s < 4; s++) { const L = s < 2 ? w : d, n = Math.max(1, Math.round(L / 1.5)); for (let i = 0; i < n; i++) if (q() < 0.8) onWall(7, s, n > 1 ? i / (n - 1) : 0.5, 0.2, L / n + 0.04, 0.4 + q() * 0.25); } // dirt along the skirting
+      for (let i = some(wet ? 3.2 : top ? 0.5 : 0.2); i > 0; i--) onWall(0, (q() * 4) | 0, q() < 0.5 ? q() * 0.12 : 1 - q() * 0.12, q() < 0.7 ? H - 0.5 : 0.5, 0.9 + q() * 0.9, 0.9 + q() * 0.7);
+      for (let i = some(wet ? 1.6 : top ? 1.3 : 0.4); i > 0; i--) onWall(1, (q() * 4) | 0, q(), H - 0.8, 0.6 + q() * 0.7, 1.5 + q() * 0.7);
+      if (cook) { const st = room.props.filter(p => ['stove', 'counter', 'range', 'fryer'].includes(p.tag)); for (const p of st.slice(0, 3)) { const px = (p.x0 + p.x1) / 2, pz = (p.z0 + p.z1) / 2, ds = [pz - z0, z1 - pz, px - x0, x1 - px], s = ds.indexOf(Math.min(...ds)), L = s < 2 ? w : d; onWall(2, s, ((s < 2 ? px - x0 : pz - z0) - 0.7) / Math.max(0.2, L - 1.5), 1.55, 1.4, 1.3); } if (!st.length) onWall(2, (q() * 4) | 0, q(), 1.5, 1.4, 1.3); onFlat(4, x0 + q() * w, z0 + q() * d, 0.7, 0.6, q() * 6, false); }
+      if (oily) for (let i = some(1.8); i > 0; i--) { const s = 0.7 + q() * 1.0; onFlat(4, x0 + q() * w, z0 + q() * d, s, s * 0.9, q() * 6, false); }
+      if (!wet) for (let i = some(kind === 'living' || kind === 'bedroom' ? 1.3 : 0.7); i > 0; i--) onWall(6, (q() * 4) | 0, q(), 0.6 + q() * (H - 1.0), 0.7 + q() * 0.7, 0.7 + q() * 0.6);
+      for (const p of keep.clear.slice(0, 2)) { const px = (p.x0 + p.x1) / 2, pz = (p.z0 + p.z1) / 2, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, L = Math.min(2.6, Math.hypot(cx - px, cz - pz) + 0.5); if (L > 0.9) onFlat(3, (px * 1.2 + cx * 0.8) / 2, (pz * 1.2 + cz * 0.8) / 2, 0.95, L, Math.atan2(cx - px, cz - pz), false); } // feet, in from the door
+      if (top || q() < 0.25) for (let i = some(top ? 1.4 : 0.6); i > 0; i--) { const s = 0.8 + q() * 0.9; onFlat(5, x0 + q() * w, z0 + q() * d, s, s, q() * 6, true); }
+      if (!idx.length) return; const g2 = new Z.S.BufferGeometry(); g2.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); g2.setAttribute('normal', new Z.S.Float32BufferAttribute(nor, 3)); g2.setAttribute('uv', new Z.S.Float32BufferAttribute(uv, 2)); g2.setIndex(idx);
+      const m = add(g2, M.wear, 0, 0, 0); m.castShadow = false; m.userData.wear = idx.length / 6; rec.wear = (rec.wear || 0) + idx.length / 6;
     }
     function scatterSmall(room, kind, x0, x1, z0, z1, y, keep, over) {
       const pool = SMALL_BY_ROOM[kind] || SMALL_BY_ROOM.living, PHS = Z.Physics && Z.Physics.SMALL;

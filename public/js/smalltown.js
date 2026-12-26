@@ -21,6 +21,7 @@
     const side = !inf.mainEW && !inf.mainNS;
     if (k === 0) return { kind: 'tower', lots: { [((h >>> 4) & 1 ? 1 : -1) + ',' + ((h >>> 5) & 1 ? 1 : -1)]: 'tower' } };
     if (k === 1) { const a = ((h >>> 4) & 1 ? 1 : -1), b = ((h >>> 5) & 1 ? 1 : -1); return { kind: 'depot', lots: { [a + ',' + b]: 'depot', [(-a) + ',' + b]: 'elevator' } }; }
+    if (Wd.gen >= 16 && (k === 5 || k === 7)) return { kind: k === 5 ? 'church' : 'warehouse', lots: { [((h >>> 4) & 1 ? 1 : -1) + ',' + ((h >>> 5) & 1 ? 1 : -1)]: k === 5 ? 'church' : 'warehouse' } }; // round 15
     if (k === 3 && side && (inf.density == null || inf.density < 0.45)) return { kind: 'trailers', lots: { '-1,-1': 'trailers', '1,-1': 'trailers', '-1,1': 'trailers', '1,1': 'trailers' } };
     return null;
   };
@@ -84,7 +85,7 @@
     const [lx, lz] = f.toW(2.9, -0.9); c.loot.push({ x: lx, z: lz, y: null, tier: 1 });
     c.avoid.push([x, z, 7.5]);
     yield;
-    return { kind: 'elevator', x, z, H };
+    return { kind: 'elevator', x, z, H, bins: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([lx, lz]) => [...f.toW(lx * rb - 1.6, lz * rb + 1.2), rb]) };
   };
 
   // Round 11j: the feed warehouse by the elevator: a tall board shed with a raised dock and sliding door, pallets of

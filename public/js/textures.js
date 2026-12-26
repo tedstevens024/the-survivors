@@ -586,6 +586,24 @@
     const p = cloth('plain', 0x3a3428, 0x4e4535, 0, 9); T.rag = tex(p.canvas); T.ragN = tex(normalFrom(p, 3.2), false);
   });
 
+  // ---------- how rooms wear (round 15): 4 x 2 cells of stains, mostly clear ----------
+  // mould, water runs, grease and soot, a scuffed path; an oil stain, a ceiling ring, lifted paint, dirt off the floor
+  job('wear', () => {
+    const p = paint(1024, 512, (u, v, x, y, o) => {
+      const cell2 = ((u * 4) | 0) + ((v * 2) | 0) * 4, a = (u * 4) % 1, b = (v * 2) % 1, dx = a - 0.5, dy = b - 0.5, r = Math.hypot(dx, dy) * 2, s = cell2 * 3.1, n = fbm(a * 5 + s, b * 5 + s, 5, N1), n2 = fbm(a * 16 + s, b * 16, 4, N2), edge = smooth(1.0, 0.72, Math.max(Math.abs(dx), Math.abs(dy)) * 2); let c = [0.1, 0.1, 0.08], k = 0;
+      if (cell2 === 0) { const m = smooth(0.40, 0.66, n + (0.5 - r) * 0.42), sp = smooth(0.54, 0.7, n2); k = m * (0.32 + 0.6 * sp); c = [0.075 + n2 * 0.05, 0.095 + n2 * 0.07, 0.06]; }
+      else if (cell2 === 1) { const run = fbm(a * 9 + 3, b * 0.7, 4, N2), l = smooth(0.46, 0.72, run) * smooth(1.0, 0.1 + run * 0.6, b) , rim = smooth(0.05, 0.0, Math.abs(run - 0.52)) * 0.5; k = (l * 0.62 + rim * smooth(0.95, 0.3, b)) * smooth(0, 0.12, a) * smooth(1, 0.88, a) * (0.7 + n2 * 0.5); c = [0.25 + n * 0.1, 0.17 + n * 0.07, 0.08]; }
+      else if (cell2 === 2) { const f = smooth(1.05, 0.1, Math.hypot(dx * 1.9, (b - 0.72) * 1.5)); k = f * (0.55 + n * 0.55); c = [0.11 + n2 * 0.08, 0.075 + n2 * 0.05, 0.035]; const d = smooth(0.62, 0.7, fbm(a * 24, b * 5, 3, N2)) * f; k = Math.max(k, d * 0.8); }
+      else if (cell2 === 3) { const f = smooth(0.5, 0.12, Math.abs(dx + (n - 0.5) * 0.25)) * smooth(0.5, 0.3, Math.abs(dy)); k = f * (0.18 + 0.42 * smooth(0.42, 0.7, fbm(a * 7, b * 26, 4, N1))); c = [0.16 + n2 * 0.1, 0.135 + n2 * 0.08, 0.1 + n2 * 0.06]; }
+      else if (cell2 === 4) { const q = r + (n - 0.5) * 0.7; k = smooth(0.86, 0.55, q) * (0.72 + n2 * 0.3) + smooth(0.09, 0.0, Math.abs(q - 0.84)) * 0.25; c = [0.035, 0.03, 0.026]; }
+      else if (cell2 === 5) { const q = r + (n - 0.5) * 0.6; let g = 0; for (const [R2, w] of [[0.8, 0.5], [0.6, 0.35], [0.42, 0.28]]) g += smooth(0.07, 0.0, Math.abs(q - R2)) * w; k = Math.min(0.85, g + smooth(0.82, 0.2, q) * 0.3); c = [0.3 + n2 * 0.08, 0.2 + n2 * 0.05, 0.085]; }
+      else if (cell2 === 6) { const q = r + (n - 0.5) * 1.1 + (n2 - 0.5) * 0.25, inn = smooth(0.62, 0.58, q), lip = smooth(0.045, 0.0, Math.abs(q - 0.62)); k = Math.min(1, inn * 0.9 + lip * 0.8); const g = 0.36 + n2 * 0.16; c = lip > 0.3 ? [0.62, 0.6, 0.54] : [g, g * 0.93, g * 0.8]; if (q > 0.62 && q < 0.72) { k = 0.35 * (1 - (q - 0.62) / 0.1); c = [0.05, 0.05, 0.045]; } }
+      else { const hgt = 1 - b; k = smooth(0.85, 0.0, hgt + (n - 0.5) * 0.6) * (0.5 + n2 * 0.5) * 0.85; c = [0.13 + n2 * 0.05, 0.105 + n2 * 0.04, 0.07]; }
+      o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = clamp(cell2 === 7 ? k * smooth(1.0, 0.9, 1 - b) : k * edge, 0, 1);
+    });
+    T.wear = tex(p.canvas); T.wear.wrapS = T.wear.wrapT = THREE.ClampToEdgeWrapping;
+  });
+
   // ---------- decals and sprites ----------
   job('decals', () => {
     const blood = paint(256, 256, (u, v, x, y, o) => {

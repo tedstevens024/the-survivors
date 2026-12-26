@@ -45,10 +45,12 @@
   const SITE_TYPES = ['barn', 'graveyard', 'junkyard', 'orchard'];
   const infoCache = new Map();
   const imod = (a, m) => ((a % m) + m) % m;
+  let planning = 0; // a block being planned never asks for its neighbours' ponds, so plans don't depend on the order they are made in
   function chunkInfo(cx, cz) {
     const k = cx + ',' + cz;
     let inf = infoCache.get(k);
     if (inf) return inf;
+    planning++;
     const th = W.theme, r = rng(hash(cx, cz, SEED));
     inf = { cx, cz, site: null, biome: 'field', roadEW: false, roadNS: false };
     const start = cx === 0 && cz === 0;
@@ -107,6 +109,9 @@
     // round 11h (world generator 12): the subway runs under this block's street, perhaps with a station
     if (W.gen >= 12 && Z.Under && (inf.zone === 'bigcity' || inf.zone === 'city')) { inf.subway = Z.Under.plan(inf); if (inf.subway === 'station') inf.camp = null; }
     if (inf.rail) { if (inf.subway === 'station') inf.subway = 'tunnel'; inf.camp = null; }
+    // round 15 (world generator 16): a pond in some of the open blocks with no road (wild.js)
+    if (W.gen >= 16 && Z.Wild && !town && !start && !forcedSite && !forcedPoi && !inf.site && !inf.rail && !inf.country && !roads) inf.pond = Z.Wild.pond(inf, hash(cx, cz, SEED ^ 0x16b0d), bigH);
+    planning--;
     if (infoCache.size > 6000) infoCache.clear();
     infoCache.set(k, inf);
     if (inf.rail) Z.Rail.dress(inf);
@@ -130,7 +135,11 @@
     return 22.5 + Math.sin(z * 0.013) * 14 * m + Math.sin(z * 0.0055 + (SEED & 255) * 0.025) * 13 * m;
   };
   W.riverHalfW = (z) => 5.6 + Math.sin(z * 0.023 + 1.4) * 1.15;
+  // round 15: a pond answers as a bend of still river would, so all that knows the river knows it too
+  const pondOf = (x, z) => (W.gen < 16 || planning ? null : chunkInfo(Math.round(x / CH), Math.round(z / CH)).pond || null);
+  W.pondOf = pondOf;
   W.riverInfo = (x, z) => {
+    const p = pondOf(x, z); if (p) { const dist = Z.Wild.pondDist(p, x, z), carve = dist < p.hw + 5 ? smooth(p.hw + 5, p.hw * 0.45, dist) : 0; if (dist < p.hw + 14) return { cx: p.x, hw: p.hw, dist, waterY: p.y, carve, depth: carve * 2.15, inWater: dist < p.hw + 0.5, pond: p }; }
     const cx = W.riverCenterX(z);
     const hw = W.riverHalfW(z);
     const dist = Math.abs(x - cx);
@@ -179,6 +188,7 @@
     if (site && sd < 9) h = lerp(site.base, h, smooth(0, 9, sd));
     const ds = Math.hypot(x, z);
     if (ds < 14) h = lerp(rawH(0, 0), h, smooth(4, 14, ds));
+    const pd = W.gen >= 16 ? pondOf(x, z) : null; if (pd) { const d = Z.Wild.pondDist(pd, x, z); if (d < pd.hw + 9) h = lerp(h, pd.y + 0.45, smooth(pd.hw + 9, pd.hw + 4.5, d)); } // round 15: a level shelf round a pond
     // Smoothly carve winding riverbed everywhere outside immediate spawn pad
     if (ds > 13.5) {
       const rv = W.riverInfo(x, z);
@@ -247,7 +257,7 @@
   // the height they had in their own tree (swayH), so the canopy sways exactly as it did. W.bakeSleepers = false
   // turns this off.
   W.bakeSleepers = true;
-  const SLEEP_KINDS = new Set(['tree', 'rock', 'crate', 'bale']);
+  const SLEEP_KINDS = new Set(['tree', 'rock', 'crate', 'bale', 'log']);
   function canSleep(obj) {
     let ok = true;
     obj.traverse(o => { if (o === obj) return; if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) ok = false; });
@@ -369,6 +379,10 @@
     // round 11b: white road paint, gravel and dirt, standing water, rusted steel, utility pole wood
     M.paintW = std({ color: lc(0xc9c6bc), roughness: 0.78 });
     M.gravel = std({ map: T.asphalt, normalMap: T.asphaltN, normalScale: new Z.M.Vector2(1.8, 1.8), color: lc(0xb8a88e), roughness: 1, _pom: 0.03 });
+    M.wear = std({ map: T.wear, transparent: true, depthWrite: false, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); // round 15: stains (buildings.js)
+    // round 15: ivy (small leaves from the woods' picture) and moss
+    M.ivy = std({ color: lc(0xc4d0b0), map: T.foliage || T.leaf, normalMap: T.foliageN || T.leafN, alphaTest: 0.4, roughness: 0.78, side: THREE.DoubleSide });
+    M.moss = std({ map: T.gMoss, normalMap: T.gMossN, roughness: 1, color: lc(0xd8e4c0) });
     M.crack = std({ color: lc(0x16130f), roughness: 1 });
     M.puddle = std({ color: lc(0x1c1a14), roughness: 0.05, metalness: 0.0, envMapIntensity: 1.7, transparent: true, opacity: 0.55, depthWrite: false }); // still water: the road shows through, the sky lies on top
     M.rust = std({ color: lc(0x5a3220), roughness: 0.82, metalness: 0.35 });
@@ -478,6 +492,9 @@
         }`,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }); W.waterMat.light = true;
+    // round 15: a pond's water: the same surface with no current, less foam, a greener deep
+    W.pondMat = new THREE.ShaderMaterial({ uniforms: W.waterMat.uniforms, vertexShader: W.waterMat.vertexShader, fragmentShader: W.waterMat.fragmentShader.replace('float sp = 1.0 - vShore * 0.55;', 'float sp = 0.12;').replace('smoothstep(0.62, 0.96, vShore', 'smoothstep(0.93, 1.12, vShore').replace('* smoothstep(0.35, 0.8, vShore) * 0.6;', '* 0.0;').replace('deepCol = vec3(0.022, 0.07, 0.08), shallowCol = vec3(0.07, 0.15, 0.12)', 'deepCol = vec3(0.030, 0.052, 0.030), shallowCol = vec3(0.085, 0.115, 0.055)'), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    W.pondMat.uniforms = W.waterMat.uniforms; W.pondMat.light = true;
     W.chunkSeg = quality.terrainSeg;
 
     // sky dome: day/night gradient, sun, moon, stars, clouds with weather cover, lightning, blood moon
@@ -1311,7 +1328,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 15; W.gen = W.GEN; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
+  W.GEN = 16; W.gen = W.GEN; // 16 (round 15): ponds, hedgerows, logs, farm gear, junk, ivy, churches, warehouses, loose chairs, worn rooms; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen;
@@ -1594,6 +1611,7 @@ void main(){
     else if (W.gen >= 6 && inf.country && Z.Country) yield* Z.Country.buildGen(c, inf);
     if (W.gen >= 12 && inf.subway && Z.Under) yield* Z.Under.subway(c, inf);
     if (W.gen >= 11 && Z.StreetProps) yield* Z.StreetProps.build(c, inf, urban); // round 11g: street and yard props
+    if (W.gen >= 16 && Z.Wild) yield* Z.Wild.build(c, inf, urban); // round 15
     yield;
     // Animated Reflective River Strip + Walkable/Drivable Road Bridges wherever this chunk intersects the river!
     const rX0 = W.riverCenterX(oz - CH * 0.5), rX1 = W.riverCenterX(oz), rX2 = W.riverCenterX(oz + CH * 0.5);
@@ -1763,10 +1781,14 @@ void main(){
       // trees: one or two groves, most trees within a few metres of a grove's heart, a few scattered alone
       const groves = [];
       for (let g = 0, nG = woods > 0.6 ? 3 : 1 + (r() < 0.5 ? 1 : 0); g < nG; g++) groves.push([ox + (r() - 0.5) * (CH - 8), oz + (r() - 0.5) * (CH - 8), 3.5 + r() * 3]);
-      for (let i = 0; i < nTrees; i++) {
+      // round 15 (generator 16): how wooded a spot is comes from the land's own noise there, not from its block, so a
+      // wood thins out over some twenty metres instead of ending at a block's straight edge
+      const fT = 0.62 - th.forest * 0.2, thick = W.gen >= 16 && !urban ? (x, z) => 0.1 + 0.9 * smooth(fT - 0.035, fT + 0.03, fbm(x / CH * 0.17 + th.forestOff, z / CH * 0.17, 3, N1)) : null;
+      for (let i = 0; i < (thick ? Math.max(nTrees, 22) : nTrees); i++) {
         const gv = groves[i % groves.length];
         const p = r() < 0.75 ? (spotNear(gv[0], gv[1], gv[2], 1.2, 14, 0.6) || spot(1.2, 30, 0.6)) : spot(1.2, 30, 0.6);
         if (!p) continue;
+        if (thick && r() > (inf.biome === 'forest' ? Math.max(0.35, thick(p[0], p[1])) : Math.max(nTrees / 22, thick(p[0], p[1])))) { avoid.pop(); continue; }
         const pine = r() < th.pine;
         const t = pine ? W.makePine(r, 7 + r() * 8) : W.makeTree(r, 5 + r() * 6);
         addProp(t, p[0], p[1], t.userData.col, -0.2, null, 'tree');

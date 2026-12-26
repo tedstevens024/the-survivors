@@ -24,7 +24,7 @@
   });
 
   const HP_BY_KIND = {
-    tree: 150,
+    tree: 150, log: 170,
     rock: 210,
     crate: 72,
     bale: 55,
@@ -60,7 +60,7 @@
   };
 
   const LOOT_BY_KIND = {
-    tree: ['planks', 'planks', 'planks'],
+    tree: ['planks', 'planks', 'planks'], log: ['planks', 'planks', 'nails'],
     rock: ['stone', 'stone', 'scrap'],
     crate: ['planks', 'nails', 'scrap', 'cloth'],
     bale: ['cloth', 'planks'],

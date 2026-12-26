@@ -54,6 +54,15 @@
   P.infected_bear = predator('infected_bear', { range: 28, heat: true, leash: 120 });
   P.infected_raven = predator('infected_raven', { range: 28, heat: true, leash: 140 });
 
+  // ---------------------------------------------------------------- bosses (round 15)
+  // What the Hulk and the Apex can do besides walk up and hit you (zombie.js scores these against their other
+  // tactics, with the same learning). charge: a roar, then a straight run at where you stood; step aside and it runs
+  // on, and a wall or a trunk stops it dead and leaves it open. rally: at these parts of its health it roars, and the
+  // dead near by come in a frenzy. up: how far above it you must be before it throws rubble at you. rage: under this
+  // much health it moves faster and rests less.
+  P.boss = { id: 'boss', charge: { near: 7, far: 27, wind: 1.0, run: 1.7, speed: 9.4, cd: 10, dmg: 44, stun: 2.0 }, rally: [0.65, 0.32], rallyR: 42, up: 2.0, rage: { hp: 0.3, speed: 1.18, cd: 0.6 } };
+  P.apex = { id: 'apex', charge: { near: 8, far: 30, wind: 0.85, run: 1.9, speed: 10.2, cd: 12, dmg: 56, stun: 1.7 }, rally: [0.7, 0.4, 0.15], rallyR: 50, up: 0, rage: { hp: 0.35, speed: 1.15, cd: 0.6 } };
+
   // ---------------------------------------------------------------- people (round 10b, phase 2)
   // fight whatever pickTarget chose; when hurt and still in it, fall back to cover (crouched, further off); when
   // badly hurt and outnumbered, break and run; otherwise patrol, and head home when far from it

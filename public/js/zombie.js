@@ -398,6 +398,7 @@
       breach: 0.0,
       slam: 0.0,
       hurl: 0.0,
+      charge: 0.0,
     };
     // 1. Flanking & Blind-Spot Instinct: peel away when player aims at us OR front lane is already crowded!
     if (!zb.spec.legless && zb.type !== 'bloater' && dist > 4.2 && dist < 26 && Math.abs(dy) < 2.6) {
@@ -435,6 +436,12 @@
     if ((zb.type === 'juggernaut' || zb.type === 'apex') && hasLos) {
       if (dist < 6.4 && (zb.slamCd || 0) <= 0) scores.slam = 0.95;
       else if (dist >= 7.0 && dist < 23 && (zb.hurlCd || 0) <= 0) scores.hurl = 0.88;
+    }
+    // round 15: a boss's own tactics (ai_profiles.js): charge you in the open, throw rubble when you are out of reach
+    const BP = (zb.type === 'boss' || zb.type === 'apex') && Z.AI && Z.AI.profiles[zb.type];
+    if (BP && hasLos) {
+      if (dist > BP.charge.near && dist < BP.charge.far && Math.abs(dy) < 2 && (zb.chargeCd || 0) <= 0) scores.charge = 0.93 + (aimDot > 0.9 ? 0.06 : 0);
+      if (zb.type === 'boss' && dy > BP.up && dist < 26 && (zb.hurlCd || 0) <= 0) scores.hurl = 0.95;
     }
 
     // round 10b, phase 3: the shared brain's learning. Each kind of zombie keeps a table of which tactic paid off
@@ -1223,6 +1230,9 @@
       // ---- LAYER 4: ARCHETYPE SPECIAL ABILITIES & TELEGRAPHED EXECUTION
       zb.atkCd -= dt; zb.attackT = Math.max(0, zb.attackT - dt); zb.stagger = Math.max(0, zb.stagger - dt * 3);
       let speed = zb.speed * (zb.slow > 0 ? 0.45 : 1) * ((game && game.zombieSpeedMul) || 1);
+      // round 15, frenzy: blood in the air (yours, close by) sets a hunting one off in a mad rush for a few seconds
+      zb.frenzyCd = Math.max(0, (zb.frenzyCd || 0) - dt); if (zb.frenzyT > 0) { zb.frenzyT -= dt; if (zb.stagger < 0.4) speed *= 1.38; }
+      else if (zb.frenzyCd <= 0 && zb.state === 'chase' && !zb.base.heavy && zb.type !== 'crawler' && dist < 17 && (P.bleed > 0 || P.hp < 40) && !activeVeh) { zb.frenzyCd = 14 + zb.no % 9; if ((zb.no * 7 + (t | 0)) % 3 !== 0) { zb.frenzyT = 3.5 + (zb.no % 5) * 0.5; if (Z.Audio && Z.Audio.zombieAlert && dist < 24) Z.Audio.zombieAlert(zb.pos, 'hunt', zb.seed); } }
       zb.slow = Math.max(0, zb.slow - dt);
 
       // 4A. SCREAMER / SPOTTER (Scout): locks sightline -> head-back high-decibel shriek -> alerts 55m + calls nearby pack -> retreats!
@@ -1254,6 +1264,27 @@
       }
 
       // 4C. JUGGERNAUT / APEX: Rips concrete rubble from ground & hurls it at cover (7..22m) OR Shockwave Slam (< 6.4m)!
+      // round 15, bosses: roar and charge in a straight line; rally the dead when hurt; rage near the end
+      const BP = (zb.type === 'boss' || zb.type === 'apex') && Z.AI && Z.AI.profiles[zb.type];
+      if (BP) {
+        const hpK = zb.hp / Math.max(1, zb.maxHp), rage = hpK < BP.rage.hp, CH = BP.charge; if (rage) speed *= BP.rage.speed;
+        zb.chargeCd = Math.max(0, (zb.chargeCd == null ? 4 : zb.chargeCd) - dt); if (zb.stunT > 0) { zb.stunT -= dt; speed = 0; zb.stagger = Math.max(zb.stagger, 0.7); }
+        if (zb.state === 'chase' && zb.intent === 'charge' && !zb.charge && zb.chargeCd <= 0 && !(zb.stunT > 0) && !P.dead) { zb.charge = { t: -CH.wind, hit: false, x: 0, z: 0, stop: 0 }; zb.chargeCd = CH.cd * (rage ? BP.rage.cd : 1); zb.howlT = CH.wind; Z.Audio && (Z.Audio.juggernautRoar ? Z.Audio.juggernautRoar(zb.pos) : Z.Audio.scream(zb.pos)); if (game && game.shake && dist < 30) game.shake(0.25); }
+        if (zb.charge) {
+          const ch = zb.charge, was = ch.t; ch.t += dt; if (was < 0 && ch.t >= 0) { const l = Math.hypot(P.pos.x - zb.pos.x, P.pos.z - zb.pos.z) || 1; ch.x = (P.pos.x - zb.pos.x) / l; ch.z = (P.pos.z - zb.pos.z) / l; } // where you stand when the roar ends is where it goes
+          if (ch.t >= 0) {
+            if (!ch.hit && !P.dead && dist < zb.base.reach * 0.85 && Math.abs(P.pos.y - zb.pos.y) < 2) { ch.hit = true; if (game && game.hurtPlayer) game.hurtPlayer(CH.dmg, zb.pos, 'melee'); P.vel.x += ch.x * 9; P.vel.z += ch.z * 9; P.vel.y = Math.max(P.vel.y, 3.5); if (game && game.shake) game.shake(0.8); }
+            if (Z.NPCs) for (const u of Z.NPCs.units) if (u.alive && u.chargedBy !== ch && Math.hypot(u.pos.x - zb.pos.x, u.pos.z - zb.pos.z) < 1.5 && Math.abs(u.pos.y - zb.pos.y) < 2) { u.chargedBy = ch; Z.NPCs.damageUnit(u, CH.dmg * 1.5, new Z.M.Vector3(ch.x, 0.3, ch.z), { head: false, kind: 'melee', point: u.pos.clone().setY(u.pos.y + 1), G: game, srcFaction: 'zombies' }); }
+            if (ch.t > CH.run) { zb.charge = null; }
+          }
+        }
+        zb.rallied = zb.rallied || 0; if (zb.rallied < BP.rally.length && hpK < BP.rally[zb.rallied] && !zb.charge && zb.state === 'chase') {
+          zb.rallied++; zb.howlT = 1.3; broadcastPackAlert(zb, P.pos, BP.rallyR, true); Z.Audio && Z.Audio.scream && Z.Audio.scream(zb.pos); if (game && game.shake && dist < 40) game.shake(0.3);
+          for (const o of ZM.list) if (o !== zb && o.alive && !o.base.heavy && o.pos.distanceTo(zb.pos) < BP.rallyR) { o.frenzyT = 5 + (o.no % 4) * 0.6; o.frenzyCd = 20; }
+        }
+        if (zb.type === 'boss' && zb.state === 'chase' && zb.hasLos && zb.intent === 'hurl' && zb.hurlCd <= 0 && zb.hurlT <= 0) { zb.hurlT = 0.85; zb.hurlCd = 6 + Math.random() * 3; zb.hurlFired = false; Z.Audio && Z.Audio.juggernautRoar && Z.Audio.juggernautRoar(zb.pos); }
+        if (zb.type === 'boss' && zb.hurlT > 0 && !zb.hurlFired && zb.hurlT < 0.24) { zb.hurlFired = true; spawnProjectile('rubble', zb.pos.clone().setY(zb.pos.y + zb.dims.H * 0.85), tmp2.set(P.pos.x + _pVel.x * 0.4, P.pos.y + 0.7, P.pos.z + _pVel.z * 0.4), 18.5, 28, zb); }
+      }
       if (zb.state === 'chase' && (zb.type === 'juggernaut' || zb.type === 'apex') && zb.hasLos) {
         if (zb.intent === 'slam' && dist < 6.4 && zb.slamCd <= 0) {
           zb.slamCd = zb.type === 'apex' ? 6.5 : 8.5; zb.attackT = 0.72;
@@ -1556,12 +1587,21 @@
       if (steer.lengthSq() > 1e-6) steer.normalize();
       // Round 9: wading through the river slows them (knee deep a little, chest deep to under half speed)
       // and in deep water they flounder along at a crawl, head and shoulders out
-      const wadeK = zb.wet ? zb.wet.k : 1;
+      let wadeK = zb.wet ? zb.wet.k : 1; if (Z.Wild) { const hk = Z.Wild.hedgeAt(zb.pos.x, zb.pos.z); if (hk > 0) wadeK *= 1 - (zb.base.heavy ? 0.3 : 0.6) * hk; } // round 15: hedges hold them back
       const v = speed * moving * (1 - zb.stagger * 0.8) * wadeK;
       zb.vel.x = damp(zb.vel.x, steer.x * v, 8, dt); zb.vel.z = damp(zb.vel.z, steer.z * v, 8, dt);
+      const run = zb.charge && zb.charge.t >= 0 ? zb.charge : null, bx0 = zb.pos.x, bz0 = zb.pos.z; if (run) { const CH = Z.AI.profiles[zb.type].charge, k = CH.speed * wadeK * Math.min(1, 0.35 + run.t * 2.4); zb.vel.x = run.x * k; zb.vel.z = run.z * k; } // round 15: a boss's charge runs straight
       const zRad = zb.base.heavy ? 0.5 : 0.32;
       if (!zb.climbing && !(zb.wet && zb.wet.swim)) Z.Contact.slip(zb.pos, zb.vel, dt);
       Z.Contact.move(zb.pos, zb.vel.x * dt, zb.vel.z * dt, zRad, zb.pos.y, 1.6);
+      if (run && run.t > 0.2) { // it ran into something that doesn't give: dust, a crack in it, and a boss that stands there reeling
+        const got = Math.hypot(zb.pos.x - bx0, zb.pos.z - bz0), want = Math.hypot(zb.vel.x, zb.vel.z) * dt; run.stop = got < want * 0.35 ? run.stop + dt : 0;
+        if (run.stop > 0.05) {
+          const CH = Z.AI.profiles[zb.type].charge, hx = zb.pos.x + run.x * 0.7, hz = zb.pos.z + run.z * 0.7; zb.charge = null; zb.stunT = CH.stun; zb.howlT = 0; zb.vel.set(0, 0, 0); zb.hp -= zb.maxHp * 0.012;
+          if (Z.Destruct && Z.Destruct.explode) Z.Destruct.explode(tmp2.set(hx, zb.pos.y + 1, hz), 1.6, 130); if (Z.Base && Z.Base.list) for (const s of Z.Base.list.slice()) if (Math.hypot(s.x - hx, s.z - hz) < 1.6 && Math.abs(s.y - zb.pos.y) < 2.6) Z.Base.damage(s, 180);
+          Z.FX && Z.FX.impact && Z.FX.impact(new Z.M.Vector3(hx, zb.pos.y + 1.2, hz), new Z.M.Vector3(-run.x, 0.2, -run.z), 'stone', null, true); Z.Audio && Z.Audio.boom && Z.Audio.boom(zb.pos, 1); if (game && game.shake && dist < 25) game.shake(0.4);
+        }
+      }
       // (that they press up against you and each other, and never stand inside one another, is Contact.crowd's)
       if (!zb.climbing && !(zb.wet && zb.wet.swim)) {
         const gy = W.groundAt(zb.pos.x, zb.pos.z, zb.pos.y);
@@ -1599,8 +1639,8 @@
       }
 
       // Torso facing + independent cinematic head-tracking bone!
-      const faceX = (zb.state === 'chase' && dist < 3.5) || zb.howlT > 0 || zb.spitT > 0 || zb.hurlT > 0 ? toP.x : zb.vel.x;
-      const faceZ = (zb.state === 'chase' && dist < 3.5) || zb.howlT > 0 || zb.spitT > 0 || zb.hurlT > 0 ? toP.z : zb.vel.z;
+      const faceX = run ? run.x : (zb.state === 'chase' && dist < 3.5) || zb.howlT > 0 || zb.spitT > 0 || zb.hurlT > 0 ? toP.x : zb.vel.x;
+      const faceZ = run ? run.z : (zb.state === 'chase' && dist < 3.5) || zb.howlT > 0 || zb.spitT > 0 || zb.hurlT > 0 ? toP.z : zb.vel.z;
       if (faceX * faceX + faceZ * faceZ > 1e-4) zb.yaw += angDiff(zb.yaw, Math.atan2(faceX, faceZ)) * Math.min(1, dt * 6.5);
       let wantHeadYaw = 0;
       if (zb.hasLos || zb.state === 'chase') wantHeadYaw = clamp(angDiff(zb.yaw, Math.atan2(toP.x, toP.z)), -1.05, 1.05);

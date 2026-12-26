@@ -190,7 +190,7 @@
     if (m > 0.75) { b[B.spine].rotation.x += (m - 0.75) * 0.9; b[B.head].rotation.x -= (m - 0.75) * 0.6; }
     b[B.root].position.x = 0; if (Math.abs(npc.lean || 0) > 0.01) { b[B.root].rotation.z += npc.lean * 0.16; b[B.spine].rotation.z += npc.lean * 0.2; b[B.head].rotation.z -= npc.lean * 0.2; }
     let held = 0; if (Z.Pose) { if (moveSpd < 0.15 && !aiming && c < 0.2 && (npc.lodD || 0) < 40) Z.Pose.idle(npc, (npc.idleK = damp(npc.idleK || 0, 1, 2, dt)), b, B); else npc.idleK = 0; if (npc.poseName || npc.poseK > 0) held = Z.Pose.apply(npc, dt, b, B, d); }
-    if (npc.riflePivot && held > 0.45) { const pv = npc.riflePivot; if (npc.poseWas === 'sleep') { pv.position.set(0.46, -0.1, 0.02); pv.rotation.set(-Math.PI / 2, 0, 0.3); } else { pv.position.set(0.02, d.chestL * 0.45, -0.2); pv.rotation.set(-1.0, 0.0, 1.45); } } // slung, or by the bed
+    if (npc.riflePivot && held > 0.45) { const pv = npc.riflePivot; if (npc.poseWas === 'sleep') { pv.position.set(0.46, -0.1, 0.02); pv.rotation.set(-Math.PI / 2, 0, 0.3); } else { pv.position.set(0.0, d.chestL * 0.42, -0.21); pv.rotation.set(-Math.PI / 2, 0.8, Math.PI / 2); } } // slung, or by the bed
     if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
     // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
     if (held > 0.02 && (npc.poseWas === 'sit' || npc.poseWas === 'eat' || npc.poseWas === 'sleep' || npc.poseWas === 'kneel')) Z.Gait.off(npc, b, B);
@@ -785,7 +785,7 @@
       // everyone else stops at the bank rather than wade in past their chest
       const mdx = u.pos.x - px, mdz = u.pos.z - pz, md = Math.hypot(mdx, mdz);
       if (md > 1e-5 && md < 3 && Z.Water) {
-        const k = u.wet ? u.wet.k : 1;
+        const k = (u.wet ? u.wet.k : 1) * (Z.Wild ? 1 - 0.55 * Z.Wild.hedgeAt(u.pos.x, u.pos.z) : 1);
         u.pos.x = px + mdx * k; u.pos.z = pz + mdz * k; moveSpd *= k;
         if (!u.recruited && !(u.wet && u.wet.swim)) {
           const dNew = Z.Water.depthAt(u.pos.x, u.pos.z);
