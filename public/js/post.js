@@ -14,6 +14,51 @@
   }
   const rt = (w, h, depth, depthTex, hdr) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { hdr: !!hdr, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: !!depth, depthTexture: !!depthTex, stencilBuffer: false });
   const mat = (o) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, depthTest: false, depthWrite: false }, o));
+  // Round 13: ambient occlusion by horizons. From each point, two lines through the picture (turned a little every frame,
+  // the anti-aliasing averages them) look for how high the surroundings rise on both sides; what they hide of the sky is
+  // taken off the light there, before the film curve, so creases, table legs and grass roots sit in soft shade.
+  const AO_FS = `uniform sampler2D tDepth; uniform vec4 uP; uniform vec2 uInv; uniform float uNear, uFar, uNoise, uRad; varying vec2 vUv;
+    float lin(float d){ return (2.0 * uNear * uFar) / max(1e-4, uFar + uNear - (d * 2.0 - 1.0) * (uFar - uNear)); }
+    vec3 vp(vec2 uv){ float z = lin(texture2D(tDepth, uv).r); return vec3((uv * 2.0 - 1.0 + uP.zw) * uP.xy * z, -z); }
+    void main(){
+      float d0 = texture2D(tDepth, vUv).r, z = lin(d0);
+      if (d0 > 0.9995 || z > 90.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+      vec3 p = vp(vUv), r = vp(vUv + vec2(uInv.x, 0.0)), l = vp(vUv - vec2(uInv.x, 0.0)), u = vp(vUv + vec2(0.0, uInv.y)), b = vp(vUv - vec2(0.0, uInv.y));
+      vec3 dx = abs(r.z - p.z) < abs(l.z - p.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(b.z - p.z) ? u - p : p - b;
+      vec3 n = normalize(cross(dx, dy)), v = normalize(-p);
+      float rad = z < 1.0 ? 0.12 : uRad, px = clamp(rad / (uP.y * z * 2.0 * uInv.y), 3.0, 90.0);
+      float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uNoise * 5.588238, vec2(0.06711056, 0.00583715))));
+      float jit = fract(ign * 7.31 + uNoise * 0.618), sum = 0.0;
+      for (int s = 0; s < 2; s++) {
+        float a = (float(s) + ign) * 1.5707963; vec2 dir = vec2(cos(a), sin(a));
+        vec3 sd = vec3(dir, 0.0), ax = normalize(cross(sd, v)), pn = n - ax * dot(n, ax); float pl = max(length(pn), 1e-4);
+        vec3 tn = cross(v, ax); float gm = acos(clamp(dot(pn, v) / pl, -1.0, 1.0)) * (dot(pn, tn) < 0.0 ? -1.0 : 1.0) * -1.0;
+        vec2 hz = vec2(-1.0);
+        for (int i = 0; i < 5; i++) {
+          float t = (float(i) + jit) / 5.0; vec2 o = dir * uInv * (t * t * px + 1.0);
+          vec3 q1 = vp(vUv + o) - p, q2 = vp(vUv - o) - p; float l1 = length(q1), l2 = length(q2);
+          hz.x = max(hz.x, mix(dot(q1, v) / l1, -1.0, smoothstep(rad * 0.4, rad, l1)));
+          hz.y = max(hz.y, mix(dot(q2, v) / l2, -1.0, smoothstep(rad * 0.4, rad, l2)));
+        }
+        float h1 = -acos(clamp(hz.y, -1.0, 1.0)), h2 = acos(clamp(hz.x, -1.0, 1.0));
+        h1 = gm + max(h1 - gm, -1.5707963); h2 = gm + min(h2 - gm, 1.5707963);
+        float cg = cos(gm), sg = sin(gm);
+        sum += pl * 0.25 * ((-cos(2.0 * h1 - gm) + cg + 2.0 * h1 * sg) + (-cos(2.0 * h2 - gm) + cg + 2.0 * h2 * sg));
+      }
+      float ao = clamp(sum * 0.5, 0.0, 1.0);
+      gl_FragColor = vec4(mix(ao, 1.0, smoothstep(45.0, 90.0, z)), z, 0.0, 1.0);
+    }`;
+  const AOB_FS = `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tIn, vUv); float s = c.r * 0.3, w = 0.3;
+      for (int i = 1; i <= 3; i++) { float k = 0.26 - float(i) * 0.055; vec2 o = uDir * float(i); vec4 a = texture2D(tIn, vUv + o), b = texture2D(tIn, vUv - o);
+        float wa = k * exp(-abs(a.g - c.g) * 14.0 / (0.3 + c.g * 0.25)), wb = k * exp(-abs(b.g - c.g) * 14.0 / (0.3 + c.g * 0.25)); s += a.r * wa + b.r * wb; w += wa + wb; }
+      gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }`;
+  // darkest where the light is weak: strong sunlight comes from one side and is not stopped by a crease
+  const AOM_FS = `uniform sampler2D tIn, tDepth; uniform vec2 uInv; uniform float uNear, uFar, uStr; varying vec2 vUv;
+    float lin(float d){ return (2.0 * uNear * uFar) / max(1e-4, uFar + uNear - (d * 2.0 - 1.0) * (uFar - uNear)); }
+    void main(){ float z = lin(texture2D(tDepth, vUv).r); float s = 0.0, w = 0.0;
+      for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec4 a = texture2D(tIn, vUv + (vec2(float(x), float(y)) - 0.5) * uInv); float k = 0.001 + exp(-abs(a.g - z) * 10.0 / (0.2 + z * 0.2)); s += a.r * k; w += k; }
+      float ao = mix(1.0, s / w, uStr); gl_FragColor = vec4(vec3(ao, mix(ao, 1.0, 0.04), mix(ao, 1.0, 0.07)), 1.0); }`;
   const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater, uUnder; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis, uTaaOn; uniform mat4 uMbInvVP, uMbPrevVP; uniform float uMotionOn, uMbScale, uDofOn, uMenuBlur, uLensOn; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(269.5,183.3))) * 43758.5453); }
@@ -101,7 +146,7 @@
           }
 
           // REAL HARDWARE-DEPTH SSAO (8-tap golden-angle rotated spiral contact shadows!)
-          if (uSsaoOn > 0.5 && rawD < 0.9992 && linD < 110.0) {
+          if (uSsaoOn > 0.5 && uSsaoOn < 1.5 && rawD < 0.9992 && linD < 110.0) {
             float ao = 0.0;
             float baseAng = h(gl_FragCoord.xy) * 6.28318;
             float radPx = clamp(24.0 / max(1.2, linD * 0.32), 2.5, 16.0);
@@ -227,14 +272,14 @@
           }
           // Filmic AAA Contrast S-Curve + Richer Teal-Shadow / Warm-Gold Highlight Split-Toning
           float l = dot(col, vec3(0.299, 0.587, 0.114));
-          col = mix(vec3(l), col, 1.16 - uLow * 0.78);
+          col = mix(vec3(l), col, 1.05 - uLow * 0.72);
           vec3 sCurve = col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0));
-          col = mix(col, sCurve, 0.28);
-          vec3 coolSh = vec3(0.92, 0.97, 1.07), warmHi = vec3(1.06, 1.02, 0.94);
+          col = mix(col, sCurve, 0.16);
+          vec3 coolSh = vec3(0.97, 0.99, 1.02), warmHi = vec3(1.03, 1.01, 0.97);
           col *= mix(coolSh, warmHi, smoothstep(0.16, 0.76, l));
           col *= mix(vec3(1.0), vec3(1.12, 0.76, 0.74), uBlood * 0.55);
           float v = smoothstep(0.90, 0.20, length(c * vec2(1.0, 0.86)));
-          col *= mix(0.62, 1.0, v);
+          col *= mix(0.74, 1.0, v);
           float dirBias = 1.0 + clamp(dot(normalize(c + vec2(0.0001)), vec2(sin(uHurtDir), -cos(uHurtDir))), 0.0, 1.0) * 0.85;
           col = mix(col, vec3(0.58, 0.02, 0.02), clamp((1.0 - v) * (uHurt * 0.82 * dirBias + uLow * 0.45), 0.0, 0.88));
           col += uFlash * 0.25;
@@ -362,6 +407,12 @@
       this.tone = this.hdr ? mat({ uniforms: { tIn: { value: null }, tBloom: { value: null }, uExp: { value: 1 }, uBloom: { value: 0 } }, fragmentShader: `uniform sampler2D tIn, tBloom; uniform float uExp, uBloom; varying vec2 vUv;
         ${Z.ACES}
         void main(){ vec3 c = max(texture2D(tIn, vUv).rgb, vec3(0.0)) * uExp; if (uBloom > 0.0) c += texture2D(tBloom, vUv).rgb; gl_FragColor = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0); }` }) : null;
+      if (this.hdr) {
+        this.aoRT = [rt(1, 1, false, false, true), rt(1, 1, false, false, true)]; const V2 = Z.M.Vector2;
+        this.ao = mat({ uniforms: { tDepth: { value: null }, uP: { value: new Z.M.Vector4() }, uInv: { value: new V2() }, uNear: { value: 0.1 }, uFar: { value: 650 }, uNoise: { value: 0 }, uRad: { value: 0.9 } }, fragmentShader: AO_FS });
+        this.aoBlur = mat({ uniforms: { tIn: { value: null }, uDir: { value: new V2() } }, fragmentShader: AOB_FS });
+        this.aoMul = mat({ uniforms: { tIn: { value: null }, tDepth: { value: null }, uInv: { value: new V2() }, uNear: { value: 0.1 }, uFar: { value: 650 }, uStr: { value: 0.8 } }, transparent: true, blending: 4, fragmentShader: AOM_FS });
+      }
       this._s = new Z.M.Vector2();
       const s = renderer.getSize(new Z.M.Vector2()); this.setSize(s.x, s.y);
     }
@@ -374,7 +425,7 @@
       if (this.taaRT) { this.taaRT[0].setSize(W, H); this.taaRT[1].setSize(W, H); this._taaReset = true; this.taa.uniforms.uInv.value.set(1 / W, 1 / H); }
       if (this.grade && this.grade.uniforms.uInvSize) this.grade.uniforms.uInvSize.value.set(1 / Math.max(1, W), 1 / Math.max(1, H));
       let bw = Math.round(W / 2), bh = Math.round(H / 2);
-      this.brightRT.setSize(bw, bh);
+      this.brightRT.setSize(bw, bh); if (this.aoRT) { this.aoRT[0].setSize(bw, bh); this.aoRT[1].setSize(bw, bh); }
       for (let i = 0; i < LEVELS; i++) { this.h[i].setSize(bw, bh); this.v[i].setSize(bw, bh); this.blurs[i].uniforms.uInv.value.set(1 / bw, 1 / bh); bw = Math.max(1, Math.round(bw / 2)); bh = Math.max(1, Math.round(bh / 2)); }
     }
     pass(m, target) {
@@ -446,6 +497,16 @@
       r._noiseFrame = taa ? this._jit : 0;
       r.setRenderTarget(this.sceneRT); r.clear(); r._skylightNow = true; r.render(this.scene, cam); r._skylightNow = false;
       r._sceneCalls = r.info.render.calls; r._sceneCulled = r.info.render.culled;
+      const aoU = this.grade.uniforms.uSsaoOn, aoOn = this.hdr && aoU && aoU.value > 0.5 && !!cam.projectionMatrix;
+      if (aoU && aoU.value > 0.5) aoU.value = this.hdr ? 2 : 1; // 2: done here, the grade has nothing left to do
+      if (aoOn) {
+        const A = this.ao.uniforms, e = cam.projectionMatrix.elements, w = this.aoRT[0].width, h = this.aoRT[0].height, depth = this.sceneRT.depthTexture;
+        A.tDepth.value = depth; A.uP.value.set(1 / e[0], 1 / e[5], e[8], e[9]); A.uInv.value.set(1 / w, 1 / h); A.uNear.value = cam.near || 0.03; A.uFar.value = cam.far || 650; A.uNoise.value = taa ? this._jit : 0; A.uRad.value = 0.9;
+        r.autoClear = true; this.pass(this.ao, this.aoRT[0]);
+        const B = this.aoBlur.uniforms; B.tIn.value = this.aoRT[0].texture; B.uDir.value.set(1 / w, 0); this.pass(this.aoBlur, this.aoRT[1]); B.tIn.value = this.aoRT[1].texture; B.uDir.value.set(0, 1 / h); this.pass(this.aoBlur, this.aoRT[0]);
+        const M = this.aoMul.uniforms; M.tIn.value = this.aoRT[0].texture; M.tDepth.value = depth; M.uInv.value.set(1 / w, 1 / h); M.uNear.value = A.uNear.value; M.uFar.value = A.uFar.value; r.autoClear = false;
+        this.sceneRT._noDepthBind = true; this.pass(this.aoMul, this.sceneRT);
+      }
       if (taa) {
         const pe = cam.projectionMatrix.elements; pe[8] -= jx; pe[9] -= jy;
         this._vpCur.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);

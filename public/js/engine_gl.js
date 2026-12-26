@@ -690,7 +690,7 @@ void main() {
   if (uAlphaTest > 0.0 && alpha < uAlphaTest) discard;
 
   vec3 baseCol = texCol.rgb * uColor * vColor;
-  vec3 color;
+  vec3 color; float airLit = 1.0; // how much daylight the air here has to show its haze with
   // Overhaul 9: trees aren't all one green. Slow colour drift across the land (fresher, darker, yellower stands)
   if (uGrassWind == 2) {
     float tv = vNoise2(vWorldPos.xz * 0.045 + 7.1), tv2 = vNoise2(vWorldPos.xz * 0.19 - 3.3);
@@ -844,7 +844,7 @@ void main() {
           float w = clamp(1.0 - pow(dist / maxD, 4.0), 0.0, 1.0);
           att *= w * w;
         }
-        Lo += evalLight(N, V, L, uPtColDecay[i].rgb * (att * 0.4), // surfaces give back their true share of light since round 13, so lamps need less
+        Lo += evalLight(N, V, L, uPtColDecay[i].rgb * (att * 0.62), // surfaces give back their true share of light since round 13, so lamps need less
           baseCol, rough, metal, F0) * msComp;
       }
     }
@@ -905,13 +905,14 @@ void main() {
     if (slIn > 0.0) {
       // light from the open sky this point can see, light thrown up by the land where the land is lit, and what the walls
       // of a closed-in place pass between themselves
-      slOpen = clamp(sl.w * 2.0, 0.0, 1.0);
+      slOpen = clamp(sl.w * 2.0, 0.0, 1.0); airLit = mix(1.0, 0.2 + 0.8 * slOpen, slIn);
       float up = clamp(sl.w + 0.667 * dot(sl.xyz, N), 0.0, 1.1);
-      up = up < 1.0 ? pow(up, 0.66) : up; // light that gets in is passed from wall to wall, so a little goes a long way
+      up = up < 1.0 ? pow(up, 0.52) : up; // light that gets in is passed from wall to wall, so a little goes a long way
       vec3 e = uHemiSky * up + uHemiGround * (0.5 - 0.5 * N.y) * mix(slOpen * slOpen, 1.0, 0.12);
       float nearSun = slSun * smoothstep(0.02, 0.3, slOpen) * (1.0 - slOpen); // a patch of sun on the floor lights the room
       if (uDirCount > 0) e += uDirCol[0] * nearSun * 0.09;
       e *= 1.0 + (1.0 - slOpen) * 0.35;
+      e = mix(e, dot(e, vec3(0.3, 0.5, 0.2)) * vec3(1.06, 1.0, 0.9), (1.0 - slOpen) * 0.7); // by the time it has crossed a room, sky light has lost its blue
       e = max(e, (uHemiSky * 0.7 + uHemiGround * 0.3) * uSlK.x * (0.75 + 0.25 * N.y));
       skyIrr = mix(skyIrr, e * uHemiInt * uSlK.y * mix(0.85, 1.0, cavityAO), slIn);
     }
@@ -1015,7 +1016,7 @@ void main() {
       float beamHaze = smoothstep(0.86, 0.985, dot(vd, normalize(uCameraDir))) * (1.0 - d / 32.0);
       color += vec3(0.055, 0.06, 0.07) * beamHaze * clamp(uFogDensity * 28.0, 0.25, 1.0);
     }
-    color = mix(color, fogCol, clamp(f3, 0.0, 1.0));
+    color = mix(color, fogCol * airLit, clamp(f3 * sqrt(airLit), 0.0, 1.0));
   }
 
   if (uToneMapped == 1) color = aces(color * uExposure);
@@ -1651,10 +1652,11 @@ ${ACES}void main() {
         if (cm === 0) gl.disable(gl.CULL_FACE);
         else { gl.enable(gl.CULL_FACE); gl.cullFace(cm === 2 ? gl.FRONT : gl.BACK); }
       }
-      const bm = (mat.transparent || mat.blending === AdditiveBlending) ? (mat.blending === AdditiveBlending ? 2 : 1) : 0;
+      const bm = (mat.transparent || mat.blending === AdditiveBlending) ? (mat.blending === AdditiveBlending ? 2 : mat.blending === 4 ? 3 : 1) : 0; // 4: darken what is there (dst x src)
       if (st.blend !== bm) {
         st.blend = bm;
         if (bm === 0) gl.disable(gl.BLEND);
+        else if (bm === 3) { gl.enable(gl.BLEND); gl.blendFunc(gl.DST_COLOR, gl.ZERO); }
         else { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, bm === 2 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); }
       }
       const po = mat.polygonOffset ? 1 : 0;

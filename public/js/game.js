@@ -1716,7 +1716,7 @@
       // target (lower at night, so nights stay dark). Eyes adjust to bright light fast and to the dark slowly.
       const target = lerp(0.17, 0.4, day) * (indoors ? 0.9 : 1);
       const err = Math.log2(target / post.lum);
-      if (Math.abs(err) > 0.07) G.autoEv = clamp((G.autoEv || 0) + err * (err < 0 ? 2.2 : 0.75) * dt, -0.32, 0.44);
+      if (Math.abs(err) > 0.07) G.autoEv = clamp((G.autoEv || 0) + err * (err < 0 ? 2.2 : 0.75) * dt, -0.32, renderer.skylight && renderer.skylight.active && indoors ? lerp(0.44, 1.35, day) : 0.44); // round 13: rooms are truly darker than the street now, and eyes open up for them
       G.adaptExp = Math.pow(2, G.autoEv || 0);
     } else {
       // round 13: eyes open up indoors by how little daylight reaches you (skylight.js), less so at night
