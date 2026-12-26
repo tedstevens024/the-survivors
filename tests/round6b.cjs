@@ -38,6 +38,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
   G.hurtPlayer = realHurt;
 
   console.log('\nhiding shakes off a chase:');
+  // no raiders in the neighbourhood: their shots carry 46 m, and a zombie that hears one goes on hunting, as it should
+  Z.NPCs.clear(); const people = Z.NPCs.update; Z.NPCs.update = () => {};
   const oldCover = W.coverAt; let cover = 0; W.coverAt = () => cover;
   const chase = async (cov) => {
     wipe(); cover = cov; G.flashlight = false; G.hurtPlayer = () => {};
@@ -59,7 +61,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
     const g = []; for (let i = 0; i < 4; i++) { const z = ZM.spawn('walker', f.x + i * 0.8, f.z); z.state = 'search'; z.searchT = 30; z.searchPt = null; z.investPos.set(f.x, P.pos.y, f.z); g.push(z); }
     let spread = 0; for (let i = 0; i < 14 * 60; i++) { await H.frames(1, undefined, () => { keep(); others(g); G.noise = 0; for (const z of g) if (z.state !== 'search') z.state = 'search'; }); if (i % 30 === 0) for (const a of g) for (const b of g) spread = Math.max(spread, Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)); }
     ok(spread > 6, `a group spreads over the ground when it searches (${spread.toFixed(1)} m apart)`); hold = f; }
-  W.coverAt = oldCover; P.crouchWant = false;
+  W.coverAt = oldCover; P.crouchWant = false; Z.NPCs.update = people;
 
   console.log('\nsound:');
   { wipe(); const old = W.buildingAt, B = {};
