@@ -42,7 +42,7 @@
         if (d < 1e-4) { dx = Math.sin(a.x0 * 91.7 + b.z0 * 37.1); dz = Math.cos(a.x0 * 91.7 + b.z0 * 37.1); d = hypot(dx, dz) || 1; } dx /= d; dz /= d; if (!pass) met++;
         const over = min(R - (d === 1 ? 0 : d), 0.25) * 0.55, wa = b.m / (a.m + b.m), wb = 1 - wa; a.sx -= dx * over * wa; a.sz -= dz * over * wa; b.sx += dx * over * wb; b.sz += dz * over * wb;
         if (pass === 1) continue; // speeds even out along the line between them
-        const va = a.o.vel, vb = b.o.vel; if (va && vb) { const vn = (vb.x - va.x) * dx + (vb.z - va.z) * dz; if (vn < 0) { const j2 = -vn / (1 / a.m + 1 / b.m) * 0.7; va.x -= dx * j2 / a.m; va.z -= dz * j2 / a.m; vb.x += dx * j2 / b.m; vb.z += dz * j2 / b.m; if (b.k === 2 && P.sprinting && a.m < 100 && -vn > 4.5 && !a.o.base.heavy) { a.o.stumbleT = max(a.o.stumbleT || 0, 0.6); a.o.shoved = 0.3; } } }
+        const va = a.o.vel, vb = b.o.vel; if (va && vb) { const vn = (vb.x - va.x) * dx + (vb.z - va.z) * dz; if (vn < 0) { const j2 = -vn / (1 / a.m + 1 / b.m) * 0.7; va.x -= dx * j2 / a.m; va.z -= dz * j2 / a.m; vb.x += dx * j2 / b.m; vb.z += dz * j2 / b.m; if (b.k === 2 && a.k === 0 && P.sprinting && a.m < 100 && -vn > 4.5) { a.o.stumbleT = max(a.o.stumbleT || 0, 0.6); a.o.shoved = 0.3; } } }
       }
     }
       for (const a of LIST) { const lim = (a.k === 2 ? 1.7 : 3.2) * dt, l = hypot(a.sx, a.sz); if (l > 1e-6) { const s = min(1, lim / l); C.move(a.p, a.sx * s, a.sz * s, a.r, a.p.y, 1.5); a.sx = a.sz = 0; } }
