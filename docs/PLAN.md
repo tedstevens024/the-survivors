@@ -469,7 +469,10 @@ The owner (2026-12-23): "dont skip any parts". Every line of `docs/WORLDGEN_SPEC
 - [x] Modern broken-down ruins sized by head count: one to four real buildings of two or three floors, breached walls patched with scrap, roof lookouts, rooms people live in, scrap walls across the street with gates between the buildings, plank bridges from roof to roof, a yard with a fire, bench, water and stores
 - Built 2026-12-26: `public/js/campsite.js` (`Z.Camps.shape`, `ROOMS`, `site`), hooks `camp15` in `buildings.js`, posts people hold (`u.hold`) in `npcs.js`. A camp's street has no wrecks, barriers or utility poles. Older saves keep the tent camps. Test `tests/round11k.cjs` walks from the gate to every door and up to every roof.
 
-**Overhaul 9 leftovers.** [ ] Layered branch models. [ ] Flat far stand-ins for forests.
+**Overhaul 9 leftovers.** Built 2026-12-26 (`public/js/trees.js`, `foliage` and `barks` in `textures.js`, tests `tests/trees.cjs`).
+- [x] Layered branch models: a library of 16 trees (oak, maple, birch, pine, spruce, dead) and 5 bushes, grown limb by limb with sprays of painted leaves; drawn in instanced batches (`Z.Trees.update`): full build near, light build further out. Wind bends the whole tree, swings each limb and flutters the leaves; leaves cast the shadow of what is painted on them.
+- [x] Flat far stand-ins: each tree is photographed from 8 sides and 2 heights while loading; those pictures stand in past about 78 m and for all of `farland.js`'s woods.
+- Worlds don't move: `makeTree`, `makePine` and the bushes still use the old random numbers (`Z.Trees.leafy`, `conifer`, `shrub`), and `userData.layoutCount` tells `tests/layout.cjs` how many corners the old shape had. Generator 1 keeps the old trees (it settles them by their outline).
 
 **Checks for all of it:** every room reachable, doors and stairs clear, sightlines and collisions, no two buildings alike side by side, frame rate.
 
