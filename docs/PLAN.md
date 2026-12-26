@@ -512,6 +512,15 @@ What needs real 3D model files (made in a tool like Blender or bought from an as
 - Light and surface: better shadows near the camera, ambient occlusion and contact shadows, wet and dusty materials, and colour grading per area and time of day.
 - Each step is tested against frame rate as well as looks, so a phone or older laptop can switch the heavy parts down.
 
+**Built 2026-12-26 (download v1.0.14), all in code, no model files.** Tests `tests/round13.cjs`; `tests/old/shapes.cjs` keeps the old cars and boulders so `layout` can still prove that saved worlds don't move (it also sets `W.plainBreaks` and `W.M.ceiling = null`).
+- **13a, light** (`post.js`, `skylight.js`, `world.js`): the scene is linear light in 16-bit targets with one film curve; `W.REFLECT` and `trueColours` give every surface its real brightness; a grid of open sky round the player lets daylight in through windows.
+- **13b, ground, walls, rooms** (`turf.js`, `textures.js`, `engine_gl.js`): layered ground, turf blade by blade, walls painted at true size, wear by `mat._wear` (1 walls and rock, 2 roads: repairs, sealed cracks, oil, loose stones that never repeat).
+- **13c, bodies** (`sculpt.js`, `human.js`, `dress.js`, `zombie_body.js`, `body_worker.js`): shapes are distance functions skinned by `Z.Sculpt.nets`; faces, hands, muscle, cloth with folds, kit; near and far mesh (`ZM.details`); made in background workers. Shader kinds by `mat._body` (1 to 6 bodies, 7 car paint, 8 car trim) with the per-point `aBody`.
+- **13d, first person** (`weapons.js`, `npcs.js`): sculpted arms and gloves, guns with real outlines and worn finishes, people hold rifles in two hands.
+- **13e, vehicles** (`carbody.js`): saloon, hatchback, estate, pickup, army truck, quad bike and wheels as one shell each with hollow cabins, glass, seats; `CB.crash` bends wrecks; `CB.update` swaps detail by distance; `W.makeCar`, `makeTruck`, `charCar`, `stripCar` keep the old random draws.
+- **13f, world** (`rocks.js`, `farland.js`): boulders, rubble, torn edges on broken walls, towers and houses with windows, hills on the horizon, lamps that light their rooms, severed limbs that are the zombie's own (`cutPart` in `zombie.js`).
+- **13g, load:** settings Sky Light, Contact Shading, Turf; on the auto setting `G.adapt` draws smaller first, then sheds turf, sky light and contact shading, and takes them back at most twice.
+
 ### Round 14: realistic collisions (owner, 2026-12-16)
 
 - Player and zombies: swept capsule against boxes and terrain so nothing passes through at speed, step-up and slope limits, zombies pushing each other and the player instead of overlapping.
