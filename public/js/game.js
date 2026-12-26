@@ -1013,11 +1013,12 @@
       P.vel.x = damp(P.vel.x, wx * speed, acc, dt); P.vel.z = damp(P.vel.z, wz * speed, acc, dt);
     }
     if (!P.swimming) P.vel.y -= 20 * dt; // in deep water buoyancy takes over (below)
+    if (P.onGround && !P.swimming && Z.Contact.slip(P.pos, P.vel, dt)) P.slideT = 0; // too steep to stand on (contact.js)
     // Anti-tunneling sub-stepped movement with smooth wall sliding
     const h = lerp(1.75, 1.15, P.crouch); P.h = h;
     const moveX = P.vel.x * dt, moveZ = P.vel.z * dt;
     const moveDist = Math.hypot(moveX, moveZ);
-    const subSteps = Math.max(1, Math.min(8, Math.ceil(moveDist / 0.14)));
+    const subSteps = Math.max(1, Math.min(24, Math.ceil(moveDist / 0.14)));
     const sxStep = moveX / subSteps, szStep = moveZ / subSteps;
     for (let st = 0; st < subSteps; st++) {
       const bx = P.pos.x, bz = P.pos.z;
@@ -1581,6 +1582,7 @@
         Z.FX.lightningBolt(_v.set(P.pos.x + Math.cos(la) * ld, W.heightAt(P.pos.x + Math.cos(la) * ld, P.pos.z + Math.sin(la) * ld), P.pos.z + Math.sin(la) * ld));
       }
       Z.Zombies.details(camera); Z.CarBody.update(camera.position); Z.Zombies.update(dt, P, t, G);
+      Z.Contact.crowd(dt, P, Z.Zombies.list, Z.NPCs && Z.NPCs.units, { driving: !!(Z.Vehicles && Z.Vehicles.active) || inHeli });
       Z.Physics.update(dt, P);
       Z.Destruct && Z.Destruct.update(dt);
       updateRockets(dt);

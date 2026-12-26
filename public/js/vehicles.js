@@ -285,6 +285,32 @@
     return v;
   };
 
+  // ---- Round 14: blows between cars. How hard a car is to turn, the shape a hard one leaves, and wrecks that get shoved
+  const turnMass = (m, hl, hw) => m * (hl * hl + hw * hw) / 3;
+  // the panel that took it stays pushed in until the car is mended (n: the way it was pushed)
+  VH.dent = (v, nx, nz, hit) => {
+    const w = v.mesh.userData.wreck; if (hit < 7 || !w || w.how >= 0) return;
+    const f = -(nx * Math.cos(v.yaw) - nz * Math.sin(v.yaw)), how = f > 0.6 ? 4 : Math.abs(f) < 0.6 ? 5 : -1; if (how < 0) return;
+    const G = Z.CarBody.geos(w.model, 1, (w.how = how)); v.mesh.userData.far = false; v.mesh.traverse(o => { if (o.userData.part && G[o.userData.part]) o.geometry = G[o.userData.part]; });
+  };
+  VH.skids = new Set();
+  const skidOf = (d) => d.skid || (d.skid = { d, x: 0, z: 0, w: 0, m: d.w > 4.7 ? 1900 : 1300, i: turnMass(1300, d.w / 2, d.d / 2) });
+  function updateSkids(dt) {
+    const W = Z.World;
+    for (const s of VH.skids) {
+      const d = s.d, c = d.cols[0], g = d.meshes[0], sp = Math.hypot(s.x, s.z);
+      if (!d.alive || !c || !g || !g.parent || (sp < 0.12 && Math.abs(s.w) < 0.05)) { s.x = s.z = s.w = 0; VH.skids.delete(s); continue; }
+      const k = Math.max(0, 1 - 7.5 * dt / Math.max(sp, 1e-3)); s.x *= k; s.z *= k; s.w = damp(s.w, 0, 3.5, dt); // dragged on its rims
+      const ox = d.x, oz = d.z, yaw0 = g.rotation.y; W.removeCol(c); let nx = d.x + s.x * dt, nz = d.z + s.z * dt; const yaw = yaw0 + s.w * dt, cc = Math.cos(yaw), ss = Math.sin(yaw);
+      // it stops against whatever stands behind it
+      for (const e of [-0.72, 0, 0.72]) { const p = { x: nx + cc * e * c.hx, z: nz - ss * e * c.hx }, x0 = p.x, z0 = p.z; if (W.pushOut(p, c.hz * 0.9, d.y + 0.2, 1, 0.1)) { const ex = p.x - x0, ez = p.z - z0, l = Math.hypot(ex, ez); if (l > 1e-4) { nx += ex; nz += ez; const vn = (s.x * ex + s.z * ez) / l; if (vn < 0) { s.x -= ex / l * vn; s.z -= ez / l * vn; } s.w *= 0.6; } } }
+      const gy = W.heightAt(nx, nz), dy = gy - d.y, off = (g.userData.obb && g.userData.obb.offX) || 0; // the wreck turns about the middle of its box
+      const fires = d.chunk && d.chunk.fires, mv = (q) => { if (Math.hypot(q.x - ox, q.z - oz) < 1.6) { q.x += nx - ox; q.y += dy; q.z += nz - oz; } }; if (fires) { fires.forEach(mv); d.chunk.emitters.forEach(mv); }
+      g.position.x += nx - ox - off * (cc - Math.cos(yaw0)); g.position.z += nz - oz + off * (ss - Math.sin(yaw0)); g.position.y += dy; g.rotation.y = yaw; if (d.basePositions) d.basePositions = null;
+      d.x = nx; d.z = nz; d.y = gy; d.yaw = yaw; c.x = nx; c.z = nz; c.cos = cc; c.sin = ss; c.y0 += dy; c.y1 += dy; const ex = Math.abs(cc) * c.hx + Math.abs(ss) * c.hz, ez = Math.abs(ss) * c.hx + Math.abs(cc) * c.hz; c.x0 = nx - ex; c.x1 = nx + ex; c.z0 = nz - ez; c.z1 = nz + ez; W.addCol(c);
+    }
+  }
+
   function syncColliders(v) {
     const W = Z.World;
     const cc = Math.cos(v.yaw), ss = Math.sin(v.yaw);
@@ -475,6 +501,7 @@
     if (!v || !v.alive || v.state !== 'drivable' || VH.active) return;
     VH.active = v;
     VH.camYaw = v.yaw;
+    { const w = v.mesh.userData.wreck; if (w && w.how < 0) for (const h of [4, 5]) setTimeout(() => { if (v.alive) Z.CarBody.geos(w.model, 1, h); }, 300 * h); } // its dents, ready before they are needed
     v.lights = (Z.World.dayness || 0) < 0.55;
     if (game.build && game.build.on) game.toggleBuild(false);
     // Snap chase camera cleanly behind vehicle
@@ -534,6 +561,7 @@
   // Per-frame physics simulation for all vehicles + active driver input + collisions
   VH.update = (dt, keys, game, t) => {
     const W = Z.World, LM = getLampMats();
+    if (VH.skids.size) updateSkids(dt);
 
     for (let vi = VH.list.length - 1; vi >= 0; vi--) {
       const v = VH.list[vi];
@@ -560,7 +588,7 @@
       }
 
       // Skip sleeping parked vehicles to keep CPU overhead near zero
-      if (!driven && Math.abs(v.speed) < 0.05 && Math.abs(v.latVel) < 0.05 && v.onGround) {
+      if (!driven && Math.abs(v.speed) < 0.05 && Math.abs(v.latVel) < 0.05 && Math.abs(v.spin || 0) < 0.02 && v.onGround) {
         continue;
       }
 
@@ -599,117 +627,96 @@
         v.latVel = damp(v.latVel, 0, 1.5, dt);
       }
 
+      // what a blow off the centre set turning, until the tyres hold it
+      if (v.spin) { v.yaw += v.spin * dt; v.spin = damp(v.spin, 0, v.onGround ? 3.2 : 0.4, dt); if (Math.abs(v.spin) < 0.01) v.spin = 0; }
+
       // Convert local forward + lateral velocities to world displacement (sub-stepped so speeding cars NEVER tunnel walls!)
       const cc = Math.cos(v.yaw), ss = Math.sin(v.yaw);
-      const vx = cc * v.speed + ss * v.latVel;
-      const vz = -ss * v.speed + cc * v.latVel;
-      const stepDx = vx * dt, stepDz = vz * dt;
-      const stepDist = Math.hypot(stepDx, stepDz);
-      const subN = Math.max(1, Math.min(6, Math.ceil(stepDist / 0.35)));
+      let vx = cc * v.speed + ss * v.latVel;
+      let vz = -ss * v.speed + cc * v.latVel;
+      const subN = Math.max(1, Math.min(16, Math.ceil(Math.hypot(vx, vz) * dt / 0.3)));
 
       // Vertical gravity + terrain ground follow + airtime jumps
       v.vel.y -= 20 * dt;
       v.pos.y += v.vel.y * dt;
 
-      // 1. Sub-stepped 6-point OBB bumper/corner collisions with World, Destructibles, Player Structures & Other Vehicles!
+      // 1. In short steps, eight points round the car against everything solid. What it runs into square stops it, what it
+      // only clips lets it slide by, and a corner that catches swings it round (Contact.blow).
       for (const c of v.cols) c.off = true;
-      const absSpd = Math.abs(v.speed);
+      const absSpd = Math.hypot(v.speed, v.latVel);
       const probeR = 0.46;
       const fx = v.colOffX + v.colW * 0.5 - probeR * 0.65;
       const bx = v.colOffX - v.colW * 0.5 + probeR * 0.65;
       const sw = v.colD * 0.5 - probeR * 0.6;
-      const localProbes = [[fx, 0], [fx, sw], [fx, -sw], [bx, 0], [bx, sw], [bx, -sw]];
-      let crashed = false;
-      for (let sub = 0; sub < subN && !crashed; sub++) {
-        const prevX = v.pos.x, prevZ = v.pos.z;
-        v.pos.x += stepDx / subN;
-        v.pos.z += stepDz / subN;
+      const localProbes = [[fx, 0], [fx, sw], [fx, -sw], [bx, 0], [bx, sw], [bx, -sw], [v.colOffX, sw], [v.colOffX, -sw]];
+      const me = { x: vx, z: vz, w: v.spin || 0, m: v.mass, i: turnMass(v.mass, v.halfLen, v.halfWid) };
+      let hardest = 0, struck = false;
+      const smashed = (k) => { me.x *= k; me.z *= k; struck = true; };
+      for (let sub = 0; sub < subN; sub++) {
+        v.pos.x += me.x * dt / subN;
+        v.pos.z += me.z * dt / subN;
         for (const [lx, lz] of localProbes) {
-          const px = v.pos.x + lx * cc + lz * ss;
-          const pz = v.pos.z - lx * ss + lz * cc;
+          let px = v.pos.x + lx * cc + lz * ss;
+          let pz = v.pos.z - lx * ss + lz * cc;
           const list = W.colsAt(px, pz);
           if (!list) continue;
-          for (const col of list) {
+          for (const col of list.slice()) { // (what breaks takes itself off the list)
             if (col.off || col.t === 'f' || col.t === 'r' || col.vehicle === v) continue;
             if (v.pos.y + v.colH < col.y0 || v.pos.y + 0.18 > col.y1) continue;
-            let hit = false;
-            if (col.t === 'c') {
-              if (Math.hypot(px - col.x, pz - col.z) < col.r + probeR) hit = true;
-            } else if (col.t === 'obb') {
-              const dx = px - col.x, dz = pz - col.z;
-              const olx = dx * col.cos - dz * col.sin, olz = dx * col.sin + dz * col.cos;
-              const dlx = olx - clamp(olx, -col.hx, col.hx), dlz = olz - clamp(olz, -col.hz, col.hz);
-              if (dlx * dlx + dlz * dlz < probeR * probeR) hit = true;
-            } else if (col.t === 'b') {
-              const cx = clamp(px, col.x0, col.x1), cz = clamp(pz, col.z0, col.z1);
-              if (Math.hypot(px - cx, pz - cz) < probeR) hit = true;
-            }
-            if (!hit) continue;
+            const A = Z.Contact.away(col, px, pz, probeR); if (A.d <= 0) continue;
+            const nx = A.x, nz = A.z, deep = Math.min(A.d, 0.6), rx = px - nx * probeR - v.pos.x, rz = pz - nz * probeR - v.pos.z;
+            const into = -((me.x + me.w * rz) * nx + (me.z - me.w * rx) * nz);
+            const impactPt = _v.set(px - nx * probeR, v.pos.y + 0.75, pz - nz * probeR);
+            const impactDir = _v2.set(me.x, 0.2, me.z);
+            if (impactDir.lengthSq() > 0.05) impactDir.normalize(); else impactDir.set(cc, 0, -ss);
 
-            const impactPt = _v.set(px, v.pos.y + 0.75, pz);
-            const impactDir = _v2.set(vx, 0.2, vz);
-            if (impactDir.lengthSq() > 1e-4) impactDir.normalize(); else impactDir.set(cc, 0, -ss);
-
-            // Vehicle-to-Vehicle collision: transfer real momentum, wake parked car, spark & crunch!
-            if (col.vehicle && col.vehicle.alive) {
-              const other = col.vehicle;
-              const relSpd = Math.hypot(vx - Math.cos(other.yaw) * other.speed, vz + Math.sin(other.yaw) * other.speed);
-              const massRatio = v.mass / (v.mass + other.mass);
-              const oc = Math.cos(other.yaw), os = Math.sin(other.yaw);
-              const pushAlong = (vx * oc - vz * os) * massRatio * 0.95;
-              const pushLat = (vx * os + vz * oc) * massRatio * 0.55;
-              other.speed += pushAlong;
-              other.latVel += pushLat;
-              other.onGround = true;
-              if (relSpd > 3.0) {
-                VH.damage(other, relSpd * 4.5);
-                VH.damage(v, relSpd * 3.2);
-                Z.Audio && Z.Audio.impact && Z.Audio.impact(impactPt, 'metal');
-                Z.FX && Z.FX.sparkle && Z.FX.sparkle(impactPt, new Z.M.Color(1, 0.8, 0.35), 10);
-                if (driven) game.shake(clamp(relSpd * 0.04, 0.14, 0.7));
-              }
-              v.pos.x = prevX; v.pos.z = prevZ;
-              v.speed *= -0.18;
-              v.latVel *= 0.35;
-              crashed = true;
-              break;
-            }
-
-            // Kinetic smash through physics barrels/gas cans, destructible trees/crates/lamps/barriers/walls, and structures!
+            // barrels and cans are knocked away, for a little of the car's speed
             if (col.body && Z.Physics) {
+              if (into <= 0) continue;
               Z.Physics.impulse(col.body, impactDir.clone().multiplyScalar(Math.max(120, absSpd * 36)), impactPt);
               Z.Physics.damage(col.body, absSpd * 10, impactPt);
+              me.x -= me.x * Math.min(0.3, col.body.mass / me.m); me.z -= me.z * Math.min(0.3, col.body.mass / me.m); struck = true;
               continue;
             }
-            if (col.destruct && col.destruct.alive && absSpd > 3.6 && Z.Destruct) {
-              const smashDmg = absSpd * (v.kind === 'truck' ? 28 : 20);
-              Z.Destruct.damage(col.destruct, smashDmg, impactPt, impactDir, { vehicle: true, player: driven });
+            // trees, crates, fences and walls give if it is hit hard enough
+            const wreck = col.destruct && col.destruct.alive && col.destruct.kind === 'wreck';
+            if (col.destruct && col.destruct.alive && into > 3 && absSpd > 3.6 && Z.Destruct) {
+              Z.Destruct.damage(col.destruct, wreck ? into * 3 : absSpd * (v.kind === 'truck' ? 28 : 20), impactPt, impactDir, { vehicle: true, player: driven });
               if (!col.destruct.alive) {
-                v.speed *= (col.destruct.kind === 'furniture' || col.destruct.kind === 'lamp' || col.destruct.kind === 'crate') ? 0.90 : 0.72;
-                VH.damage(v, Math.min(42, absSpd * 1.25));
+                smashed((col.destruct.kind === 'furniture' || col.destruct.kind === 'lamp' || col.destruct.kind === 'crate') ? 0.90 : 0.72);
+                VH.damage(v, Math.min(42, absSpd * 1.25)); if (!v.alive) break;
                 if (driven) game.shake(0.26);
                 continue;
               }
             }
-            if (col.struct && absSpd > 4.6 && Z.Base) {
+            if (col.struct && into > 4 && absSpd > 4.6 && Z.Base) {
               Z.Base.damage(col.struct, absSpd * 24);
-              if (col.struct.hp <= 0) { v.speed *= 0.68; continue; }
+              if (col.struct.hp <= 0) { smashed(0.68); continue; }
             }
-            v.pos.x = prevX; v.pos.z = prevZ;
-            if (absSpd > 3.5) {
-              VH.damage(v, absSpd * 4.2);
+            // another car, or a wreck, takes its share by weight and is pushed or spun away
+            const other = col.vehicle && col.vehicle.alive ? col.vehicle : null, d = other ? null : wreck ? skidOf(col.destruct) : null, ob = other || d;
+            let hit, B = null;
+            if (other) { const oc = Math.cos(other.yaw), os = Math.sin(other.yaw); B = { x: oc * other.speed + os * other.latVel, z: -os * other.speed + oc * other.latVel, w: other.spin || 0, m: other.mass, i: turnMass(other.mass, other.halfLen, other.halfWid) }; } else if (d) B = d;
+            const share = B ? B.m / (B.m + me.m) : 1; v.pos.x += nx * (deep * share + 0.003); v.pos.z += nz * (deep * share + 0.003); px = v.pos.x + lx * cc + lz * ss; pz = v.pos.z - lx * ss + lz * cc;
+            hit = Z.Contact.blow(me, rx, rz, B, ob ? impactPt.x - (other ? other.pos.x : d.d.x) : 0, ob ? impactPt.z - (other ? other.pos.z : d.d.z) : 0, nx, nz, B ? 0.12 : 0.2, 0.3);
+            if (!hit) continue;
+            struck = true;
+            if (other) { const oc = Math.cos(other.yaw), os = Math.sin(other.yaw); other.speed = B.x * oc - B.z * os; other.latVel = B.x * os + B.z * oc; other.spin = clamp(B.w, -5, 5); if (hit > 3) { VH.damage(other, hit * 4.5); VH.dent(other, -nx, -nz, hit); } }
+            else if (d) VH.skids.add(d);
+            if (hit > 3 && hit > hardest) {
+              hardest = hit;
               Z.Audio && Z.Audio.impact && Z.Audio.impact(impactPt, 'metal');
-              Z.FX && Z.FX.sparkle && Z.FX.sparkle(impactPt, new Z.M.Color(1, 0.78, 0.35), 8);
-              if (driven) game.shake(clamp(absSpd * 0.045, 0.15, 0.8));
+              Z.FX && Z.FX.sparkle && Z.FX.sparkle(impactPt, new Z.M.Color(1, 0.78, 0.35), 9);
+              if (driven) game.shake(clamp(hit * 0.045, 0.15, 0.8));
+              VH.dent(v, nx, nz, hit); VH.damage(v, hit * (B ? 3.2 : 4.2)); if (!v.alive) break;
             }
-            v.speed = -v.speed * 0.28;
-            v.latVel *= 0.3;
-            crashed = true;
-            break;
           }
-          if (crashed) break;
+          if (!v.alive) break;
         }
+        if (!v.alive) break;
       }
+      if (!v.alive) continue;
+      if (struck) { vx = me.x; vz = me.z; v.speed = vx * cc - vz * ss; v.latVel = vx * ss + vz * cc; v.spin = clamp(me.w, -5, 5); }
 
       const gy = alignToTerrain(v, v.onGround ? Math.min(1, dt * 11) : dt * 2.5);
       if (v.pos.y <= gy + 0.04) {
@@ -751,6 +758,18 @@
             if (driven) game.shake(0.18);
           }
         }
+      }
+
+      // people are knocked down the same way, and the dead are dragged along
+      if (absSpd > 2.8 && Z.NPCs && Z.NPCs.units) for (const u of Z.NPCs.units.slice()) {
+        if (!u.alive || (u.carT || 0) > t || !u.pos) continue; const dx = u.pos.x - v.pos.x, dz = u.pos.z - v.pos.z;
+        if (Math.abs(dx * cc - dz * ss) > v.halfLen + 0.4 || Math.abs(dx * ss + dz * cc) > v.halfWid + 0.35 || Math.abs(u.pos.y - v.pos.y) > 1.6) continue;
+        u.carT = t + 0.6; const dir = new Z.M.Vector3(vx, 0, vz).normalize(); Z.Audio && Z.Audio.thud && Z.Audio.thud(u.pos, 1.1);
+        Z.NPCs.damageUnit(u, absSpd * 16, dir, { head: false, kind: 'vehicle', point: u.pos.clone().setY(u.pos.y + 0.9), G: game, srcFaction: driven ? 'player' : 'none' }); v.speed *= 0.95;
+      }
+      if (absSpd > 1 && Z.Zombies && Z.Zombies.corpses) for (const rd of Z.Zombies.corpses) {
+        if (rd.fade || rd.pts[0].p.distanceToSquared(v.pos) > 14) continue;
+        for (const e of [0.75, -0.75]) for (const sd of [0.6, -0.6]) Z.Contact.nudge(rd, v.pos.x + cc * e * v.halfLen + ss * sd * v.halfWid, v.pos.z - ss * e * v.halfLen + cc * sd * v.halfWid, v.pos.y, vx, vz, 0.6, 0.22, dt);
       }
 
       // 3. Suspension dynamics, animated wheels, live 1st-person cockpit steering/gauges/wipers & Humvee .50-cal roof turret!
@@ -856,7 +875,7 @@
   };
 
   VH.clear = () => {
-    VH.active = null;
+    VH.active = null; VH.skids.clear();
     Z.Audio && Z.Audio.engineStop && Z.Audio.engineStop();
     for (let i = VH.list.length - 1; i >= 0; i--) removeVehicle(VH.list[i], i);
   };

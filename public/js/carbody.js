@@ -200,6 +200,7 @@
 
   // a wreck: the same shell after it hit something, sagged and rusted. how: 0 front crash, 1 side hit, 2 stood for years, 3 burnt out
   CB.crash = (src, how, P) => {
+    const fresh = how > 3; how %= 4; // 4 and 5: the front or the side stove in just now, so no rust yet
     const R = {}, C = [[P.front + 0.1, P.mid + 0.1, 0.35, 0.95, 0.42], [0.1, P.mid + 0.15, -P.half - 0.05, 0.75, 0.30], [P.back - 0.1, P.belt, 0.5, 0.5, 0.14], [0, P.roof + 0.1, 0, 0.9, 0.16]][how], O = [(P.front + P.back) / 2, P.mid, 0];
     const amt = [0.030, 0.026, 0.014, 0.024][how], bend = (p) => { const d = hypot(p[0] - C[0], (p[1] - C[1]) * 1.1, p[2] - C[2]), k = st(C[3], 0, d) * C[4]; let ux = O[0] - C[0], uy = O[1] - C[1], uz = O[2] - C[2]; if (how === 3) { ux = 0; uz = 0; uy = -1; } const l = hypot(ux, uy, uz); const cr = noise(p[0] * 7, p[1] * 7, p[2] * 7 + how * 9), big = noise(p[0] * 2.1 + how * 5, p[1] * 2.1, p[2] * 2.1), a = amt * (0.35 + 2.2 * k / C[4]); return [p[0] + ux / l * k + cr * a, p[1] + uy / l * k + (noise(p[2] * 6, p[0] * 6, 4 + how)) * a + (how === 0 ? k * 0.22 : 0), p[2] + uz / l * k + big * a]; };
     for (const k in src) {
@@ -209,7 +210,7 @@
         const u = [N[1] * t[2] - N[2] * t[1], N[2] * t[0] - N[0] * t[2], N[0] * t[1] - N[1] * t[0]], a = bend([p[0] + t[0] * e, p[1] + t[1] * e, p[2] + t[2] * e]), b = bend([p[0] + u[0] * e, p[1] + u[1] * e, p[2] + u[2] * e]);
         const A = [a[0] - q[0], a[1] - q[1], a[2] - q[2]], B = [b[0] - q[0], b[1] - q[1], b[2] - q[2]]; let nx = A[1] * B[2] - A[2] * B[1], ny = A[2] * B[0] - A[0] * B[2], nz = A[0] * B[1] - A[1] * B[0]; if (nx * N[0] + ny * N[1] + nz * N[2] < 0) { nx = -nx; ny = -ny; nz = -nz; } const l = hypot(nx, ny, nz) || 1;
         pos[j] = q[0]; pos[j + 1] = q[1]; pos[j + 2] = q[2]; nor[j] = nx / l; nor[j + 1] = ny / l; nor[j + 2] = nz / l;
-        if (k === 'paint' && body[j + 2] < 1) { const near = st(C[3] * 1.1, 0.1, hypot(q[0] - C[0], q[1] - C[1], q[2] - C[2])); body[j] = min(1, body[j] * 1.1 + 0.24 + (how === 2 ? 0.12 : near * 0.3)); body[j + 1] = min(1, body[j + 1] + 0.3); }
+        if (k === 'paint' && body[j + 2] < 1) { const near = st(C[3] * 1.1, 0.1, hypot(q[0] - C[0], q[1] - C[1], q[2] - C[2])); if (fresh) { body[j + 1] = min(1, body[j + 1] + near * 0.4); continue; } body[j] = min(1, body[j] * 1.1 + 0.24 + (how === 2 ? 0.12 : near * 0.3)); body[j + 1] = min(1, body[j + 1] + 0.3); }
         if (how === 3) { if (k === 'paint') { if (body[j + 2] < 1) body[j + 2] = 4; } else if (k === 'trim') { const v = 0.02 + 0.03 * (cr3(p) + 1); color[j] = v * 1.3; color[j + 1] = v; color[j + 2] = v * 0.85; body[j + 2] = 0; } }
       }
       // glass: some panes gone, the rest crazed or in splinters round the frame

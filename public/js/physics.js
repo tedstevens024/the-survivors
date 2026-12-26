@@ -6,7 +6,7 @@
   const { clamp } = Z;
   const PH = (Z.Physics = { bodies: [], shots: [] });
   const G = 9.81;
-  const _v = new Z.M.Vector3(), _a = new Z.M.Vector3(), _q = new Z.M.Quaternion(), UP = new Z.M.Vector3(0, 1, 0);
+  const _v = new Z.M.Vector3(), _a = new Z.M.Vector3(), _b = new Z.M.Vector3(), _q = new Z.M.Quaternion(), UP = new Z.M.Vector3(0, 1, 0);
 
   // ---------------------------------------------------------------- props
   let gasMat = null, gasGeo = null, capGeo = null;
@@ -148,12 +148,25 @@
           b.tiltV += acc * dt; b.tiltV *= Math.pow(0.6, dt);
           b.tilt += b.tiltV * dt;
           if (b.tilt <= 0) { b.tilt = 0; b.tiltV = Math.abs(b.tiltV) > 0.4 ? -b.tiltV * 0.3 : 0; }
-          if (b.tilt >= Math.PI / 2) { b.tilt = Math.PI / 2; b.down = true; b.yaw = b.tiltDir + Math.PI / 2; b.rollV = b.tiltV * 0.3 * (Math.random() < 0.5 ? -1 : 1); Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.5 : 1.2); }
+          if (b.tilt >= Math.PI / 2) { b.tilt = Math.PI / 2; b.down = true; b.yaw = b.tiltDir + Math.PI / 2; b.rollV = b.tiltV * 0.3 * (Math.random() < 0.5 ? -1 : 1); b.tiltV = 0; Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.5 : 1.2); }
         }
       } else {
         // lying: roll along its side, slowing on the ground
         b.roll += b.rollV * dt / b.r; b.rollV *= Math.pow(0.35, dt);
         b.pos.x += Math.cos(b.yaw) * b.rollV * dt; b.pos.z -= Math.sin(b.yaw) * b.rollV * dt;
+      }
+      // two loose things that meet share the blow by weight, and the second one tips, rolls or slides off with its part
+      for (const o of PH.bodies) {
+        if (o === b || o.gone || Math.abs(o.pos.x - b.pos.x) > 1.7 || Math.abs(o.pos.z - b.pos.z) > 1.7 || b.pos.y > o.col.y1 - 0.04 || b.pos.y + (b.down ? b.r * 2 : b.h) < o.col.y0 + 0.02) continue;
+        const A = Z.Contact.away(o.col, b.pos.x, b.pos.z, b.r); if (A.d <= 0) continue;
+        const ax0 = A.x, az0 = A.z, rx = b.vel.x + (b.down ? Math.cos(b.yaw) * b.rollV : 0) - o.vel.x, rz = b.vel.z - (b.down ? Math.sin(b.yaw) * b.rollV : 0) - o.vel.z, vn = rx * ax0 + rz * az0, sh = o.mass / (o.mass + b.mass);
+        b.pos.x += ax0 * A.d * sh; b.pos.z += az0 * A.d * sh;
+        if (vn < -0.15) {
+          const j = -1.25 * vn / (1 / b.mass + 1 / o.mass), hy = Math.min(b.pos.y + (b.down ? b.r : b.h * 0.7), o.col.y1);
+          b.vel.x += ax0 * j / b.mass; b.vel.z += az0 * j / b.mass; if (b.down) b.rollV += (ax0 * Math.cos(b.yaw) - az0 * Math.sin(b.yaw)) * j / b.mass * 0.7;
+          PH.impulse(o, _a.set(-ax0 * j, 0, -az0 * j), _b.set(o.pos.x, hy, o.pos.z));
+          if (vn < -1.5) Z.Audio && Z.Audio.impact && Z.Audio.impact(b.pos, 'metal');
+        }
       }
       // keep out of walls and other colliders
       b.col.off = true; const hit = W.pushOut(b.pos, b.r, b.pos.y, b.down ? b.r * 2 : b.h, 0.05); b.col.off = false;
@@ -319,7 +332,6 @@
           if (wh.col && wh.col.vehicle && Z.Vehicles) Z.Vehicles.damage(wh.col.vehicle, s.dmg * 0.55);
           Z.FX && Z.FX.impact(_hp, wh.normal, mat, s.w);
           Z.Audio && Z.Audio.impact(_hp, mat);
-          const pm = PEN[mat] != null ? PEN[mat] : 0.3;
           // True Ballistic Ricochet on shallow grazing angles against steel / concrete / stone / brick
           const incidence = Math.abs(dirN.dot(wh.normal));
           if (!s.ricocheted && (mat === 'metal' || mat === 'concrete' || mat === 'stone' || mat === 'brick') && incidence < 0.38 && s.dmg > 14) {
@@ -335,12 +347,13 @@
             Z.Audio && Z.Audio.ricochet && Z.Audio.ricochet(_hp);
             continue;
           }
-          if (s.pen > 0 && pm > 0) {
-            // shoot through: about 25 cm of material, losing energy
-            s.dmg *= pm * Math.min(1, s.pen); s.pen -= 0.6;
-            s.pos.copy(_hp).addScaledVector(dirN, 0.35); s.travelled += wt + 0.35; s.vel.multiplyScalar(0.85);
+          // Round 14: how much comes out the other side goes by what it is made of and how much of it lies along the shot
+          const th = Z.Contact.pierce(wh.col, mat, _from.copy(_hp), dirN, s.pen);
+          if (th.keep > 0.06 && (s.thru = (s.thru || 0) + 1) < 14) {
+            const out = th.len + 0.02; s.dmg *= th.keep; s.pen *= th.keep; s.vel.multiplyScalar(0.55 + 0.45 * th.keep);
+            s.pos.copy(_hp).addScaledVector(dirN, out); s.travelled += wt + out;
             Z.FX && Z.FX.impact(s.pos, _v.copy(dirN), mat, s.w, true);
-            continue;
+            k--; if (s.dmg <= 2) alive = false; continue;
           }
           alive = false; s.pos.copy(_hp); break;
         }
@@ -370,6 +383,7 @@
           const hitDist = Math.max(0, hit.t - 0.06);
           t.pos.addScaledVector(dir, hitDist);
           const vn = t.vel.dot(hit.normal);
+          if (vn < -1 && hit.col && hit.col.body) PH.impulse(hit.col.body, _b.copy(hit.normal).multiplyScalar(vn * 0.6), t.pos);
           if (vn < 0) {
             const bounce = hit.normal.y > 0.65 ? 0.36 : 0.48;
             t.vel.addScaledVector(hit.normal, -(1 + bounce) * vn);
@@ -381,6 +395,12 @@
         } else {
           t.pos.add(step);
         }
+      }
+      // off a body that is standing there, or a barrel, which gets its share of the knock
+      if (t.hitT > 0) t.hitT -= dt; else if (Z.Zombies) for (const zb of Z.Zombies.list) {
+        const ex = t.pos.x - zb.pos.x, ez = t.pos.z - zb.pos.z, d = Math.hypot(ex, ez), h = t.pos.y - zb.pos.y; if (d > (zb.base.heavy ? 0.55 : 0.36) || h < 0 || h > 1.85) continue;
+        const nx = d > 1e-3 ? ex / d : 1, nz = d > 1e-3 ? ez / d : 0, vn = t.vel.x * nx + t.vel.z * nz; if (vn >= 0) continue;
+        t.vel.x -= 1.25 * vn * nx; t.vel.z -= 1.25 * vn * nz; t.vel.x *= 0.7; t.vel.z *= 0.7; t.hitT = 0.08; Z.Audio && Z.Audio.thud(t.pos, 0.3); break;
       }
       const gy = W.groundAt(t.pos.x, t.pos.z, t.pos.y + 0.15);
       if (t.pos.y < gy + 0.06) {

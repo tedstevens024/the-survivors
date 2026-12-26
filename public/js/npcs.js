@@ -817,7 +817,7 @@
       }
 
       if (u.hold && !u.recruited) { const hx = u.pos.x - u.hold[0], hz = u.pos.z - u.hold[1], hd = Math.hypot(hx, hz); if (hd > u.hold[2]) { u.pos.x = u.hold[0] + hx / hd * u.hold[2]; u.pos.z = u.hold[1] + hz / hd * u.hold[2]; moveSpd = 0; } }
-      W.pushOut(u.pos, 0.36, u.pos.y, 1.5);
+      Z.Contact.move(u.pos, 0, 0, 0.36, u.pos.y, 1.5);
       const gyN = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
       if (Z.Water) { NSWIM.near = dP < 30; NSWIM.speed = moveSpd; Z.Water.creature(u, W.terrainAt(u.pos.x, u.pos.z, u.pos.y), dt, NSWIM); }
       if (!(u.wet && u.wet.swim)) u.pos.y = gyN;

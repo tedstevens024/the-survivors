@@ -147,7 +147,7 @@
     q.x += hh * (wx * qw + wy * qz - wz * qy); q.y += hh * (wy * qw + wz * qx - wx * qz);
     q.z += hh * (wz * qw + wx * qy - wy * qx); q.w += hh * (-wx * qx - wy * qy - wz * qz); q.normalize();
     // ground contacts: sequential impulses at every point under the ground
-    let pen = 0, contacts = 0, hardest = 0;
+    let pen = 0, contacts = 0, hardest = 0, touching = false;
     const gy0 = W.groundAt(b.p.x, b.p.z, b.p.y + 0.3);
     for (let it = 0; it < 2; it++) {
       for (const lp of k.pts) {
@@ -193,8 +193,15 @@
       _t.subVectors(b.p, _t).setY(0);
       if (_t.lengthSq() > 1e-8) { _t.normalize(); const vn = b.v.dot(_t); if (vn < 0) { b.v.addScaledVector(_t, -vn * (1 + k.bounce)); if (-vn > 1) clink(b, -vn / 5); } }
     }
+    // piece against piece: the lighter one gives way more, and one lying still is woken by the knock
+    for (const o of L.list) {
+      if (o === b || o.gone) continue; const R = (k.rad + o.k.rad) * 0.72, dx = b.p.x - o.p.x; if (dx > R || dx < -R) continue; const dz = b.p.z - o.p.z; if (dz > R || dz < -R) continue; const dy = b.p.y - o.p.y, d = Math.hypot(dx, dy, dz); if (d >= R || d < 1e-5) continue;
+      const nx = dx / d, ny = dy / d, nz = dz / d, vn = (b.v.x - o.v.x) * nx + (b.v.y - o.v.y) * ny + (b.v.z - o.v.z) * nz, sh = o.k.m / (o.k.m + k.m); touching = true;
+      b.p.x += nx * (R - d) * sh * 0.6; b.p.y += ny * (R - d) * sh * 0.6; b.p.z += nz * (R - d) * sh * 0.6;
+      if (vn < 0) { const jn = -(1 + (vn < -1 ? k.bounce : 0)) * vn / (1 / k.m + 1 / o.k.m); b.v.x += nx * jn / k.m; b.v.y += ny * jn / k.m; b.v.z += nz * jn / k.m; if (vn < -0.25) { wake(o); o.v.x -= nx * jn / o.k.m; o.v.y -= ny * jn / o.k.m; o.v.z -= nz * jn / o.k.m; if (vn < -0.8) clink(b, -vn / 5); } }
+    }
     // sleep once it has stopped
-    if ((contacts || (b.floating && b.v.lengthSq() < 0.004)) && b.v.lengthSq() < 0.012 && b.w.lengthSq() < 0.2) { b.rest += h; if (b.rest > 0.4) { b.sleep = 1; b.v.set(0, 0, 0); b.w.set(0, 0, 0); } }
+    if ((contacts || touching || (b.floating && b.v.lengthSq() < 0.004)) && b.v.lengthSq() < 0.012 && b.w.lengthSq() < 0.2) { b.rest += h; if (b.rest > 0.4) { b.sleep = 1; b.v.set(0, 0, 0); b.w.set(0, 0, 0); } }
     else b.rest = 0;
     if (b.p.y < gy0 - 2) { b.p.y = gy0 + k.he[1]; b.v.set(0, 0, 0); b.w.set(0, 0, 0); }
   }

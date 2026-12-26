@@ -1556,20 +1556,9 @@
       const v = speed * moving * (1 - zb.stagger * 0.8) * wadeK;
       zb.vel.x = damp(zb.vel.x, steer.x * v, 8, dt); zb.vel.z = damp(zb.vel.z, steer.z * v, 8, dt);
       const zRad = zb.base.heavy ? 0.5 : 0.32;
-      const zmx = zb.vel.x * dt, zmz = zb.vel.z * dt, zmd = Math.hypot(zmx, zmz);
-      const zSub = zmd > 0.18 ? Math.min(4, Math.ceil(zmd / 0.16)) : 1;
-      for (let ks = 0; ks < zSub; ks++) {
-        zb.pos.x += zmx / zSub; zb.pos.z += zmz / zSub;
-        W.pushOut(zb.pos, zRad, zb.pos.y, 1.6);
-      }
-      // Round 6: they press up against you, never stand inside you
-      if (!activeVeh && !P.dead && Math.abs(P.pos.y - zb.pos.y) < 1.5) {
-        const ex = zb.pos.x - P.pos.x, ez = zb.pos.z - P.pos.z, ed = Math.hypot(ex, ez), min = zRad + 0.34;
-        if (ed < min) {
-          const a = ed > 0.05 ? Math.atan2(ex, ez) : zb.no * 2.4, push = Math.min(min - ed, dt * 5);
-          zb.pos.x += Math.sin(a) * push; zb.pos.z += Math.cos(a) * push; W.pushOut(zb.pos, zRad, zb.pos.y, 1.6);
-        }
-      }
+      if (!zb.climbing && !(zb.wet && zb.wet.swim)) Z.Contact.slip(zb.pos, zb.vel, dt);
+      Z.Contact.move(zb.pos, zb.vel.x * dt, zb.vel.z * dt, zRad, zb.pos.y, 1.6);
+      // (that they press up against you and each other, and never stand inside one another, is Contact.crowd's)
       if (!zb.climbing && !(zb.wet && zb.wet.swim)) {
         const gy = W.groundAt(zb.pos.x, zb.pos.z, zb.pos.y);
         if (gy < zb.pos.y - 0.05) { zb.vy = (zb.vy || 0) - 20 * dt; zb.pos.y = Math.max(gy, zb.pos.y + zb.vy * dt); }
@@ -1922,7 +1911,10 @@
   function disposeCorpse(c) {
     ZM.scene.remove(c.mesh); if (!c.mesh.userData.sharedGeo) c.mesh.geometry.dispose(); c.zb.mats.forEach(m => m.dispose()); if (c.mesh.skeleton) c.mesh.skeleton.dispose();
     const i = ZM.corpses.indexOf(c); if (i >= 0) ZM.corpses.splice(i, 1);
+    stirNear(c);
   }
+  // what lay on a body that is gone, or sinking away, comes down
+  function stirNear(c) { const p = c.pts[0].p; for (const o of ZM.corpses) if (o !== c && o.sleep > 0 && o.pts[0].p.distanceToSquared(p) < 5) o.sleep = 0; }
   ZM.explodeCorpse = (rd, impulse) => { for (const q of rd.pts) { q.o.addScaledVector(impulse, -1 / 60 * (0.6 + Math.random())); } rd.sleep = 0; };
     const qW = new Z.M.Quaternion(), qP = new Z.M.Quaternion(), mBasis = new Z.M.Matrix4();
   const xA = new Z.M.Vector3(), yA = new Z.M.Vector3(), zA = new Z.M.Vector3();
@@ -1937,10 +1929,13 @@
   }
   const _fl = new Z.M.Vector3();
   ZM.updateRagdolls = (dt) => {
+    { // walking through the dead moves them
+      const G = Z.Game, P = G && G.P; if (P && !(Z.Vehicles && Z.Vehicles.active)) for (const rd of ZM.corpses) if (!rd.fade && rd.pts[0].p.distanceToSquared(P.pos) < 4 && Z.Contact.nudge(rd, P.pos.x, P.pos.z, P.pos.y, P.vel.x, P.vel.z, 0.38, 0.3, dt)) stirNear(rd);
+    }
     for (let ci = ZM.corpses.length - 1; ci >= 0; ci--) {
       const rd = ZM.corpses[ci];
       rd.t += dt;
-      if (rd.t > 40) { rd.fade += dt * 0.25; rd.mesh.position.y -= dt * 0.15; if (rd.fade > 1) { disposeCorpse(rd); continue; } }
+      if (rd.t > 40) { if (!rd.fade) { rd.fade = 1e-3; stirNear(rd); } rd.fade += dt * 0.25; rd.mesh.position.y -= dt * 0.15; if (rd.fade > 1) { disposeCorpse(rd); continue; } }
       if (rd.sleep > 1.2) continue;
       stepRag(rd, dt); poseRag(rd);
     }
@@ -1948,9 +1943,9 @@
   function stepRag(rd, dt) {
       const W = Z.World, g = -16 * dt * dt, sdt = Math.min(dt, 1 / 30);
       if (rd.zb.rag === rd) rd.t += dt;
-      let motion = 0;
+      let motion = 0; const air = rd.motion < 6e-4 && rd.t > 1 ? 0.88 : 0.972; // nearly still: let it settle
       for (const q of rd.pts) {
-        const vx = (q.p.x - q.o.x) * 0.972, vy = (q.p.y - q.o.y) * 0.978, vz = (q.p.z - q.o.z) * 0.972;
+        const vx = (q.p.x - q.o.x) * air, vy = (q.p.y - q.o.y) * 0.978, vz = (q.p.z - q.o.z) * air;
         q.o.copy(q.p); q.p.x += vx; q.p.y += vy + g * (sdt / dt) * (sdt / dt); q.p.z += vz;
         motion += vx * vx + vy * vy + vz * vz;
       }
@@ -1999,7 +1994,12 @@
           W.pushOut(q.p, 0.08, q.p.y - 0.2, 0.4);
         }
       }
-      if (motion < 1e-6) rd.sleep += dt; else rd.sleep = 0;
+      // limp bodies lie on each other, not in each other
+      Z.Contact.pile(rd, ZM.corpses);
+      // at rest: no joint has got anywhere in the last third of a second, whatever small trembling goes on in a heap
+      rd.motion = motion; rd.markT = (rd.markT || 0) + dt;
+      if (!rd.mark || rd.markT > 0.33) { let far = rd.mark ? 0 : 9; if (rd.mark) rd.pts.forEach((q, i) => { far = Math.max(far, q.p.distanceToSquared(rd.mark[i])); rd.mark[i].copy(q.p); }); else rd.mark = rd.pts.map(q => q.p.clone()); rd.still = far < 1.6e-4; rd.markT = 0; }
+      if (motion < 1e-6 || (rd.still && rd.t > 1.5)) rd.sleep += dt; else rd.sleep = 0;
   }
   // drive bones from particles. The mesh itself sits at the hips, because the renderer decides whether to draw it,
   // and with which shadows, by where the mesh is (at 0, 0, 0 a body only showed while the map's centre was in view).
