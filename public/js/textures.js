@@ -100,6 +100,76 @@
     T.groundN = tex(normalFrom(p, 5.2), false, 1, 1);
   });
 
+
+  // ---------- round 13: the ground up close, in four kinds that mix: turf, fallen leaves, bare earth, moss and clover ----------
+  // Every blade, leaf, twig and stone is drawn as itself, once for colour and once for height, so light and the grass
+  // growing out of it have something real to sit on. Each picture covers 2.6 m and repeats without a seam.
+  const GN = 1024;
+  function groundPair(seed, base) {
+    const col = canvasOf(GN, GN), hgt = canvasOf(GN, GN), a = col.getContext('2d'), b = hgt.getContext('2d', { willReadFrequently: true }), r = rng(seed);
+    const p = paint(GN / 2, GN / 2, base, true), hc = canvasOf(GN / 2, GN / 2), hx = hc.getContext('2d'), im = hx.createImageData(GN / 2, GN / 2);
+    for (let i = 0; i < p.height.length; i++) { const v = clamp(p.height[i], 0, 1) * 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; } hx.putImageData(im, 0, 0);
+    a.imageSmoothingEnabled = b.imageSmoothingEnabled = true; a.drawImage(p.canvas, 0, 0, GN, GN); b.drawImage(hc, 0, 0, GN, GN);
+    a.lineCap = b.lineCap = 'round';
+    const css = (q, k = 1) => `rgb(${clamp(q[0] * k * 255, 0, 255) | 0},${clamp(q[1] * k * 255, 0, 255) | 0},${clamp(q[2] * k * 255, 0, 255) | 0})`, grey = (h) => { const v = clamp(h, 0, 1) * 255 | 0; return `rgb(${v},${v},${v})`; };
+    // draw fn(ctx) at (x, y), and again on the other side wherever it hangs over an edge
+    const put = (x, y, rad, fnA, fnB) => { for (const dx of x < rad ? [0, GN] : x > GN - rad ? [0, -GN] : [0]) for (const dy of y < rad ? [0, GN] : y > GN - rad ? [0, -GN] : [0]) { a.setTransform(1, 0, 0, 1, x + dx, y + dy); fnA(a); b.setTransform(1, 0, 0, 1, x + dx, y + dy); fnB(b); } };
+    const blade = (x, y, ang, len, w, c, h) => { const bend = (r() - 0.5) * 0.9, mx = Math.cos(ang) * len * 0.5, my = Math.sin(ang) * len * 0.5, ex = Math.cos(ang + bend) * len, ey = Math.sin(ang + bend) * len;
+      const f = (ctx, st, lw) => { ctx.strokeStyle = st; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke(); };
+      put(x, y, len + 4, (ctx) => { f(ctx, css(c, 0.62), w); ctx.translate(0.4, -0.6); f(ctx, css(c), w * 0.55); }, (ctx) => f(ctx, grey(h), w)); };
+    const stone = (x, y, rad, c, h) => { const n = 9, pts = []; for (let i = 0; i < n; i++) { const t = i / n * 6.283, q = rad * (0.75 + r() * 0.4); pts.push([Math.cos(t) * q * 1.15, Math.sin(t) * q * 0.9]); }
+      const path = (ctx, k) => { ctx.beginPath(); pts.forEach(([px, py], i) => { const [qx, qy] = pts[(i + 1) % n]; if (!i) ctx.moveTo((px + qx) / 2 * k, (py + qy) / 2 * k); const [sx, sy] = pts[(i + 2) % n]; ctx.quadraticCurveTo(qx * k, qy * k, (qx + sx) / 2 * k, (qy + sy) / 2 * k); }); ctx.closePath(); };
+      put(x, y, rad * 1.6, (ctx) => { ctx.fillStyle = 'rgba(8,6,4,0.55)'; ctx.translate(rad * 0.12, rad * 0.16); path(ctx, 1.12); ctx.fill(); ctx.translate(-rad * 0.12, -rad * 0.16); ctx.fillStyle = css(c, 0.8); path(ctx, 1); ctx.fill(); ctx.fillStyle = css(c, 1.08); ctx.translate(-rad * 0.12, -rad * 0.14); path(ctx, 0.66); ctx.fill(); },
+        (ctx) => { for (let k = 0; k < 4; k++) { ctx.fillStyle = grey(h * (0.55 + k * 0.15)); path(ctx, 1 - k * 0.2); ctx.fill(); } }); };
+    const twig = (x, y, len, w) => { const ang = r() * 6.283, k1 = ang + (r() - 0.5) * 0.7, c = [0.24 + r() * 0.1, 0.19 + r() * 0.06, 0.14], x1 = Math.cos(ang) * len * 0.55, y1 = Math.sin(ang) * len * 0.55, x2 = x1 + Math.cos(k1) * len * 0.45, y2 = y1 + Math.sin(k1) * len * 0.45, x3 = x1 + Math.cos(ang + 0.9) * len * 0.22, y3 = y1 + Math.sin(ang + 0.9) * len * 0.22;
+      const f = (ctx, st, lw) => { ctx.strokeStyle = st; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.moveTo(x1, y1); ctx.lineTo(x3, y3); ctx.stroke(); };
+      put(x, y, len + 5, (ctx) => { ctx.translate(1.5, 2); f(ctx, 'rgba(6,5,3,0.5)', w * 1.3); ctx.translate(-1.5, -2); f(ctx, css(c, 0.75), w); ctx.translate(-0.3, -0.7); f(ctx, css(c, 1.35), w * 0.4); }, (ctx) => f(ctx, grey(0.95), w)); };
+    const done = (key, strength) => {
+      a.setTransform(1, 0, 0, 1, 0, 0); b.setTransform(1, 0, 0, 1, 0, 0);
+      const d = b.getImageData(0, 0, GN, GN).data, nc = canvasOf(GN, GN), nx = nc.getContext('2d'), im2 = nx.createImageData(GN, GN), o = im2.data, at = (x, y) => d[(((y + GN) & (GN - 1)) * GN + ((x + GN) & (GN - 1))) * 4];
+      for (let y = 0; y < GN; y++) for (let x = 0; x < GN; x++) { const k = strength / 255, dx = (at(x - 1, y) - at(x + 1, y)) * k, dy = (at(x, y - 1) - at(x, y + 1)) * k, l = Math.hypot(dx, dy, 1), i = (y * GN + x) * 4; o[i] = (dx / l * 0.5 + 0.5) * 255; o[i + 1] = (dy / l * 0.5 + 0.5) * 255; o[i + 2] = d[i]; o[i + 3] = 255; } // blue: height
+      nx.putImageData(im2, 0, 0); T[key] = tex(col, true); T[key + 'N'] = tex(nc, false);
+    };
+    return { a, b, r, put, blade, stone, twig, done, css, grey };
+  }
+  const earth = (o, u, v, dark, light, h0) => { const n = fbm(u * 6, v * 6, 5, N1, 6), f = fbm(u * 40, v * 40, 3, N2, 40), g = N3(u * 256, v * 256, 256), c = cell(u, v, 60, 3); mix3(o, dark, light, clamp(n * 0.7 + f * 0.45 - 0.12, 0, 1)); const k = 0.86 + g * 0.28; o[0] *= k; o[1] *= k; o[2] *= k; o[4] = h0 * (n * 0.4 + f * 0.4 + g * 0.12 + smooth(0.5, 0.1, c[0]) * 0.18); };
+  job('gTurf', () => {
+    const G = groundPair(311, (u, v, x, y, o) => earth(o, u, v, [0.13, 0.11, 0.075], [0.25, 0.21, 0.145], 0.35)), { r } = G;
+    for (let i = 0; i < 26000; i++) { const t = i / 26000, x = r() * GN, y = r() * GN, clump = fbm(x / GN * 5, y / GN * 5, 3, N2, 5); if (clump < 0.36 && r() < 0.6) continue;
+      const q = r(), c = q < 0.14 ? [0.56, 0.49, 0.30] : q < 0.24 ? [0.45, 0.40, 0.24] : [0.24 + r() * 0.13 + clump * 0.06, 0.33 + r() * 0.13, 0.13 + r() * 0.07], k = 0.55 + t * 0.62;
+      G.blade(x, y, r() * 6.283, 14 + r() * 30, 1.3 + r() * 1.7, [c[0] * k, c[1] * k, c[2] * k], 0.3 + t * 0.65); }
+    for (let i = 0; i < 26; i++) G.twig(r() * GN, r() * GN, 20 + r() * 40, 1.6 + r() * 1.4);
+    G.done('gTurf', 3.2);
+  });
+  job('gLitter', () => {
+    const G = groundPair(733, (u, v, x, y, o) => earth(o, u, v, [0.115, 0.085, 0.06], [0.21, 0.16, 0.11], 0.3)), { r, put, css, grey } = G;
+    const PAL = [[0.46, 0.31, 0.17], [0.55, 0.38, 0.2], [0.38, 0.26, 0.16], [0.6, 0.46, 0.27], [0.5, 0.27, 0.13], [0.33, 0.25, 0.17], [0.43, 0.37, 0.24]];
+    const needles = (n, t) => { for (let i = 0; i < n; i++) { const c = r() < 0.6 ? [0.44, 0.3, 0.17] : [0.34, 0.25, 0.15]; G.blade(r() * GN, r() * GN, r() * 6.283, 16 + r() * 18, 1.1 + r() * 0.6, c, 0.3 + t * 0.5); } };
+    needles(3000, 0);
+    for (let i = 0; i < 2600; i++) { const t = i / 2600, L = 13 + r() * 21, W = L * (0.36 + r() * 0.26), rot = r() * 6.283, c = PAL[(r() * PAL.length) | 0], k = 0.6 + t * 0.55, lob = r() < 0.55 ? 0 : 0.35, curl = 0.3 + r() * 0.7;
+      const shape = (ctx, s) => { ctx.beginPath(); const n = 22; for (let j = 0; j <= n; j++) { const q = j / n * 2, up = q <= 1 ? 1 : -1, f = q <= 1 ? q : 2 - q, wd = Math.sin(Math.pow(f, 0.85) * Math.PI) * W * 0.5 * (1 - lob * 0.5 + lob * Math.abs(Math.sin(f * 11))) * s; ctx.lineTo((f - 0.5) * L * s, wd * up); } ctx.closePath(); };
+      put(r() * GN, r() * GN, L, (ctx) => { ctx.rotate(rot); ctx.fillStyle = 'rgba(8,5,3,0.5)'; ctx.translate(1.2, 1.8); shape(ctx, 1.04); ctx.fill(); ctx.translate(-1.2, -1.8); ctx.fillStyle = css(c, k * 0.82); shape(ctx, 1); ctx.fill(); ctx.save(); ctx.clip(); ctx.fillStyle = css(c, k * 1.12); ctx.fillRect(-L, -W, L * 2, W); ctx.restore(); ctx.strokeStyle = css(c, k * 0.55); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-L * 0.62, 0); ctx.lineTo(L * 0.48, 0); for (let j = -2; j < 4; j++) { ctx.moveTo(j * L * 0.11, 0); ctx.lineTo(j * L * 0.11 + L * 0.1, W * 0.3); ctx.moveTo(j * L * 0.11, 0); ctx.lineTo(j * L * 0.11 + L * 0.1, -W * 0.3); } ctx.stroke(); },
+        (ctx) => { ctx.rotate(rot); ctx.fillStyle = grey(0.35 + t * 0.5); shape(ctx, 1); ctx.fill(); ctx.fillStyle = grey(0.35 + t * 0.5 - 0.12 * curl); shape(ctx, 0.62); ctx.fill(); }); }
+    needles(900, 1); for (let i = 0; i < 70; i++) G.twig(r() * GN, r() * GN, 24 + r() * 80, 2 + r() * 3);
+    G.done('gLitter', 3.4);
+  });
+  job('gDirt', () => {
+    const G = groundPair(977, (u, v, x, y, o) => { earth(o, u, v, [0.21, 0.165, 0.115], [0.40, 0.33, 0.245], 0.55); const cr = smooth(0.93, 0.985, ridge(u * 7, v * 7, 3, N2, 7)) * smooth(0.45, 0.65, fbm(u * 3, v * 3, 3, N3, 3)); o[0] *= 1 - cr * 0.45; o[1] *= 1 - cr * 0.45; o[2] *= 1 - cr * 0.45; o[4] -= cr * 0.12; }), { r } = G;
+    for (let i = 0; i < 2600; i++) { const rad = 1.4 + Math.pow(r(), 5) * 17, g = 0.3 + r() * 0.24, w = r() * 0.07; G.stone(r() * GN, r() * GN, rad, [g + w, g + w * 0.4, g - w * 0.5], 0.5 + Math.min(0.5, rad * 0.045)); }
+    for (let i = 0; i < 420; i++) G.blade(r() * GN, r() * GN, r() * 6.283, 14 + r() * 26, 1.2 + r(), [0.55, 0.47, 0.31], 0.72);
+    for (let i = 0; i < 22; i++) G.twig(r() * GN, r() * GN, 20 + r() * 46, 1.6 + r() * 1.8);
+    G.done('gDirt', 3.0);
+  });
+  job('gMoss', () => {
+    const G = groundPair(1231, (u, v, x, y, o) => { earth(o, u, v, [0.12, 0.12, 0.065], [0.21, 0.23, 0.11], 0.4); }), { r, put, css, grey } = G;
+    for (let i = 0; i < 9000; i++) { const t = i / 9000, x = r() * GN, y = r() * GN, m = fbm(x / GN * 7, y / GN * 7, 4, N1, 7), k = 0.6 + t * 0.6, rad = 2 + r() * 5, c = [0.22 + m * 0.12, 0.3 + m * 0.13, 0.1 + m * 0.04]; put(x, y, rad, (ctx) => { ctx.fillStyle = css(c, k); ctx.beginPath(); ctx.arc(0, 0, rad, 0, 6.283); ctx.fill(); }, (ctx) => { ctx.fillStyle = grey(0.25 + t * 0.35 + m * 0.25); ctx.beginPath(); ctx.arc(0, 0, rad, 0, 6.283); ctx.fill(); }); }
+    for (let i = 0; i < 1500; i++) { const t = i / 1500, x = r() * GN, y = r() * GN; if (fbm(x / GN * 4 + 2, y / GN * 4, 3, N3, 4) < 0.5) continue; const s = 5 + r() * 5, rot = r() * 6.283, c = [0.2 + r() * 0.05, 0.36 + r() * 0.09, 0.15], k = 0.7 + t * 0.5;
+      const leaf3 = (ctx, st, q) => { ctx.fillStyle = st; for (let j = 0; j < 3; j++) { const g = rot + j * 2.094; ctx.beginPath(); ctx.ellipse(Math.cos(g) * s * 0.72, Math.sin(g) * s * 0.72, s * 0.66 * q, s * 0.52 * q, g, 0, 6.283); ctx.fill(); } };
+      put(x, y, s * 2, (ctx) => { ctx.translate(1, 1.6); leaf3(ctx, 'rgba(5,8,3,0.5)', 1.06); ctx.translate(-1, -1.6); leaf3(ctx, css(c, k * 0.78), 1); leaf3(ctx, css(c, k * 1.15), 0.62); }, (ctx) => { leaf3(ctx, grey(0.6 + t * 0.35), 1); }); }
+    for (let i = 0; i < 1600; i++) G.blade(r() * GN, r() * GN, r() * 6.283, 12 + r() * 24, 1.2 + r() * 1.2, r() < 0.3 ? [0.5, 0.43, 0.27] : [0.3, 0.39, 0.17], 0.85);
+    G.done('gMoss', 2.6);
+  });
+
   // ---------- barn wood: red paint peeling off grey boards ----------
   function boards(paintCol, peelAmt, boardsN, seed) {
     const r = rng(seed);
@@ -758,7 +828,7 @@
   Z.runTexJob = (name) => { const j = jobs.find(q => q[0] === name); if (j) j[1](); };
 
   // Rough cost of each job, so the heavy ones start first and the workers finish together.
-  const COST = { metro: 9, foliage: 9, skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
+  const COST = { gTurf: 9, gLitter: 8, gDirt: 8, gMoss: 8, metro: 9, foliage: 9, skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
   const canUseWorkers = () => {
     try {
       if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return false;

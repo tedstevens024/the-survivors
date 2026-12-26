@@ -305,6 +305,7 @@
     try { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 32, 32); const d = x.getImageData(0, 0, 32, 32).data, s = [0, 0, 0]; let a = 0; for (let i = 0; i < d.length; i += 4) { const w = d[i + 3] / 255; a += w; for (let k = 0; k < 3; k++) s[k] += Math.pow(d[i + k] / 255, 2.2) * w; } if (a > 1) m = s.map(v => v / a); } catch (e) { m = null; }
     return (t._mean = m && m[0] + m[1] + m[2] > 1e-4 ? m : [0, 0, 0]);
   };
+  W.meanOf = meanOf;
   W.trueColours = (M) => {
     const fix = (name, m) => { const want = REFLECT[name]; if (!want || !m || !m.color) return; const a = meanOf(m.map), c = m.color; if (a[0] + a[1] + a[2] <= 0) return; m._gain = [0, 1, 2].map(k => clamp(want[k] / Math.max(1e-4, a[k] * [c.r, c.g, c.b][k]), 0.4, 14)); };
     // a texture used elsewhere with a tint of its own (painted brick, a cellar's concrete) is scaled the same way
@@ -566,40 +567,26 @@ void main(){
     W.pool = [];
     for (let i = 0; i < quality.lights; i++) { const l = new THREE.PointLight(0xffffff, 0, 14, 1.7); scene.add(l); W.pool.push(l); }
 
-    // HD sculpted multi-segment curved grass blade clump (14 gracefully arching blades, 70 tris/clump, 1 instanced draw/chunk!)
+    // Round 13: tall wild grass as it is: a tuft of long thin blades that arch over, some gone to straw, a few seed heads.
+    // (Before, fourteen wide wedges, which read as plastic up close.)
     const blades = [], br = rng(3);
-    for (let b = 0; b < 14; b++) {
-      const h = 0.24 + br() * 0.44, w = 0.028 + br() * 0.026, a = br() * Math.PI * 2;
-      const rad = Math.sqrt(br()) * 0.26, ox = Math.cos(a) * rad, oz = Math.sin(a) * rad;
-      const dirA = a + (br() - 0.5) * 0.9, arch = 0.14 + br() * 0.26;
-      const ca = Math.cos(dirA), sa = Math.sin(dirA), pxv = -sa, pzv = ca;
-      const g = new Z.S.BufferGeometry();
-      const segs = 3;
-      const verts = [], nrms = [], cs = [];
-      const dry = br();
-      const pt = (t, side) => {
-        const bend = arch * t * t * h;
-        const hw = w * (1 - t * 0.88) * side;
-        return [ox + ca * bend + pxv * hw, h * t - bend * 0.22 * t, oz + sa * bend + pzv * hw];
-      };
-      const pushV = (p, t) => {
-        verts.push(p[0], p[1], p[2]);
-        nrms.push(ca * 0.22, 0.95, sa * 0.22);
-        // Deep natural damp-earth root AO -> sunlit sage/olive blade tip (eliminates bright neon grass bases!)
-        const k = t * t;
-        cs.push(lerp(0.018, 0.21 + dry * 0.15, k), lerp(0.028, 0.29 + dry * 0.05, k), lerp(0.012, 0.068, k));
+    for (let b = 0; b < 26; b++) {
+      const seed = b >= 23, h = seed ? 0.62 + br() * 0.26 : 0.2 + Math.pow(br(), 1.4) * 0.5, w = seed ? 0.0022 : 0.0042 + br() * 0.0042, a = br() * Math.PI * 2;
+      const rad = Math.sqrt(br()) * 0.2, ox = Math.cos(a) * rad, oz = Math.sin(a) * rad;
+      const dirA = a + (br() - 0.5) * 1.6, arch = seed ? 0.12 + br() * 0.2 : 0.25 + br() * 0.75;
+      const ca = Math.cos(dirA), sa = Math.sin(dirA), pxv = -sa, pzv = ca, straw = seed || br() < 0.2, sh = 0.75 + br() * 0.5;
+      const g = new Z.S.BufferGeometry(), segs = seed ? 2 : 3, verts = [], nrms = [], cs = [];
+      const pt = (t, side) => { const bend = arch * t * t * h, hw = w * (1 - t * t * 0.9) * side; return [ox + ca * bend + pxv * hw, h * t - bend * 0.42 * t, oz + sa * bend + pzv * hw]; };
+      const pushV = (p, t, side) => {
+        verts.push(p[0], p[1], p[2]); nrms.push(ca * 0.3 + pxv * side * 0.35, 0.9, sa * 0.3 + pzv * side * 0.35);
+        const k = Math.pow(t, 0.8); if (straw) cs.push(lerp(0.05, 0.36, k) * sh, lerp(0.045, 0.28, k) * sh, lerp(0.02, 0.135, k) * sh); else cs.push(lerp(0.026, 0.125, k) * sh, lerp(0.036, 0.165, k) * sh, lerp(0.013, 0.05, k) * sh);
       };
       for (let s = 0; s < segs; s++) {
         const t0 = s / segs, t1 = (s + 1) / segs;
-        if (s < segs - 1) {
-          const a0 = pt(t0, -1), b0 = pt(t0, 1), a1 = pt(t1, -1), b1 = pt(t1, 1);
-          pushV(a0, t0); pushV(b0, t0); pushV(a1, t1);
-          pushV(b0, t0); pushV(b1, t1); pushV(a1, t1);
-        } else {
-          const a0 = pt(t0, -1), b0 = pt(t0, 1), tip = pt(1, 0);
-          pushV(a0, t0); pushV(b0, t0); pushV(tip, 1);
-        }
+        if (s < segs - 1) { const a0 = pt(t0, -1), b0 = pt(t0, 1), a1 = pt(t1, -1), b1 = pt(t1, 1); pushV(a0, t0, -1); pushV(b0, t0, 1); pushV(a1, t1, -1); pushV(b0, t0, 1); pushV(b1, t1, 1); pushV(a1, t1, -1); }
+        else { const a0 = pt(t0, -1), b0 = pt(t0, 1), tip = pt(1, 0); pushV(a0, t0, -1); pushV(b0, t0, 1); pushV(tip, 1, 0); }
       }
+      if (seed) { const T = pt(0.88, 0), E = pt(1, 0); for (const q of [[pxv, pzv], [ca, sa]]) { const m = [(T[0] + E[0]) / 2, (T[1] + E[1]) / 2, (T[2] + E[2]) / 2]; const L = [m[0] - q[0] * 0.0055, m[1], m[2] - q[1] * 0.0055], R = [m[0] + q[0] * 0.0055, m[1], m[2] + q[1] * 0.0055]; for (const [A, B, C] of [[T, R, L], [L, R, [E[0], E[1] + 0.012, E[2]]]]) for (const v of [A, B, C]) pushV(v, 1, 0); } }
       g.setAttribute('position', new Z.S.BufferAttribute(new Float32Array(verts), 3));
       g.setAttribute('normal', new Z.S.BufferAttribute(new Float32Array(nrms), 3));
       g.setAttribute('color', new Z.S.BufferAttribute(new Float32Array(cs), 3));
@@ -848,7 +835,7 @@ void main(){
     return c;
   };
   // round 13: walls and doors that come and go near you change how much daylight gets in (skylight.js)
-  W.solidSeen = (x, z) => { const s = Z.Game && Z.Game.renderer && Z.Game.renderer.skylight; if (s) s.changed(x, z); };
+  W.solidSeen = (x, z) => { if (Z.Turf) Z.Turf.changed(x, z); const s = Z.Game && Z.Game.renderer && Z.Game.renderer.skylight; if (s) s.changed(x, z); };
   W.removeCol = (c) => { if (!c._keys) return; { const e = colExtent(c); W.solidSeen(e[0], e[2]); } for (const k of c._keys) { const a = grid.get(k); if (!a) continue; const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); if (!a.length) grid.delete(k); } c._keys = null; };
   const colsAt = (x, z) => grid.get(gkey(Math.floor(x / GRID), Math.floor(z / GRID)));
   W.colsAt = colsAt;
@@ -2012,7 +1999,7 @@ void main(){
         o.position.set(x - ox, heightAt(x, z) - 0.02, z - oz); o.rotation.set(0, r() * 6.28, 0);
         const s = 0.7 + r() * 0.7 + patch * 0.5; o.scale.set(s, s * (0.8 + r() * 0.5), s); o.updateMatrix(); gm.setMatrixAt(k++, o.matrix);
       }
-      gm.count = k; gm.receiveShadow = true; c.group.add(gm); c.grass = gm;
+      gm.count = k; gm.receiveShadow = true; gm.userData.layoutCount = 210; c.group.add(gm); c.grass = gm;
     }
     // round 11b: weeds pushing up through cracked roads and along kerbs (spots from Z.Town.roads)
     if (c.weeds && c.weeds.length && Z.quality.grass > 0) {
@@ -2023,7 +2010,7 @@ void main(){
         o.position.set(x - ox, (y != null ? y : heightAt(x, z)) - 0.01, z - oz); o.rotation.set(0, (k * 2.39996) % 6.283, 0);
         o.scale.set(s, s * 0.9, s); o.updateMatrix(); wm.setMatrixAt(k, o.matrix);
       }
-      wm.count = n; wm.receiveShadow = true; c.group.add(wm); c.dispose.push(wm);
+      wm.count = n; wm.receiveShadow = true; wm.userData.layoutCount = 210; c.group.add(wm); c.dispose.push(wm);
     }
     // Overhaul 8: flowers in the meadows and pebbles on bare ground, from their own random numbers
     // (nothing above takes a number less or more, so the world layout stays exactly the same)
@@ -2104,7 +2091,7 @@ void main(){
   let job = null;
   function* chunkJob(cx, cz) {
     const c = yield* buildChunkGen(cx, cz);
-    W.chunks.set(c.key, c); W.scene.add(c.group);
+    W.chunks.set(c.key, c); W.scene.add(c.group); if (Z.Turf) Z.Turf.chunkCame();
     yield;
     Z.POIs && Z.POIs.populateChunk && Z.POIs.populateChunk(c);
     yield;

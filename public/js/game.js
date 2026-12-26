@@ -141,7 +141,7 @@
     const th = W.makeTheme(seed); W.applyTheme(th);
     G.theme = th;
     let n = 0; while (W.stream(0, 0, 1) > 0 && n < 40) n++;
-    if (Z.Farland) { Z.Farland.reset(); Z.Farland.update(0, 0); } if (Z.Trees) Z.Trees.update(0, 0); // distant land out to the horizon, built whole while loading
+    if (Z.Farland) { Z.Farland.reset(); Z.Farland.update(0, 0); } if (Z.Trees) Z.Trees.update(0, 0); if (Z.Turf) { Z.Turf.reset(); Z.Turf.build(scene); Z.Turf.prime(0, 0); } // distant land out to the horizon, built whole while loading
     G.tod = th.startTod;
     G.preview = !!preview;
     return th;
@@ -1549,6 +1549,11 @@
       G._in.director(dt);
       updateExtraction(dt);
       W.stream(P.pos.x, P.pos.z, 1, 6); // build new ground in slices of about 6 ms a frame
+      if (Z.Turf) { // whoever stands in the grass near you presses it down
+        const mv = G._movers || (G._movers = []); mv.length = 0; mv.push([P.pos.x, P.pos.z, 0.62]); const v = Z.Vehicles && Z.Vehicles.active; if (v && v.pos) mv.push([v.pos.x, v.pos.z, 2.2]);
+        if (Z.Zombies && Z.Zombies.list) for (const z of Z.Zombies.list) { if (mv.length >= 8) break; if (z.pos && Math.hypot(z.pos.x - P.pos.x, z.pos.z - P.pos.z) < 14) mv.push([z.pos.x, z.pos.z, 0.55]); }
+        Z.Turf.update(P.pos.x, P.pos.z, camera, mv);
+      }
       Z.Trees && Z.Trees.update(P.pos.x, P.pos.z); // the woods, sorted by how much of each tree to draw
       Z.Farland && Z.Farland.update(P.pos.x, P.pos.z, 2.5); // distant land: rebuilt in 2.5 ms slices when you walk far
       navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }

@@ -321,6 +321,9 @@ uniform mat4 uBones[28];
 uniform int uTreeMode;    // overhaul 9 (trees.js): 1 leaves, 2 bark, 3 a picture of a tree standing in for it far away
 uniform vec4 uFarHole;
 uniform int uFarMask;
+uniform highp sampler2D uField; // round 13 (turf.js): the ground round you: height, grass, fallen leaves, bare earth
+uniform vec4 uPush[8];
+uniform vec3 uTurfCol;
 
 out vec3 vTree;           // how much of this copy shows (see the fragment shader), and its heading (cos, sin)
 out vec3 vWorldPos;
@@ -377,7 +380,27 @@ void main() {
     pos.xz += wDir * sway * (wStr * 0.5 + gust * 1.2);
   }
 
-  vec4 wp = modelMat * vec4(pos, 1.0);
+  vec4 wp = modelMat * vec4(pos, 1.0); vec3 turfCol = vec3(1.0);
+  if (uGrassWind >= 4) {
+    // one blade of the grass carpet (turf.js). Where it stands decides whether it grows at all, how tall and what colour
+    vec2 rt = wp.xz; vec4 f = texture(uField, rt / 96.0); float d = length(rt - uCameraPos.xz), t = pos.y, a = uv.y;
+    vec2 q = floor(rt * 1.7), qf = fract(rt * 1.7) - 0.5; float c1 = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453), c2 = fract(c1 * 57.31); // tufts: neighbours lean and grow alike
+    float edge = smoothstep(6.2, 9.0, d), keep = clamp((f.g - 0.12) * 1.25, 0.0, 1.0) * (0.72 + 0.4 * c1); keep *= uGrassWind == 4 ? 1.0 - edge : edge * (1.0 - smoothstep(13.0, 25.0, d));
+    float grow = smoothstep(0.0, 0.16, keep - a * 0.92);
+    float h = mix(0.055, 0.165, color.r * color.r * 0.7 + c1 * 0.3) * (0.6 + 0.75 * f.g) * (color.g > 0.95 ? 1.7 : 1.0) * grow;
+    float ang = color.b * 6.2832 + (c2 - 0.5) * 2.0, lean = 0.2 + 0.75 * fract(color.b * 13.7); vec2 fc = vec2(cos(ang), sin(ang));
+    float band = sin(dot(rt, wDir) * 0.075 - uTime * (1.4 + wStr * 1.6) + sin(dot(rt, vec2(-wDir.y, wDir.x)) * 0.05) * 1.7) * 0.5 + 0.5, gust = smoothstep(0.35, 1.0, band) * uWind.w;
+    vec2 off = fc * lean * t * t + wDir * t * t * (wStr * 0.35 + gust * 1.0) + vec2(sin(uTime * 2.3 + rt.x * 2.1 + a * 6.0), cos(uTime * 1.9 + rt.y * 1.8 + a * 5.0)) * t * t * 0.09 * wAmp; float flat1 = 1.0;
+    for (int i = 0; i < 8; i++) if (uPush[i].w > 0.5) { vec2 v = rt - uPush[i].xy; float l = length(v), k = 1.0 - smoothstep(uPush[i].z * 0.35, uPush[i].z, l); off += v / max(l, 0.05) * k * t * 1.1; flat1 *= 1.0 - 0.75 * k; }
+    vec2 vd = normalize(uCameraPos.xz - rt + 1e-4), side = normalize(mix(vec2(-fc.y, fc.x), vec2(-vd.y, vd.x) * (dot(vec2(-vd.y, vd.x), vec2(-fc.y, fc.x)) < 0.0 ? -1.0 : 1.0), 0.45));
+    float w = mix(0.0019, 0.0036, color.g) * (uGrassWind == 4 ? 1.0 + d * 0.10 : 1.9 + d * 0.13) * (1.0 - t * t * 0.55);
+    float bend = length(off), up = t * h * flat1 * (1.0 - 0.28 * min(bend, 1.2));
+    wp = vec4(rt.x + off.x * h + side.x * uv.x * w, f.r + up - 0.012, rt.y + off.y * h + side.y * uv.x * w, 1.0);
+    if (grow < 0.02) wp = vec4(rt.x, f.r - 0.3, rt.y, 1.0);
+    nrm = normalize(vec3(fc.x * 0.22 + side.x * uv.x * 0.45, 1.0, fc.y * 0.22 + side.y * uv.x * 0.45));
+    turfCol = uTurfCol * mix(0.42, 1.32, t) * mix(vec3(0.86, 0.95, 0.80), vec3(1.16, 1.08, 1.05), c2) * (0.82 + 0.36 * color.r);
+    if (fract(a * 31.7) > 0.86 - f.a * 0.2) turfCol = mix(turfCol, vec3(0.30, 0.235, 0.12) * mix(0.5, 1.15, t), 0.8); // dead stalks
+  }
   vUv = uv * uUvRepeat + uUvOffset;
   vTree = vec3(1.0, 1.0, 0.0);
   if (uTreeMode == 1 || uTreeMode == 2) {
@@ -405,7 +428,7 @@ void main() {
   }
   vWorldPos = wp.xyz;
   vNormal = normalize(mat3(modelMat) * nrm);
-  vColor = uHasColor == 1 ? color : vec3(1.0);
+  vColor = uGrassWind >= 4 ? turfCol : uHasColor == 1 ? color : vec3(1.0);
   if (uInstanced == 1 && uHasInstColor == 1) {
     if (uTreeMode > 0) { vTree.x = iColor.z; float warm = fract(iColor.y * 0.5) * 2.0; vColor *= iColor.x; if (uTreeMode != 2) vColor *= mix(vec3(0.95, 1.0, 0.92), vec3(1.42, 1.06, 0.62), warm); }
     else vColor *= iColor;
@@ -485,6 +508,11 @@ uniform float uFogBaseY, uMist;
 // Round 8: the haze fades things toward the sky's own colour at the horizon in that direction
 uniform vec3 uSkySun, uSkyNight, uSkyHaze;
 //@SKYLIGHT
+uniform int uLayOn;      // round 13: the ground in four kinds (turf, leaves, earth, moss), mixed by the map in turf.js
+uniform highp sampler2D uField;
+uniform mediump sampler2DArray uLayC, uLayN;
+uniform vec3 uLayG[4];
+uniform vec3 uRockG;
 uniform float uSkyFogCap; // round 10c: brightest the haze may get (see world.js)
 uniform vec2 uSkyCB;     // cloud cover, blood moon
 uniform float uFarEnd;   // camera far plane: everything has melted into the horizon by here
@@ -641,6 +669,13 @@ vec3 evalLight(vec3 N, vec3 V, vec3 L, vec3 rad, vec3 albedo, float rough, float
 }
 
 ${ACES}
+// one kind of ground at p: colour and height, and which way it slopes. Seen twice, turned and shifted, so the eye finds no repeat
+void groundLayer(int i, vec2 p, vec2 gx, vec2 gy, float k, out vec4 c, out vec2 n) {
+  float l = float(i); vec2 u = p / 2.6 + l * 0.37; vec4 a = textureGrad(uLayC, vec3(u, l), gx / 2.6, gy / 2.6), b = textureGrad(uLayN, vec3(u, l), gx / 2.6, gy / 2.6);
+  mat2 r = mat2(0.7986, 0.6018, -0.6018, 0.7986) * (1.0 / 3.1); vec2 v = r * p + l * 0.61 + 0.23, vx = r * gx, vy = r * gy; vec4 a2 = textureGrad(uLayC, vec3(v, l), vx, vy), b2 = textureGrad(uLayN, vec3(v, l), vx, vy);
+  vec2 n2 = (b2.xy * 2.0 - 1.0) * mat2(0.7986, 0.6018, -0.6018, 0.7986);
+  k = clamp(k + (b2.b - b.b) * 0.9, 0.0, 1.0); c = vec4(mix(a.rgb, a2.rgb, k), mix(b.b, b2.b, k)); n = mix(b.xy * 2.0 - 1.0, n2, k);
+}
 void main() {
   // one build of a tree dissolves into the next: x < 1 keeps that share of the dots, 2 + x keeps the others
   if (uTreeMode > 0 && vTree.x != 1.0) { float dn = hash21(gl_FragCoord.xy + vec2(uNoiseFrame * 5.17, uNoiseFrame * 2.93)); if (vTree.x < 1.5 ? dn >= vTree.x : dn < vTree.x - 2.0) discard; }
@@ -650,7 +685,7 @@ void main() {
   }
   vec2 uv = vUv;
   float camDist0 = length(uCameraPos - vWorldPos);
-  bool foliage = uGrassWind == 1 || uGrassWind == 2;
+  bool foliage = uGrassWind == 1 || uGrassWind == 2 || uGrassWind >= 4;
   vec3 Ngeom0 = normalize((gl_FrontFacing || uGrassWind >= 1) ? vNormal : -vNormal);
   // Real 4-Step Steep Parallax Occlusion Mapping (POM) for 3D brick mortar, asphalt cracks, rock & bark relief!
   if (uPomScale > 0.001 && uUseMap == 1 && uUseNormalMap == 1 && uUnlit == 0 && camDist0 < 16.0) {
@@ -703,6 +738,26 @@ void main() {
     vec3 Ngeom = Ngeom0;
     vec3 N = Ngeom;
     if (uTerrainSplat == 1 && uUseMap == 1) {
+      if (uLayOn == 1) {
+      vec2 P = vWorldPos.xz, gx = dFdx(P), gy = dFdy(P); vec4 f = texture(uField, P / 96.0); vec2 fd = abs(P - uCameraPos.xz); float inW = 1.0 - smoothstep(36.0, 45.0, max(fd.x, fd.y));
+      float m1 = vNoise2(P * 0.08 + 3.0), m2 = vNoise2(P * 0.31 - 5.0), m3 = vNoise2(P * 1.1), m4 = vNoise2(P * 2.7 + 9.0), mm = m1 * 0.7 + m2 * 0.3;
+      vec3 q = mix(vec3(smoothstep(0.28, 0.55, mm), smoothstep(0.6, 0.85, vNoise2(P * 0.021 + 9.0)) * 0.6, smoothstep(0.34, 0.2, mm)), f.gba, inW);
+      vec4 w = vec4(0.42 + q.x * 0.75, q.y * 1.25, q.z * 1.2, smoothstep(0.5, 0.8, vNoise2(P * 0.13 + 31.0)) * (0.5 + q.y * 0.45) * (1.0 - q.z));
+      w += (vec4(m3, m4, 1.0 - m3, 1.0 - m4) - 0.5) * 0.42;
+      int i1 = 0, i2 = 1; float w1 = -9.0, w2 = -9.0; for (int i = 0; i < 4; i++) { float v = w[i]; if (v > w1) { w2 = w1; i2 = i1; w1 = v; i1 = i; } else if (v > w2) { w2 = v; i2 = i; } }
+      vec4 c1, c2; vec2 n1, n2; float kk = smoothstep(0.38, 0.62, vNoise2(P * 0.6 + 17.0)); groundLayer(i1, P, gx, gy, kk, c1, n1); c1.rgb = pow(c1.rgb, vec3(2.2)) * uLayG[i1];
+      if (w1 - w2 < 0.45) { groundLayer(i2, P, gx, gy, kk, c2, n2); c2.rgb = pow(c2.rgb, vec3(2.2)) * uLayG[i2]; float a = w1 + c1.a * 0.42, b = w2 + c2.a * 0.42, top = max(a, b) - 0.14, ka = max(a - top, 0.0), kb = max(b - top, 0.0); kb /= ka + kb; c1 = mix(c1, c2, kb); n1 = mix(n1, n2, kb); }
+      float big = vNoise2(P * 0.017 + 2.0), big2 = vNoise2(P * 0.05 - 7.0);
+      vec3 ga = c1.rgb * vColor * uColor * mix(vec3(0.84, 0.90, 0.80), vec3(1.14, 1.06, 1.04), big * 0.65 + big2 * 0.35) * mix(0.62, 1.16, smoothstep(0.1, 0.75, c1.a));
+      float slope = 1.0 - clamp(Ngeom.y, 0.0, 1.0), rockBlend = smoothstep(0.085, 0.26, slope + (m2 - 0.5) * 0.09 + (0.5 - c1.a) * 0.05);
+      N = normalize(Ngeom + vec3(n1.x, 0.0, n1.y) * 1.15 * uNormalScale.x * (1.0 - smoothstep(30.0, 70.0, camDist0) * 0.6));
+      if (rockBlend > 0.0) {
+        vec2 rUv = (abs(Ngeom.x) > abs(Ngeom.z)) ? vWorldPos.zy * 0.24 : vWorldPos.xy * 0.24, rUvTop = P * 0.22; float sm = smoothstep(0.08, 0.35, slope);
+        vec3 rockAlb = pow(max(mix(texture(uRockMap, rUvTop).rgb, texture(uRockMap, rUv).rgb, sm), vec3(0.0)), vec3(2.2)) * uRockG * vColor * (0.8 + 0.4 * m1); vec3 nmR = texture(uRockNormal, mix(rUvTop, rUv, sm)).xyz * 2.0 - 1.0;
+        ga = mix(ga, rockAlb, rockBlend); N = normalize(mix(N, normalize(cotangentFrame(Ngeom, vWorldPos, mix(rUvTop, rUv, sm)) * vec3(nmR.xy * 1.3, nmR.z)), rockBlend));
+      }
+      baseCol = ga;
+      } else {
       // HD Multi-Layer Procedural Terrain Splatting: dual-scale tile breakup + slope-driven rock cliff strata!
       vec2 uvFar = vWorldPos.xz * 0.085 + vec2(0.37, 0.61);
       vec3 farTex = pow(max(texture(uMap, uvFar).rgb, vec3(0.0)), vec3(2.2)) * uColor * vColor;
@@ -725,6 +780,7 @@ void main() {
         vec3 nm = normalize(mix(normalize(nmG * 0.72 + nmG2 * 0.38), nmR * vec3(1.25, 1.25, 1.0), rockBlend));
         nm.xy *= uNormalScale;
         N = normalize(cotangentFrame(Ngeom, vWorldPos, uv) * nm);
+      }
       }
     } else if (uTreeMode == 3) {
       vec3 on = texture(uNormalMap, uv).xyz * 2.0 - 1.0; Ngeom = N = normalize(vec3(vTree.y * on.x + vTree.z * on.z, on.y, -vTree.z * on.x + vTree.y * on.z));
@@ -1448,6 +1504,30 @@ ${ACES}void main() {
       return glTex;
     }
 
+    // round 13: the ground's four kinds as one stack of pictures, and the map of what grows where (turf.js)
+    _bindGround(pr) {
+      const gl = this.gl, F = Z.Turf, T = Z.World && Z.World.T;
+      gl.uniform1i(pr.u.uField, 12); gl.uniform1i(pr.u.uLayC, 13); gl.uniform1i(pr.u.uLayN, 14);
+      const keys = ['gTurf', 'gLitter', 'gDirt', 'gMoss'];
+      if (!this._lay) {
+        const mk = (n, key) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); return t; };
+        this._lay = [mk(), mk()]; const one = new Uint8Array(16).fill(128);
+        for (const t of this._lay) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 1, 1, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, one); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR); }
+      }
+      if (!this._layOk && F && T && this === (Z.Game && Z.Game.renderer) && keys.every(k => T[k] && T[k].image && T[k].image.width === 1024 && T[k + 'N'])) {
+        [0, 1].forEach((i) => {
+          gl.activeTexture(gl.TEXTURE13 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lay[i]); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+          gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 1024, 1024, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          keys.forEach((k, l) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, 1024, 1024, 1, gl.RGBA, gl.UNSIGNED_BYTE, T[k + (i ? 'N' : '')].image));
+          gl.generateMipmap(gl.TEXTURE_2D_ARRAY); const P = gl.texParameteri.bind(gl, gl.TEXTURE_2D_ARRAY); P(gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); P(gl.TEXTURE_MAG_FILTER, gl.LINEAR); P(gl.TEXTURE_WRAP_S, gl.REPEAT); P(gl.TEXTURE_WRAP_T, gl.REPEAT);
+          if (this._anisoExt) gl.texParameterf(gl.TEXTURE_2D_ARRAY, this._anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(this._maxAniso, 8));
+        });
+        this._layOk = gl.getError() === gl.NO_ERROR;
+      }
+      gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lay[0]); gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lay[1]);
+      gl.activeTexture(gl.TEXTURE12); if (F && this._layOk) { gl.bindTexture(gl.TEXTURE_2D, F.texture(gl)); gl.uniform4fv(pr.u.uPush, F.push); const g = F.gains(); gl.uniform3fv(pr.u.uLayG, g.lay); gl.uniform3fv(pr.u.uRockG, g.rock); gl.uniform3fv(pr.u.uTurfCol, g.turf); } else gl.bindTexture(gl.TEXTURE_2D, this._whiteTex);
+    }
+
     // give back the GPU buffers of geometries that have not been drawn for a while (see _geoLive)
     _sweepGeo() {
       const gl = this.gl, cut = this._now - this.GEO_IDLE_MS;
@@ -2003,6 +2083,7 @@ ${ACES}void main() {
         gl.uniform1i(pr.u.uUseFlashShadow, 0);
       }
       if (this.skylight) this.skylight.bind(pr, 10);
+      this._bindGround(pr);
       gl.uniform1i(pr.u.uMap, 0);
       gl.uniform1i(pr.u.uNormalMap, 1);
       gl.uniform1i(pr.u.uRoughMap, 2);
@@ -2154,10 +2235,10 @@ ${ACES}void main() {
         this._activeMatId = mat.id;
         this._applyState(mat);
         gl.uniform1i(pr.u.uUnlit, mat.isMeshBasicMaterial ? 1 : 0);
-        gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : 0);
+        gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
         gl.uniform1i(pr.u.uTreeMode, mat._treeMode || 0);
         const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
-        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0);
+        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, useSplat && this._layOk ? 1 : 0);
         if (useSplat) {
           gl.activeTexture(gl.TEXTURE6);
           gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockMap));
@@ -2168,7 +2249,7 @@ ${ACES}void main() {
         const off = (mat.map && mat.map.offset) || (mat.normalMap && mat.normalMap.offset);
         gl.uniform2f(pr.u.uUvRepeat, rep ? rep.x : 1, rep ? rep.y : 1);
         gl.uniform2f(pr.u.uUvOffset, off ? off.x : 0, off ? off.y : 0);
-        { const gn = mat._gain || (mat.map && mat.map._gain); if (gn) gl.uniform3f(pr.u.uColor, mat.color.r * gn[0], mat.color.g * gn[1], mat.color.b * gn[2]); else gl.uniform3f(pr.u.uColor, mat.color.r, mat.color.g, mat.color.b); }
+        { const gn = mat._terrainSplat && this._layOk ? null : mat._gain || (mat.map && mat.map._gain); /* each kind of ground has its own brightness */ if (gn) gl.uniform3f(pr.u.uColor, mat.color.r * gn[0], mat.color.g * gn[1], mat.color.b * gn[2]); else gl.uniform3f(pr.u.uColor, mat.color.r, mat.color.g, mat.color.b); }
         gl.uniform1f(pr.u.uOpacity, mat.opacity !== undefined ? mat.opacity : 1);
         gl.uniform1f(pr.u.uAlphaTest, mat.alphaTest || 0);
         gl.uniform1f(pr.u.uRoughness, mat.roughness !== undefined ? mat.roughness : 0.85);
