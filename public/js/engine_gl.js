@@ -308,7 +308,11 @@ uniform vec2 uUvOffset;
 uniform mat4 uBindMatrix;
 uniform mat4 uBindMatrixInv;
 uniform mat4 uBones[28];
+uniform int uTreeMode;    // overhaul 9 (trees.js): 1 leaves, 2 bark, 3 a picture of a tree standing in for it far away
+uniform vec4 uFarHole;
+uniform int uFarMask;
 
+out vec3 vTree;           // how much of this copy shows (see the fragment shader), and its heading (cos, sin)
 out vec3 vWorldPos;
 out vec3 vNormal;
 out vec2 vUv;
@@ -353,7 +357,7 @@ void main() {
     pos.x += (sin(uTime * 1.6 + gw.x * 0.31 + gw.z * 0.17) * 0.55 + sin(uTime * 3.7 + gw.x * 1.3) * 0.15) * gh * 0.9 * wAmp;
     pos.z += cos(uTime * 1.2 + gw.z * 0.27) * 0.45 * gh * 0.9 * wAmp;
     pos.xz += wDir * gh * (wStr * 0.35 + gust * 1.1) * (0.85 + 0.15 * sin(uTime * 6.0 + gw.x));
-  } else if (uGrassWind == 2) {
+  } else if (uGrassWind == 2 && uTreeMode == 0) {
     vec4 wp0 = modelMat * vec4(pos, 1.0);
     float sway = clamp(((swayH > -9000.0 ? swayH : pos.y) - 1.2) * 0.12, 0.0, 0.22);
     float band = sin(dot(wp0.xz, wDir) * 0.045 - uTime * (0.9 + wStr * 1.1)) * 0.5 + 0.5;
@@ -364,11 +368,38 @@ void main() {
   }
 
   vec4 wp = modelMat * vec4(pos, 1.0);
+  vUv = uv * uUvRepeat + uUvOffset;
+  vTree = vec3(1.0, 1.0, 0.0);
+  if (uTreeMode == 1 || uTreeMode == 2) {
+    // the whole tree leans with the gusts, each limb swings to its own beat, and leaves flutter; bark and leaves move
+    // by the same rule, so sprays stay on their twigs. swayH: limb number + how loose this spot is
+    vec3 b0 = modelMat[3].xyz; float ph = 0.0, lw = 0.0; if (swayH > -9000.0) { ph = floor(swayH); lw = fract(swayH); }
+    float hN = max(length(wp.xyz - b0), 0.0) * 0.1, tb = hN * hN;
+    float band = sin(dot(b0.xz, wDir) * 0.045 - uTime * (0.9 + wStr * 1.1)) * 0.5 + 0.5, gust = smoothstep(0.4, 1.0, band) * uWind.w;
+    wp.xz += wDir * tb * (wStr * 0.16 + gust * 0.42) + vec2(sin(uTime * 0.9 + b0.x), cos(uTime * 0.8 + b0.z)) * tb * 0.045 * wAmp;
+    float lf = lw * lw * (0.5 + gust);
+    wp.xyz += vec3(sin(uTime * 1.7 + ph * 1.9 + b0.x), cos(uTime * 2.1 + ph * 2.3) * 0.8, cos(uTime * 1.5 + ph * 1.3 + b0.z)) * lf * 0.075 * wAmp + vec3(wDir.x, -0.3, wDir.y) * lw * lw * gust * 0.16;
+    if (uTreeMode == 1) wp.xyz += vec3(sin(uTime * 6.1 + pos.x * 3.7 + pos.y * 2.9), sin(uTime * 7.3 + pos.z * 4.3 + pos.x * 2.1), 0.0) * 0.011 * wAmp * (0.35 + gust);
+  } else if (uTreeMode == 3) {
+    // a picture that turns to face you: the nearest of eight sides, seen level or from above
+    vec3 b0 = modelMat[3].xyz; float s = length(modelMat[1].xyz), c = modelMat[0].x / s, sn = -modelMat[0].z / s;
+    vTree.yz = vec2(c, sn);
+    vec3 ctr = b0 + vec3(0.0, 5.0 * s, 0.0), tc = uCameraPos - ctr; float dh = max(length(tc.xz), 0.001);
+    float a = atan(c * tc.x - sn * tc.z, sn * tc.x + c * tc.z), fr = mod(floor(a / 0.78539816 + 0.5), 8.0), row = atan(tc.y, dh) > 0.36 ? 1.0 : 0.0;
+    vec3 f = vec3(tc.x, 0.0, tc.z) / dh, rt = vec3(f.z, 0.0, -f.x), up = row > 0.5 ? cross(normalize(tc), rt) : vec3(0.0, 1.0, 0.0);
+    wp = vec4(ctr + rt * (position.x * 12.5 * s) + up * (position.y * 12.5 * s), 1.0);
+    float variant = floor(iColor.y * 0.5);
+    vUv = vec2((fr + row * 8.0 + 0.5 + position.x * 0.97) / 16.0, (variant + 0.5 + position.y * 0.97) / 16.0);
+    nrm = vec3(0.0, 1.0, 0.0);
+    if (uFarHole.w > 0.5) { vec2 fq = floor((b0.xz - uFarHole.xy) / uFarHole.z + 2.5); if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x < 5.0 && fq.y < 5.0 && ((uFarMask >> (int(fq.y) * 5 + int(fq.x))) & 1) != 0) wp = vec4(uCameraPos, 1.0); }
+  }
   vWorldPos = wp.xyz;
   vNormal = normalize(mat3(modelMat) * nrm);
-  vUv = uv * uUvRepeat + uUvOffset;
   vColor = uHasColor == 1 ? color : vec3(1.0);
-  if (uInstanced == 1 && uHasInstColor == 1) vColor *= iColor;
+  if (uInstanced == 1 && uHasInstColor == 1) {
+    if (uTreeMode > 0) { vTree.x = iColor.z; float warm = fract(iColor.y * 0.5) * 2.0; vColor *= iColor.x; if (uTreeMode != 2) vColor *= mix(vec3(0.95, 1.0, 0.92), vec3(1.42, 1.06, 0.62), warm); }
+    else vColor *= iColor;
+  }
   vLightPos = uLightSpace * wp;
   vLightPosFar = uLightSpaceFar * wp;
   vFlashPos = uFlashLightSpace * wp;
@@ -396,6 +427,7 @@ uniform int uToSRGB;
 uniform int uFlashlightOn;
 uniform int uHeadlightOn;
 uniform int uGrassWind;
+uniform int uTreeMode;
 uniform int uTerrainSplat;
 uniform float uWetness;
 uniform float uRain;        // Overhaul 11: rain falling right now (ripples); uWetness is how wet things still are
@@ -464,6 +496,7 @@ uniform int uPtCount;
 uniform vec4 uPtPosDist[MAX_PT];
 uniform vec4 uPtColDecay[MAX_PT];
 
+in vec3 vTree;
 in vec3 vWorldPos;
 in vec3 vNormal;
 in vec2 vUv;
@@ -602,7 +635,9 @@ vec3 aces(vec3 x) {
 }
 
 void main() {
-  if (uFarHole.w > 0.5) {
+  // one build of a tree dissolves into the next: x < 1 keeps that share of the dots, 2 + x keeps the others
+  if (uTreeMode > 0 && vTree.x != 1.0) { float dn = hash21(gl_FragCoord.xy + vec2(uNoiseFrame * 5.17, uNoiseFrame * 2.93)); if (vTree.x < 1.5 ? dn >= vTree.x : dn < vTree.x - 2.0) discard; }
+  if (uFarHole.w > 0.5 && uTreeMode != 3) {
     vec2 fq = floor((vWorldPos.xz - uFarHole.xy) / uFarHole.z + 2.5);
     if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x < 5.0 && fq.y < 5.0 && ((uFarMask >> (int(fq.y) * 5 + int(fq.x))) & 1) != 0) discard;
   }
@@ -642,6 +677,9 @@ void main() {
     if (uMapSRGB == 1) texCol.rgb = pow(max(texCol.rgb, vec3(0.0)), vec3(2.2));
   }
   float alpha = texCol.a * uOpacity;
+  if (uTreeMode == 1 || uTreeMode == 3) { // small, far leaves blur away in the picture's smaller copies: make up for it so crowns stay full
+    vec2 tx = vUv * vec2(textureSize(uMap, 0)), dx = dFdx(tx), dy = dFdy(tx); alpha *= 1.0 + max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6))) * (uTreeMode == 1 ? 0.24 : 0.12);
+  }
   if (uAlphaTest > 0.0 && alpha < uAlphaTest) discard;
 
   vec3 baseCol = texCol.rgb * uColor * vColor;
@@ -681,11 +719,16 @@ void main() {
         nm.xy *= uNormalScale;
         N = normalize(cotangentFrame(Ngeom, vWorldPos, uv) * nm);
       }
+    } else if (uTreeMode == 3) {
+      vec3 on = texture(uNormalMap, uv).xyz * 2.0 - 1.0; Ngeom = N = normalize(vec3(vTree.y * on.x + vTree.z * on.z, on.y, -vTree.z * on.x + vTree.y * on.z));
     } else if (uUseNormalMap == 1) {
       vec3 nm = texture(uNormalMap, uv).xyz * 2.0 - 1.0;
       nm.xy *= uNormalScale;
       N = normalize(cotangentFrame(Ngeom, vWorldPos, uv) * nm);
     }
+
+    // a blade or leaf seen from behind its own bent normal would shine like metal: turn the normal just toward you
+    if (foliage) { vec3 Vf = normalize(uCameraPos - vWorldPos); float nv = dot(N, Vf); if (nv < 0.2) N = normalize(N + Vf * (0.2 - nv)); }
 
     float rough = uRoughness;
     float metal = uMetalness;
@@ -843,6 +886,7 @@ void main() {
     float groundContact = mix(0.84, 1.0, smoothstep(0.0, 0.65, abs(Ngeom.y) + 0.25));
     vec3 skyIrr = mix(uHemiGround, uHemiSky, hemiT) * uHemiInt * cavityAO * groundContact;
     float NdotV = max(dot(N, V), 0.0);
+    if (foliage) NdotV = max(abs(dot(N, V)), 0.55); // a leaf's bent normal may face away from you; that must not turn it into a mirror of the sky
     vec3 kS = fresnelSchlick(NdotV, F0);
     vec3 kD = (vec3(1.0) - kS) * (1.0 - metal);
     vec3 diffuseIBL = kD * skyIrr * baseCol;
@@ -869,6 +913,7 @@ void main() {
       studioRefl += uDirCol[0] * sunSpec * cloudSh;
     }
     vec3 specIBL = studioRefl * kS * msComp * pow(1.0 - rough, 1.55) * uEnvInt * cavityAO;
+    if (foliage) specIBL *= 0.35;
     // Physically grounded grazing rim: crisp metallic gleam, ZERO pale halo on foliage/grass!
     float smoothK = foliage ? 0.0 : pow(1.0 - rough, 2.2);
     float rim = pow(1.0 - NdotV, 3.4) * smoothK * (0.16 + metal * 0.48);
@@ -972,6 +1017,13 @@ void main() {
 precision highp float;
 void main() {}
 `;
+  // leaves, fences and other cut-out pictures cast the shadow of what is painted, not of the whole card
+  const SHADOW_CUT_VS = SHADOW_VS.replace('uniform mat4 uModel;', 'layout(location = 2) in vec2 uv;\nuniform vec2 uUvRepeat;\nout vec2 vUv;\nuniform mat4 uModel;').replace('vec3 pos = position;', 'vec3 pos = position; vUv = uv * uUvRepeat;');
+  const SHADOW_CUT_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; uniform sampler2D uMap; uniform float uCut;
+void main() { if (textureLod(uMap, vUv, 1.0).a < uCut) discard; }
+`;
 
   const SPRITE_VS = `#version 300 es
 precision highp float;
@@ -1050,6 +1102,7 @@ void main() {
       const atmoGLSL = (typeof Z !== 'undefined' && Z.Atmo && Z.Atmo.GLSL) || 'vec3 atmoSky(vec3 v, vec3 s){ return vec3(0.0); }\n';
       this._pbrProg = this._compile(PBR_VS, PBR_FS.replace('//@ATMO', atmoGLSL), 'PBR');
       this._shProg = this._compile(SHADOW_VS, SHADOW_FS, 'Shadow');
+      this._shCut = this._compile(SHADOW_CUT_VS, SHADOW_CUT_FS, 'ShadowCut');
       this._sprProg = this._compile(SPRITE_VS, SPRITE_FS, 'Sprite');
       this._customProgs = new WeakMap();
       this._geoCache = new WeakMap();
@@ -1599,7 +1652,7 @@ void main() {
       const walk = (o) => {
         if (!o.visible) return;
         const ud = o.userData;
-        let skipMainDraw = false;
+        let skipMainDraw = !!(ud && ud.shadowOnly); // a build that only casts: 'near' or 'far' cascade
         // Hierarchical sphere frustum + distance + 3-Tier LOD cull on chunks/buildings/interiors!
         if (ud && (ud.cullRadius > 0 || ud.cullDist > 0 || ud.lodMin > 0 || ud.lodMax > 0)) {
           const e = o.matrixWorld.elements;
@@ -1648,10 +1701,10 @@ void main() {
               const bs = g.boundingSphere; dx = e[12] + bs.center.x - camPos.x; dz = e[14] + bs.center.z - camPos.z;
               const dd = Math.max(0, Math.sqrt(dx * dx + dz * dz) - bs.radius); d2 = dd * dd;
             }
-            if (!(ud && ud.castFarOnly) && (o.isInstancedMesh || o.frustumCulled === false || d2 < 25 * 25)) castersNear.push(o);
+            if (!(ud && (ud.castFarOnly || ud.shadowOnly === 'far')) && (o.isInstancedMesh || o.frustumCulled === false || d2 < 25 * 25)) castersNear.push(o);
             // far cascade: small things past 30 m cast shadows too small to see there
-            if (!o.isSkinnedMesh && !(ud && ud.noFarShadow) && (o.isInstancedMesh || (d2 < 86 * 86 && (d2 < 30 * 30 || this._worldRadius(o) > 0.75)))) castersFar.push(o);
-            if (doFlashSh && !(ud && ud.castFarOnly) && d2 < 38 * 38) castersFlash.push(o);
+            if (!o.isSkinnedMesh && !(ud && (ud.noFarShadow || ud.shadowOnly === 'near')) && (o.isInstancedMesh || (d2 < 86 * 86 && (d2 < 30 * 30 || this._worldRadius(o) > 0.75)))) castersFar.push(o);
+            if (doFlashSh && !(ud && (ud.castFarOnly || ud.shadowOnly === 'far')) && (d2 < 38 * 38 || (ud && ud.shadowOnly))) castersFlash.push(o);
           }
           if (skipMainDraw) return;
           if (!this._inFrustum(o)) { this.info.render.culled++; if (touch) this._touchGeo(o); return; }
@@ -1681,7 +1734,7 @@ void main() {
         le[12] += (Math.round(le[12] * halfS) - le[12] * halfS) / halfS;
         le[13] += (Math.round(le[13] * halfS) - le[13] * halfS) / halfS;
 
-        const sp = this._shProg;
+        let sp = this._shProg;
         gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
         gl.useProgram(sp.p);
@@ -1690,11 +1743,19 @@ void main() {
           gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
           gl.viewport(0, 0, sz, sz);
           gl.clear(gl.DEPTH_BUFFER_BIT);
+          sp = this._shProg; gl.useProgram(sp.p);
           gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements);
+          let cutMat = null, both = false;
           for (let i = 0; i < list.length; i++) {
             const obj = list[i], geo = obj.geometry;
             if (!geo || !geo.attributes.position) continue;
-            const rec = this._getGeo(geo);
+            const rec = this._getGeo(geo), mt = obj.material, cut = mt && mt.alphaTest > 0 && mt.map && !obj.isSkinnedMesh ? mt : null;
+            if (cut !== cutMat) {
+              if (!cut !== !cutMat) { sp = cut ? this._shCut : this._shProg; gl.useProgram(sp.p); gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements); }
+              if (cut) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this._getTex(cut.map)); gl.uniform1i(sp.u.uMap, 0); gl.uniform1f(sp.u.uCut, cut.alphaTest); gl.uniform2f(sp.u.uUvRepeat, cut.map.repeat ? cut.map.repeat.x : 1, cut.map.repeat ? cut.map.repeat.y : 1); }
+              cutMat = cut;
+            }
+            const ds = !!(cut && cut.side === DoubleSide); if (ds !== both) { both = ds; if (ds) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); }
             gl.bindVertexArray(rec.vao);
             gl.uniformMatrix4fv(sp.u.uModel, false, obj.matrixWorld.elements);
             gl.uniform1i(sp.u.uInstanced, obj.isInstancedMesh ? 1 : 0);
@@ -1718,6 +1779,7 @@ void main() {
               this.info.render.calls++;
             }
           }
+          if (both) gl.enable(gl.CULL_FACE);
         };
 
         // Pass 1A: Near Cascade (every frame, razor sharp)
@@ -2033,6 +2095,7 @@ void main() {
         this._applyState(mat);
         gl.uniform1i(pr.u.uUnlit, mat.isMeshBasicMaterial ? 1 : 0);
         gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : 0);
+        gl.uniform1i(pr.u.uTreeMode, mat._treeMode || 0);
         const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
         gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0);
         if (useSplat) {

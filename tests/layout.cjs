@@ -28,12 +28,13 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   };
   // The block under a stair lane stood under its low half until round 11i (so no stairs could be walked up). Moving it to
   // the high half is a repair, not a new layout, so those blocks are left out of the hash.
+  // Trees and bushes got new shapes in overhaul 9 (trees.js) without moving: each says how many corners it had before.
   // Destructible props are baked into chunk meshes and only become their own objects when first hit (world.js,
   // bakeSleepers). The hash wakes them all first and leaves out the baked batches, so it sees every prop either way.
   const meshes = (o, acc) => {
     if (o.userData && (o.userData.shadowByBounds || o.userData.decor)) return; // baked batches; flowers and pebbles (own random numbers)
     const g = o.geometry && o.geometry.attributes && o.geometry.attributes.position;
-    acc.push([o.type || '', round(o.position.x), round(o.position.y), round(o.position.z), round(o.rotation.y), o.material && o.material.name, g ? g.count : 0].join(','));
+    acc.push([o.type || '', round(o.position.x), round(o.position.y), round(o.position.z), round(o.rotation.y), o.material && o.material.name, o.userData && o.userData.layoutCount != null ? o.userData.layoutCount : g ? g.count : 0].join(','));
     for (const ch of o.children || []) meshes(ch, acc);
   };
   const build = (sliced, gen) => {

@@ -76,6 +76,9 @@
       house: inst(geos.house, mats.house, MAX_HOUSES),
       tower: inst(geos.tower, mats.house, MAX_TOWERS),
     };
+    // overhaul 9: far trees are pictures of the real ones (trees.js); the cones and blobs stay only where that can't run
+    const pic = Z.Trees && Z.Trees.on ? Z.Trees.farMesh(MAX_TREES * 2) : null;
+    if (pic) { meshes.wood = pic; meshes.wood.material._farHole = [0, 0, W.CH, 0, 0]; mats.wood = pic.material; meshes.group.add(pic); }
     meshes.group.name = 'farland';
     for (const k of ['pine', 'leafy', 'house', 'tower']) meshes.group.add(meshes[k]);
     W.scene.add(meshes.group);
@@ -202,13 +205,20 @@
     return k;
   }
 
+  function fillWood(out) {
+    const im = meshes.wood, max = im.instanceMatrix.array.length / 16; let k = 0;
+    for (const [a, coni] of [[out.pine, true], [out.leafy, false]]) for (let i = 0; i + 9 <= a.length && k < max; i += 9, k++) { const x = a[i], z = a[i + 2], t = Z.Trees.tint(x, z); Z.Trees.putFar(im, k, x, a[i + 1], z, a[i + 5], a[i + 4] / Z.Trees.REF, Z.Trees.pick(coni, x, z), t[0], t[1]); }
+    im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; return k;
+  }
+
   function swapIn(res) {
     const W = Z.World;
     if (meshes.ground) { meshes.group.remove(meshes.ground); meshes.ground.geometry.dispose(); }
     const g = new Z.S.Mesh(res.geo, mats.ground);
     g.castShadow = false; g.receiveShadow = false; g.frustumCulled = false; g.userData.farland = true; g.renderOrder = -1;
     meshes.ground = g; meshes.group.add(g);
-    F.stats.trees = fill(meshes.pine, res.out.pine, 9, MAX_TREES) + fill(meshes.leafy, res.out.leafy, 9, MAX_TREES);
+    if (meshes.wood) F.stats.trees = fillWood(res.out);
+    else F.stats.trees = fill(meshes.pine, res.out.pine, 9, MAX_TREES) + fill(meshes.leafy, res.out.leafy, 9, MAX_TREES);
     F.stats.houses = fill(meshes.house, res.out.house, 10, MAX_HOUSES);
     F.stats.towers = fill(meshes.tower, res.out.tower, 10, MAX_TOWERS);
     F.stats.verts = res.geo.attributes.position.count;
@@ -270,7 +280,7 @@
     if (meshes) {
       if (meshes.ground) { meshes.group.remove(meshes.ground); meshes.ground.geometry.dispose(); meshes.ground = null; }
       if (river) { meshes.group.remove(river); river.geometry.dispose(); river = null; }
-      for (const k of ['pine', 'leafy', 'house', 'tower']) meshes[k].count = 0;
+      for (const k of ['pine', 'leafy', 'wood', 'house', 'tower']) if (meshes[k]) meshes[k].count = 0;
     }
   };
 

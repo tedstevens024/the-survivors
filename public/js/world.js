@@ -653,6 +653,7 @@ void main(){
     W.M.ground.color.setRGB(th.ground[0], th.ground[1], th.ground[2]);
     W.grassMat.color.setRGB(th.grass[0], th.grass[1], th.grass[2]);
     W.M.needles.color.copy(lc(0x9fb898)).lerp(new Z.M.Color(0.68, 0.76, 0.84), th.snow * 0.55);
+    if (Z.Trees) Z.Trees.applyTheme(th);
     if (W.M.leaves) W.M.leaves.color.copy(lc(0x9eb884)).lerp(new Z.M.Color(0.66, 0.52, 0.32), th.snow * 0.35 + (th.haze ? 0.32 : 0));
     W.sky.material.uniforms.uHaze.value.setRGB(...(th.haze || [1, 1, 1]));
     W.skyline.visible = th.town > 0.3 || th.hasCity;
@@ -844,7 +845,8 @@ void main(){
     return g;
   }
 
-  W.makeTree = (r, height) => {
+  // the trees as they were until overhaul 9 was finished; worlds from generator 1 still settle them by their outline
+  W.oldTree = (r, height) => {
     const g = new Z.S.Group();
     const barkParts = [], leafParts = [];
     const branch = (base, dir, len, rad, depth) => {
@@ -914,7 +916,7 @@ void main(){
     g.userData.cullRadius = height * 0.68; g.userData.cullY = height * 0.45; g.userData.cullDist = 112;
     return g;
   };
-  W.makePine = (r, height) => {
+  W.oldPine = (r, height) => {
     const g = new Z.S.Group();
     const barkParts = [], needleParts = [];
     // Sculpted high-poly curved conifer trunk (18 radial x 10 vertical rings) + 5 thick flared root buttresses
@@ -978,6 +980,14 @@ void main(){
     g.userData.cullRadius = height * 0.68; g.userData.cullY = height * 0.48; g.userData.cullDist = 118;
     return g;
   };
+  // round 9 (trees.js): the same random numbers, a tree from the library; addProp picks which one by where it stands
+  const newTree = (coni) => (r, height) => {
+    if (!Z.Trees || !Z.Trees.on || W.gen < 2) return coni ? W.oldPine(r, height) : W.oldTree(r, height);
+    const n = coni ? Z.Trees.conifer(r) : Z.Trees.leafy(r, height), k = height * 7.31, g = Z.Trees.object(Z.Trees.pick(coni, k, k * 1.7), height, n);
+    g.userData.tree.coni = coni; g.userData.tree.height = height; g.userData.tree.layout = n;
+    g.userData.col = { r: 0.38, h: coni ? height : height * 0.72, mat: 'wood' }; g.userData.cullRadius = height * 0.75; g.userData.cullY = height * 0.45; g.userData.cullDist = 118; return g;
+  };
+  W.makeTree = newTree(false); W.makePine = newTree(true);
   // Woodland fern / bush undergrowth cluster (baked into static chunks for lush forest floors!)
   W.makeShrub = (r, scale = 1.0) => {
     const parts = [];
@@ -1336,7 +1346,7 @@ void main(){
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
-    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset(); Z.Rail && Z.Rail.reset();
+    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset(); Z.Rail && Z.Rail.reset(); Z.Trees && Z.Trees.reset();
   };
 
   // road ribbon following the terrain (world coords in, local mesh out)
@@ -1562,6 +1572,7 @@ void main(){
         gy -= 0.02;
       } else gy -= 0.05;
       obj.position.x = x - ox; obj.position.z = z - oz; obj.position.y = y0 + gy + yOff; statics.add(obj);
+      if (obj.userData.tree) Z.Trees.place(obj, x, z); // which tree of the library stands here
       let col = null;
       if (colInfo) {
         const cy = heightAt(x, z);
@@ -1875,7 +1886,12 @@ void main(){
     for (let i = 0; i < nShrubs; i++) {
       const sx = ox + (r() - 0.5) * (CH - 2), sz = oz + (r() - 0.5) * (CH - 2);
       if (!free(sx, sz, 0.5) || Z.Town.covered(c, sx, sz)) continue;
-      const shS = 0.72 + r() * 0.75, sh = W.makeShrub(r, shS);
+      const shS = 0.72 + r() * 0.75;
+      if (Z.Trees && Z.Trees.on) { // round 9 (trees.js): a bush from the library, drawn with the woods
+        const n = Z.Trees.shrub(r); (c.shrubs || (c.shrubs = [])).push(sx, sz, 0.85 * shS); (c.bushes || (c.bushes = [])).push({ x: sx, y: heightAt(sx, sz) - 0.04, z: sz, yaw: r() * 6.28, s: shS, v: Z.Trees.pickBush(sx, sz), tint: Z.Trees.tint(sx, sz), n });
+        if (i % 6 === 5) yield; continue;
+      }
+      const sh = W.makeShrub(r, shS);
       (c.shrubs || (c.shrubs = [])).push(sx, sz, 0.85 * shS);
       sh.position.set(sx - ox, heightAt(sx, sz) - 0.04, sz - oz);
       sh.rotation.y = r() * 6.28;
@@ -1891,7 +1907,24 @@ void main(){
     statics.updateMatrixWorld(true);
     c.group.updateMatrixWorld(true);
     const inv = new Z.M.Matrix4().copy(c.group.matrixWorld).invert();
+    // trees that belong to a site (a yard's oak) go to the woods' batches too, not into the block's own meshes
+    const still = [], extra = new Map(), more = (mat, n) => { if (n) extra.set(mat, (extra.get(mat) || 0) + n); };
+    statics.traverse(o => { if (o.userData.tree && !sleep.includes(o) && !keep.includes(o)) still.push(o); });
+    for (const o of still) { const t = o.userData.tree, p = o.getWorldPosition(new Z.M.Vector3()); Z.Trees.place(o, p.x, p.z); (c.trees || (c.trees = [])).push(Z.Trees.addItem(Z.Trees.itemOf(o))); more(W.M.bark, t.layout[0]); more(t.coni ? W.M.needles : W.M.leaves, t.layout[1]); o.parent.remove(o); }
     const baked = bake(statics, keep.concat(sleep), inv);
+    if (c.bushes) for (const b of c.bushes) { more(W.M.leaves || W.M.needles, b.n); (c.trees || (c.trees = [])).push(Z.Trees.addItem(b)); }
+    for (const [mat, n] of extra) { // tests/layout.cjs still counts the corners these had when they were baked into the block
+      let m = baked.find(q => q.material === mat); if (!m) { m = new Z.S.Mesh(new Z.S.BufferGeometry(), mat); m.visible = false; m.userData.layoutCount = n; baked.push(m); } else m.userData.layoutCount = n + m.geometry.attributes.position.count;
+    }
+    // trees sleep as instances in the woods' shared batches (trees.js) until they are hit
+    const grown = sleep.filter(s => s.userData.tree);
+    for (const s of grown) {
+      const d = sleepD[s.userData.sleepIdx], it = Z.Trees.addItem(Z.Trees.itemOf(s)); (c.trees || (c.trees = [])).push(it);
+      const wpos = new Z.M.Vector3(), wq = new Z.M.Quaternion(); s.getWorldPosition(wpos); s.getWorldQuaternion(wq);
+      d.wake = () => { Z.Trees.dropItem(it); c.group.add(s); s.position.copy(wpos).sub(c.group.position); s.quaternion.copy(wq); s.updateMatrixWorld(true); };
+      delete s.userData.sleepIdx;
+    }
+    if (grown.length) { const rest = sleep.filter(s => !s.userData.tree); sleep.length = 0; sleep.push(...rest); }
     if (sleep.length) {
       const sb = bakeSleepers(sleep, inv);
       for (const m of sb.meshes) { c.group.add(m); c.dispose.push(m.geometry); }
@@ -2018,6 +2051,7 @@ void main(){
     if (c.flowers && c.flowers.dispose) c.flowers.dispose();
     if (c.pebbles && c.pebbles.dispose) c.pebbles.dispose();
     for (const cl of c.cols) W.removeCol(cl);
+    if (c.trees) for (const it of c.trees) Z.Trees.dropItem(it);
     if (c.caves && Z.Under) Z.Under.unloadChunk(c);
     if (c.tower && Z.High) Z.High.unloadChunk(c);
     if (c.site) { W.siteState.set(c.key, c.site.state); W.sites = W.sites.filter(s => s !== c.site); }

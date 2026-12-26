@@ -177,6 +177,67 @@
     T.bark = tex(p.canvas, true, 1, 3); T.barkN = tex(normalFrom(p, 7.6), false, 1, 3);
   });
 
+  // ---------- foliage (overhaul 9): one picture with 16 sprays, each a twig with its own leaves ----------
+  // rows: oak x3 + a bare twig; maple x3 + a bush; birch x3 + a solid spot (for shadows of wood); pine x2, spruce x2
+  job('foliage', () => {
+    const N = 2048, C = 512, col = canvasOf(N, N), nor = canvasOf(N, N), a = col.getContext('2d'), b = nor.getContext('2d'), r = rng(4711);
+    b.fillStyle = 'rgb(128,128,255)'; b.fillRect(0, 0, N, N); const both = (f) => { f(a); f(b); }, rgb = (q) => `rgb(${q.map(v => clamp(Math.round(v), 0, 255)).join(',')})`;
+    const ncol = (nx, ny) => { const l = Math.hypot(nx, ny, 1); return rgb([(nx / l * 0.5 + 0.5) * 255, (ny / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255]); };
+    // leaf outlines, half of each (foot at 0,0, tip at 1,0; y is the width)
+    const SHAPES = {
+      oak: [[0, 0], [0.10, 0.03], [0.20, 0.13], [0.27, 0.09], [0.38, 0.22], [0.45, 0.13], [0.58, 0.27], [0.65, 0.16], [0.78, 0.24], [0.86, 0.12], [0.95, 0.10], [1, 0]],
+      maple: [[0, 0], [0.06, 0.02], [0.02, 0.24], [0.16, 0.22], [0.14, 0.44], [0.30, 0.34], [0.40, 0.50], [0.46, 0.30], [0.58, 0.32], [0.56, 0.16], [0.74, 0.20], [0.80, 0.10], [1, 0]],
+      birch: [[0, 0], [0.08, 0.12], [0.20, 0.27], [0.34, 0.33], [0.48, 0.30], [0.64, 0.21], [0.80, 0.11], [0.92, 0.04], [1, 0]],
+      bush: [[0, 0], [0.12, 0.12], [0.30, 0.20], [0.55, 0.20], [0.80, 0.11], [1, 0]],
+    };
+    const half = (ctx, sh, s) => { ctx.beginPath(); ctx.moveTo(0, 0); for (const [x, y] of sh) ctx.lineTo(x, y * s); ctx.closePath(); ctx.fill(); };
+    function leaf(x, y, rot, len, sh, c, lit) {
+      const S = SHAPES[sh], sq = 0.62 + r() * 0.38, tx = (r() - 0.5) * 0.7, ty = (r() - 0.5) * 0.7, cs = Math.cos(rot), sn = Math.sin(rot), blotch = r() < 0.08;
+      const base = c.map((v, i) => v * lit * (blotch ? [1.35, 1.0, 0.7][i] : 1));
+      both(ctx => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(len, len * sq); });
+      a.fillStyle = rgb(base); half(a, S, 1); a.fillStyle = rgb(base.map(v => v * 0.86)); half(a, S, -1);
+      const fold = 0.55, n = (s) => ncol(tx - sn * fold * s, -(ty + cs * fold * s)); b.fillStyle = n(1); half(b, S, 1); b.fillStyle = n(-1); half(b, S, -1);
+      a.strokeStyle = rgb(base.map((v, i) => v * [1.35, 1.25, 1.25][i] + 8)); a.lineWidth = 0.022; a.beginPath(); a.moveTo(0, 0); a.lineTo(0.94, 0); for (const t of [0.25, 0.42, 0.58, 0.74]) for (const q of [-1, 1]) { a.moveTo(t - 0.1, 0); a.lineTo(t + 0.07, q * 0.15 * (1.1 - t)); } a.stroke();
+      both(ctx => ctx.restore());
+    }
+    const stem = (pts, w0, w1, c) => { for (let k = 0; k < pts.length - 1; k++) both(ctx => { ctx.strokeStyle = ctx === a ? rgb(c) : 'rgb(128,128,255)'; ctx.lineCap = 'round'; ctx.lineWidth = lerp(w0, w1, k / (pts.length - 1)); ctx.beginPath(); ctx.moveTo(...pts[k]); ctx.lineTo(...pts[k + 1]); ctx.stroke(); }); };
+    const clipCell = (i, f) => { const x = (i % 4) * C, y = ((i / 4) | 0) * C; both(ctx => { ctx.save(); ctx.beginPath(); ctx.rect(x + 3, y + 3, C - 6, C - 6); ctx.clip(); ctx.translate(x, y); }); f(); both(ctx => ctx.restore()); };
+    // a twig that wanders up the cell with side twigs left and right; returns places a leaf can grow from
+    function twig(c, opt) {
+      const spots = [], main = []; let x = 256, y = 508, d = -PI / 2 + (r() - 0.5) * 0.1; for (let k = 0; k <= 12; k++) { main.push([x, y]); d += (r() - 0.5) * 0.24 + (-PI / 2 - d) * 0.2; x += Math.cos(d) * opt.reach / 12; y += Math.sin(d) * opt.reach / 12; }
+      const subs = []; for (let k = 1; k < 12; k++) { const s = k % 2 ? 1 : -1, L = opt.side * Math.sin(PI * (0.12 + 0.80 * k / 12)) * lerp(0.75, 1.15, r()); let q = main[k].slice(), e = -PI / 2 + s * lerp(1.15, 0.7, k / 12) + (r() - 0.5) * 0.3; const p = [q]; for (let j = 0; j < 5; j++) { e += -s * 0.06 + (r() - 0.5) * 0.25; q = [q[0] + Math.cos(e) * L / 5, q[1] + Math.sin(e) * L / 5]; p.push(q); } subs.push(p); }
+      for (const p of subs) stem(p, opt.w * 0.55, 1.6, c); stem(main, opt.w, 2, c);
+      const along = (p, n) => { for (let k = 0; k < n; k++) { const t = (k + 0.5 + (r() - 0.5) * 0.6) / n * (p.length - 1), i = Math.min(t | 0, p.length - 2), u = t - i, dx = p[i + 1][0] - p[i][0], dy = p[i + 1][1] - p[i][1]; spots.push([p[i][0] + dx * u, p[i][1] + dy * u, Math.atan2(dy, dx), k % 2 ? 1 : -1]); } };
+      for (const p of subs) along(p, opt.per); along(main.slice(3), opt.per + 3); for (const p of [...subs, main]) { const e = p[p.length - 1], f = p[p.length - 2]; spots.push([e[0], e[1], Math.atan2(e[1] - f[1], e[0] - f[0]), 0]); } return spots;
+    }
+    const PI = Math.PI, brown = [74, 58, 42];
+    const leafy = (sh, c, L0, L1, per, w, reach = 400, side = 185) => () => { const sp = twig(brown, { reach, side, per, w }); for (let pass = 0; pass < 2; pass++) for (const s of sp) { if (pass === 0 && r() < 0.35) continue; const rot = s[2] + s[3] * lerp(0.5, 1.25, r()) + (r() - 0.5) * 0.4, L = lerp(L0, L1, r()), v = lerp(0.8, 1.18, r()); leaf(s[0] + (r() - 0.5) * 10, s[1] + (r() - 0.5) * 10, rot, L, sh, [c[0] * v * lerp(0.90, 1.10, r()), c[1] * v, c[2] * v], pass ? lerp(0.9, 1.15, r()) : 0.62); } };
+    for (let k = 0; k < 3; k++) clipCell(k, leafy('oak', [86, 106, 44], 66, 96, 5, 8));
+    clipCell(3, () => { const sp = twig([92, 80, 66], { reach: 420, side: 200, per: 3, w: 9 }); for (const s of sp) if (r() < 0.06) leaf(s[0], s[1], s[2] + 1, 44, 'oak', [120, 86, 48], 0.9); });
+    for (let k = 0; k < 3; k++) clipCell(4 + k, leafy('maple', [98, 122, 48], 66, 94, 4, 7));
+    clipCell(7, leafy('bush', [82, 100, 50], 40, 62, 7, 6, 420, 215));
+    for (let k = 0; k < 3; k++) clipCell(8 + k, leafy('birch', [112, 132, 56], 38, 56, 7, 5));
+    a.fillStyle = 'rgb(82,66,50)'; a.fillRect(3 * C, 2 * C, C, C);
+    const needles = (pts, L, n, ang, c, wd) => { for (let k = 0; k < n; k++) { const t = r() * (pts.length - 1), i = Math.min(t | 0, pts.length - 2), u = t - i, dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1], x = pts[i][0] + dx * u, y = pts[i][1] + dy * u, s = r() < 0.5 ? 1 : -1, e = Math.atan2(dy, dx) + s * ang * lerp(0.35, 1.2, r()), l = L * lerp(0.65, 1.15, r()), v = lerp(0.62, 1.28, k / n) * lerp(0.85, 1.15, r()), x1 = x + Math.cos(e) * l, y1 = y + Math.sin(e) * l + l * 0.06; both(ctx => { ctx.strokeStyle = ctx === a ? rgb([c[0] * v, c[1] * v, c[2] * v]) : ncol(-Math.sin(e) * 0.5 * s, -Math.cos(e) * 0.5 * s); ctx.lineWidth = wd; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x1, y1); ctx.stroke(); }); } };
+    const fan = (n, reach, side, up) => { const main = []; let x = 256, y = 508, d = -PI / 2; for (let k = 0; k <= 10; k++) { main.push([x, y]); d += (r() - 0.5) * 0.12 + (-PI / 2 - d) * 0.3; x += Math.cos(d) * reach / 10; y += Math.sin(d) * reach / 10; } const subs = []; for (let k = 1; k <= n; k++) { const t = lerp(0.10, 0.88, k / n) * 10, i = t | 0, u = t - i, p0 = [lerp(main[i][0], main[i + 1][0], u), lerp(main[i][1], main[i + 1][1], u)], s = k % 2 ? 1 : -1, L = side * lerp(1.0, 0.35, k / n) * lerp(0.85, 1.12, r()); let q = p0, e = -PI / 2 + s * up; const p = [q]; for (let j = 0; j < 4; j++) { e -= s * 0.09; q = [q[0] + Math.cos(e) * L / 4, q[1] + Math.sin(e) * L / 4]; p.push(q); } subs.push(p); } return { main, subs }; };
+    for (let k = 0; k < 2; k++) clipCell(12 + k, () => { const f = fan(7, 385, 215, 0.95); for (const p of [...f.subs, f.main]) needles(p, 62, 130, 0.75, [44, 66, 38], 2.6); for (const p of f.subs) stem(p, 5, 2, [96, 72, 48]); stem(f.main, 8, 3, [92, 70, 48]); for (const p of [...f.subs, f.main]) needles(p, 58, 105, 0.62, [70, 96, 52], 2.4); });
+    for (let k = 0; k < 2; k++) clipCell(14 + k, () => { const f = fan(11, 425, 245, 0.95); for (const p of [...f.subs, f.main]) needles(p, 29, 150, 1.0, [40, 62, 44], 3.0); for (const p of f.subs) stem(p, 4, 1.5, [84, 64, 46]); stem(f.main, 7, 2.5, [84, 64, 46]); for (const p of [...f.subs, f.main]) needles(p, 27, 140, 0.8, [66, 94, 62], 2.6); });
+    // the colour under the cut-out edge is leaf green, not black, so far leaves keep no dark rim
+    const img = a.getImageData(0, 0, N, N), d = img.data, CB = [[78, 94, 42], [90, 110, 46], [100, 118, 52], [54, 78, 46]]; for (let y = 0; y < N; y++) { const q = CB[(y / C) | 0]; for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, al = d[i + 3]; if (al === 0) { d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; d[i + 3] = 1; } } } a.putImageData(img, 0, 0);
+    T.foliage = tex(col, true, 1, 1); T.foliageN = tex(nor, false, 1, 1); for (const t of [T.foliage, T.foliageN]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  });
+
+  // ---------- pine bark (thick rust-brown plates over dark cracks) and birch bark (white, with dark lines and scars) ----------
+  job('barks', () => {
+    const p = paint(512, 512, (u, v, x, y, o) => { const c = cell(u + fbm(u * 6, v * 6, 2, N1, 6) * 0.05, v, 6, 5), e = smooth(0.03, 0.22, c[1] - c[0]), f = fbm(u * 20, v * 40, 3, N2, 20), k = 0.5 + 0.5 * f, t = e * (0.75 + 0.25 * ridge(u * 6, v * 22, 3, N3, 6)); o[0] = lerp(0.07, 0.34 * k + 0.09, t); o[1] = lerp(0.05, 0.215 * k + 0.055, t); o[2] = lerp(0.04, 0.145 * k + 0.04, t); o[4] = t * 0.9 + f * 0.2; }, true);
+    T.barkPine = tex(p.canvas, true, 1, 3); T.barkPineN = tex(normalFrom(p, 6.5), false, 1, 3);
+    const c = canvasOf(512, 512), g = c.getContext('2d'), r = rng(88), H = new Float32Array(512 * 512); g.fillStyle = 'rgb(206,200,188)'; g.fillRect(0, 0, 512, 512);
+    for (let k = 0; k < 260; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '232,228,218' : '168,158,144'},${0.10 + r() * 0.22})`; g.fillRect(r() * 512 - 60, r() * 512, 60 + r() * 200, 2 + r() * 16); }
+    const dash = (x, y, w, h, al) => { g.fillStyle = `rgba(48,40,34,${al})`; for (const q of [-512, 0, 512]) { g.beginPath(); g.ellipse(x + q, y, w, h, 0, 0, 7); g.fill(); } }; for (let k = 0; k < 210; k++) dash(r() * 512, r() * 512, 8 + r() * 34, 0.9 + r() * 2.0, 0.45 + r() * 0.45);
+    for (let k = 0; k < 7; k++) { const x = r() * 512, y = 30 + r() * 450; dash(x, y, 26 + r() * 26, 7 + r() * 9, 0.8); for (let j = 0; j < 10; j++) dash(x + (r() - 0.5) * 70, y + (r() - 0.5) * 34, 6 + r() * 16, 1.5 + r() * 3, 0.55); }
+    const im = g.getImageData(0, 0, 512, 512).data; for (let i = 0; i < 512 * 512; i++) H[i] = im[i * 4] / 255; T.barkBirch = tex(c, true, 1, 3); T.barkBirchN = tex(normalFrom({ w: 512, h: 512, height: H }, 2.6), false, 1, 3);
+  });
+
   // ---------- rock / stratified granite cliff & boulder (HD 512px + triplanar GPU detail) ----------
   job('rock', () => {
     const p = paint(512, 512, (u, v, x, y, o) => {
@@ -697,7 +758,7 @@
   Z.runTexJob = (name) => { const j = jobs.find(q => q[0] === name); if (j) j[1](); };
 
   // Rough cost of each job, so the heavy ones start first and the workers finish together.
-  const COST = { metro: 9, skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
+  const COST = { metro: 9, foliage: 9, skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
   const canUseWorkers = () => {
     try {
       if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return false;

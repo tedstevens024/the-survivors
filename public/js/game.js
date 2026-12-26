@@ -139,7 +139,7 @@
     const th = W.makeTheme(seed); W.applyTheme(th);
     G.theme = th;
     let n = 0; while (W.stream(0, 0, 1) > 0 && n < 40) n++;
-    if (Z.Farland) { Z.Farland.reset(); Z.Farland.update(0, 0); } // distant land out to the horizon, built whole while loading
+    if (Z.Farland) { Z.Farland.reset(); Z.Farland.update(0, 0); } if (Z.Trees) Z.Trees.update(0, 0); // distant land out to the horizon, built whole while loading
     G.tod = th.startTod;
     G.preview = !!preview;
     return th;
@@ -1547,6 +1547,7 @@
       G._in.director(dt);
       updateExtraction(dt);
       W.stream(P.pos.x, P.pos.z, 1, 6); // build new ground in slices of about 6 ms a frame
+      Z.Trees && Z.Trees.update(P.pos.x, P.pos.z); // the woods, sorted by how much of each tree to draw
       Z.Farland && Z.Farland.update(P.pos.x, P.pos.z, 2.5); // distant land: rebuilt in 2.5 ms slices when you walk far
       navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
       Z.Heli && Z.Heli.update(dt, camera, P, G);
