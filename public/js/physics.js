@@ -38,8 +38,10 @@
   };
   PH.SMALL = SMALL;
   const smallGeo = {};
-  function makeSmall(kind, rr) {
+  function makeSmall(kind, rr, v = 0) {
     const W = Z.World, M = W.M, d = SMALL[kind];
+    const own = Z.Furn && Z.Furn.loose(kind, v); // polish 1
+    if (own) { if (kind === 'book') rr(); /* the draw its colour took: what things hold must not change */ const g = new Z.S.Group(); for (const [q, mt] of own) { const m = new Z.S.Mesh(q, mt); m.castShadow = kind === 'box'; m.receiveShadow = true; g.add(m); } g.userData.cullDist = d.far || (kind === 'box' ? 40 : 22); return g; }
     if (kind === 'chair' || kind === 'stool') {
       if (!smallGeo[kind]) { const at = (g, x, y, z) => { g.translate(x, y, z); return g; }, C = Z.Geo.cylinder; smallGeo[kind] = kind === 'chair' ? [[W.merge(d.parts().map(([s, x, y, z]) => at(W.boxGeo(...s, 1), x, y, z))), 'wood']] : [[at(C(0.18, 0.18, 0.07, 12), 0, 0.74, 0), 'fabric'], [W.merge([at(C(0.035, 0.035, 0.7, 6), 0, 0.36, 0), at(C(0.2, 0.22, 0.03, 12), 0, 0.02, 0)]), 'steel']]; for (const [q] of smallGeo[kind]) q.userData.shared = true; }
       const g = new Z.S.Group(); for (const [geo, mt] of smallGeo[kind]) { const m = new Z.S.Mesh(geo, M[mt]); m.castShadow = false; m.receiveShadow = true; g.add(m); } g.userData.cullDist = d.far; return g;
@@ -65,7 +67,7 @@
     for (const d of list) {
       const gas = d.kind === 'gascan', sm = SMALL[d.kind];
       const rr = Z.rng((d.x * 73 + d.z * 31 + (d.y || 0) * 17) | 0);
-      const mesh = sm ? makeSmall(d.kind, rr) : gas ? makeGasCan() : W.makeBarrel(rr);
+      const mesh = sm ? makeSmall(d.kind, rr, Math.abs((d.x * 37 + d.z * 91) | 0)) : gas ? makeGasCan() : W.makeBarrel(rr);
       // a small thing on a table or shelf rests on that surface, not on the floor under it
       const y = d.y != null ? W.groundAt(d.x, d.z, d.y + 0.05) : W.groundAt(d.x, d.z);
       const b = {

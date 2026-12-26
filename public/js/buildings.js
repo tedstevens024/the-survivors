@@ -772,6 +772,7 @@
       if ((use === 'courthouse' || use === 'firehouse' || use === 'townhall' || use === 'autoshop' || use === 'recenter' || use === 'school' || use === 'bank') && Wb < 9) use = 'office';
       rec.use = use;
     }
+    const fin = Z.Furn ? Z.Furn.finish(use || (style === 'clapboard' ? 'house' : city ? 'office' : 'store'), (bx * 5813) ^ (bz * 977)) : null; // polish 1: walls, floors and ceilings that suit the use
     const IN = Wd.gen >= 13 && Z.Interiors && (!campBuild || camp15) ? Z.Interiors : null; if (IN) rec.planned = {};
     c.cover.push([rec.x0 - 0.3, rec.x1 + 0.3, rec.z0 - 0.3, rec.z1 + 0.3]);
 
@@ -801,6 +802,7 @@
 
     // A straight wall along local x (axis 'x', at z = k) or local z (axis 'z', at x = k), from a0 to a1,
     // with openings [{a, b, y0, y1}] cut out. Two skins: outside material on one face, plaster inside.
+    const storey = (geo, v0) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = (i / 4) | 0; if (f !== 2 && f !== 3) uv.setY(i, uv.getY(i) + v0); } return geo; }, skinGeo = (m, w, h, d, dens, v0) => m._storey ? storey(Wd.boxGeo(w, h, d, 1 / FH), v0 / FH) : Wd.boxGeo(w, h, d, dens); // polish 1: a picture one storey high, from the floor up
     function wall(axis, k, a0, a1, y0, h, openings, mOut, mIn, outSign, holeChance = 0) {
       const ops = openings.slice().sort((p, q) => p.a - q.a);
       const pieces = [];
@@ -834,7 +836,7 @@
             const [m, off, th] = skins[si];
             const dens = m === M.brick ? 0.5 : m === M.concrete ? 0.33 : 0.45;
             if (panel) {
-              const geo = axis === 'x' ? Wd.boxGeo(L, H2, th, dens) : Wd.boxGeo(th, H2, L, dens);
+              const geo = axis === 'x' ? skinGeo(m, L, H2, th, dens, q0) : skinGeo(m, th, H2, L, dens, q0);
               const mesh = new Z.S.Mesh(geo, m);
               mesh.position.set(axis === 'x' ? 0 : off, 0, axis === 'x' ? off : 0);
               // Only outer skin casts near sun shadow; inner plaster skin skips drawing beyond 24m!
@@ -844,8 +846,9 @@
               if (!isInterior && si === 1) mesh.userData.cullDist = 24;
               panel.add(mesh);
             } else {
-              if (axis === 'x') add(Wd.boxGeo(L, H2, th, dens), m, mid, ym, k + off);
-              else add(Wd.boxGeo(th, H2, L, dens), m, k + off, ym, mid);
+              const geo = axis === 'x' ? skinGeo(m, L, H2, th, dens, q0) : skinGeo(m, th, H2, L, dens, q0);
+              if (axis === 'x') add(geo, m, mid, ym, k + off);
+              else add(geo, m, k + off, ym, mid);
             }
           }
           const col = axis === 'x'
@@ -921,8 +924,8 @@
         const a = p0 + i * cw, m = a + cw / 2, ym = y0 + q0 + hc / 2; torn.push([a, cw, hc]);
         for (const [mat, off, th] of skins) {
           const tw = th * (0.7 + r() * 0.3); // a slightly thinner, crumbled skin at the break
-          if (axis === 'x') add(Wd.boxGeo(cw + 0.005, hc, tw, 0.5), mat, m, ym, k + off);
-          else add(Wd.boxGeo(tw, hc, cw + 0.005, 0.5), mat, k + off, ym, m);
+          if (axis === 'x') add(skinGeo(mat, cw + 0.005, hc, tw, 0.5, q0), mat, m, ym, k + off);
+          else add(skinGeo(mat, tw, hc, cw + 0.005, 0.5, q0), mat, k + off, ym, m);
         }
         if (axis === 'x') colBox(a, a + cw, k - WT / 2, k + WT / 2, y0 + q0, y0 + q0 + hc, matName(mOut));
         else colBox(k - WT / 2, k + WT / 2, a, a + cw, y0 + q0, y0 + q0 + hc, matName(mOut));
@@ -930,8 +933,8 @@
       if (band) {
         const mid = (p0 + p1) / 2, ym = y0 + q1 - band / 2;
         for (const [mat, off, th] of skins) {
-          if (axis === 'x') add(Wd.boxGeo(L, band, th, 0.5), mat, mid, ym, k + off);
-          else add(Wd.boxGeo(th, band, L, 0.5), mat, k + off, ym, mid);
+          if (axis === 'x') add(skinGeo(mat, L, band, th, 0.5, q1 - band), mat, mid, ym, k + off);
+          else add(skinGeo(mat, th, band, L, 0.5, q1 - band), mat, k + off, ym, mid);
         }
         // a few torn pieces hanging from the lintel
         for (let i = 0; i < 3; i++) { const a = p0 + (0.15 + r() * 0.7) * L, hh = 0.1 + r() * 0.35; if (axis === 'x') add(Wd.boxGeo(0.12 + r() * 0.2, hh, WT * 0.8, 0.5), mOut, a, ym - band / 2 - hh / 2, k); else add(Wd.boxGeo(WT * 0.8, hh, 0.12 + r() * 0.2, 0.5), mOut, k, ym - band / 2 - hh / 2, a); }
@@ -953,7 +956,7 @@
       }
     }
     function slab(lx0, lx1, lz0, lz1, y, topMat, ceilMat, floorIdx = 0) {
-      const under = M.ceiling && !(ceilMat === M.wood || ceilMat === M.crate) ? M.ceiling : ceilMat; // what you see looking up
+      const under = M.ceiling && !(ceilMat === M.wood || ceilMat === M.crate) ? (fin ? fin.ceiling : M.ceiling) : ceilMat; // what you see looking up
       const w = lx1 - lx0, d = lz1 - lz0, cx = (lx0 + lx1) / 2, cz = (lz0 + lz1) / 2;
       if (w < 0.05 || d < 0.05) return;
       const fCol = colFloor(lx0, lx1, lz0, lz1, y);
@@ -1127,19 +1130,19 @@
     const motor = !!IN && (use === 'police' || (use === 'townhall' && Wd.gen >= 14)) && floors > 1 && Db >= 10 && hx0 + hw > 5.6; if (motor) rec.motor = true;
     const dock = IN && (use === 'department' || use === 'grocery' || use === 'hardware') && hx0 + hw > 5.4 ? [hx0 - 2.7, hx0 - 0.6] : null;
     if (IN && use === 'department' && floors > 1 && hx0 + hw > 5.4) { const z1 = hd - WT - 1.7; rec.esc = { x0: -hw + WT + 0.12, x1: -hw + WT + 1.37, z0: z1 - 5.7, z1 }; }
-    const floorMats = [M.floor, M.tile, M.carpet, M.floor];
+    const floorMats = fin ? fin.floors : [M.floor, M.tile, M.carpet, M.floor], groundMat = fin ? fin.ground : M.tile;
     for (let f = 0; f < floors; f++) {
       const y = f * FH;
       const fm = floorMats[(r() * floorMats.length) | 0];
       // floor slab (with the stair hole on upper floors; upper slabs collapse with building!)
       if (f === 0 && bsm) { // the way down to the cellar, beside the stairs up
-        const tm = city ? M.tile : fm;
+        const tm = city ? groundMat : fm;
         slab(-hw, xm, -hd, hd, y + 0.06, tm, M.concrete, f); slab(xm, hw, -hd, zr0, y + 0.06, tm, M.concrete, f); slab(xm, hw, zr1, hd, y + 0.06, tm, M.concrete, f); slab(hx1, hw, zr0, zr1, y + 0.06, tm, M.concrete, f);
         for (const yy of [0.55, 1.0]) { add(Wd.boxGeo(0.05, 0.05, zr1 - zr0, 1), M.wood, xm, y + 0.06 + yy, (zr0 + zr1) / 2); add(Wd.boxGeo(hx1 - xm, 0.05, 0.05, 1), M.wood, (xm + hx1) / 2, y + 0.06 + yy, zr1); }
         for (let k = 0; k <= 4; k++) add(Wd.boxGeo(0.06, 1.0, 0.06, 1), M.wood, xm, y + 0.56, zr0 + (zr1 - zr0) * k / 4);
         colBox(xm - 0.05, xm + 0.05, zr0, zr1, y + 0.06, y + 1.1, 'wood'); colBox(xm, hx1, zr1 - 0.05, zr1 + 0.05, y + 0.06, y + 1.1, 'wood');
-      } else if (f === 0 && pit) { const tm = city ? M.tile : fm; slab(-hw, pit[0], -hd, hd, y + 0.06, tm, M.concrete, f); slab(pit[1], hw, -hd, hd, y + 0.06, tm, M.concrete, f); slab(pit[0], pit[1], -hd, pit[2], y + 0.06, tm, M.concrete, f); slab(pit[0], pit[1], pit[3], hd, y + 0.06, tm, M.concrete, f);
-      } else if (f === 0 || !multi) slab(-hw, hw, -hd, hd, y + 0.06, f === 0 && city ? M.tile : fm, M.concrete, f);
+      } else if (f === 0 && pit) { const tm = city ? groundMat : fm; slab(-hw, pit[0], -hd, hd, y + 0.06, tm, M.concrete, f); slab(pit[1], hw, -hd, hd, y + 0.06, tm, M.concrete, f); slab(pit[0], pit[1], -hd, pit[2], y + 0.06, tm, M.concrete, f); slab(pit[0], pit[1], pit[3], hd, y + 0.06, tm, M.concrete, f);
+      } else if (f === 0 || !multi) slab(-hw, hw, -hd, hd, y + 0.06, f === 0 && city ? groundMat : fm, M.concrete, f);
       else {
         const E = f === 1 && rec.esc;
         if (E) { slab(-hw, E.x0, -hd, hd, y + 0.06, fm, M.concrete, f); slab(E.x1, hx0, -hd, hd, y + 0.06, fm, M.concrete, f); slab(E.x0, E.x1, -hd, E.z0, y + 0.06, fm, M.concrete, f); slab(E.x0, E.x1, E.z1, hd, y + 0.06, fm, M.concrete, f); }
@@ -1150,7 +1153,7 @@
         add(Wd.boxGeo(0.06, 1.0, zr1 - zr0, 1), M.iron, xm, y + 0.56, (zr0 + zr1) / 2);
         colBox(xm - 0.05, xm + 0.05, zr0, zr1, y + 0.06, y + 1.06, 'metal');
       }
-      const inMat = inMats[(r() * 3) | 0];
+      const inMat = (fin ? fin.walls : inMats)[(r() * 3) | 0];
       const hole = camp15 ? (f ? 0.2 : 0.16) : f > 0 && ruin ? (ruin === 2 ? 0.18 : 0.06) : 0;
       // exterior walls: front (z=-hd) has the door on the ground floor
       const doorFront = f === 0 ? [frontDoorX] : [];
@@ -1580,7 +1583,7 @@
             const fCol = colFurn(fp.x0 + 0.02, fp.x1 - 0.02, fp.z0 + 0.02, fp.z1 - 0.02, y, fp.h, info[1]);
             // Merge each furniture item into 1-2 draw calls + cull beyond 24m + skip outdoor sun shadow pass (huge FPS win while 100% destructible!)
             if (Z.Destruct && c.keep) {
-              Wd.mergeGroupByMat(obj);
+              if (!(Z.Furn && Z.Furn.dress(obj, bx + px, bz + pz, kind))) Wd.mergeGroupByMat(obj);
               obj.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
               obj.userData.cullRadius = Math.max(fp.x1 - fp.x0, fp.z1 - fp.z0, fp.h) * 0.85;
               obj.userData.cullDist = 24;
@@ -1602,12 +1605,12 @@
         return null;
       };
       const lootOn = (fp, dy = 0) => { if (fp) lootAt((fp.x0 + fp.x1) / 2, (fp.z0 + fp.z1) / 2, fp.top + 0.02 + dy, fp.tier || 0); };
-      const RX = IN && !force && (IN.has(kind) || (Wd.gen >= 14 && Z.Rural && Z.Rural.rooms[kind])) ? { ...IN.tools({ Wd, M, add, colBox, toW, base, c, rec, room, keep, over, g, r, f, FH, theta, inMat: inMats[0], y }), Wd, M, r, rec, c, use, f, y, x0, x1, z0, z1, w, d, cx, cz, hw, hd, FH, hx1, frontDoorX, place, lootOn, lootAt, add, grp, fm: FM(), bx: (a, b, q) => Wd.boxGeo(a, b, q, 1), furn: { shelf, counter, chair, cabinet, desk, table, stool, booth, freezer, fridge, reel, locker, bench }, keep } : null;
+      const RX = IN && !force && (IN.has(kind) || (Wd.gen >= 14 && Z.Rural && Z.Rural.rooms[kind])) ? { ...IN.tools({ Wd, M, add, colBox, toW, base, c, rec, room, keep, over, g, r, f, FH, theta, inMat: fin ? fin.walls[0] : inMats[0], y }), Wd, M, r, rec, c, use, f, y, x0, x1, z0, z1, w, d, cx, cz, hw, hd, FH, hx1, frontDoorX, place, lootOn, lootAt, add, grp, fm: FM(), bx: (a, b, q) => Wd.boxGeo(a, b, q, 1), furn: { shelf, counter, chair, cabinet, desk, table, stool, booth, freezer, fridge, reel, locker, bench }, keep } : null;
       if (RX && Wd.gen >= 14 && Z.Rural && Z.Rural.rooms[kind]) { slide.on = true; Z.Rural.rooms[kind](RX); slide.on = false; } // round 11j: the corners that were missing
       if (RX && IN.has(kind)) {
         slide.on = true; IN.room(kind, RX); slide.on = false;
       } else {
-      if (r() < 0.7) { const rug = new Z.S.Mesh(Wd.boxGeo(Math.min(2.4, w - 0.6), 0.015, Math.min(1.6, d - 0.6), 0.6), M.carpet); rug.position.set(cx, y + 0.01, cz); g.add(rug); }
+      if (r() < 0.7) { const rug = new Z.S.Mesh(Wd.boxGeo(Math.min(2.4, w - 0.6), 0.015, Math.min(1.6, d - 0.6), 0.6), M.carpet); rug.position.set(cx, y + 0.01, cz); g.add(rug); if (fin) Z.Furn.rug(rug, bx + cx, bz + cz, fin); }
       if (kind === 'shop') {
         for (let i = 0; i < 3; i++) { const sx = x0 + 1.2 + i * (w - 2) / 2.5; if (sx > x1 - 0.8) break; const sh = place(shelf(Math.min(2.6, d - 2.2)), sx, cz + 0.5, Math.PI / 2, 'shelf'); if (sh) { sh.tier = 1; lootOn(sh, -0.75); } }
         const ct = place(counter(), x1 - 0.6, z0 + 1.6, Math.PI / 2, 'counter'); if (ct) { ct.tier = 1; lootOn(ct); }
@@ -1849,12 +1852,14 @@
       const dr = Z.rng(((wx0 * 31337) ^ (wz0 * 7919) ^ ((base + y) * 613)) | 0);
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, Hc = FH - 0.08;
       const free = (fp) => !keep.clear.some(o => over(o, fp)) && !room.props.some(o => over(o, fp, 0.02));
+      const shape = (k, args, sx, sy, sz, ry = 0, rz = 0) => !!(Z.Furn && Z.Furn.set(g, k, args, sx, sy, sz, ry, rz, bx + x0, bz + z0)); // polish 1
       const deco = (geo, mat, x, yy, z, ry = 0) => { const m = add(geo, mat, x, yy, z, ry); m.castShadow = false; return m; };
+      if (fin && fin.kind === 'home' && (kind === 'kitchen' || kind === 'bath')) deco(Wd.boxGeo(w - 0.02, 0.01, d - 0.02, 0.5), kind === 'bath' || Math.abs(Math.floor(wx0 * 3 + wz0 * 7)) % 5 < 2 ? fin.check : fin.wet, cx, y + 0.002, cz).castShadow = false;
       // fittings
       if (kind === 'kitchen') {
         place(stove(), x0 + 0.33, z1 - 1.2, Math.PI / 2, 'stove');
         // wall cupboards above head height along the side wall, away from windows
-        for (let zz = z0 + 0.6; zz < z1 - 0.6; zz += 0.62) { const fp = { x0: x0, x1: x0 + 0.4, z0: zz - 0.3, z1: zz + 0.3 }; if (keep.wins.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp))) continue; deco(Wd.boxGeo(0.34, 0.6, 0.58, 1), M.wood, x0 + 0.18, y + 1.75, zz); }
+        for (let zz = z0 + 0.6; zz < z1 - 0.6; zz += 0.62) { const fp = { x0: x0, x1: x0 + 0.4, z0: zz - 0.3, z1: zz + 0.3 }; if (keep.wins.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp))) continue; if (!shape('cupboard', [], x0 + 0.18, y + 1.75, zz, Math.PI / 2)) deco(Wd.boxGeo(0.34, 0.6, 0.58, 1), M.wood, x0 + 0.18, y + 1.75, zz); }
       } else if (kind === 'bath') {
         place(toilet(), x1 - 0.36, z1 - 0.45, -Math.PI / 2, 'toilet');
         const bs = place(basin(), cx, z1 - 0.28, Math.PI, 'basin');
@@ -1868,7 +1873,8 @@
       } else if (kind === 'office' || kind === 'reception' || kind === 'records') {
         for (const fp of room.props) if (fp.tag === 'desk' || (kind === 'reception' && fp.tag === 'counter')) {
           const mx = (fp.x0 + fp.x1) / 2 + (dr() - 0.5) * 0.3, mz = (fp.z0 + fp.z1) / 2;
-          deco(Wd.boxGeo(0.5, 0.32, 0.04, 1), fm.black, mx, fp.top + 0.26, mz, (dr() - 0.5) * 0.5);
+          const turn = (dr() - 0.5) * 0.5; if (fp.tag === 'desk' && Z.Furn && Z.Furn.on) continue; // polish 1: the desk's own model has its screen or typewriter
+          deco(Wd.boxGeo(0.5, 0.32, 0.04, 1), fm.black, mx, fp.top + 0.26, mz, turn);
           deco(Wd.boxGeo(0.12, 0.1, 0.12, 1), fm.black, mx, fp.top + 0.05, mz);
           deco(Wd.boxGeo(0.42, 0.015, 0.14, 1), fm.black, mx, fp.top + 0.01, mz + 0.18);
         }
@@ -1904,23 +1910,24 @@
         const fp = { x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45 };
         if (keep.wins.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp)) || room.props.some(o => over(o, fp) && o.top > y + 1.1)) continue;
         const pw = 0.45 + dr() * 0.4, ph = 0.35 + dr() * 0.3, tilt = ruin && dr() < 0.4 ? (dr() - 0.5) * 0.5 : 0;
+        const pic = (dr() * fm.art.length) | 0; if (shape('frame', [Math.round(pw * 10) / 10, Math.round(ph * 10) / 10, pic], px, y + 1.5, pz, ry, tilt)) continue;
         const fr = deco(Wd.boxGeo(pw + 0.06, ph + 0.06, 0.03, 1), M.wood, px, y + 1.5, pz, ry); fr.rotation.z = tilt;
-        const cv = deco(Wd.boxGeo(pw, ph, 0.035, 1), fm.art[(dr() * fm.art.length) | 0], px, y + 1.5, pz, ry); cv.rotation.z = tilt;
+        const cv = deco(Wd.boxGeo(pw, ph, 0.035, 1), fm.art[pic], px, y + 1.5, pz, ry); cv.rotation.z = tilt;
       }
       // curtains either side of some windows
       for (const wn of keep.wins) {
         if (dr() < 0.45) continue;
         const alongZ = (wn.z1 - wn.z0) > (wn.x1 - wn.x0), mat = dr() < 0.5 ? M.fabric : M.fabricB, hgt = ruin && dr() < 0.5 ? 1.1 : 1.9;
         for (const e of [0, 1]) {
-          if (alongZ) { const zz = e ? wn.z1 + 0.05 : wn.z0 - 0.05, xx = Math.abs(wn.x0 - x0) < Math.abs(wn.x1 - x1) ? x0 + 0.07 : x1 - 0.07; if (zz < z0 + 0.1 || zz > z1 - 0.1) continue; deco(Wd.boxGeo(0.04, hgt, 0.32, 1), mat, xx, y + 2.35 - hgt / 2, zz); }
-          else { const xx = e ? wn.x1 + 0.05 : wn.x0 - 0.05, zz = Math.abs(wn.z0 - z0) < Math.abs(wn.z1 - z1) ? z0 + 0.07 : z1 - 0.07; if (xx < x0 + 0.1 || xx > x1 - 0.1) continue; deco(Wd.boxGeo(0.32, hgt, 0.04, 1), mat, xx, y + 2.35 - hgt / 2, zz); }
+          if (alongZ) { const zz = e ? wn.z1 + 0.05 : wn.z0 - 0.05, xx = Math.abs(wn.x0 - x0) < Math.abs(wn.x1 - x1) ? x0 + 0.07 : x1 - 0.07; if (zz < z0 + 0.1 || zz > z1 - 0.1) continue; if (!shape('curtain', [hgt], xx, y + 2.35, zz, xx < cx ? Math.PI / 2 : -Math.PI / 2)) deco(Wd.boxGeo(0.04, hgt, 0.32, 1), mat, xx, y + 2.35 - hgt / 2, zz); }
+          else { const xx = e ? wn.x1 + 0.05 : wn.x0 - 0.05, zz = Math.abs(wn.z0 - z0) < Math.abs(wn.z1 - z1) ? z0 + 0.07 : z1 - 0.07; if (xx < x0 + 0.1 || xx > x1 - 0.1) continue; if (!shape('curtain', [hgt], xx, y + 2.35, zz, zz < cz ? 0 : Math.PI)) deco(Wd.boxGeo(0.32, hgt, 0.04, 1), mat, xx, y + 2.35 - hgt / 2, zz); }
         }
       }
       // rubbish bags and loose paper in ruins
       if (ruin) for (let i = 0; i < 6; i++) {
         const px = x0 + 0.3 + dr() * (w - 0.6), pz = z0 + 0.3 + dr() * (d - 0.6), fp = { x0: px - 0.3, x1: px + 0.3, z0: pz - 0.3, z1: pz + 0.3 };
         if (!free(fp)) continue;
-        if (dr() < 0.35) deco(Z.Geo.sphere(0.24, 8, 6), fm.black, px, y + 0.16, pz).scale.set(1, 0.75, 0.9);
+        if (dr() < 0.35) shape('bag', [], px, y, pz, px * 9) || deco(Z.Geo.sphere(0.24, 8, 6), fm.black, px, y + 0.16, pz).scale.set(1, 0.75, 0.9);
         else for (let k = 0; k < 3; k++) deco(Wd.boxGeo(0.21, 0.004, 0.29, 1), fm.white, px + (dr() - 0.5) * 0.5, y + 0.004 + k * 0.001, pz + (dr() - 0.5) * 0.5, dr() * 6.28);
       }
     }
@@ -1987,37 +1994,37 @@
       }
     }
     // ---------------------------------------------------------- furniture pieces (local, origin on the floor)
-    function grp(parts) { const G = new Z.S.Group(); for (const [geo, mat, x, y, z, rx = 0, ry = 0, rz = 0] of parts) { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); G.add(m); } return G; }
-    function table(w, d, h) { const legs = []; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) legs.push([Wd.boxGeo(0.05, h - 0.04, 0.05, 1), M.wood, a * (w / 2 - 0.06), (h - 0.04) / 2, b * (d / 2 - 0.06)]); return grp([[Wd.boxGeo(w, 0.04, d, 1), M.wood, 0, h - 0.02, 0], ...legs]); }
-    function chair() { const parts = [[Wd.boxGeo(0.42, 0.04, 0.42, 1), M.wood, 0, 0.46, 0], [Wd.boxGeo(0.42, 0.45, 0.04, 1), M.wood, 0, 0.7, -0.19]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Wd.boxGeo(0.035, 0.45, 0.035, 1), M.wood, a * 0.18, 0.22, b * 0.18]); return grp(parts); }
-    function sofa() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(2.0, 0.42, 0.9, 1), m, 0, 0.21, 0], [Wd.boxGeo(2.0, 0.5, 0.2, 1), m, 0, 0.62, -0.35, -0.1], [Wd.boxGeo(0.2, 0.25, 0.9, 1), m, -0.9, 0.52, 0], [Wd.boxGeo(0.2, 0.25, 0.9, 1), m, 0.9, 0.52, 0], [Wd.boxGeo(0.85, 0.12, 0.7, 1), m, -0.45, 0.48, 0.05], [Wd.boxGeo(0.85, 0.12, 0.7, 1), m, 0.45, 0.48, 0.05]]); }
-    function bed() { return grp([[Wd.boxGeo(1.5, 0.3, 2.05, 1), M.wood, 0, 0.15, 0], [Wd.boxGeo(1.45, 0.22, 1.95, 1), M.fabric, 0, 0.41, 0], [Wd.boxGeo(0.6, 0.12, 0.35, 1), M.fabricB, -0.35, 0.58, -0.75], [Wd.boxGeo(1.5, 0.8, 0.06, 1), M.wood, 0, 0.5, -1.02]]); }
-    function shelf(L) { const parts = []; for (let i = 0; i < 4; i++) { parts.push([Wd.boxGeo(L, 0.03, 0.45, 1), M.steel, 0, 0.15 + i * 0.5, 0]); for (let k = 0; k < 3; k++) if (r() < 0.7) parts.push([Wd.boxGeo(0.25 + r() * 0.2, 0.2 + r() * 0.15, 0.25, 1), r() < 0.5 ? M.crate : M.paint, -L / 2 + 0.3 + r() * (L - 0.6), 0.28 + i * 0.5, 0]); } parts.push([Wd.boxGeo(0.04, 1.8, 0.45, 1), M.steel, -L / 2, 0.9, 0], [Wd.boxGeo(0.04, 1.8, 0.45, 1), M.steel, L / 2, 0.9, 0]); return grp(parts); }
-    function counter(L = 2.0) { return grp([[Wd.boxGeo(L, 0.9, 0.6, 1), M.wood, 0, 0.45, 0], [Wd.boxGeo(L + 0.05, 0.05, 0.66, 1), M.tile, 0, 0.93, 0]]); }
-    function fridge() { return grp([[Wd.boxGeo(0.72, 1.8, 0.72, 1), M.steel, 0, 0.9, 0], [Wd.boxGeo(0.03, 0.4, 0.03, 1), M.iron, 0.3, 1.2, 0.37]]); }
-    function tvStand() { return grp([[Wd.boxGeo(1.2, 0.5, 0.45, 1), M.wood, 0, 0.25, 0], [Wd.boxGeo(0.9, 0.55, 0.08, 1), M.glass, 0, 0.8, 0]]); }
-    function stove() { const f = FM(); const parts = [[Wd.boxGeo(0.6, 0.88, 0.6, 1), f.white, 0, 0.44, 0], [Wd.boxGeo(0.6, 0.02, 0.6, 1), f.black, 0, 0.89, 0], [Wd.boxGeo(0.5, 0.35, 0.02, 1), f.black, 0, 0.45, 0.3]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Z.Geo.cylinder(0.09, 0.09, 0.02, 10), f.black, a * 0.14, 0.91, b * 0.14]); return grp(parts); }
-    function toilet() { const f = FM(); return grp([[Z.Geo.cylinder(0.2, 0.16, 0.4, 12), f.white, 0, 0.2, 0.08], [Wd.boxGeo(0.42, 0.38, 0.18, 1), f.white, 0, 0.6, -0.2], [Z.Geo.cylinder(0.21, 0.21, 0.03, 12), f.white, 0, 0.415, 0.08]]); }
-    function basin() { const f = FM(); return grp([[Z.Geo.cylinder(0.08, 0.1, 0.8, 10), f.white, 0, 0.4, 0], [Wd.boxGeo(0.55, 0.14, 0.42, 1), f.white, 0, 0.86, 0], [Wd.boxGeo(0.03, 0.12, 0.03, 1), M.steel, 0, 0.98, -0.15]]); }
-    function armchair() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(0.85, 0.42, 0.8, 1), m, 0, 0.21, 0], [Wd.boxGeo(0.85, 0.5, 0.18, 1), m, 0, 0.65, -0.31], [Wd.boxGeo(0.16, 0.25, 0.8, 1), m, -0.35, 0.52, 0], [Wd.boxGeo(0.16, 0.25, 0.8, 1), m, 0.35, 0.52, 0]]); }
-    function dresser() { return grp([[Wd.boxGeo(1.1, 0.85, 0.45, 1), M.wood, 0, 0.425, 0], [Wd.boxGeo(1.0, 0.01, 0.02, 1), M.iron, 0, 0.3, 0.23], [Wd.boxGeo(1.0, 0.01, 0.02, 1), M.iron, 0, 0.58, 0.23]]); }
-    function freezer() { const f = FM(); return grp([[Wd.boxGeo(1.3, 0.85, 0.7, 1), f.white, 0, 0.425, 0], [Wd.boxGeo(1.25, 0.03, 0.66, 1), M.glass, 0, 0.86, 0]]); }
-    function plant() { const f = FM(); return grp([[Z.Geo.cylinder(0.17, 0.13, 0.32, 10), M.concrete, 0, 0.16, 0], [Z.Geo.sphere(0.26, 8, 6), f.leaf, 0, 0.55, 0]]); }
-    function locker() { return grp([[Wd.boxGeo(0.48, 1.85, 0.5, 1), M.steel, 0, 0.925, 0], [Wd.boxGeo(0.44, 0.012, 0.02, 1), M.iron, 0, 1.6, 0.26], [Wd.boxGeo(0.44, 0.012, 0.02, 1), M.iron, 0, 1.5, 0.26], [Wd.boxGeo(0.03, 0.2, 0.03, 1), M.iron, 0.16, 1.05, 0.26]]); }
-    function bench(L) { return grp([[Wd.boxGeo(L, 0.06, 0.4, 1), M.wood, 0, 0.45, 0], [Wd.boxGeo(0.06, 0.42, 0.36, 1), M.wood, -L / 2 + 0.1, 0.21, 0], [Wd.boxGeo(0.06, 0.42, 0.36, 1), M.wood, L / 2 - 0.1, 0.21, 0], [Wd.boxGeo(L, 0.42, 0.05, 1), M.wood, 0, 0.72, -0.18]]); }
-    function bunk() { const parts = [[Wd.boxGeo(0.95, 0.16, 2.0, 1), M.fabric, 0, 0.42, 0], [Wd.boxGeo(0.95, 0.16, 2.0, 1), M.fabricB, 0, 1.5, 0], [Wd.boxGeo(0.95, 0.04, 2.0, 1), M.steel, 0, 0.32, 0], [Wd.boxGeo(0.95, 0.04, 2.0, 1), M.steel, 0, 1.4, 0]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Wd.boxGeo(0.05, 1.85, 0.05, 1), M.steel, a * 0.45, 0.925, b * 0.97]); return grp(parts); }
+    function grp(parts, f, ...a) { const G = new Z.S.Group(); for (const [geo, mat, x, y, z, rx = 0, ry = 0, rz = 0] of parts) { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); G.add(m); } if (f) G.userData.f = [f, a]; return G; }
+    function table(w, d, h) { const legs = []; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) legs.push([Wd.boxGeo(0.05, h - 0.04, 0.05, 1), M.wood, a * (w / 2 - 0.06), (h - 0.04) / 2, b * (d / 2 - 0.06)]); return grp([[Wd.boxGeo(w, 0.04, d, 1), M.wood, 0, h - 0.02, 0], ...legs], 'table', w, d, h); }
+    function chair() { const parts = [[Wd.boxGeo(0.42, 0.04, 0.42, 1), M.wood, 0, 0.46, 0], [Wd.boxGeo(0.42, 0.45, 0.04, 1), M.wood, 0, 0.7, -0.19]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Wd.boxGeo(0.035, 0.45, 0.035, 1), M.wood, a * 0.18, 0.22, b * 0.18]); return grp(parts, 'chair'); }
+    function sofa() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(2.0, 0.42, 0.9, 1), m, 0, 0.21, 0], [Wd.boxGeo(2.0, 0.5, 0.2, 1), m, 0, 0.62, -0.35, -0.1], [Wd.boxGeo(0.2, 0.25, 0.9, 1), m, -0.9, 0.52, 0], [Wd.boxGeo(0.2, 0.25, 0.9, 1), m, 0.9, 0.52, 0], [Wd.boxGeo(0.85, 0.12, 0.7, 1), m, -0.45, 0.48, 0.05], [Wd.boxGeo(0.85, 0.12, 0.7, 1), m, 0.45, 0.48, 0.05]], 'sofa', 2); }
+    function bed() { return grp([[Wd.boxGeo(1.5, 0.3, 2.05, 1), M.wood, 0, 0.15, 0], [Wd.boxGeo(1.45, 0.22, 1.95, 1), M.fabric, 0, 0.41, 0], [Wd.boxGeo(0.6, 0.12, 0.35, 1), M.fabricB, -0.35, 0.58, -0.75], [Wd.boxGeo(1.5, 0.8, 0.06, 1), M.wood, 0, 0.5, -1.02]], 'bed'); }
+    function shelf(L) { const parts = []; for (let i = 0; i < 4; i++) { parts.push([Wd.boxGeo(L, 0.03, 0.45, 1), M.steel, 0, 0.15 + i * 0.5, 0]); for (let k = 0; k < 3; k++) if (r() < 0.7) parts.push([Wd.boxGeo(0.25 + r() * 0.2, 0.2 + r() * 0.15, 0.25, 1), r() < 0.5 ? M.crate : M.paint, -L / 2 + 0.3 + r() * (L - 0.6), 0.28 + i * 0.5, 0]); } parts.push([Wd.boxGeo(0.04, 1.8, 0.45, 1), M.steel, -L / 2, 0.9, 0], [Wd.boxGeo(0.04, 1.8, 0.45, 1), M.steel, L / 2, 0.9, 0]); return grp(parts, 'shelf', L); }
+    function counter(L = 2.0) { return grp([[Wd.boxGeo(L, 0.9, 0.6, 1), M.wood, 0, 0.45, 0], [Wd.boxGeo(L + 0.05, 0.05, 0.66, 1), M.tile, 0, 0.93, 0]], 'counter', L); }
+    function fridge() { return grp([[Wd.boxGeo(0.72, 1.8, 0.72, 1), M.steel, 0, 0.9, 0], [Wd.boxGeo(0.03, 0.4, 0.03, 1), M.iron, 0.3, 1.2, 0.37]], 'fridge'); }
+    function tvStand() { return grp([[Wd.boxGeo(1.2, 0.5, 0.45, 1), M.wood, 0, 0.25, 0], [Wd.boxGeo(0.9, 0.55, 0.08, 1), M.glass, 0, 0.8, 0]], 'tv'); }
+    function stove() { const f = FM(); const parts = [[Wd.boxGeo(0.6, 0.88, 0.6, 1), f.white, 0, 0.44, 0], [Wd.boxGeo(0.6, 0.02, 0.6, 1), f.black, 0, 0.89, 0], [Wd.boxGeo(0.5, 0.35, 0.02, 1), f.black, 0, 0.45, 0.3]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Z.Geo.cylinder(0.09, 0.09, 0.02, 10), f.black, a * 0.14, 0.91, b * 0.14]); return grp(parts, 'stove'); }
+    function toilet() { const f = FM(); return grp([[Z.Geo.cylinder(0.2, 0.16, 0.4, 12), f.white, 0, 0.2, 0.08], [Wd.boxGeo(0.42, 0.38, 0.18, 1), f.white, 0, 0.6, -0.2], [Z.Geo.cylinder(0.21, 0.21, 0.03, 12), f.white, 0, 0.415, 0.08]], 'toilet'); }
+    function basin() { const f = FM(); return grp([[Z.Geo.cylinder(0.08, 0.1, 0.8, 10), f.white, 0, 0.4, 0], [Wd.boxGeo(0.55, 0.14, 0.42, 1), f.white, 0, 0.86, 0], [Wd.boxGeo(0.03, 0.12, 0.03, 1), M.steel, 0, 0.98, -0.15]], 'basin'); }
+    function armchair() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(0.85, 0.42, 0.8, 1), m, 0, 0.21, 0], [Wd.boxGeo(0.85, 0.5, 0.18, 1), m, 0, 0.65, -0.31], [Wd.boxGeo(0.16, 0.25, 0.8, 1), m, -0.35, 0.52, 0], [Wd.boxGeo(0.16, 0.25, 0.8, 1), m, 0.35, 0.52, 0]], 'sofa', 0.85); }
+    function dresser() { return grp([[Wd.boxGeo(1.1, 0.85, 0.45, 1), M.wood, 0, 0.425, 0], [Wd.boxGeo(1.0, 0.01, 0.02, 1), M.iron, 0, 0.3, 0.23], [Wd.boxGeo(1.0, 0.01, 0.02, 1), M.iron, 0, 0.58, 0.23]], 'dresser'); }
+    function freezer() { const f = FM(); return grp([[Wd.boxGeo(1.3, 0.85, 0.7, 1), f.white, 0, 0.425, 0], [Wd.boxGeo(1.25, 0.03, 0.66, 1), M.glass, 0, 0.86, 0]], 'freezer'); }
+    function plant() { const f = FM(); return grp([[Z.Geo.cylinder(0.17, 0.13, 0.32, 10), M.concrete, 0, 0.16, 0], [Z.Geo.sphere(0.26, 8, 6), f.leaf, 0, 0.55, 0]], 'plant'); }
+    function locker() { return grp([[Wd.boxGeo(0.48, 1.85, 0.5, 1), M.steel, 0, 0.925, 0], [Wd.boxGeo(0.44, 0.012, 0.02, 1), M.iron, 0, 1.6, 0.26], [Wd.boxGeo(0.44, 0.012, 0.02, 1), M.iron, 0, 1.5, 0.26], [Wd.boxGeo(0.03, 0.2, 0.03, 1), M.iron, 0.16, 1.05, 0.26]], 'locker'); }
+    function bench(L) { return grp([[Wd.boxGeo(L, 0.06, 0.4, 1), M.wood, 0, 0.45, 0], [Wd.boxGeo(0.06, 0.42, 0.36, 1), M.wood, -L / 2 + 0.1, 0.21, 0], [Wd.boxGeo(0.06, 0.42, 0.36, 1), M.wood, L / 2 - 0.1, 0.21, 0], [Wd.boxGeo(L, 0.42, 0.05, 1), M.wood, 0, 0.72, -0.18]], 'bench', L); }
+    function bunk() { const parts = [[Wd.boxGeo(0.95, 0.16, 2.0, 1), M.fabric, 0, 0.42, 0], [Wd.boxGeo(0.95, 0.16, 2.0, 1), M.fabricB, 0, 1.5, 0], [Wd.boxGeo(0.95, 0.04, 2.0, 1), M.steel, 0, 0.32, 0], [Wd.boxGeo(0.95, 0.04, 2.0, 1), M.steel, 0, 1.4, 0]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push([Wd.boxGeo(0.05, 1.85, 0.05, 1), M.steel, a * 0.45, 0.925, b * 0.97]); return grp(parts, 'bunk'); }
     function cage() { const parts = [[Wd.boxGeo(1.9, 0.06, 1.9, 1), M.iron, 0, 2.3, 0], [Wd.boxGeo(1.9, 0.06, 0.06, 1), M.iron, 0, 1.15, -0.92], [Wd.boxGeo(0.8, 0.18, 1.8, 1), M.steel, -0.5, 0.45, 0]]; for (let i = 0; i <= 10; i++) { const a = -0.92 + i * 0.184; parts.push([Wd.boxGeo(0.025, 2.3, 0.025, 1), M.iron, a, 1.15, -0.93]); parts.push([Wd.boxGeo(0.025, 2.3, 0.025, 1), M.iron, -0.93, 1.15, a]); parts.push([Wd.boxGeo(0.025, 2.3, 0.025, 1), M.iron, 0.93, 1.15, a]); } return grp(parts); }
     function reel() { const d2 = Z.Geo.cylinder(0.34, 0.34, 0.22, 14); return grp([[Wd.boxGeo(0.5, 1.0, 0.1, 1), M.steel, 0, 0.5, -0.2], [d2, M.paint, 0, 0.75, 0, Math.PI / 2, 0, 0], [Z.Geo.cylinder(0.2, 0.2, 0.26, 12), M.rubber, 0, 0.75, 0, Math.PI / 2, 0, 0]]); }
     function judgeBench(L) { return grp([[Wd.boxGeo(L + 0.6, 0.3, 1.5, 1), M.wood, 0, 0.15, 0], [Wd.boxGeo(L, 1.15, 0.12, 1), M.wood, 0, 0.88, 0.55], [Wd.boxGeo(L + 0.1, 0.05, 0.6, 1), M.wood, 0, 1.47, 0.35]]); }
-    function desk() { return grp([[Wd.boxGeo(1.4, 0.04, 0.7, 1), M.wood, 0, 0.74, 0], [Wd.boxGeo(0.4, 0.72, 0.66, 1), M.steel, 0.48, 0.36, 0], [Wd.boxGeo(0.04, 0.72, 0.66, 1), M.wood, -0.68, 0.36, 0], [Wd.boxGeo(0.45, 0.32, 0.3, 1), M.rubber, -0.2, 0.92, -0.1]]); }
+    function desk() { return grp([[Wd.boxGeo(1.4, 0.04, 0.7, 1), M.wood, 0, 0.74, 0], [Wd.boxGeo(0.4, 0.72, 0.66, 1), M.steel, 0.48, 0.36, 0], [Wd.boxGeo(0.04, 0.72, 0.66, 1), M.wood, -0.68, 0.36, 0], [Wd.boxGeo(0.45, 0.32, 0.3, 1), M.rubber, -0.2, 0.92, -0.1]], 'desk'); }
     // round 11d pieces
-    function stool() { return grp([[Z.Geo.cylinder(0.18, 0.18, 0.07, 12), M.fabric, 0, 0.74, 0], [Z.Geo.cylinder(0.035, 0.035, 0.7, 6), M.steel, 0, 0.36, 0], [Z.Geo.cylinder(0.2, 0.22, 0.03, 12), M.steel, 0, 0.02, 0]]); }
-    function booth() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(1.2, 0.45, 0.5, 1), m, 0, 0.22, -0.55], [Wd.boxGeo(1.2, 0.6, 0.12, 1), m, 0, 0.75, -0.75], [Wd.boxGeo(1.2, 0.45, 0.5, 1), m, 0, 0.22, 0.55], [Wd.boxGeo(1.2, 0.6, 0.12, 1), m, 0, 0.75, 0.75], [Wd.boxGeo(1.1, 0.04, 0.6, 1), M.tile, 0, 0.74, 0], [Z.Geo.cylinder(0.05, 0.05, 0.72, 6), M.steel, 0, 0.36, 0]]); }
-    function barTop(L) { return grp([[Wd.boxGeo(L, 1.0, 0.65, 1), M.wood, 0, 0.5, 0], [Wd.boxGeo(L + 0.1, 0.06, 0.75, 1), M.wood, 0, 1.03, 0], [Wd.boxGeo(L, 0.04, 0.04, 1), M.steel, 0, 0.2, 0.36]]); }
-    function poolTable() { return grp([[Wd.boxGeo(2.2, 0.18, 1.2, 1), M.wood, 0, 0.72, 0], [Wd.boxGeo(2.0, 0.02, 1.0, 1), M.fabricB, 0, 0.82, 0], [Wd.boxGeo(1.6, 0.62, 0.7, 1), M.wood, 0, 0.31, 0]]); }
-    function barberChair() { return grp([[Z.Geo.cylinder(0.25, 0.3, 0.12, 12), M.steel, 0, 0.06, 0], [Z.Geo.cylinder(0.07, 0.07, 0.35, 8), M.steel, 0, 0.3, 0], [Wd.boxGeo(0.55, 0.14, 0.55, 1), M.rubber, 0, 0.52, 0], [Wd.boxGeo(0.55, 0.7, 0.12, 1), M.rubber, 0, 0.92, -0.24], [Wd.boxGeo(0.08, 0.2, 0.5, 1), M.steel, -0.3, 0.7, 0], [Wd.boxGeo(0.08, 0.2, 0.5, 1), M.steel, 0.3, 0.7, 0], [Wd.boxGeo(0.4, 0.04, 0.25, 1), M.steel, 0, 0.18, 0.38]]); }
+    function stool() { return grp([[Z.Geo.cylinder(0.18, 0.18, 0.07, 12), M.fabric, 0, 0.74, 0], [Z.Geo.cylinder(0.035, 0.035, 0.7, 6), M.steel, 0, 0.36, 0], [Z.Geo.cylinder(0.2, 0.22, 0.03, 12), M.steel, 0, 0.02, 0]], 'stool'); }
+    function booth() { const m = r() < 0.5 ? M.fabric : M.fabricB; return grp([[Wd.boxGeo(1.2, 0.45, 0.5, 1), m, 0, 0.22, -0.55], [Wd.boxGeo(1.2, 0.6, 0.12, 1), m, 0, 0.75, -0.75], [Wd.boxGeo(1.2, 0.45, 0.5, 1), m, 0, 0.22, 0.55], [Wd.boxGeo(1.2, 0.6, 0.12, 1), m, 0, 0.75, 0.75], [Wd.boxGeo(1.1, 0.04, 0.6, 1), M.tile, 0, 0.74, 0], [Z.Geo.cylinder(0.05, 0.05, 0.72, 6), M.steel, 0, 0.36, 0]], 'booth'); }
+    function barTop(L) { return grp([[Wd.boxGeo(L, 1.0, 0.65, 1), M.wood, 0, 0.5, 0], [Wd.boxGeo(L + 0.1, 0.06, 0.75, 1), M.wood, 0, 1.03, 0], [Wd.boxGeo(L, 0.04, 0.04, 1), M.steel, 0, 0.2, 0.36]], 'bar', L); }
+    function poolTable() { return grp([[Wd.boxGeo(2.2, 0.18, 1.2, 1), M.wood, 0, 0.72, 0], [Wd.boxGeo(2.0, 0.02, 1.0, 1), M.fabricB, 0, 0.82, 0], [Wd.boxGeo(1.6, 0.62, 0.7, 1), M.wood, 0, 0.31, 0]], 'pool'); }
+    function barberChair() { return grp([[Z.Geo.cylinder(0.25, 0.3, 0.12, 12), M.steel, 0, 0.06, 0], [Z.Geo.cylinder(0.07, 0.07, 0.35, 8), M.steel, 0, 0.3, 0], [Wd.boxGeo(0.55, 0.14, 0.55, 1), M.rubber, 0, 0.52, 0], [Wd.boxGeo(0.55, 0.7, 0.12, 1), M.rubber, 0, 0.92, -0.24], [Wd.boxGeo(0.08, 0.2, 0.5, 1), M.steel, -0.3, 0.7, 0], [Wd.boxGeo(0.08, 0.2, 0.5, 1), M.steel, 0.3, 0.7, 0], [Wd.boxGeo(0.4, 0.04, 0.25, 1), M.steel, 0, 0.18, 0.38]], 'barber'); }
     function pressMachine() { return grp([[Wd.boxGeo(1.4, 1.1, 0.9, 1), M.iron, 0, 0.55, 0], [Z.Geo.cylinder(0.22, 0.22, 1.0, 14), M.steel, 0, 1.25, 0, 0, 0, Math.PI / 2], [Z.Geo.cylinder(0.4, 0.4, 0.06, 16), M.iron, 0.75, 0.9, 0, 0, 0, Math.PI / 2], [Wd.boxGeo(0.9, 0.04, 0.6, 1), M.paintW, -0.1, 1.12, 0.1]]); }
     function podium() { return grp([[Wd.boxGeo(0.6, 1.1, 0.45, 1), M.wood, 0, 0.55, 0], [Wd.boxGeo(0.66, 0.05, 0.5, 1), M.wood, 0, 1.12, 0.03, -0.25]]); }
-    function cabinet(w = 0.5, h = 1.3) { return grp([[Wd.boxGeo(w, h, 0.55, 1), r() < 0.5 ? M.steel : M.wood, 0, h / 2, 0], [Wd.boxGeo(w * 0.9, 0.02, 0.02, 1), M.iron, 0, h * 0.7, 0.28]]); }
+    function cabinet(w = 0.5, h = 1.3) { const st = r() < 0.5; return grp([[Wd.boxGeo(w, h, 0.55, 1), st ? M.steel : M.wood, 0, h / 2, 0], [Wd.boxGeo(w * 0.9, 0.02, 0.02, 1), M.iron, 0, h * 0.7, 0.28]], 'cabinet', w, h, st); }
   }
 })();

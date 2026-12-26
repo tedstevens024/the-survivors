@@ -284,7 +284,7 @@
     const piece = (axis, k, a0, a1, h0, h1, mat, cm) => {
       if (a1 - a0 < 0.03 || h1 - h0 < 0.03) return;
       const L = a1 - a0, m = (a0 + a1) / 2, hh = h1 - h0;
-      const o = axis === 'x' ? add(bx(L, hh, T), mat, m, y + (h0 + h1) / 2, k) : add(bx(T, hh, L), mat, k, y + (h0 + h1) / 2, m); if (mat === M.glass) o.castShadow = false;
+      const sk = (a, b, q) => { if (!mat._storey) return bx(a, b, q); const g2 = Wd.boxGeo(a, b, q, 1 / FH), uv = g2.attributes.uv; for (let i = 0; i < uv.count; i++) if (((i / 4) | 0) % 6 < 2 || ((i / 4) | 0) > 3) uv.setY(i, uv.getY(i) + h0 / FH); return g2; }, o = axis === 'x' ? add(sk(L, hh, T), mat, m, y + (h0 + h1) / 2, k) : add(sk(T, hh, L), mat, k, y + (h0 + h1) / 2, m); if (mat === M.glass) o.castShadow = false;
       if (h0 < 2.0) { if (axis === 'x') colBox(a0, a1, k - T / 2, k + T / 2, y + h0 - (h0 ? 0 : 0.05), y + h1, cm); else colBox(k - T / 2, k + T / 2, a0, a1, y + h0 - (h0 ? 0 : 0.05), y + h1, cm); }
     };
     return {

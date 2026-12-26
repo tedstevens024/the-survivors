@@ -209,7 +209,7 @@
     const g = Z.Geo.box(w, h, d);
     const uv = g.attributes.uv; const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
     for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] * density, uv.getY(i) * dims[f][1] * density); }
-    return g;
+    g.userData.box = [w, h, d, density]; return g;
   }
   W.boxGeo = boxGeo;
   const std = o => new THREE.MeshStandardMaterial(o);

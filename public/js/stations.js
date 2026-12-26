@@ -239,8 +239,8 @@
   function lootBag(tier) {
     const W = Z.World, g = new Z.S.Group();
     const kinds = tier >= 2 ? 'case' : tier === 1 ? 'box' : 'bag';
-    let m;
-    if (kinds === 'case') { m = new Z.S.Mesh(W.boxGeo(0.6, 0.22, 0.4, 1), new THREE.MeshStandardMaterial({ map: Z.T.polymer, normalMap: Z.T.polymerN, color: new Z.M.Color(0.6, 0.55, 0.3), roughness: 0.6 })); m.position.y = 0.11; }
+    let m = Z.Furn && Z.Furn.loot(tier); // polish 1: a duffel, a supply box or a hard case
+    if (m) { /* made */ } else if (kinds === 'case') { m = new Z.S.Mesh(W.boxGeo(0.6, 0.22, 0.4, 1), new THREE.MeshStandardMaterial({ map: Z.T.polymer, normalMap: Z.T.polymerN, color: new Z.M.Color(0.6, 0.55, 0.3), roughness: 0.6 })); m.position.y = 0.11; }
     else if (kinds === 'box') { m = new Z.S.Mesh(W.boxGeo(0.5, 0.3, 0.35, 1), W.M.crate); m.position.y = 0.15; }
     else { m = new Z.S.Mesh(Z.Geo.sphere(0.25, 10, 8), new THREE.MeshStandardMaterial({ map: Z.T.rag, normalMap: Z.T.ragN, color: 0x6a6450, roughness: 1 })); m.scale.set(1.1, 0.7, 0.8); m.position.y = 0.16; }
     m.castShadow = true; g.add(m);
