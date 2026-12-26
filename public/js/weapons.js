@@ -180,6 +180,9 @@
 
   // ---------------------------------------------------------------- materials
   const mats = {};
+  // each finish gives back as much light as the real thing (see trueColours in world.js): black polymer 5%, dark steel 20%
+  const tone = (m, want) => { const W = Z.World, a = W && W.meanOf && m.map ? W.meanOf(m.map) : [1, 1, 1], c = [m.color.r, m.color.g, m.color.b]; if (a[0] + a[1] + a[2] > 0) m._gain = [0, 1, 2].map(i => clamp(want[i] / Math.max(1e-4, a[i] * c[i]), 0.2, 16)); m.vertexColors = true; return m; };
+  const TONE = { polymer: [0.050, 0.051, 0.054], gunmetal: [0.135, 0.134, 0.137], tan: [0.30, 0.225, 0.14], olive: [0.092, 0.100, 0.060], camo: [0.13, 0.125, 0.075], chrome: [0.62, 0.63, 0.65], wood: [0.150, 0.074, 0.036] };
   function finishMat(f, tier) {
     const key = f + ':' + tier;
     if (mats[key]) return mats[key];
@@ -187,13 +190,14 @@
     let m;
     if (f === 'wood') m = new THREE.MeshStandardMaterial({ map: T.wood, normalMap: T.woodN, normalScale: new Z.M.Vector2(1.35, 1.35), color: lc(0x8e5c36), roughness: 0.44, metalness: 0.04, envMapIntensity: 0.9 });
     else if (f === 'chrome') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.25, 1.25), color: new Z.M.Color(0.72, 0.76, 0.82), roughness: 0.20, metalness: 0.98, envMapIntensity: 1.55 });
-    else if (f === 'gunmetal') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.35, 1.35), color: new Z.M.Color(0.42, 0.46, 0.52), roughness: 0.28, metalness: 0.94, envMapIntensity: 1.35 });
+    else if (f === 'gunmetal') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.35, 1.35), color: new Z.M.Color(0.42, 0.46, 0.52), roughness: 0.47, metalness: 0.94, envMapIntensity: 1.35 });
     else { const t = FINISH_TINT[f]; m = new THREE.MeshStandardMaterial({ map: T.polymer, normalMap: T.polymerN, normalScale: new Z.M.Vector2(0.95, 0.95), color: new Z.M.Color(t[0] * 1.95, t[1] * 1.95, t[2] * 1.95), roughness: 0.58, metalness: 0.14, envMapIntensity: 0.85 }); if (f === 'camo') m.map = T.camo || T.polymer; }
+    if (TONE[f]) tone(m, TONE[f]);
     if (tier) { m.emissive = new Z.M.Color(0.28, 0.08, 0.55); m.emissiveIntensity = 0.16; m.color.lerp(new Z.M.Color(0.36, 0.25, 0.48), 0.28); }
     return (mats[key] = m);
   }
-  function metalMat() { if (!mats.metal) mats.metal = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, normalScale: new Z.M.Vector2(1.3, 1.3), color: new Z.M.Color(0.38, 0.41, 0.46), roughness: 0.26, metalness: 0.96, envMapIntensity: 1.45 }); return mats.metal; }
-  function darkMat() { if (!mats.dark) mats.dark = new THREE.MeshStandardMaterial({ map: Z.T.polymer, normalMap: Z.T.polymerN, normalScale: new Z.M.Vector2(1.1, 1.1), color: new Z.M.Color(0.14, 0.15, 0.17), roughness: 0.64, metalness: 0.20, envMapIntensity: 0.8 }); return mats.dark; }
+  function metalMat() { if (!mats.metal) { mats.metal = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, normalScale: new Z.M.Vector2(1.3, 1.3), color: new Z.M.Color(0.38, 0.41, 0.46), roughness: 0.40, metalness: 0.96, envMapIntensity: 1.45 }); tone(mats.metal, [0.165, 0.163, 0.165]); } return mats.metal; }
+  function darkMat() { if (!mats.dark) { mats.dark = new THREE.MeshStandardMaterial({ map: Z.T.polymer, normalMap: Z.T.polymerN, normalScale: new Z.M.Vector2(1.1, 1.1), color: new Z.M.Color(0.14, 0.15, 0.17), roughness: 0.64, metalness: 0.20, envMapIntensity: 0.8 }); tone(mats.dark, [0.043, 0.044, 0.047]); } return mats.dark; }
   function boltSteelMat() { if (!mats.boltSteel) mats.boltSteel = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, color: new Z.M.Color(0.86, 0.88, 0.92), roughness: 0.18, metalness: 0.99, envMapIntensity: 1.6 }); return mats.boltSteel; }
   function brassMat() { if (!mats.brass) mats.brass = new THREE.MeshStandardMaterial({ color: lc(0xc8a04a), roughness: 0.3, metalness: 1 }); return mats.brass; }
   function glassMat() { if (!mats.glass) mats.glass = new THREE.MeshStandardMaterial({ color: 0x428894, roughness: 0.02, metalness: 0.74, transparent: true, opacity: 0.18, depthWrite: false, envMapIntensity: 1.4 }); return mats.glass; }
@@ -260,7 +264,7 @@
     const g = mn >= 0.014 ? Z.Geo.bevelBox(w, h, d, Math.min(0.0042, mn * 0.16), 2) : Z.Geo.box(w, h, d);
     if (rx || ry || rz) g.applyMatrix4(new Z.M.Matrix4().makeRotationFromEuler(new Z.M.Euler(rx, ry, rz)));
     g.translate(x, y, z);
-    return g;
+    g.userData.edge = 1; return g;
   };
   const cyl = (r0, r1, len, x, y, z, seg = 22) => {
     const g = Z.Geo.cylinder(r1, r0, len, Math.max(seg, 20));
@@ -268,16 +272,35 @@
     return g;
   }; // along -Z from z
   const bevel = (g) => { g.computeVertexNormals(); return g; };
+  // a part cut from plate: an outline seen from the side, [z, y, corner radius], as thick as w, its edges broken by bv
+  const slab = (pts, w, bv = 0.003, x = 0, r0 = 0.003) => {
+    const p = Z.Geo.path(), n = pts.length; let area = 0; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; area += -a[0] * b[1] + b[0] * a[1]; } const Q = (area > 0 ? pts : pts.slice().reverse()).map(q => [-q[0], q[1], q[2] === undefined ? r0 : q[2]]);
+    for (let i = 0; i < n; i++) {
+      const c = Q[i], a = Q[(i + n - 1) % n], b = Q[(i + 1) % n], la = Math.hypot(a[0] - c[0], a[1] - c[1]), lb = Math.hypot(b[0] - c[0], b[1] - c[1]), r = Math.min(c[2], la * 0.45, lb * 0.45), p0 = [c[0] + (a[0] - c[0]) / la * r, c[1] + (a[1] - c[1]) / la * r], p1 = [c[0] + (b[0] - c[0]) / lb * r, c[1] + (b[1] - c[1]) / lb * r];
+      if (!i) { p.moveTo(p0[0], p0[1]); slab.p0 = p0; } else p.lineTo(p0[0], p0[1]); if (r > 0.0006) p.quadraticCurveTo(c[0], c[1], p1[0], p1[1]);
+    }
+    p.lineTo(slab.p0[0], slab.p0[1]); bv = Math.min(bv, w * 0.45);
+    const g = Z.Geo.extrude(p, { depth: w - bv * 2, curveSegments: 5, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelOffset: -bv, bevelSegments: bv > 0.006 ? 4 : 2 }), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 19, u.getY(i) * 19);
+    g.rotateY(Math.PI / 2); g.translate(x - (w - bv * 2) / 2, 0, 0); g.userData.soft = bv > 0.006; g.userData.edge = 1; return g;
+  };
+  // where a part's edges are broken the finish has rubbed off: brighter, unevenly (a colour for every corner)
+  const worn = (g, k) => { const n = g.attributes.normal, p = g.attributes.position, c = new Float32Array(n.count * 3); for (let i = 0; i < n.count; i++) { const a = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))].sort((x, y) => y - x), e = k && a[1] > 0.3 && a[0] < 0.94 ? k * (0.35 + 1.1 * Math.abs(Math.sin(p.getZ(i) * 61 + p.getY(i) * 97 + p.getX(i) * 400))) : 0, v = 0.94 + 0.06 * Math.sin(p.getZ(i) * 37 + p.getY(i) * 53) + e; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; } g.setAttribute('color', new Z.S.BufferAttribute(c, 3)); return g; };
+  // shade the broken edges of a rounded part smoothly across the bend, flat on the flats
+  const smoothOver = (g) => { const p = g.attributes.position, n = g.attributes.normal, m = new Map(), key = (i) => Math.round(p.getX(i) * 20000) + ',' + Math.round(p.getY(i) * 20000) + ',' + Math.round(p.getZ(i) * 20000); for (let i = 0; i < p.count; i++) { const k = key(i); let l = m.get(k); if (!l) m.set(k, (l = [])); l.push(i); }
+    const src = n.array.slice(); for (const l of m.values()) for (const i of l) { let x = 0, y = 0, z = 0; for (const j of l) { const d = src[i * 3] * src[j * 3] + src[i * 3 + 1] * src[j * 3 + 1] + src[i * 3 + 2] * src[j * 3 + 2]; if (d > 0.72) { x += src[j * 3]; y += src[j * 3 + 1]; z += src[j * 3 + 2]; } } const q = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / q, y / q, z / q); } };
+  // an eight-sided tube along -Z from z
+  const octo = (R, len, y, z, sy = 1) => { const c = Z.Geo.cylinder(R, R, len, 8); c.rotateY(Math.PI / 8); c.rotateX(-Math.PI / 2); c.scale(1, sy, 1); c.translate(0, y, z - len / 2); return c.toNonIndexed(); };
   const buildFresh = (def, tier = 0) => {
     const L = def.look;
     const parts = { main: [], metal: [], dark: [], brass: [], glass: [] };
     const fin = finishMat(def.finish, tier), metal = metalMat(), dark = darkMat();
     const accentPolymer = def.finish === 'wood' || def.finish === 'chrome';
-    const P = (k, g) => parts[k].push(bevel(g));
-    const [rw, rh, rl] = L.rec;
+    const P = (k, g) => { const u = g.userData || {}, q = bevel(g); worn(q, u.edge ? (k === 'dark' ? 0.55 : L.handguard === 'wood' && k === 'main' ? 0.25 : 1) : 0); if (u.soft) smoothOver(q); parts[k].push(q); };
+    const [rw0, rh, rl] = L.rec, classic = def.finish === 'wood' || !!L.lever || !!L.double || L.stock === 'wood';
     // recTop is the real top of the receiver (slide top on handguns), so rails and sights sit on it, not inside it
     const handgun = L.grip === 'revolver' || L.hand === 'pistol' && L.stock === 'none' && L.mag === 'pistol';
-    const recTop = handgun ? 0.06 + rh * 0.77 : 0.06 + rh * 0.995, boreY = 0.06 + rh * 0.25;
+    const rw = handgun ? rw0 : rw0 * (def.cls === 'lmg' || def.cls === 'launcher' ? 0.86 : 0.74);
+    const recTop = handgun ? 0.06 + rh * 0.77 : 0.06 + rh * 0.995, guardR = Math.max(0.0205, Math.min(0.0245, rh * 0.275)), boreY = handgun ? 0.06 + rh * 0.25 : L.bow ? 0.06 + rh * 0.25 : classic || L.pump ? 0.06 + rh * 0.66 : recTop - guardR * 0.95;
     const recF = -rl * 0.72, recB = rl * 0.28;
     const g = new Z.S.Group();
     const moving = {};
@@ -310,25 +333,36 @@
       g.add(slide);
       P('dark', box(rw * 0.3, 0.008, rl * 0.12, 0, 0.06 + rh * 0.3, recF + 0.03));
     } else {
-      // Lower & beveled upper receiver + magwell flare + brass deflector + reciprocating bolt carrier
-      P('main', box(rw, rh * 0.55, rl, 0, 0.06 + rh * 0.27, (recF + recB) / 2));
-      P(accentPolymer ? 'metal' : 'main', box(rw * 0.96, rh * 0.44, rl * 0.92, 0, 0.06 + rh * 0.76, (recF + recB) / 2 + rl * 0.02));
-      P('dark', box(rw * 0.84, rh * 0.09, rl * 0.9, 0, 0.06 + rh * 0.96, (recF + recB) / 2 + rl * 0.02)); // beveled top crown
-      P('dark', box(rw * 1.08, rh * 0.24, rl * 0.24, 0, 0.06 + rh * 0.04, recF * 0.45)); // flared magwell collar
-      P('dark', box(0.005, rh * 0.24, rl * 0.22, rw * 0.505, 0.06 + rh * 0.62, recF * 0.25)); // ejection port recess
+      const yM = 0.06 + rh * 0.48, mz = recF * 0.45, uF = classic || L.bow ? recF : Math.max(recF, mz - 0.050), pm = accentPolymer ? 'metal' : 'main';
+      if (classic) { // one block of steel with a rounded back, thinning into the wrist of the stock
+        P('metal', slab([[recF, 0.052, 0.004], [recF, recTop, 0.012], [recB - 0.05, recTop, 0.02], [recB + 0.012, 0.06 + rh * 0.62, 0.012], [recB + 0.004, 0.050, 0.008], [recB - 0.06, 0.044, 0.01]], rw * 0.92, 0.0055));
+        P('metal', slab([[recF + 0.03, 0.06 + rh * 0.12], [recF + 0.03, 0.06 + rh * 0.42], [recB - 0.05, 0.06 + rh * 0.42], [recB - 0.05, 0.06 + rh * 0.12]], rw * 0.96, 0.001)); // the flat of the side plate
+        for (const [z, y] of [[recB - 0.03, 0.06 + rh * 0.3], [recF + 0.045, 0.06 + rh * 0.2], [recB - 0.075, 0.056]]) P('dark', Z.Geo.cylinder(0.0036, 0.0036, rw * 0.985, 14).rotateZ(Math.PI / 2).translate(0, y, z)); // screws
+      } else {
+        // upper: flat-topped, sloped at the back, with a raised rib over the bolt, forward assist and case deflector
+        P(pm, slab([[uF, yM - 0.001], [uF, recTop, 0.004], [recB - 0.012, recTop, 0.006], [recB, recTop - 0.014, 0.005], [recB, yM - 0.001]], rw * 0.80, 0.0055));
+        P(pm, slab([[uF + 0.012, 0.06 + rh * 0.56, 0.004], [uF + 0.02, 0.06 + rh * 0.80, 0.006], [recB - 0.02, 0.06 + rh * 0.80, 0.006], [recB - 0.012, 0.06 + rh * 0.56, 0.004]], rw * 0.92, 0.003));
+        P('dark', Z.Geo.cylinder(0.0062, 0.0068, 0.026, 14).rotateX(Math.PI / 2).rotateY(0.45).translate(rw * 0.50, 0.06 + rh * 0.70, recB - 0.035)); P('metal', Z.Geo.cylinder(0.0052, 0.0052, 0.005, 14).rotateX(Math.PI / 2).rotateY(0.45).translate(rw * 0.57, 0.06 + rh * 0.70, recB - 0.022));
+        // lower: magazine well with a flared mouth, trigger housing, and the step up to the stock
+        P('main', slab([[recB, yM, 0.002], [recB, 0.06 + rh * 0.18, 0.008], [recB - 0.028, 0.052, 0.010], [mz + 0.043, 0.049, 0.010], [mz + 0.036, 0.06 - rh * 0.30, 0.004], [mz - 0.034, 0.06 - rh * 0.38, 0.004], [mz - 0.042, 0.06 + rh * 0.10, 0.010], [mz - 0.046, yM, 0.002]], rw * 0.76, 0.0045));
+        P('main', slab([[mz + 0.040, 0.06 - rh * 0.14, 0.003], [mz + 0.038, 0.06 - rh * 0.32, 0.003], [mz - 0.036, 0.06 - rh * 0.40, 0.003], [mz - 0.039, 0.06 - rh * 0.20, 0.003]], rw * 0.87, 0.003));
+        for (let i = 0; i < 5; i++) P('dark', box(rw * 0.79, 0.0022, 0.0035, 0, 0.06 - rh * 0.16 + i * 0.0085, mz - 0.0385)); // grip lines at the front of the well
+        P('dark', box(0.0022, rh * 0.19, 0.058, rw * 0.455, 0.06 + rh * 0.68, recF * 0.25)); // ejection port
+        P('dark', box(0.0030, 0.0035, 0.060, rw * 0.462, 0.06 + rh * 0.565, recF * 0.25)); // its hinge
+        P('dark', Z.Geo.cylinder(0.0052, 0.0052, rw * 0.84, 16).rotateZ(Math.PI / 2).translate(0, 0.06 + rh * 0.36, recB - 0.052)); P('dark', box(0.0030, 0.0045, 0.022, -rw * 0.43, 0.06 + rh * 0.36, recB - 0.060, 0.35)); // selector
+        for (const [z, y, r] of [[recB - 0.014, 0.06 + rh * 0.36, 0.0034], [mz - 0.034, 0.06 + rh * 0.34, 0.0034], [recB - 0.080, 0.06 + rh * 0.16, 0.0024], [recB - 0.055, 0.06 + rh * 0.12, 0.0024]]) P('metal', Z.Geo.cylinder(r, r, rw * 0.795, 12).rotateZ(Math.PI / 2).translate(0, y, z)); // pins
+        P('dark', box(rw * 0.90, 0.0085, 0.012, 0, 0.06 + rh * 0.24, mz + 0.030)); P('dark', slab([[mz + 0.052, 0.06 + rh * 0.34], [mz + 0.052, 0.06 + rh * 0.16], [mz + 0.040, 0.06 + rh * 0.10], [mz + 0.040, 0.06 + rh * 0.30]], 0.004, 0.001, -rw * 0.40)); // magazine catch, bolt release
+      }
       // Reciprocating polished steel bolt carrier inside ejection port + chambered brass hint
-      const carrier = new Z.S.Mesh(box(0.006, rh * 0.19, rl * 0.18, rw * 0.49, 0.06 + rh * 0.62, recF * 0.25), boltSteelMat());
+      const carrier = new Z.S.Mesh(classic ? box(0.004, rh * 0.20, 0.055, rw * 0.452, 0.06 + rh * 0.68, recF * 0.25) : box(0.0016, rh * 0.15, 0.052, rw * 0.4625, 0.06 + rh * 0.68, recF * 0.25), boltSteelMat());
       g.add(carrier); moving.carrier = carrier;
-      P('brass', cyl(0.0045, 0.0045, 0.022, rw * 0.35, 0.06 + rh * 0.60, recF * 0.26, 6)); // brass cartridge visible in breech
-      P('metal', box(0.014, 0.018, 0.016, rw * 0.53, 0.06 + rh * 0.58, recF * 0.06)); // brass deflector
-      P('metal', box(0.032, 0.012, 0.02, rw * 0.56, 0.06 + rh * 0.7, recB - 0.05)); // charging handle
-      P('dark', box(0.008, 0.014, 0.022, -rw * 0.52, 0.06 + rh * 0.36, recB - 0.05, 0, 0, 0.25)); // fire selector switch
-      P('dark', box(0.007, 0.016, 0.014, rw * 0.52, 0.06 + rh * 0.28, recF * 0.45)); // magazine release button
-      P('metal', Z.Geo.cylinder(0.004, 0.004, rw * 1.06, 6).rotateZ(Math.PI / 2).translate(0, 0.06 + rh * 0.34, recB - 0.08)); // receiver takedown pin
+      if (!classic) P(pm, slab([[recF * 0.25 + 0.034, 0.06 + rh * 0.55], [recF * 0.25 + 0.034, 0.06 + rh * 0.78], [recF * 0.25 + 0.052, 0.06 + rh * 0.72], [recF * 0.25 + 0.052, 0.06 + rh * 0.55]], 0.010, 0.002, rw * 0.46)); // case deflector
+      if (!classic) { P('dark', slab([[recB - 0.03, recTop - 0.0035, 0.001], [recB - 0.03, recTop - 0.012, 0.001], [recB + 0.006, recTop - 0.012, 0.002], [recB + 0.006, recTop - 0.0035, 0.002]], 0.013, 0.001)); P('dark', box(0.040, 0.0075, 0.0085, 0, recTop - 0.008, recB + 0.0035)); P('dark', box(0.012, 0.009, 0.020, -0.017, recTop - 0.008, recB - 0.004)); } // charging handle
       // Picatinny top rail with crisp individual cross-slots
-      for (let i = 0; i < Math.floor(rl / 0.015); i++) P('dark', box(rw * 0.62, 0.0065, 0.0085, 0, recTop + 0.009, recB - 0.018 - i * 0.015));
-      P('dark', box(rw * 0.50, 0.006, rl * 0.95, 0, recTop + 0.003, (recF + recB) / 2));
+      const railEnd = classic || L.bow ? recF + rl * 0.35 : recF - (L.hand !== 'pistol' && L.barrel > 0.1 && !L.pump ? Math.min(L.barrel * 0.7, 0.3) - 0.012 : -0.01), rn = Math.floor((recB - 0.014 - railEnd) / 0.0100);
+      if (!classic || L.sight !== 'bead' && L.sight !== 'leaf') { for (let i = 0; i < rn; i++) P('dark', box(0.0212, 0.0058, 0.0055, 0, recTop + 0.0092, recB - 0.018 - i * 0.0100)); P('dark', box(0.0165, 0.0070, recB - 0.013 - railEnd, 0, recTop + 0.0030, (recB - 0.013 + railEnd) / 2)); }
     }
+    const uFront = Math.max(recF, recF * 0.45 - 0.050);
     // barrel(s) + gas block / barrel nut detail
     const barrelLen = L.barrel, bR = L.tube || (def.cls === 'pump' || def.cls === 'breach' || def.cls === 'autoshot' ? 0.014 : def.cls === 'sniper' ? 0.011 : 0.009);
     const muzzleZ = recF - barrelLen;
@@ -336,7 +370,7 @@
     else if (!L.bow) {
       P('metal', cyl(bR, bR * 0.94, barrelLen + 0.02, 0, boreY, recF + 0.02, 16));
       if (barrelLen > 0.18 && !handgun) {
-        P('dark', cyl(bR * 1.65, bR * 1.55, 0.028, 0, boreY, recF + 0.005, 12)); // barrel nut collar
+        P('dark', cyl(bR * 1.65, bR * 1.55, 0.028, 0, boreY, uFront + 0.005, 20)); // barrel nut collar
         P('dark', box(bR * 2.2, bR * 2.8, 0.026, 0, boreY + bR * 0.55, recF - barrelLen * 0.68)); // low-profile gas block
         P('metal', cyl(0.0032, 0.0032, barrelLen * 0.66, 0, boreY + bR * 1.45, recF, 6)); // stainless gas tube
       }
@@ -346,8 +380,12 @@
       const hgL = Math.min(barrelLen * 0.7, 0.3);
       const hm = L.handguard === 'wood' ? 'main' : accentPolymer && def.finish !== 'wood' ? 'dark' : 'main';
       if (L.pump) { const pump = new Z.S.Group(); moving.pump = pump; const pg = new Z.S.Mesh(cyl(bR * 2.3, bR * 2.3, hgL * 0.6, 0, boreY - bR * 1.6, 0), def.finish === 'chrome' ? dark : fin); pg.position.z = recF - 0.04; pump.add(pg); for (let i = 0; i < 6; i++) { const rg = new Z.S.Mesh(cyl(bR * 2.45, bR * 2.45, 0.006, 0, boreY - bR * 1.6, recF - 0.06 - i * hgL * 0.09), dark); pump.add(rg); } g.add(pump); }
-      else if (L.handguard === 'wood' || def.finish === 'wood') P('main', box(rw * 1.05, rh * 0.5, hgL, 0, boreY - 0.005, recF - hgL / 2));
-      else { P(hm, box(rw * 1.1, rh * 0.62, hgL, 0, boreY, recF - hgL / 2)); for (let i = 0; i < 5; i++) P('dark', box(rw * 1.13, rh * 0.12, 0.02, 0, boreY + rh * 0.12, recF - 0.03 - i * hgL / 5.5)); for (const s of [-1, 1]) P('dark', box(0.006, 0.01, hgL * 0.9, s * rw * 0.57, boreY, recF - hgL / 2)); }
+      else if (L.handguard === 'wood' || def.finish === 'wood') { const g0 = recF + 0.004, g1 = recF - hgL; P('main', slab([[g0, boreY + 0.004, 0.006], [g0, boreY - rh * 0.40, 0.010], [g0 - hgL * 0.5, boreY - rh * 0.46, 0.05], [g1, boreY - rh * 0.26, 0.012], [g1, boreY + 0.002, 0.006]], Math.max(0.036, rw * 1.02), 0.0125)); P('metal', cyl(bR * 1.9, bR * 1.9, 0.010, 0, boreY, g1 + 0.004)); P('metal', slab([[g1 + 0.004, boreY + 0.006], [g1 + 0.004, boreY - rh * 0.28], [g1 - 0.006, boreY - rh * 0.26], [g1 - 0.006, boreY + 0.006]], Math.max(0.030, rw * 0.9), 0.004)); }
+      else { // a slim eight-sided guard with rows of slots, running from the receiver out over the barrel
+        const h0 = uFront, h1 = recF - hgL, len = h0 - h1, Rg = guardR, yg = boreY; P(hm, octo(Rg, len, yg, h0)); P('dark', octo(Rg * 0.90, 0.004, yg, h1)); P('metal', octo(Rg * 1.03, 0.012, yg, h0 + 0.004));
+        const n = Math.max(1, Math.floor((len - 0.03) / 0.044)), ap = Rg * 0.9239; for (let i = 0; i < n; i++) { const z = h0 - 0.034 - i * 0.044; for (const s of [-1, 1]) { P('dark', box(0.0012, 0.0078, 0.032, s * ap, yg, z)); P('dark', box(0.0078, 0.0012, 0.032, s * ap * 0.7071, yg - ap * 0.7071, z, 0, 0, s * Math.PI / 4)); } P('dark', box(0.0078, 0.0012, 0.032, 0, yg - ap, z)); }
+        for (const s of [-1, 1]) P('metal', Z.Geo.cylinder(0.003, 0.003, 0.0025, 12).rotateZ(Math.PI / 2).translate(s * ap, yg, h0 - 0.010));
+      }
       if (L.mag === 'tube') P('metal', cyl(bR * 0.85, bR * 0.85, barrelLen * 0.8, 0, boreY - bR * 2.2, recF));
     }
     // crossbow limbs and string
@@ -361,29 +399,42 @@
     }
     // stock
     const sY = 0.06 + rh * 0.35;
+    const pad = (z, y0, y1, w) => { P('dark', slab([[z, y1, 0.004], [z + 0.014, y1 - 0.004, 0.006], [z + 0.012, (y0 + y1) / 2, 0.03], [z + 0.014, y0 + 0.004, 0.006], [z, y0, 0.004]], w, 0.005)); for (let i = 0; i < 6; i++) P('dark', box(w * 0.86, 0.0022, 0.004, 0, y0 + (y1 - y0) * (0.16 + i * 0.135), z + 0.0125)); };
+    const tubeS = (len) => { P('dark', cyl(0.0150, 0.0150, len, 0, sY + 0.004, recB + len)); P('dark', cyl(0.0185, 0.0185, 0.010, 0, sY + 0.004, recB + 0.012)); }, sk = accentPolymer ? 'dark' : 'main';
     switch (L.stock) {
-      case 'fixed': P(accentPolymer ? 'dark' : 'main', box(rw * 0.9, rh * 1.1, 0.24, 0, sY - 0.01, recB + 0.12)); P('dark', box(rw * 1.0, rh * 1.25, 0.02, 0, sY - 0.015, recB + 0.25)); P('main', box(rw * 0.7, rh * 0.25, 0.18, 0, sY + rh * 0.55, recB + 0.1)); break;
-      case 'skeleton': P('dark', box(rw * 0.5, 0.015, 0.25, 0, sY + rh * 0.45, recB + 0.12)); P('dark', box(rw * 0.5, 0.015, 0.27, 0, sY - rh * 0.45, recB + 0.12, -0.12)); P('dark', box(rw * 0.8, rh * 1.2, 0.025, 0, sY - 0.01, recB + 0.25)); break;
-      case 'fold': P('metal', box(0.008, 0.008, 0.25, rw * 0.35, sY + rh * 0.2, recB + 0.12)); P('metal', box(0.008, 0.008, 0.25, -rw * 0.35, sY + rh * 0.2, recB + 0.12)); P('dark', box(rw * 0.9, rh * 1.0, 0.02, 0, sY, recB + 0.25)); break;
-      case 'wire': P('metal', box(0.006, 0.006, 0.18, 0, sY + rh * 0.2, recB + 0.09)); P('metal', box(0.006, rh * 0.8, 0.006, 0, sY, recB + 0.18)); break;
-      case 'wood': { const sg = box(rw * 0.95, rh * 1.4, 0.3, 0, sY - rh * 0.35, recB + 0.15, -0.18); P('main', sg); P('dark', box(rw * 1.0, rh * 1.7, 0.018, 0, sY - rh * 0.55, recB + 0.3, -0.18)); break; }
-      case 'precision': P('main', box(rw * 1.0, rh * 1.4, 0.3, 0, sY - 0.01, recB + 0.15)); P('dark', box(rw * 0.5, rh * 0.4, 0.14, 0, sY + rh * 0.7, recB + 0.12)); P('dark', box(rw * 1.05, rh * 1.6, 0.022, 0, sY - 0.01, recB + 0.3)); break;
+      case 'fixed': // a sliding carbine stock on its tube
+        tubeS(0.17); P(sk, slab([[recB + 0.062, sY + 0.024, 0.008], [recB + 0.236, sY + 0.026, 0.006], [recB + 0.240, sY - 0.088, 0.008], [recB + 0.212, sY - 0.090, 0.010], [recB + 0.158, sY - 0.034, 0.030], [recB + 0.070, sY - 0.020, 0.010]], 0.036, 0.0075));
+        for (const s of [-1, 1]) { P('dark', slab([[recB + 0.180, sY - 0.018, 0.004], [recB + 0.222, sY - 0.018, 0.004], [recB + 0.222, sY - 0.066, 0.006]], 0.0016, 0.0004, s * 0.0180)); P(sk, slab([[recB + 0.095, sY + 0.012], [recB + 0.225, sY + 0.012], [recB + 0.225, sY + 0.002], [recB + 0.095, sY + 0.002]], 0.004, 0.0015, s * 0.0185)); }
+        P('dark', slab([[recB + 0.082, sY - 0.018], [recB + 0.140, sY - 0.030], [recB + 0.142, sY - 0.036], [recB + 0.084, sY - 0.026]], 0.016, 0.002)); pad(recB + 0.239, sY - 0.090, sY + 0.026, 0.034); break;
+      case 'skeleton': tubeS(0.11); P('dark', slab([[recB + 0.02, sY + 0.018, 0.006], [recB + 0.245, sY + 0.022, 0.006], [recB + 0.248, sY - 0.002, 0.006], [recB + 0.02, sY - 0.004, 0.006]], 0.026, 0.005)); P('dark', slab([[recB + 0.05, sY - 0.002, 0.004], [recB + 0.075, sY - 0.002, 0.004], [recB + 0.246, sY - 0.074, 0.006], [recB + 0.246, sY - 0.092, 0.006], [recB + 0.225, sY - 0.090, 0.006]], 0.018, 0.004)); pad(recB + 0.244, sY - 0.094, sY + 0.024, 0.032); break;
+      case 'fold': for (const s of [-1, 1]) { P('metal', cyl(0.0042, 0.0042, 0.25, s * rw * 0.36, sY + 0.014, recB + 0.25)); P('metal', cyl(0.0042, 0.0042, 0.235, s * rw * 0.36, sY - 0.020, recB + 0.235)); } P('dark', slab([[recB - 0.002, sY + 0.026, 0.004], [recB + 0.020, sY + 0.022, 0.004], [recB + 0.020, sY - 0.030, 0.004], [recB - 0.002, sY - 0.034, 0.004]], rw * 0.94, 0.003)); P('dark', slab([[recB + 0.225, sY + 0.026, 0.006], [recB + 0.240, sY + 0.026, 0.004], [recB + 0.240, sY - 0.070, 0.006], [recB + 0.222, sY - 0.070, 0.006]], rw * 0.94, 0.003)); pad(recB + 0.239, sY - 0.070, sY + 0.026, rw * 0.9); break;
+      case 'wire': P('metal', cyl(0.0036, 0.0036, 0.18, 0, sY + rh * 0.2, recB + 0.18)); P('metal', cyl(0.0036, 0.0036, 0.16, 0, sY - rh * 0.3, recB + 0.16)); P('metal', slab([[recB + 0.170, sY + rh * 0.26], [recB + 0.180, sY + rh * 0.26], [recB + 0.180, sY - rh * 0.62], [recB + 0.170, sY - rh * 0.62]], 0.022, 0.003)); break;
+      case 'wood': P('main', slab([[recB - 0.014, 0.06 + rh * 0.60, 0.010], [recB + 0.040, 0.06 + rh * 0.36, 0.030], [recB + 0.100, 0.06 + rh * 0.52, 0.030], [recB + 0.305, 0.06 + rh * 0.34, 0.008], [recB + 0.302, -0.060, 0.010], [recB + 0.270, -0.062, 0.020], [recB + 0.105, 0.006, 0.040], [recB + 0.040, 0.020, 0.030], [recB - 0.020, 0.046, 0.010]], 0.040, 0.0150)); pad(recB + 0.301, -0.062, 0.06 + rh * 0.35, 0.036); break;
+      case 'precision': P(sk, slab([[recB - 0.004, sY + 0.018, 0.004], [recB + 0.292, sY + 0.020, 0.006], [recB + 0.294, sY - 0.098, 0.010], [recB + 0.245, sY - 0.102, 0.014], [recB + 0.215, sY - 0.056, 0.020], [recB + 0.110, sY - 0.030, 0.030], [recB - 0.004, sY - 0.026, 0.006]], 0.040, 0.0095)); P('dark', slab([[recB + 0.085, sY + 0.018, 0.004], [recB + 0.095, sY + 0.040, 0.008], [recB + 0.225, sY + 0.040, 0.008], [recB + 0.235, sY + 0.018, 0.004]], 0.034, 0.0100)); for (const z of [0.115, 0.205]) P('metal', Z.Geo.cylinder(0.0045, 0.0045, 0.043, 14).rotateZ(Math.PI / 2).translate(0, sY + 0.004, recB + z)); pad(recB + 0.293, sY - 0.102, sY + 0.021, 0.038); break;
     }
     // pistol grip + trigger guard + trigger
-    if (L.grip === 'pistol') { P(accentPolymer ? 'dark' : 'main', box(rw * 0.85, 0.11, 0.045, 0, 0.0, recB - 0.035, 0.32)); for (let i = 0; i < 4; i++) P('dark', box(rw * 0.88, 0.004, 0.03, 0, -0.02 - i * 0.018, recB - 0.03 + i * 0.006, 0.32)); }
-    else if (L.grip === 'revolver') { P('main', box(rw * 0.9, 0.1, 0.045, 0, -0.005, recB - 0.02, 0.45)); }
-    else P('main', box(rw * 0.85, 0.07, 0.05, 0, 0.02, recB + 0.0, 0.6)); // wrist of a rifle stock
-    const tg = Z.Geo.torus(0.022, 0.003, 4, 10, Math.PI); tg.rotateY(Math.PI / 2); tg.rotateX(Math.PI); tg.translate(0, 0.055, recB - 0.08); P('metal', tg);
-    P('metal', box(0.004, 0.02, 0.005, 0, 0.045, recB - 0.08, 0.3));
+    if (L.grip === 'pistol') { const w = handgun ? rw * 0.90 : 0.0285, k = accentPolymer ? 'dark' : 'main'; P(k, slab([[recB - 0.056, 0.058, 0.004], [recB - 0.012, 0.058, 0.004], [recB + 0.006, 0.040, 0.012], [recB + 0.004, 0.020, 0.020], [recB + 0.020, -0.044, 0.010], [recB + 0.016, -0.056, 0.004], [recB - 0.026, -0.056, 0.004], [recB - 0.031, -0.030, 0.020], [recB - 0.042, 0.010, 0.020], [recB - 0.050, 0.038, 0.010]], w, 0.0085));
+      for (let i = 0; i < 9; i++) for (const s of [-1, 1]) P('dark', box(0.0012, 0.0030, 0.026, s * w * 0.495, 0.018 - i * 0.0078, recB - 0.024 + i * 0.0026, 0.30)); P('dark', slab([[recB + 0.018, -0.052], [recB + 0.018, -0.0595], [recB - 0.027, -0.0595], [recB - 0.027, -0.052]], w * 0.98, 0.002)); }
+    else if (L.grip === 'revolver') { P('main', slab([[recB - 0.050, 0.056, 0.006], [recB - 0.004, 0.064, 0.012], [recB + 0.010, 0.040, 0.012], [recB + 0.004, 0.016, 0.020], [recB + 0.034, -0.044, 0.012], [recB + 0.022, -0.056, 0.008], [recB - 0.012, -0.054, 0.008], [recB - 0.026, -0.010, 0.020], [recB - 0.040, 0.030, 0.010]], rw * 0.92, 0.0125)); P('metal', Z.Geo.cylinder(0.004, 0.004, rw * 0.95, 14).rotateZ(Math.PI / 2).translate(0, 0.002, recB - 0.004)); }
+    else if (!classic) P('main', slab([[recB - 0.040, 0.060], [recB + 0.02, 0.060], [recB + 0.045, 0.004, 0.012], [recB + 0.010, -0.004, 0.012], [recB - 0.030, 0.040, 0.012]], 0.030, 0.009));
+    { const z0 = recB - 0.050, z1 = recB - 0.118, y0 = classic ? 0.046 : 0.050; for (const q of [[[z1, y0 + 0.004], [z1 + 0.003, y0 + 0.004], [z1 + 0.014, 0.0205], [z1 + 0.012, 0.0175]], [[z1 + 0.011, 0.0208], [z0 - 0.004, 0.0188], [z0 - 0.004, 0.0158], [z1 + 0.011, 0.0175]], [[z0 - 0.007, 0.0188], [z0 + 0.010, 0.034], [z0 + 0.013, 0.031], [z0 - 0.006, 0.0158]]]) P(classic || handgun ? 'metal' : 'dark', slab(q, 0.0115, 0.0010, 0, 0.0008)); }
+    P('metal', slab([[recB - 0.078, 0.056, 0.001], [recB - 0.071, 0.056, 0.001], [recB - 0.073, 0.040, 0.010], [recB - 0.078, 0.0265, 0.002], [recB - 0.082, 0.0275, 0.002], [recB - 0.0785, 0.041, 0.010]], 0.0065, 0.0016)); // trigger
     // magazine
     const magG = new Z.S.Group(); moving.mag = magG;
     const magZ = L.hand === 'pistol' && L.grip !== 'revolver' && L.stock === 'none' ? recB - 0.03 : recF * 0.45;
     let magMesh = null;
+    // a magazine: at(i) gives middle z, height and half depth from the top (0) to the floor plate (1); pressed ribs run round it
+    const magOf = (at, w, n, mat) => {
+      const F0 = [], B0 = []; for (let i = 0; i <= 8; i++) { const [z, y, h] = at(i / 8), [z2, y2] = at(Math.min(1, i / 8 + 0.02)), [z1, y1] = at(Math.max(0, i / 8 - 0.02)), a = Math.atan2(z2 - z1, y1 - y2); F0.push([z - h * Math.cos(a), y - h * Math.sin(a), 0.002]); B0.push([z + h * Math.cos(a), y + h * Math.sin(a), 0.002]); }
+      const gs = [slab(F0.concat(B0.slice().reverse()), w, 0.0035)]; const tilt = (i) => { const [z2, y2] = at(Math.min(1, i + 0.02)), [z1, y1] = at(Math.max(0, i - 0.02)); return Math.atan2(z2 - z1, y1 - y2); };
+      for (let i = 0; i < n; i++) { const q = 0.36 + 0.56 * i / Math.max(1, n - 1), [z, y, h] = at(q); gs.push(box(w * 1.045, 0.0030, h * 1.5, 0, y, z, -tilt(q))); } { const [z, y, h] = at(1); gs.push(box(w * 1.14, 0.0085, h * 2.12, 0, y, z, -tilt(1))); }
+      const list = gs.map(x => worn(bevel(x.index ? x.toNonIndexed() : x), 0.5)); for (const x of list) for (const a of Object.keys(x.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) x.deleteAttribute(a); return new Z.S.Mesh(Z.Geo.merge(list), mat);
+    };
     switch (L.mag) {
       case 'pistol': magMesh = new Z.S.Mesh(box(rw * 0.7, 0.1, 0.03, 0, -0.01, magZ, 0.32), dark); magMesh.position.set(0, 0, 0); break;
-      case 'stick': magMesh = new Z.S.Mesh(box(rw * 0.55, 0.16, 0.035, 0, -0.03, magZ, 0.12), dark); break;
-      case 'curved': { const gs = []; for (let i = 0; i < 6; i++) { const b = box(rw * 0.6, 0.032, 0.05, 0, 0.04 - i * 0.03, magZ - i * i * 0.0025, i * 0.08); gs.push(b.index ? b.toNonIndexed() : b); } magMesh = new Z.S.Mesh(Z.Geo.merge(gs), def.finish === 'wood' ? metal : dark); break; }
-      case 'box': magMesh = new Z.S.Mesh(box(rw * 0.7, 0.11, 0.07, 0, 0.0, magZ, 0.08), dark); break;
+      case 'stick': magMesh = magOf((i) => [magZ + i * i * 0.012 - 0.002, 0.058 - i * 0.172, 0.0165], 0.0215, 8, dark); break;
+      case 'curved': magMesh = magOf((i) => [magZ - i * i * 0.040 - i * 0.004, 0.060 - i * 0.186, 0.0300 - i * 0.0010], 0.0235, 10, def.finish === 'wood' ? metal : dark); break;
+      case 'box': magMesh = magOf((i) => [magZ - i * 0.010, 0.058 - i * 0.118, 0.0350], 0.0260, 6, dark); break;
       case 'drum': { const dg = Z.Geo.cylinder(0.075, 0.075, rw * 1.6, 18); dg.rotateZ(Math.PI / 2); dg.translate(0, -0.06, magZ); magMesh = new Z.S.Mesh(dg, dark); break; }
       case 'belt': { const bx = new Z.S.Mesh(box(rw * 1.3, 0.12, 0.12, -rw * 0.6, -0.01, magZ + 0.02), def.finish === 'olive' ? fin : dark); magG.add(bx); const bl = []; for (let i = 0; i < 7; i++) bl.push(cyl(0.005, 0.005, 0.05, -rw * 0.1 + i * 0.006, boreY + 0.02, magZ + 0.05 - i * 0.012, 6).toNonIndexed()); magMesh = new Z.S.Mesh(Z.Geo.merge(bl), brassMat()); break; }
       case 'cylinder': { const cg = Z.Geo.cylinder(rh * 0.42, rh * 0.42, rl * 0.42, 6); cg.rotateX(Math.PI / 2); cg.translate(0, boreY - 0.005, recF * 0.25); magMesh = new Z.S.Mesh(cg, def.cls === 'launcher' ? dark : metal); break; }
@@ -521,14 +572,14 @@
     // merge static parts per material
     const matFor = { main: fin, metal, dark, brass: brassMat(), glass: glassMat() };
     for (const k of Object.keys(parts)) if (parts[k].length) {
-      const mg = Z.Geo.merge(parts[k].map(x => (x.index ? x.toNonIndexed() : x)).map(x => { for (const a of Object.keys(x.attributes)) if (!['position', 'normal', 'uv'].includes(a)) x.deleteAttribute(a); return x; }));
+      const mg = Z.Geo.merge(parts[k].map(x => (x.index ? x.toNonIndexed() : x)).map(x => { for (const a of Object.keys(x.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) x.deleteAttribute(a); return x; }));
       const m = new Z.S.Mesh(mg, matFor[k]); m.castShadow = true; g.add(m);
     }
     const muzzle = new Z.S.Object3D(); muzzle.position.set(0, boreY, muzzleEnd); g.add(muzzle);
     const eject = new Z.S.Object3D(); eject.position.set(rw * 0.55, 0.06 + rh * 0.62, recF * 0.25); g.add(eject);
     // hand positions (for the arms)
     const handR = new Z.M.Vector3(0, 0.0, recB - 0.035);
-    const handL = L.hand === 'pistol' ? new Z.M.Vector3(-0.012, -0.02, recB - 0.02) : new Z.M.Vector3(0, boreY - 0.035, L.pump ? recF - 0.08 : Math.max(recF - 0.12, muzzleZ + 0.06));
+    const handL = L.hand === 'pistol' ? new Z.M.Vector3(-0.012, -0.02, recB - 0.02) : new Z.M.Vector3(0, boreY - (classic || L.pump ? 0.035 : 0.030), L.pump ? recF - 0.08 : Math.max(recF - 0.12, muzzleZ + 0.06));
     // where the off hand holds the magazine (its lower half), and the part it pulls to chamber a round; for shotguns
     // and lever guns, the loading port under the receiver
     let magGrip = null;
@@ -578,63 +629,22 @@
   GN.buildFresh = buildFresh;
   GN.buildCacheSize = () => buildCache.size;
 
-  // ---------------------------------------------------------------- high-poly sculpted first-person arms & tactical hands
-  let armMats = null;
+  // ---------------------------------------------------------------- your own arms: sculpted once (dress.js), dressed in what you wear
+  let armMats = null; const armShapes = {};
   function buildArm(side) {
-    const T = Z.T;
-    if (!armMats) armMats = {
-      sleeve: new THREE.MeshStandardMaterial({ map: T.camo || T.jacket, normalMap: T.jacketN, normalScale: new Z.M.Vector2(2.35, 2.35), color: new Z.M.Color(0.76, 0.80, 0.72), roughness: 0.84 }),
-      glove: new THREE.MeshStandardMaterial({ map: T.glove, normalMap: T.gloveN, normalScale: new Z.M.Vector2(2.1, 2.1), color: new Z.M.Color(0.88, 0.86, 0.82), roughness: 0.56, metalness: 0.08 }),
-      skin: new THREE.MeshStandardMaterial({ map: T.skinL || T.skinA, normalMap: T.skinLN || T.skinAN, normalScale: new Z.M.Vector2(1.4, 1.4), color: lc(0xc89a7a), roughness: 0.50 }),
-    };
-    const arm = new Z.S.Group();
-    // High-poly contoured sleek operator forearm sleeve (24x8 with realistic cloth fold ripples!)
-    const fa = Z.Geo.cylinder(0.024, 0.033, 0.30, 24, 8);
-    const fap = fa.attributes.position;
-    for (let i = 0; i < fap.count; i++) {
-      const x = fap.getX(i), y = fap.getY(i), z = fap.getZ(i);
-      const ang = Math.atan2(z, x);
-      const fold = 1 + Math.sin(y * 72 + Math.sin(ang * 2) * 1.5) * 0.052 + Math.cos(ang * 3) * 0.026;
-      fap.setXYZ(i, x * fold, y, z * fold * 0.90);
+    const sh = armShapes[side] || (armShapes[side] = Z.Human.ownArm(side)), M = armMats || (armMats = Z.Zombies.ownCloth()), arm = new Z.S.Group();
+    for (const k of ['sleeve', 'skin', 'glove']) { sh[k].userData.shared = true; const m = new Z.S.Mesh(sh[k], M[k]); m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; m.userData.part = k; arm.add(m); }
+    if (side < 0) { // a watch on the left wrist
+      const add = (g, m) => { g.translate(-0.0265, 0.003, 0.008); const q = new Z.S.Mesh(g, m); q.castShadow = false; q.frustumCulled = false; arm.add(q); return q; };
+      const band = Z.Geo.cylinder(0.0292, 0.0292, 0.019, 28, 2, true); band.rotateX(Math.PI / 2); band.translate(0, -0.004, 0.047); add(band, darkMat());
+      const dial = Z.Geo.cylinder(0.0155, 0.0165, 0.009, 28); dial.translate(0, 0.0275, 0.047); add(dial, metalMat());
+      const bezel = Z.Geo.torus(0.0142, 0.0019, 10, 28); bezel.rotateX(Math.PI / 2); bezel.translate(0, 0.0322, 0.047); add(bezel, darkMat());
+      const face = Z.Geo.circle(0.0126, 24); face.rotateX(-Math.PI / 2); face.translate(0, 0.0324, 0.047); add(face, new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.18, metalness: 0.1, emissive: 0x0c2a1c, emissiveIntensity: 0.35 }));
     }
-    fa.computeVertexNormals(); fa.rotateX(Math.PI / 2); fa.translate(0, -0.008, 0.195);
-    arm.add(new Z.S.Mesh(fa, armMats.sleeve));
-    // Rolled tactical jacket cuff (24 segs) + velcro closure strap
-    const cuff = Z.Geo.cylinder(0.029, 0.030, 0.038, 24, 3); cuff.rotateX(Math.PI / 2); cuff.translate(0, -0.005, 0.058); arm.add(new Z.S.Mesh(cuff, armMats.sleeve));
-    const tab = Z.Geo.box(0.020, 0.011, 0.028, 2, 1, 2); tab.translate(side * 0.028, 0.002, 0.058); arm.add(new Z.S.Mesh(tab, darkMat()));
-    const wrist = Z.Geo.cylinder(0.021, 0.025, 0.048, 18, 3); wrist.rotateX(Math.PI / 2); wrist.translate(0, -0.004, 0.03); arm.add(new Z.S.Mesh(wrist, armMats.skin));
-    // Anatomically sculpted gloved palm (16x12 curved mesh instead of a flat box!) + stitched reinforcement + 4 knuckle domes
-    const palm = Z.Geo.sphere(1, 16, 12);
-    palm.scale(0.017, 0.038, 0.038); palm.translate(side * 0.019, -0.006, -0.010);
-    arm.add(new Z.S.Mesh(palm, armMats.glove));
-    const pad = Z.Geo.sphere(1, 12, 8); pad.scale(0.009, 0.024, 0.025); pad.translate(side * 0.029, -0.014, 0.004); arm.add(new Z.S.Mesh(pad, darkMat()));
-    const knuckBar = Z.Geo.cylinder(0.0055, 0.0055, 0.058, 12); knuckBar.translate(side * 0.026, 0.001, -0.024); arm.add(new Z.S.Mesh(knuckBar, darkMat()));
-    for (let k = 0; k < 4; k++) {
-      const kd = Z.Geo.sphere(0.0062, 10, 8); kd.translate(side * 0.027, 0.022 - k * 0.0155, -0.025);
-      arm.add(new Z.S.Mesh(kd, darkMat()));
-    }
-    // Detailed tactical wristwatch on left arm (22-seg bezel, knurled crown, dark glass dial with a faint green glow, round 8)
-    if (side < 0) {
-      const band = Z.Geo.cylinder(0.0265, 0.0265, 0.021, 22, 2); band.rotateX(Math.PI / 2); band.translate(0, -0.004, 0.036); arm.add(new Z.S.Mesh(band, darkMat()));
-      const dial = Z.Geo.cylinder(0.014, 0.015, 0.008, 22); dial.translate(0, 0.024, 0.036); arm.add(new Z.S.Mesh(dial, metalMat()));
-      const bezel = Z.Geo.torus(0.0128, 0.0020, 8, 22); bezel.rotateX(Math.PI / 2); bezel.translate(0, 0.0285, 0.036); arm.add(new Z.S.Mesh(bezel, darkMat()));
-      const face = Z.Geo.circle(0.0110, 20); face.rotateX(-Math.PI / 2); face.translate(0, 0.0288, 0.036); arm.add(new Z.S.Mesh(face, new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.25, metalness: 0.1, emissive: 0x0e3a26, emissiveIntensity: 0.35 })));
-    }
-    // High-poly articulated fingers (10x14 toruses) + sculpted thumb with joint tip
-    for (let i = 0; i < 4; i++) {
-      const f = Z.Geo.torus(0.0158, 0.0079, 10, 14, Math.PI * 1.15);
-      f.rotateY(Math.PI / 2); f.translate(-side * 0.004, 0.024 - i * 0.0178, -0.030);
-      arm.add(new Z.S.Mesh(f, armMats.glove));
-      const tip = Z.Geo.sphere(0.0076, 8, 6); tip.translate(-side * 0.004, 0.024 - i * 0.0178, -0.044);
-      arm.add(new Z.S.Mesh(tip, armMats.glove));
-    }
-    const th = Z.Geo.cylinder(0.0085, 0.0098, 0.050, 12, 3); th.rotateX(Math.PI / 2 - 0.3); th.rotateY(side * 0.4); th.translate(-side * 0.01, 0.028, -0.034); arm.add(new Z.S.Mesh(th, armMats.glove));
-    const thTip = Z.Geo.sphere(0.0085, 10, 8); thTip.translate(-side * 0.020, 0.035, -0.055); arm.add(new Z.S.Mesh(thTip, armMats.glove));
-    // Tapered upper arm going off-screen (18 segs)
-    const ua = Z.Geo.cylinder(0.036, 0.044, 0.32, 18, 4); ua.rotateX(Math.PI / 2); ua.translate(0, -0.038, 0.46); ua.rotateX(-0.18); arm.add(new Z.S.Mesh(ua, armMats.sleeve));
-    arm.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     return arm;
   }
+  // new clothes: the arms change with them
+  GN.dressArms = () => { if (!armMats) return; const M = Z.Zombies.ownCloth(); for (const k in armMats) { armMats[k].color.copy(M[k].color); armMats[k].map = M[k].map; armMats[k].normalMap = M[k].normalMap; armMats[k].roughness = M[k].roughness; armMats[k].id = M[k].id; } };
   GN.buildArm = buildArm;
   GN.armMats = () => armMats;
 

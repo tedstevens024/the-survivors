@@ -102,13 +102,13 @@
   function handF(pose, seed) { // pose: rest, claw, grip, or a list of curls
     const bones = [], r = mkr(seed || 1);
     for (let i = 0; i < 4; i++) {
-      const [bx, a, b, c, rad] = FING[i], k = pose === 'claw' ? [0.05 + r() * 0.25, 0.7 + r() * 0.5, 0.5 + r() * 0.3] : pose === 'grip' ? [0.75, 1.25, 0.65] : [0.28 + i * 0.05, 0.42 + i * 0.05, 0.25], fan = (bx / 0.0275) * (pose === 'claw' ? 0.20 : pose === 'grip' ? 0.02 : 0.07);
+      const [bx, a, b, c, rad] = FING[i], k = pose.curl ? pose.curl[i] : pose === 'claw' ? [0.05 + r() * 0.25, 0.7 + r() * 0.5, 0.5 + r() * 0.3] : pose === 'grip' ? [0.75, 1.25, 0.65] : [0.28 + i * 0.05, 0.42 + i * 0.05, 0.25], fan = (bx / 0.0275) * (pose === 'claw' ? 0.20 : pose === 'grip' || pose.curl ? 0.02 : 0.07);
       let x = bx, y = -0.086 + abs(bx - 0.006) * 0.28 * 1, z = 0.001, t = 0; const len = [a, b, c];
       for (let j = 0; j < 3; j++) { t += k[j]; const L = len[j], nx = x + sin(fan) * L * cos(t), ny = y - cos(fan) * L * cos(t), nz = z - sin(t) * L, ra = rad * (1 - j * 0.075), rb = rad * (0.925 - j * 0.075); bones.push([x, y, z, nx, ny, nz, ra, j === 2 ? rb * 0.86 : rb]); x = nx; y = ny; z = nz; }
       bones[bones.length - 1].nail = 1;
     }
-    const th = pose === 'claw' ? [0.9, 0.35, 0.3] : pose === 'grip' ? [0.55, 0.5, 0.35] : [0.62, 0.25, 0.2], tz = pose === 'grip' ? -0.75 : -0.42;
-    { let x = 0.020, y = -0.022, z = -0.006, a = th[0]; const L = [0.046, 0.034, 0.027], R = [0.0135, 0.0105, 0.0098, 0.0080]; for (let j = 0; j < 3; j++) { const nx = x + sin(a) * L[j] * 0.92, ny = y - cos(a) * L[j], nz = z + tz * L[j] * (j ? 0.7 : 0.5); bones.push([x, y, z, nx, ny, nz, R[j], R[j + 1]]); x = nx; y = ny; z = nz; a -= th[j + 1] * (pose === 'grip' ? 1.1 : 0.5); } bones[bones.length - 1].nail = 1; }
+    const th = pose.thumb ? pose.thumb : pose === 'claw' ? [0.9, 0.35, 0.3] : pose === 'grip' ? [0.55, 0.5, 0.35] : [0.62, 0.25, 0.2], tz = pose.tz !== undefined ? pose.tz : pose === 'grip' ? -0.75 : -0.42;
+    { let x = 0.020, y = -0.022, z = -0.006, a = th[0]; const L = [0.046, 0.034, 0.027], R = [0.0135, 0.0105, 0.0098, 0.0080]; for (let j = 0; j < 3; j++) { const nx = x + sin(a) * L[j] * 0.92, ny = y - cos(a) * L[j], nz = z + tz * L[j] * (j ? 0.7 : 0.5); bones.push([x, y, z, nx, ny, nz, R[j], R[j + 1]]); x = nx; y = ny; z = nz; a -= th[j + 1] * (pose === 'grip' || pose.curl ? 1.1 : 0.5); } bones[bones.length - 1].nail = 1; }
     const f = (x, y, z) => {
       let d = box(x, y + 0.050, z + 0.0005 + 0.0045 * (1 - (x / 0.04) * (x / 0.04)) * -1, 0.0395 - max(0, y + 0.045) * 0.35, 0.044, 0.0128, 0.0122);
       d = smin(d, cap(x, y * 1, z, 0, 0.055, 0, 0, -0.012, 0, 0.0262, 0.0265) + 0.003 * 0, 0.022); // wrist

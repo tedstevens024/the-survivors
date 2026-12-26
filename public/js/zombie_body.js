@@ -223,6 +223,9 @@
     return { mesh, bones, skeleton, spec: s, dims: { legLen, thighL, shinL, uaL, faL, spineL, chestL, H, hs }, rest: bones.map(b => b.quaternion.clone()), mats: [skinMat, topMat, botMat] };
   }
   const buildZombie = (type, seed) => making(type, seed);
+  // the cloth of your own sleeves and your skin, for the arms you see (weapons.js)
+  ZM.ownCloth = () => { const s = plan('player', 4242).s, w = s.wear.top, F = FABRIC[w.fabric], T = ZM.T, m = (o, k) => { const q = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, metalness: 0 }, o)); q._body = k; return q; };
+    return { sleeve: m({ map: T[F.map], normalMap: T[F.map + 'N'], color: w.color.clone(), roughness: F.rough || 0.9 }, 3), glove: m({ map: T.w_canvas, normalMap: T.w_canvasN, color: 0xffffff, roughness: 0.82 }, 6), skin: m({ map: T.w_skin, normalMap: T.w_skinN, color: s.skin.clone(), roughness: 0.5 }, 1) }; };
   ZM.build = buildZombie; ZM.genSpec = genSpec; ZM.person = person;
   // far away a body is drawn with a tenth of the points
   ZM.detail = (mesh, d) => { const u = mesh.userData; if (!u.far) return; const g = mesh.geometry === u.near ? (d > 17 ? u.far : u.near) : (d < 15 ? u.near : u.far); if (g !== mesh.geometry) mesh.geometry = g; };

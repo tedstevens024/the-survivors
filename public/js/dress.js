@@ -316,5 +316,33 @@
     }
     return { nv, pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Float32Array(col), body: new Float32Array(body), si: new Float32Array(si), sw: new Float32Array(sw), index: nv > 65535 ? new Uint32Array(index) : new Uint16Array(index), groups };
   }
+  // ---------------------------------------------------------------- your own arms, seen up close: gloved hand, wrist, watch strap place and sleeve.
+  // side 1 right, -1 left. The hand holds something at the origin and the arm runs back along +z, as weapons.js expects.
+  HU.ownArm = (side, cloth) => {
+    const right = side > 0, pose = right ? { curl: [[0.50, 0.75, 0.40], [0.95, 1.30, 0.70], [1.00, 1.32, 0.72], [1.05, 1.32, 0.72]], thumb: [0.35, 0.35, 0.45], tz: -0.95 } : { curl: [[0.70, 1.05, 0.60], [0.75, 1.10, 0.62], [0.80, 1.12, 0.65], [0.85, 1.15, 0.68]], thumb: [0.45, 0.25, 0.35], tz: -0.72 };
+    const f0 = HU.handF(pose, right ? 11 : 12), SC = 0.92, out = { glove: null, sleeve: null, skin: null };
+    // glove: a second skin with padded knuckles, seams along the fingers and a strap at the wrist
+    const kn = f0.bones.filter((b, i) => i < 12 && i % 3 === 0), mid = f0.bones.filter((b, i) => i < 12 && i % 3 === 1);
+    const glove = (x, y, z) => { let d = f0(x, y, z) - 0.0013; if (y > -0.105 && z > -0.012) for (const b of kn) d = S.smin(d, S.ell(x - b[0], y - b[1] - 0.004, z - b[2] - 0.0085, 0.0078, 0.0105, 0.0050), 0.004); for (const b of mid) d = S.smin(d, Math.sqrt((x - b[0]) ** 2 + (y - b[1]) ** 2 + (z - b[2]) ** 2) - b[6] - 0.0014, 0.003); const cuff = S.cap(x, y, z, 0, 0.034, 0, 0, 0.004, 0, 0.0305, 0.0285); d = S.smin(d, cuff, 0.012); d -= 0.0016 * exp(-Math.pow((y - 0.020) / 0.007, 2)); d -= 0.0009 * noise(x * 120, y * 90, z * 120) * st(-0.03, 0.0, y); return S.smax(d, y - 0.036, 0.003); };
+    const G = S.run(S.nets(glove, [-0.062, -0.150, -0.105, 0.080, 0.042, 0.045], 0.0036, { ao: [0.003, 0.009, 0.02], eps: 0.4 }));
+    // the arm itself: a sleeve that has been pushed up a little, gathered over the wrist
+    const ax = (z) => z < 0.28 ? -0.004 - z * 0.02 : -0.0096 - (z - 0.28) * (z - 0.28) * 0.55, F = (x, y, z) => { const cy = ax(z), Y = y - cy, L = Math.sqrt(x * x + Y * Y * 1.08), a = Math.atan2(Y, x), R = lerp(0.0335, 0.0500, st(0.06, 0.34, z)) + 0.007 * st(0.30, 0.60, z), rd = (n) => { n = 1 - abs(n); return n * n; };
+      const pile = exp(-Math.pow((z - 0.115) / 0.055, 2)), f = 0.0042 * rd(noise(a * 0.9 + z * 6, z * 11, side * 4)) + 0.0065 * pile * rd(noise(a * 0.7 + 2, z * 46 + sin(a) * 1.3, side * 9)) + 0.0050 * exp(-Math.pow((z - 0.38) / 0.09, 2)) * rd(noise(a * 0.8, z * 30 + cos(a), side * 5)) - 0.0028;
+      let d = (L - R - f) * 0.92; d += 0.0016 * near2(a + 1.5, 0.05); d = S.smin(d, L - 0.0318 - 0.0016 * near2(((z - 0.075) / 0.018), 1) + (z > 0.098 ? (z - 0.098) * 0.6 : 0), 0.004); return S.smax(d, 0.062 - z, 0.0035); };
+    const near2 = (x, w) => exp(-(x / w) * (x / w));
+    const SL = S.run(S.nets(F, [-0.075, -0.17, 0.05, 0.075, 0.075, 0.70], 0.0072, { ao: [0.004, 0.012, 0.03], eps: 0.3 }));
+    const W = S.run(S.nets((x, y, z) => S.cap(x, y, z, 0, 0.000, 0.066, 0, -0.005, 0.11, 0.0262, 0.0290), [-0.04, -0.04, 0.0, 0.04, 0.04, 0.12], 0.008));
+    const geo = (m, map, uv, tint) => { // map: point and normal into arm space
+      const g = new Z.S.BufferGeometry(), n = m.n, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), Bd = new Float32Array(n * 3), U2 = new Float32Array(n * 2), o = [1, 1, 1, 0, 0, 0];
+      for (let i = 0; i < n; i++) { const x = m.pos[i * 3], y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], a = m.nor[i * 3], b = m.nor[i * 3 + 1], c = m.nor[i * 3 + 2]; tint(x, y, z, o); const q = Math.pow(m.ao[i], 1.1); const v = map(x, y, z, 1), w = map(a, b, c, 0); P.set(v, i * 3); N.set(w, i * 3); C[i * 3] = o[0] * q; C[i * 3 + 1] = o[1] * q; C[i * 3 + 2] = o[2] * q; Bd[i * 3] = o[3]; Bd[i * 3 + 1] = o[4]; Bd[i * 3 + 2] = o[5]; const t = uv(x, y, z); U2[i * 2] = t[0]; U2[i * 2 + 1] = t[1]; }
+      const I = m.idx.slice(), det = (() => { const a = map(1, 0, 0, 0), b = map(0, 1, 0, 0), c = map(0, 0, 1, 0); return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); })(); if (det < 0) for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; }
+      const A = (k, arr, s) => g.setAttribute(k, new Z.S.BufferAttribute(arr, s)); A('position', P, 3); A('normal', N, 3); A('uv', U2, 2); A('color', C, 3); A('aBody', Bd, 3); g.setIndex(new Z.S.BufferAttribute(n > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); return g;
+    };
+    // hand space (fingers -y, back +z, thumb +x) to arm space (fingers -z, back outward, thumb up)
+    const hm = (x, y, z, p) => [side * (z * SC + (p ? 0.0275 : 0)), x * SC + (p ? 0.002 : 0), y * SC + (p ? 0.052 : 0)], am = (x, y, z, p) => [x * side + (p ? side * 0.0275 * st(0.34, 0.06, z) : 0), y, z];
+    out.glove = geo(G, hm, (x, y, z) => [x + z * 0.8, y + z * 0.3], (x, y, z, o) => { let pad = 0; for (const b of kn) pad = max(pad, st(0.0125, 0.0095, Math.sqrt((x - b[0]) ** 2 + (y - b[1] - 0.004) ** 2 * 0.6 + (z - b[2] - 0.0085) ** 2 * 0.4)) * (z > b[2] ? 1 : 0)); const palm = st(0.0, -0.012, z) * (y > -0.09 ? 1 : 0), strap = st(0.011, 0.013, y) * st(0.030, 0.027, y), n = 1 + 0.10 * noise(x * 90, y * 90, z * 90); const c = pad > 0.5 || strap > 0.5 ? [0.022, 0.022, 0.024] : palm > 0.5 ? [0.085, 0.062, 0.042] : [0.060, 0.056, 0.046]; o[0] = c[0] * n; o[1] = c[1] * n; o[2] = c[2] * n; o[3] = 0; o[4] = 0.16; o[5] = 0; });
+    out.sleeve = geo(SL, am, (x, y, z) => [Math.atan2(y - ax(z), x) * 0.045, z], (x, y, z, o) => { o[0] = o[1] = o[2] = 1; o[3] = 0; o[4] = 0.20 + 0.25 * st(0.12, 0.06, z); o[5] = 0; });
+    out.skin = geo(W, am, (x, y, z) => [Math.atan2(y, x) * 0.03, z], (x, y, z, o) => { o[0] = o[1] = o[2] = 1; o[3] = 0; o[4] = 0.05; o[5] = 0; }); return out;
+  };
   HU.pieces = pieces; HU.gather = gather; HU.GROUPS = GROUPS;
 })();

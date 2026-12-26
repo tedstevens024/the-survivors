@@ -103,7 +103,7 @@
   G.rebuildBody = () => {
     if (body) { scene.remove(body.mesh); body.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.skeleton) o.skeleton.dispose(); }); }
     Z.playerLook = G.save.look;
-    body = Z.Zombies.build('player', 4242);
+    body = Z.Zombies.build('player', 4242); Z.Guns.dressArms();
     body.mesh.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; } });
     const B = Z.Zombies.B;
     for (const bi of [B.neck, B.head, B.jaw, B.lUA, B.rUA]) body.bones[bi].scale.setScalar(0.0001);
