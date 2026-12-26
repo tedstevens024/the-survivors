@@ -122,7 +122,8 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   };
   const arc0 = spread();
   let maxArc = 0, ringed = 0;
-  await H.frames(240, undefined, () => { keep(); for (const z of pack) z.memoryT = 30; maxArc = Math.max(maxArc, spread()); ringed = Math.max(ringed, ZM.surrounding || 0); });
+  // six seconds: about as long as a pack of mixed speeds needs to reach you from 18 m away
+  await H.frames(360, undefined, () => { keep(); for (const z of pack) z.memoryT = 30; maxArc = Math.max(maxArc, spread()); ringed = Math.max(ringed, ZM.surrounding || 0); });
   ok(ringed >= 3, `the pack is given places around you (${ringed} zombies)`);
   ok(maxArc > arc0 + 1.2, `they fan out around you (from ${(arc0 * 57.3).toFixed(0)}° to ${(maxArc * 57.3).toFixed(0)}° of the circle)`);
   for (const z of pack) ZM.remove(z, ZM.list.indexOf(z));

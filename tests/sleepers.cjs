@@ -8,6 +8,9 @@ const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + 
   const H = makeHarness(); await H.boot();
   const Z = H.Z, G = Z.Game, W = Z.World, DS = Z.Destruct;
   const fails = [], check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); if (!ok) fails.push(what); };
+  // Trees now sleep as instances in the woods' own batches (trees.js, tested in trees.cjs). The older way, baking them
+  // into the chunk, is still what runs where that can't, so it is what this test looks at.
+  if (Z.Trees) Z.Trees.on = false;
   G.newWorld(11, true); W.stream(0, 0, 99);
   const inside = (root, o) => { for (let p = o; p; p = p.parent) if (p === root) return true; return false; };
   const sleepers = DS.list.filter((d) => d.wake);

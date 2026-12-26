@@ -17,7 +17,8 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   if (H.errors.length) { console.log('FAIL boot errors\n' + H.errors.join('\n')); process.exit(1); }
   const Z = H.Z, G = Z.Game, W = Z.World;
   const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
-  const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id']); // back-links and random ids
+  const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id',
+    'visualMat']); // back-links and random ids; and how a thing's surface looks, which may improve without moving anything
   const clean = (o, depth = 0) => {
     if (o == null || typeof o !== 'object') return round(o);
     if (depth > 3) return '#';
