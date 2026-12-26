@@ -23,6 +23,7 @@
     allies: [],     // live subset of survivor companions & neutral/friendly survivors
     militia: [],    // live subset of secretive HELIOS militia troopers
     raidersKilled: 0,
+    campDead: {},   // round 15: camp (chunk key) -> which of its people have been killed
   });
 
   const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _sosCol = new Z.M.Color(0.4, 2.2, 4.5);
@@ -114,6 +115,13 @@
     { k: 1, at: [0, -0.012, 0.185], f: [-0.55, 0.22, 0.80], b: [0.62, -0.76, 0.18], e: [0.55, -0.85, 0.05] },
   ];
   const basis = (m, f, b) => { _hX.crossVectors(b, f).normalize(); _hP.crossVectors(f, _hX).normalize(); m.set(_hX.x, f.x, _hP.x, 0, _hX.y, f.y, _hP.y, 0, _hX.z, f.z, _hP.z, 0, 0, 0, 0, 1); return m; };
+  // round 15: a fresh magazine: down off the rifle, to the vest and back up
+  const RELOAD = 2.4, _rM = new Z.M.Vector3(), _rV = new Z.M.Vector3();
+  function reloadHand(npc, pv, d) {
+    const p = 1 - npc.reloadT / RELOAD, st = (a, b) => { const k = clamp((p - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+    _rM.set(0, -0.17, 0.12).applyQuaternion(pv.quaternion).add(pv.position); _rV.set(0.13, d.chestL * 0.1, 0.17);
+    const toMag = st(0.03, 0.16) - st(0.84, 0.98), toVest = st(0.2, 0.36) - st(0.52, 0.7); _hW.lerp(_rM, clamp(toMag, 0, 1)).lerp(_rV, clamp(toVest, 0, 1));
+  }
   function holdRifle(npc, b, B, d) {
     const pv = npc.riflePivot, U = d.H / 1.75;
     for (const h of HOLD) {
@@ -122,6 +130,7 @@
       _hF.set(h.f[0], h.f[1], h.f[2]).applyQuaternion(pv.quaternion).normalize(); _hB.set(h.b[0], h.b[1], h.b[2]).applyQuaternion(pv.quaternion); _hB.addScaledVector(_hF, -_hB.dot(_hF)).normalize();
       basis(_hM, _hF, _hB); _hD.set(h.k * 0.7833, 0, 0.6216); basis(_hN, DOWN, _hD); _hM.multiply(_hN.transpose()); _hR.setFromRotationMatrix(_hM); // from how it is sculpted (human.js) to how it must be
       _hW.set(h.at[0], h.at[1], h.at[2]).applyQuaternion(pv.quaternion).add(pv.position).addScaledVector(_hF, -0.078 * U).addScaledVector(_hB, 0.026 * U);
+      if (h.k > 0 && npc.reloadT > 0) reloadHand(npc, pv, d);
       _hS.copy(ua.position); _hD.subVectors(_hW, _hS); const L1 = d.uaL, L2 = d.faL, far = (L1 + L2) * 0.995; let q = _hD.length() || 1e-4; if (q > far) { _hD.multiplyScalar(far / q); _hW.copy(_hS).add(_hD); q = far; } _hD.multiplyScalar(1 / q);
       _hE.set(h.e[0], h.e[1], h.e[2]); _hE.addScaledVector(_hD, -_hE.dot(_hD)).normalize(); const a = clamp((L1 * L1 - L2 * L2 + q * q) / (2 * q), -L1, L1);
       _hE.multiplyScalar(Math.sqrt(Math.max(0, L1 * L1 - a * a))).addScaledVector(_hD, a).add(_hS);
@@ -173,11 +182,19 @@
       const k = (npc.aimK = damp(npc.aimK === undefined ? (aiming ? 1 : 0) : npc.aimK, aiming ? 1 : 0, 10, dt)), pv = npc.riflePivot, br = Math.sin(npc.phase * 0.4) * 0.004;
       pv.position.set(lerp(-0.045, -0.105, k), d.chestL * lerp(0.42, 0.90, k) + br, lerp(0.315, 0.375, k) - rec * 0.05);
       pv.rotation.set(lerp(0.52, -0.10, k) - rec * 0.10 - c * 0.10 * k, lerp(0.62, 0.04, k), lerp(0.10, 0, k));
+      if (npc.reloadT > 0) { const p = 1 - npc.reloadT / RELOAD, r = Math.sin(clamp(p * 1.1, 0, 1) * Math.PI); pv.rotation.z += r * 0.55; pv.rotation.x += r * 0.25; pv.position.y -= r * 0.03; b[B.head].rotation.x += r * 0.3; }
       holdRifle(npc, b, B, d);
     }
+    // round 15: running they lean into it; standing about they shift their weight; round a corner they lean out; and what
+    // they do in camp goes over the top of it all (people.js)
+    if (m > 0.75) { b[B.spine].rotation.x += (m - 0.75) * 0.9; b[B.head].rotation.x -= (m - 0.75) * 0.6; }
+    b[B.root].position.x = 0; if (Math.abs(npc.lean || 0) > 0.01) { b[B.root].rotation.z += npc.lean * 0.16; b[B.spine].rotation.z += npc.lean * 0.2; b[B.head].rotation.z -= npc.lean * 0.2; }
+    let held = 0; if (Z.Pose) { if (moveSpd < 0.15 && !aiming && c < 0.2 && (npc.lodD || 0) < 40) Z.Pose.idle(npc, (npc.idleK = damp(npc.idleK || 0, 1, 2, dt)), b, B); else npc.idleK = 0; if (npc.poseName || npc.poseK > 0) held = Z.Pose.apply(npc, dt, b, B, d); }
+    if (npc.riflePivot && held > 0.45) { const pv = npc.riflePivot; if (npc.poseWas === 'sleep') { pv.position.set(0.46, -0.1, 0.02); pv.rotation.set(-Math.PI / 2, 0, 0.3); } else { pv.position.set(0.02, d.chestL * 0.45, -0.2); pv.rotation.set(-1.0, 0.0, 1.45); } } // slung, or by the bed
     if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
     // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
-    if ((npc.lodD || 0) < 45) {
+    if (held > 0.02 && (npc.poseWas === 'sit' || npc.poseWas === 'eat' || npc.poseWas === 'sleep' || npc.poseWas === 'kneel')) Z.Gait.off(npc, b, B);
+    else if ((npc.lodD || 0) < 45) {
       const F = FEET; F.dt = dt; F.phase = npc.phase; F.cadence = npc.cadence; F.vx = npc.gvx; F.vz = npc.gvz;
       F.duty = Z.Gait.dutyFor(gs); F.lift = 0.06 + m * 0.09; F.hipW = Math.abs(b[B.lTh].position.x) * (1.1 - m * 0.35 + c * 0.35);
       F.low = d.legLen * (0.035 + m * 0.04) + c * 0.34; F.idleSplit = 0.05 + c * 0.16; F.yawOut = 0.1 + c * 0.12; F.dip = npc.fl ? Math.abs(npc.fl[0]) * 0.05 : 0;
@@ -235,7 +252,7 @@
       fireRate: opts.fireRate || (isMil ? 0.34 : isSurv ? 0.38 : 0.42),
       fireCd: 0.6 + Math.random() * 0.8, burstLeft: 0,
       strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 2 + Math.random() * 3,
-      crouchT: 0, crouchBlend: 0, recoil: 0, phase: Math.random() * 6,
+      crouchT: 0, crouchBlend: 0, mag: isMil ? 30 : 24, magSize: isMil ? 30 : 24, reloadT: 0, poseName: null, poseK: 0, lean: 0, recoil: 0, phase: Math.random() * 6,
       warnT: 0, warnSpoken: false, provokedT: 0,
       spottedPlayer: false, smokeUsed: false, hordeKills: 0, dmgTakenFromPlayer: 0, lastHitCause: 'bullet',
       aiState: 'PATROL',
@@ -295,14 +312,15 @@
     }
     // round 10b, phase 4: a faction camp's people live there (camps.js lays out where); the camp is their home
     if (c.camp && c.campSpots && c.campSpots.length) {
-      const sp = c.campSpots;
+      const sp = c.campSpots, gone = NPCs.campDead[c.key];
       for (let i = 0; i < c.camp.heads; i++) {
         const s = sp[i % sp.length], j = i < sp.length ? 0 : 0.8;
         const x = s.x + (Math.random() - 0.5) * j, z = s.z + (Math.random() - 0.5) * j;
         if (W.riverInfo && W.riverInfo(x, z).inWater) continue;
+        if (gone && gone.includes(i)) continue; // round 15: who died here stays dead
         const u = NPCs.spawnUnit(c.camp.faction, x, z, { chunkKey: c.key, y: s.y });
         if (u && s.y != null) u.hold = [s.x, s.z, s.r || 1]; // round 11k: a lookout keeps to the roof, a room's people to their room
-        if (u) { u.camp = c.key; u.yaw = s.yaw || 0; if (s.guard) u.campRole = 'guard'; }
+        if (u) { u.camp = c.key; u.yaw = s.yaw || 0; if (s.guard) u.campRole = 'guard'; if (Z.Routine) Z.Routine.join(c, u, i, s); }
       }
       return;
     }
@@ -336,7 +354,7 @@
 
   NPCs.unloadChunk = (c) => {
     const W = Z.World;
-    let changed = false;
+    let changed = false; if (Z.Routine) Z.Routine.drop(c.key);
     for (let i = NPCs.units.length - 1; i >= 0; i--) {
       const u = NPCs.units[i];
       if (!u.recruited && u.chunkKey === c.key) {
@@ -430,7 +448,12 @@
     if (u.hp <= 0) {
       u.alive = false;
       if (u.faction === 'raiders') NPCs.raidersKilled++;
-      Z.World && Z.World.scene && Z.World.scene.remove(u.mesh);
+      if (u.camp && u.campIdx != null) { // the camp remembers
+        const L = NPCs.campDead[u.camp] || (NPCs.campDead[u.camp] = []); if (!L.includes(u.campIdx)) L.push(u.campIdx); const C = u.C; if (Z.Routine) Z.Routine.leave(u);
+        if (C && !C.units.length && !C.empty) { C.empty = true; const PG = Z.Game; if (PG && PG.msg && srcFaction === 'player') PG.msg('Camp cleared. Nobody is left here.'); }
+      }
+      const fell = Z.Pose && !(prof && Z.Nemesis) ? Z.Pose.fall(u, dir, opts.point) : null;
+      if (!fell) Z.World && Z.World.scene && Z.World.scene.remove(u.mesh);
       Z.disposeObj && Z.disposeObj(u.mesh);
       Z.FX && Z.FX.bloodPool && Z.FX.bloodPool(u.pos);
       if (Z.Stations && Z.Stations.addLoot) Z.Stations.addLoot(u.pos.clone(), prof ? 2 : (u.faction === 'militia' ? 2 : 1));
@@ -589,7 +612,7 @@
     const W = Z.World;
     const ZL = (Z.Zombies && Z.Zombies.list) || [];
     const WL = (Z.POIs && Z.POIs.wildlife) || [];
-    const eco = Z.Eco;
+    const eco = Z.Eco; if (Z.Routine) { Z.Routine.t = t; Z.Path.tick(); }
     const playerArmed = !!(G && G.weapon && G.weapon() && !(G.buildMode));
     const playerAiming = !!(G && G.vm && G.vm.ads > 0.3);
 
@@ -645,7 +668,7 @@
       if (rel === 'hostile') playerHostile = true;
       else if (rel === 'cautious' && !u.recruited && !P.dead) {
         const warnDist = u.faction === 'militia' ? 20 : 14;
-        const trespass = (u.faction === 'militia' && dP < warnDist) || (u.faction === 'survivors' && (dP < 7.5 || (dP < warnDist && playerAiming && playerArmed)));
+        const trespass = !(u.poseName === 'sleep') && (u.faction === 'militia' && dP < warnDist) || (u.faction === 'survivors' && (dP < (u.C ? 3.2 : 7.5) || (dP < warnDist && playerAiming && playerArmed)));
         if (trespass) {
           u.warnT += dt;
           u.aiState = 'WARNING';
@@ -670,7 +693,7 @@
       }
 
       // ---- FOUR-WAY TARGET EVALUATION (Zombies / Infected Wildlife / Rival Humans / Player) ----
-      const tgt = pickTarget(u, P, G, ZL, WL, playerHostile);
+      let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && !u.recruited) tgt = Z.Routine.sees(u, tgt, dt, P, G); // round 15: only what they could notice
       if (tgt && tgt.isHorde && (u.lastTargetKind === 'human' || u.lastTargetKind === 'player') && dP < 48) {
         if (prof && Z.Nemesis) Z.Nemesis.bark(prof, 'horde_interrupt', {});
         else if (G && G.msg) G.msg(`${u.name}: "Horde incoming — shifting fire to the infected!"`);
@@ -702,7 +725,9 @@
 
       let moveSpd = 0;
       const px = u.pos.x, pz = u.pos.z;
-      if (u.recruited) {
+      const day = u.C && !u.recruited ? Z.Routine.step(u, dt, tgt, dP) : null; let cv = null;
+      if (day != null) { moveSpd = day; u.aiState = u.rt.alert > 0 ? 'ALERT' : (u.rt.act || 'idle').toUpperCase(); }
+      else if (u.recruited) {
         // Companion Follow / Guard movement
         const goalX = u.order === 'guard' ? u.guardX : P.pos.x - Math.sin(P.yaw + 0.6) * 3.8;
         const goalZ = u.order === 'guard' ? u.guardZ : P.pos.z - Math.cos(P.yaw + 0.6) * 3.8;
@@ -727,7 +752,11 @@
         const fx = u.pos.x - (u.fleeX != null ? u.fleeX : P.pos.x), fz = u.pos.z - (u.fleeZ != null ? u.fleeZ : P.pos.z), fd = Math.hypot(fx, fz) || 1;
         u.pos.x += (fx / fd) * 4.8 * dt; u.pos.z += (fz / fd) * 4.8 * dt;
         moveSpd = 4.8; u.yaw += angDiff(u.yaw, Math.atan2(fx, fz)) * Math.min(1, dt * 8);
+      } else if (tgt && (tgt.kind === 'human' || tgt.kind === 'player') && !hasFlanker && !(prof && prof.weaponLoadout === 'shotgun') && !u.hold && Z.Cover && (cv = Z.Cover.step(u, tgt, dt))) {
+        // round 15: from behind something solid, out only to shoot
+        u.aiState = cv.run ? 'TO_COVER' : cv.up ? 'PEEKING' : 'IN_COVER'; moveSpd = cv.spd;
       } else if (tgt) {
+        u.lean = damp(u.lean || 0, 0, 8, dt);
         u.aiState = tgt.isHorde ? 'RETARGET_HORDE' : u.crouchT > 0 ? 'COVER_FLANK' : (hasFlanker ? 'FLANKING' : 'ENGAGING');
         const dx = tgt.x - u.pos.x, dz = tgt.z - u.pos.z;
         u.yaw += angDiff(u.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8.5);
@@ -767,8 +796,10 @@
       const swimming = !!(u.wet && u.wet.swim);
 
       // ---- WEAPON FIRE + NEMESIS TRAITS + GLOBAL HEAT/NOISE ATTRACTION ----
-      const maxRange = hasSharp ? 56 : 42;
-      if (tgt && !swimming && !fleeing && u.fireCd <= 0 && tgt.dist < maxRange) {
+      const maxRange = hasSharp ? 56 : 42; if (!cv) { if (u.cv && !tgt) Z.Cover.drop(u); if (!tgt) u.lean = damp(u.lean || 0, 0, 8, dt); }
+      if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) { u.reloadT = 0; u.mag = u.magSize; } }
+      else if (u.mag <= 0 || (!tgt && u.mag < u.magSize * 0.5 && u.fireCd < -2.5 && !u.fix)) { u.reloadT = RELOAD; if (dP < 25 && Z.Audio && Z.Audio.click) Z.Audio.click(u.pos); }
+      if (tgt && !swimming && !fleeing && !(u.reloadT > 0) && !(cv && !cv.up) && !(u.poseK > 0.2) && u.fireCd <= 0 && tgt.dist < maxRange) {
         const isBurst = u.faction === 'raiders' || u.faction === 'militia' || hasSuppress;
         const cdScale = hasSuppress ? 0.72 : 1.0;
         u.fireCd = ((isBurst && u.burstLeft > 0) ? 0.14 : (u.recruited ? u.fireRate : (1.05 + Math.random() * 0.85))) * cdScale;
@@ -777,7 +808,7 @@
         const aim = _v2.set(tgt.x - eye.x, tgt.y - eye.y, tgt.z - eye.z).normalize();
         const blk = W.ray(eye, aim, tgt.dist - 0.6);
         if (!blk) {
-          u.recoil = 1.0;
+          u.recoil = 1.0; u.mag--;
           AI.learn.credit(u, 0.06); // a clear shot at the target: what it was doing is working
           Z.Audio && Z.Audio.gunshot && Z.Audio.gunshot({ snd: { f: u.faction === 'militia' ? 370 : u.faction === 'survivors' ? 340 : 300, tail: 0.22, punch: 0.85 } }, eye);
           if (Z.FX && Z.FX.tracer) Z.FX.tracer(eye, _v2.set(tgt.x, tgt.y, tgt.z));
@@ -816,26 +847,27 @@
         }
       }
 
-      if (u.hold && !u.recruited) { const hx = u.pos.x - u.hold[0], hz = u.pos.z - u.hold[1], hd = Math.hypot(hx, hz); if (hd > u.hold[2]) { u.pos.x = u.hold[0] + hx / hd * u.hold[2]; u.pos.z = u.hold[1] + hz / hd * u.hold[2]; moveSpd = 0; } }
-      { const ex = u.pos.x - px, ez = u.pos.z - pz, far = Math.hypot(ex, ez) > 1.5; if (!far) { u.pos.x = px; u.pos.z = pz; } Z.Contact.move(u.pos, far ? 0 : ex, far ? 0 : ez, 0.36, u.pos.y, 1.5); } // (further is a jump, not a step)
-      const gyN = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
+      if (u.fix) { u.pos.y = u.fix.y; }
+      else if (u.hold && !u.recruited) { const hx = u.pos.x - u.hold[0], hz = u.pos.z - u.hold[1], hd = Math.hypot(hx, hz); if (hd > u.hold[2]) { u.pos.x = u.hold[0] + hx / hd * u.hold[2]; u.pos.z = u.hold[1] + hz / hd * u.hold[2]; moveSpd = 0; } }
+      if (!u.fix) { const ex = u.pos.x - px, ez = u.pos.z - pz, far = Math.hypot(ex, ez) > 1.5; if (!far) { u.pos.x = px; u.pos.z = pz; } Z.Contact.move(u.pos, far ? 0 : ex, far ? 0 : ez, 0.36, u.pos.y, 1.5); } // (further is a jump, not a step)
+      const gyN = u.fix ? u.fix.y : W.groundAt(u.pos.x, u.pos.z, u.pos.y);
       if (Z.Water) { NSWIM.near = dP < 30; NSWIM.speed = moveSpd; Z.Water.creature(u, W.terrainAt(u.pos.x, u.pos.z, u.pos.y), dt, NSWIM); }
       if (!(u.wet && u.wet.swim)) u.pos.y = gyN;
       u.mesh.position.copy(u.pos);
       u.mesh.rotation.y = u.yaw; u.lodD = dP;
-      animateNPC(u, dt, moveSpd, !!(tgt || u.warnT > 0) && !(u.wet && u.wet.swim), u.crouchT > 0, u.wet && u.wet.swim);
+      animateNPC(u, dt, moveSpd, !!(tgt || u.warnT > 0 || u.ready) && !(cv && (cv.run || !cv.up)) && !(u.wet && u.wet.swim), u.crouchT > 0, u.wet && u.wet.swim);
     }
   };
 
   NPCs.clear = () => {
     const W = Z.World;
     for (const u of NPCs.units) { W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); }
-    NPCs.units.length = 0;
+    NPCs.units.length = 0; NPCs.campDead = {}; if (Z.Routine) Z.Routine.clear();
     syncSubsets();
   };
 
   NPCs.serialize = () => ({
-    raidersKilled: NPCs.raidersKilled,
+    raidersKilled: NPCs.raidersKilled, campDead: NPCs.campDead,
     allies: NPCs.allies.filter(a => a.alive && a.recruited).map(a => ({
       id: a.id, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp,
       order: a.order, guardX: a.guardX, guardZ: a.guardZ,
@@ -846,6 +878,9 @@
   NPCs.restore = (d) => {
     if (!d) return;
     NPCs.raidersKilled = d.raidersKilled || 0;
+    NPCs.campDead = d.campDead && typeof d.campDead === 'object' ? JSON.parse(JSON.stringify(d.campDead)) : {};
+    for (const u of NPCs.units.slice()) { const L = u.camp && NPCs.campDead[u.camp]; if (L && L.includes(u.campIdx)) { if (Z.Routine) Z.Routine.leave(u); u.alive = false; Z.World.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); NPCs.units.splice(NPCs.units.indexOf(u), 1); } }
+    syncSubsets();
     if (Array.isArray(d.allies)) {
       for (const a of d.allies) NPCs.spawnUnit('survivors', a.x, a.z, { ...a, recruited: true, rescueTarget: false });
     }

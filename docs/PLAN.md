@@ -536,9 +536,22 @@ Built (2026-12-26), in `public/js/contact.js` (`Z.Contact`), tested by `tests/ro
 - **Cars:** eight points round the car; `blow` is one impulse with turning and scrape, so a glancing hit slides by, a corner swings the car, and two cars share it by weight. `VH.dent` leaves the front or side pushed in until it is mended (`CB.geos(name, fine, 4 or 5)`). Wrecks are shoved, with their collider and fire (`VH.skids`); after the chunk unloads they are back where the world put them. People are knocked down as zombies are.
 - **Bullets:** `pierce` takes off force by the metres of stuff along the shot and what it is (`DENSE`); cars, crates and cupboards count as their two skins, an engine block as nine centimetres of steel.
 
+### Round 15: what the older notes left open (found 2026-12-26)
+
+The check behind "every line is built" covered `docs/WORLDGEN_SPEC.md` only. Reading every "Still to do" and "Not done yet" in this file against the code found these never built. `[ ]` is still to build.
+
+- [ ] Camp daily routines by role: guard, lookout, cook, medic, scavenger; work, eat, socialise, sleep, stand watch; dropped when danger comes (round 10b)
+- [ ] People's animations: idle weight shifts, sit, sleep, cook and work, reload, sprint, peek from cover; they fall as ragdolls instead of vanishing (round 10b)
+- [ ] Camps keep their state: who died stays dead after you leave and in saves (round 10b)
+- [ ] Real cover: people go to something solid between them and the enemy, crouch, lean out to shoot, reload behind it (round 10b)
+- [ ] Zombies: frenzy sprints and crowds that break a door faster together (round 10b)
+- [ ] Generator 16: fallen logs and undergrowth at forest edges, farm gear by barns, junk around buildings, hedgerows and field edges, ponds, vines on old towers (rounds 10 and 11)
+- [ ] Generator 16: churches and warehouses (round 11a)
+- [ ] Generator 16: chairs and stools as loose bodies; wall and floor wear by room (round 11a)
+
 ## Next, in order
 
-Rounds 1 to 14 and every line of the world spec are built. What is left is for the owner to choose.
+Round 15 above comes first.
 
 1. **Play it on a real graphics card.** Everything here was checked in headless tests and in pictures from a software renderer, so the frame rate at each quality setting, and how driving and crowds feel, still need a real play-through.
 2. **Keep splitting `game.js`** if it helps: extraction, interaction (hold F) and the weapons section are the biggest pieces left.

@@ -43,6 +43,7 @@
   CP.yard = function* (c, lot, b, camp, sr) {
     const Wd = W(), M = Wd.M, mt = MT(), fac = camp.faction;
     const spots = c.campSpots || (c.campSpots = []);
+    const places = c.campPlaces || (c.campPlaces = []); // where they sit, cook, work and sleep (people.js)
     const taken = [];
     if (b) taken.push([b.x0 - 0.6, b.x1 + 0.6, b.z0 - 0.6, b.z1 + 0.6]);
     const hit = (x0, x1, z0, z1) => taken.some(t => x0 < t[1] && x1 > t[0] && z0 < t[3] && z1 > t[2]);
@@ -125,6 +126,8 @@
       c.emitters.push({ x: p[0], y: y + 0.6, z: p[1], color: new Z.M.Color(0xff8a3a), i: 2.4, d: 11, flick: 0.35, always: true });
       c.campFire = { x: p[0], z: p[1] };
       for (const s of [-1, 1]) spots.push({ x: p[0], z: p[1] + s * 1.3, yaw: s > 0 ? Math.PI : 0 });
+      for (const s of [-1, 1]) for (const q of [-0.38, 0.38]) places.push({ k: 'seat', x: p[0] + q, z: p[1] + s * 1.3, y, h: 0.46, yaw: s > 0 ? Math.PI : 0, ax: p[0] + q, az: p[1] + s * 1.75 });
+      places.push({ k: 'fire', x: p[0] + 1.0, z: p[1], y, yaw: -Math.PI / 2 });
     } }
     // sleeping: tents for raiders and survivors, containers for the militia
     const nBeds = fac === 'militia' ? Math.ceil(nPeople / 6) : Math.ceil(nPeople / 4);
@@ -142,6 +145,7 @@
         const pole = new Z.S.Mesh(Wd.boxGeo(2.3, 0.04, 0.04, 1), M.wood); pole.position.y = 1.05; g.add(pole);
         g.rotation.y = yaw; stat(g, p[0], p[1]); obb(p[0], p[1], 2.2, 1.9, yaw, 1.1, 'wood');
         spots.push({ x: p[0] + Math.cos(yaw) * 1.6, z: p[1] - Math.sin(yaw) * 1.6, yaw });
+        places.push({ k: 'bed', x: p[0], z: p[1], y: g0(p[0], p[1]), h: 0.06, yaw: yaw + Math.PI / 2, ax: p[0] + Math.cos(yaw) * 1.6, az: p[1] - Math.sin(yaw) * 1.6 });
       }
       yield;
     }

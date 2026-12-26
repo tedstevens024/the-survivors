@@ -1489,7 +1489,11 @@
           } else if (pa.kind === 'struct' && pa.st && pa.st.hp > 0 && game && game.hurtStruct) {
             game.hurtStruct(pa.st, pa.dmg, zb);
           } else if (pa.kind === 'wall' && pa.wd && pa.wd.alive && Z.Destruct) {
-            Z.Destruct.damage(pa.wd, pa.dmg, pa.pt, pa.dir, { player: false });
+            {
+              // round 15: the more of them throw themselves at it together, the sooner it gives
+              let crowd = 0; for (const o of ZM.list) if (o !== zb && o.alive && o.state === 'chase' && Math.abs(o.pos.y - zb.pos.y) < 1.5 && Math.hypot(o.pos.x - pa.pt.x, o.pos.z - pa.pt.z) < 1.9) crowd++;
+              zb.bashers = crowd; Z.Destruct.damage(pa.wd, pa.dmg * (1 + Math.min(6, crowd) * 0.35), pa.pt, pa.dir, { player: false });
+            }
           }
         }
       }
@@ -1909,6 +1913,7 @@
     return rd;
   };
   function disposeCorpse(c) {
+    if (c.zb.gone) c.zb.gone(); // a person's rifle goes with them (people.js)
     ZM.scene.remove(c.mesh); if (!c.mesh.userData.sharedGeo) c.mesh.geometry.dispose(); c.zb.mats.forEach(m => m.dispose()); if (c.mesh.skeleton) c.mesh.skeleton.dispose();
     const i = ZM.corpses.indexOf(c); if (i >= 0) ZM.corpses.splice(i, 1);
     stirNear(c);

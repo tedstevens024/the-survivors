@@ -29,7 +29,7 @@
   C.crowd = (dt, P, zombies, people, opts = {}) => {
     const w = W(); LIST.length = 0; grid.clear();
     for (const z of zombies) if (z.alive && !z.climbing && !(z.rag) && !(z.rise > 0.6)) LIST.push({ o: z, p: z.pos, r: z.base.heavy ? 0.5 : 0.32, m: z.type === 'boss' || z.type === 'apex' ? KG.boss : z.base.heavy ? KG.heavy : KG.zombie, k: 0, sx: 0, sz: 0 });
-    if (people) for (const u of people) if (u.alive !== false && !u.down && u.pos) LIST.push({ o: u, p: u.pos, r: 0.34, m: KG.npc, k: 1, sx: 0, sz: 0 });
+    if (people) for (const u of people) if (u.alive !== false && !u.down && u.pos) LIST.push({ o: u, p: u.pos, r: 0.34, m: u.fix ? 1e6 : KG.npc, k: 1, sx: 0, sz: 0 }); // (someone sitting or asleep stays put)
     let me = null; if (P && !P.dead && !opts.driving) { me = { o: P, p: P.pos, r: 0.34, m: KG.player * (P.crouch > 0.5 ? 1.25 : 1), k: 2, sx: 0, sz: 0 }; LIST.push(me); }
     if (LIST.length < 2) return 0;
     const key = (x, z) => Math.floor(x / 1.2) * 73856093 ^ Math.floor(z / 1.2) * 19349663; let met = 0;
@@ -45,7 +45,7 @@
         const va = a.o.vel, vb = b.o.vel; if (va && vb) { const vn = (vb.x - va.x) * dx + (vb.z - va.z) * dz; if (vn < 0) { const j2 = -vn / (1 / a.m + 1 / b.m) * 0.7; va.x -= dx * j2 / a.m; va.z -= dz * j2 / a.m; vb.x += dx * j2 / b.m; vb.z += dz * j2 / b.m; if (b.k === 2 && a.k === 0 && P.sprinting && a.m < 100 && -vn > 4.5) { a.o.stumbleT = max(a.o.stumbleT || 0, 0.6); a.o.shoved = 0.3; } } }
       }
     }
-      for (const a of LIST) { const lim = (a.k === 2 ? 1.7 : 3.2) * dt, l = hypot(a.sx, a.sz); if (l > 1e-6) { const s = min(1, lim / l); C.move(a.p, a.sx * s, a.sz * s, a.r, a.p.y, 1.5); a.sx = a.sz = 0; } }
+      for (const a of LIST) { if (a.m > 1e5) { a.sx = a.sz = 0; continue; } const lim = (a.k === 2 ? 1.7 : 3.2) * dt, l = hypot(a.sx, a.sz); if (l > 1e-6) { const s = min(1, lim / l); C.move(a.p, a.sx * s, a.sz * s, a.r, a.p.y, 1.5); a.sx = a.sz = 0; } }
     }
     return met;
   };
