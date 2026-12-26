@@ -172,7 +172,7 @@
       b.col.off = true; const hit = W.pushOut(b.pos, b.r, b.pos.y, b.down ? b.r * 2 : b.h, 0.05); b.col.off = false;
       if (hit) { b.vel.x *= -0.3; b.vel.z *= -0.3; b.rollV *= -0.4; }
       // collider follows the body (switches to exact rotated OBB covering full length when knocked over!)
-      W.removeCol(b.col);
+      const top0 = b.col.y1, stirred = b.tiltV || Math.hypot(b.pos.x - b.col.x, b.pos.z - b.col.z) > 1e-3; W.removeCol(b.col);
       if (b.down) {
         const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), hx = b.h * 0.5, hz = b.r;
         const ex = Math.abs(cos) * hx + Math.abs(sin) * hz, ez = Math.abs(sin) * hx + Math.abs(cos) * hz;
@@ -183,6 +183,8 @@
         b.col.t = 'c'; b.col.x = b.pos.x; b.col.z = b.pos.z; b.col.r = b.r; b.col.y0 = b.pos.y; b.col.y1 = b.pos.y + b.h;
       }
       W.addCol(b.col);
+      // what stood on it finds out
+      if (stirred) for (const o of PH.bodies) if (o !== b && o.sleep > 0 && Math.abs(o.pos.y - top0) < 0.08 && Math.abs(o.pos.x - b.pos.x) < b.r + 0.7 && Math.abs(o.pos.z - b.pos.z) < b.r + 0.7) o.sleep = 0;
       // pose (mesh origin is the bottom centre of the prop)
       if (!b.down) {
         ax.set(Math.cos(b.tiltDir), 0, -Math.sin(b.tiltDir));

@@ -2155,7 +2155,7 @@ void main(){
       } else if (c.t === 'b' || c.t === 'obb') {
         // Allow standing/jumping cleanly onto crates, tables, counters, barriers, vehicle hoods, chests & low ledges!
         if (c.y1 <= y + 0.46 && c.y1 > g && c.y1 > c.y0 + 0.05 && inBoxXZ(c, x, z)) g = c.y1;
-      }
+      } else if (c.t === 'c' && c.body && !c.body.small && c.y1 <= y + 0.46 && c.y1 > g && Math.hypot(x - c.x, z - c.z) < c.r) g = c.y1; // the top of a barrel (round 14)
     }
     return g;
   };

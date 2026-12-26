@@ -527,6 +527,15 @@ What needs real 3D model files (made in a tool like Blender or bought from an as
 - Ragdolls, litter and thrown objects: proper contacts with friction and bounce, resting without jitter.
 - Vehicles: crashes push and damage both sides; bullets go through thin materials and stop in thick ones.
 
+Built (2026-12-26), in `public/js/contact.js` (`Z.Contact`), tested by `tests/round14.cjs`:
+
+- **Moving:** `move` goes in steps shorter than the body is thick and slides along what it meets; the zombies and people use it, the player has the same with its own speed handling. `slip`: bare ground steeper than about 50 degrees can't be climbed and slides you down.
+- **Crowds:** `crowd` (called from `game.js` after the zombies) parts everyone who overlaps, the light one giving way more, evens out their speeds, pushes you at most 1.7 m/s, and a sprint into a light zombie makes it stumble. About 0.01 ms a frame for 16 of them.
+- **Bodies:** `pile` lays the later body on the earlier one; `nudge` lets walkers and cars shove the dead; they sleep once no joint has moved a centimetre in a third of a second (`rd.still`), and what lay on a body that goes is woken (`stirNear`).
+- **Loose things:** barrels, cans and small props share a blow by weight, stand on each other and come down when the one below goes (`physics.js`); litter knocks litter (`litter.js`); grenades bounce off bodies and push barrels. Lying barrels now go to sleep (they never did, because `tiltV` was left over).
+- **Cars:** eight points round the car; `blow` is one impulse with turning and scrape, so a glancing hit slides by, a corner swings the car, and two cars share it by weight. `VH.dent` leaves the front or side pushed in until it is mended (`CB.geos(name, fine, 4 or 5)`). Wrecks are shoved, with their collider and fire (`VH.skids`); after the chunk unloads they are back where the world put them. People are knocked down as zombies are.
+- **Bullets:** `pierce` takes off force by the metres of stuff along the shot and what it is (`DENSE`); cars, crates and cupboards count as their two skins, an engine block as nine centimetres of steel.
+
 ## Next, in order
 
 1. **Check in a real browser** (`npm run dev`): the texture workers (step 4), the culling (step 3), streaming in small steps (steps 6 and 7) and the baked trees' wind and shadows (step 11) can't be fully seen in the headless tests.
