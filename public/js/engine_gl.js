@@ -385,15 +385,15 @@ void main() {
     // one blade of the grass carpet (turf.js). Where it stands decides whether it grows at all, how tall and what colour
     vec2 rt = wp.xz; vec4 f = texture(uField, rt / 96.0); float d = length(rt - uCameraPos.xz), t = pos.y, a = uv.y;
     vec2 q = floor(rt * 1.7), qf = fract(rt * 1.7) - 0.5; float c1 = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453), c2 = fract(c1 * 57.31); // tufts: neighbours lean and grow alike
-    float edge = smoothstep(6.2, 9.0, d), keep = clamp((f.g - 0.12) * 1.25, 0.0, 1.0) * (0.72 + 0.4 * c1); keep *= uGrassWind == 4 ? 1.0 - edge : edge * (1.0 - smoothstep(13.0, 25.0, d));
+    float edge = smoothstep(6.2, 9.0, d), keep = clamp((f.g - 0.06) * 2.1, 0.0, 1.0) * (0.72 + 0.4 * c1); keep *= uGrassWind == 4 ? 1.0 - edge : edge * (1.0 - smoothstep(13.0, 25.0, d));
     float grow = smoothstep(0.0, 0.16, keep - a * 0.92);
-    float h = mix(0.055, 0.165, color.r * color.r * 0.7 + c1 * 0.3) * (0.6 + 0.75 * f.g) * (color.g > 0.95 ? 1.7 : 1.0) * grow;
+    float h = mix(0.07, 0.225, color.r * color.r * 0.62 + c1 * 0.38) * (0.6 + 0.65 * f.g) * (color.g > 0.95 ? 1.7 : 1.0) * grow;
     float ang = color.b * 6.2832 + (c2 - 0.5) * 2.0, lean = 0.2 + 0.75 * fract(color.b * 13.7); vec2 fc = vec2(cos(ang), sin(ang));
     float band = sin(dot(rt, wDir) * 0.075 - uTime * (1.4 + wStr * 1.6) + sin(dot(rt, vec2(-wDir.y, wDir.x)) * 0.05) * 1.7) * 0.5 + 0.5, gust = smoothstep(0.35, 1.0, band) * uWind.w;
     vec2 off = fc * lean * t * t + wDir * t * t * (wStr * 0.35 + gust * 1.0) + vec2(sin(uTime * 2.3 + rt.x * 2.1 + a * 6.0), cos(uTime * 1.9 + rt.y * 1.8 + a * 5.0)) * t * t * 0.09 * wAmp; float flat1 = 1.0;
     for (int i = 0; i < 8; i++) if (uPush[i].w > 0.5) { vec2 v = rt - uPush[i].xy; float l = length(v), k = 1.0 - smoothstep(uPush[i].z * 0.35, uPush[i].z, l); off += v / max(l, 0.05) * k * t * 1.1; flat1 *= 1.0 - 0.75 * k; }
     vec2 vd = normalize(uCameraPos.xz - rt + 1e-4), side = normalize(mix(vec2(-fc.y, fc.x), vec2(-vd.y, vd.x) * (dot(vec2(-vd.y, vd.x), vec2(-fc.y, fc.x)) < 0.0 ? -1.0 : 1.0), 0.45));
-    float w = mix(0.0019, 0.0036, color.g) * (uGrassWind == 4 ? 1.0 + d * 0.10 : 1.9 + d * 0.13) * (1.0 - t * t * 0.55);
+    float w = mix(0.0026, 0.0052, color.g) * (uGrassWind == 4 ? 1.0 + d * 0.12 : 2.1 + d * 0.15) * (1.0 - t * t * 0.55);
     float bend = length(off), up = t * h * flat1 * (1.0 - 0.28 * min(bend, 1.2));
     wp = vec4(rt.x + off.x * h + side.x * uv.x * w, f.r + up - 0.012, rt.y + off.y * h + side.y * uv.x * w, 1.0);
     if (grow < 0.02) wp = vec4(rt.x, f.r - 0.3, rt.y, 1.0);
@@ -1288,6 +1288,10 @@ ${ACES}void main() {
       this._hdrOut = !!(rt && rt.hdr && this.canHdr); // drawing light, not screen colours
       this._target = rt || null;
       const gl = this.gl;
+      if (rt && rt._noDepth) { // the same picture without its depth attached, for passes that read that depth
+        const e = this._getRT(rt); if (!e.flat) { e.flat = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, e.flat); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0); }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, e.flat); gl.viewport(0, 0, rt.width, rt.height); return;
+      }
       if (!rt) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, this.domElement.width, this.domElement.height);

@@ -89,7 +89,7 @@
   F.build = (sc) => {
     scene = sc; for (const m of [near, far]) if (m && m.parent) m.parent.remove(m); near = far = null; const W = Z.World, q = Z.quality && Z.quality.grass != null ? Z.quality.grass : 1; if (!(q > 0)) return;
     const mk = (n, segs, seed, max, mode) => { const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.82 }); mat._turf = mode; const m = new Z.S.InstancedMesh(patchGeo(n, segs, seed), mat, max); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.userData.decor = true; m.userData.turf = true; m.name = 'turf'; sc.add(m); return m; };
-    near = mk(Math.round(lerp(140, 380, clamp((q - 0.4) / 0.6, 0, 1))), 3, 41, 140, 1); far = mk(Math.round(lerp(60, 170, clamp((q - 0.4) / 0.6, 0, 1))), 1, 42, 700, 2);
+    near = mk(Math.round(lerp(300, 900, clamp((q - 0.4) / 0.6, 0, 1))), 3, 41, 140, 1); far = mk(Math.round(lerp(120, 420, clamp((q - 0.4) / 0.6, 0, 1))), 1, 42, 700, 2);
   };
   const m4 = new Z.M.Matrix4();
   // which patches are in view, and what pushes the grass aside

@@ -32,7 +32,7 @@
       for (int s = 0; s < 2; s++) {
         float a = (float(s) + ign) * 1.5707963; vec2 dir = vec2(cos(a), sin(a));
         vec3 sd = vec3(dir, 0.0), ax = normalize(cross(sd, v)), pn = n - ax * dot(n, ax); float pl = max(length(pn), 1e-4);
-        vec3 tn = cross(v, ax); float gm = acos(clamp(dot(pn, v) / pl, -1.0, 1.0)) * (dot(pn, tn) < 0.0 ? -1.0 : 1.0) * -1.0;
+        vec3 tn = cross(v, ax); float gm = acos(clamp(dot(pn, v) / pl, -1.0, 1.0)) * (dot(pn, tn) < 0.0 ? -1.0 : 1.0);
         vec2 hz = vec2(-1.0);
         for (int i = 0; i < 5; i++) {
           float t = (float(i) + jit) / 5.0; vec2 o = dir * uInv * (t * t * px + 1.0);
@@ -505,7 +505,7 @@
         r.autoClear = true; this.pass(this.ao, this.aoRT[0]);
         const B = this.aoBlur.uniforms; B.tIn.value = this.aoRT[0].texture; B.uDir.value.set(1 / w, 0); this.pass(this.aoBlur, this.aoRT[1]); B.tIn.value = this.aoRT[1].texture; B.uDir.value.set(0, 1 / h); this.pass(this.aoBlur, this.aoRT[0]);
         const M = this.aoMul.uniforms; M.tIn.value = this.aoRT[0].texture; M.tDepth.value = depth; M.uInv.value.set(1 / w, 1 / h); M.uNear.value = A.uNear.value; M.uFar.value = A.uFar.value; r.autoClear = false;
-        this.sceneRT._noDepthBind = true; this.pass(this.aoMul, this.sceneRT);
+        this.sceneRT._noDepth = true; this.pass(this.aoMul, this.sceneRT); this.sceneRT._noDepth = false;
       }
       if (taa) {
         const pe = cam.projectionMatrix.elements; pe[8] -= jx; pe[9] -= jy;
