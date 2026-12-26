@@ -234,7 +234,7 @@
       }
       if (r() < (urban ? 0.45 : 0.2)) {
         const a = (r() - 0.5) * (CH - 14);
-        if (!skipX(a, 7)) for (let k = -1; k <= 1; k++) {
+        if (!skipX(a, 7) && !(Wd.gen >= 15 && inf.camp)) for (let k = -1; k <= 1; k++) {
           if (r() < 0.3) continue;
           const [x, z] = A(a + (r() - 0.5) * 0.6, k * 2.2);
           if (nearRiver(x, z, 7.5)) continue;
@@ -265,7 +265,7 @@
     const exists = (p) => {
       const ci = Math.round((p) / CH), inf2 = ew ? W().chunkInfo(ci, c.cz) : W().chunkInfo(c.cx, ci);
       const ur2 = inf2.biome === 'town' || inf2.biome === 'city';
-      if (!(ew ? inf2.roadEW : inf2.roadNS) || inf2.zone === 'bigcity' || !!inf2.site) return false;
+      if (!(ew ? inf2.roadEW : inf2.roadNS) || inf2.zone === 'bigcity' || !!inf2.site) return false; if (Wd.gen >= 15 && inf2.camp) return false; // a camp has cut its poles down for timber
       const bb = side * (ur2 ? 6.05 : 4.7), [x, z] = P(p, bb);
       return !nearRiver(x, z, 4);
     };
