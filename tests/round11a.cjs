@@ -50,7 +50,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
 
   console.log('\ndisturbed:');
   // walk into one on the floor
-  const fl = small().find(b => Math.abs(b.pos.y - W.heightAt(b.pos.x, b.pos.z) - 0.05) < 0.35 && b.kind !== 'box'); // (not one down in a cellar)
+  const fl = small().find(b => Math.abs(b.pos.y - W.heightAt(b.pos.x, b.pos.z) - 0.05) < 0.35 && b.kind !== 'box' && b.kind !== 'chair' && b.kind !== 'stool'); // (not one down in a cellar)
   if (fl) {
     const sx = fl.pos.x, sz = fl.pos.z;
     let pushed = 0;

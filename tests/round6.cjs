@@ -133,7 +133,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   console.log('\nhurt arm:');
   hold = open;
   const w = G.weapon();
-  const s0 = G.spreadNow();
+  P.arm = false; const s0 = G.spreadNow();
   P.arm = true;
   const s1 = G.spreadNow();
   ok(w && s1 > s0 * 1.5, `a hurt arm widens the spread (${s0.toFixed(4)} to ${s1.toFixed(4)})`);

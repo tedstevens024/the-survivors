@@ -152,7 +152,7 @@
         if (sub > 0.05) b.sleep = 0;
       } else b.wet = false;
       b.pos.addScaledVector(b.vel, dt);
-      if (b.pos.y <= gy) { b.pos.y = gy; if (b.vel.y < -2) { Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.4 : 0.9); } b.vel.y = Math.max(0, -b.vel.y * 0.25); b.vel.x *= Math.pow(b.flat ? 0.01 : b.down ? 0.4 : 0.05, dt); b.vel.z *= Math.pow(b.flat ? 0.01 : b.down ? 0.4 : 0.05, dt); }
+      if (b.pos.y <= gy) { b.pos.y = gy; if (b.vel.y < -2) { Z.Audio && Z.Audio.thud(b.pos, b.kind === 'gascan' ? 0.4 : 0.9); } b.vel.y = Math.max(0, -b.vel.y * 0.25); b.vel.x *= Math.pow(b.down ? (b.flat ? 0.01 : 0.4) : 0.05, dt); b.vel.z *= Math.pow(b.down ? (b.flat ? 0.01 : 0.4) : 0.05, dt); }
       // tip over: an inverted pendulum that falls once past its balance angle
       if (!b.down) {
         const crit = Math.atan2(b.r, b.h * 0.5);
