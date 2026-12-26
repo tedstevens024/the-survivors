@@ -553,9 +553,21 @@ The check behind "every line is built" covered `docs/WORLDGEN_SPEC.md` only. Rea
 
 Tests: `tests/round15.cjs` (people, bosses, frenzy), `tests/round15b.cjs` (the new world parts). Generators 1 to 15 build exactly what they did (`tests/layout.cjs`).
 
+## The polish rounds (owner, 2026-12-26)
+
+"i only want you to fine tune and super polish the gameplay , graphics , physics , animations , and models , props and assets". No new features, places or systems. Weakest first, from pictures of the running game; each round is tested, compared before and after, checked for drawing cost, merged and released.
+
+- [x] **Before the polish** (asked the same day): Arcade is only the dead and animals (`G.noPeople`, `tests/arcade.cjs`); Survival spreads people out, most to least: zombies, infected animals, people and healthy animals (`Camps.SPREAD`, `NPCs.loner`, `tests/spread.cjs`). v1.0.17.
+- [x] **P1, rooms** (`furniture.js`, `tests/furniture.cjs`): every piece was a few plain boxes and every building wore the same torn wallpaper. `Z.Furn.dress` swaps the shape inside the same bounds; `Z.Furn.finish(use)` picks walls, floors and ceilings; other box props get eased edges.
+- [x] **P2, streets** (`overgrow.js`, `tests/overgrow.cjs`): the owner's five world pictures of Dec 16 show overgrown streets and rows of dead cars; ours were clean and empty (found unfinished). Green is only to look at and shows in old saves too; the cars are generator 17. Roads, painted lines and pavements age in the shader (`_wear` 2, 3, 4). Cars draw in three levels (`carbody.js`, `CB.level`), with one merged stand-in for the shadow.
+- [ ] **P3, props and models:** sandbags that read as boulders, barn paint like camouflage, the brown strip along dirt roads, shop shutters streaked with blood, checkout counters and other `interiors.js` pieces still made of boxes, plain warehouse and farm surfaces, pine bark outlines, white pebbles, the too-blue pond, headstones; then zombies, people, animals, guns and hands close up.
+- [ ] **P4, animations:** first person (sprint, reload, melee, landing), zombies (attacks, climbing, hits), people, animals.
+- [ ] **P5, physics:** doors, thrown things, ragdolls against furniture, cars.
+- [ ] **P6, gameplay:** gun feel, stamina, loot, day and night difficulty, very dark nights.
+
 ## Next, in order
 
-Round 15 above comes first.
+The polish rounds above come first.
 
 1. **Play it on a real graphics card.** Everything here was checked in headless tests and in pictures from a software renderer, so the frame rate at each quality setting, and how driving and crowds feel, still need a real play-through.
 2. **Keep splitting `game.js`** if it helps: extraction, interaction (hold F) and the weapons section are the biggest pieces left.
