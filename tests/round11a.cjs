@@ -83,7 +83,12 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   }
 
   console.log('\npicking up:');
-  const tk = small().find(b => b.item && b.pos.y - W.heightAt(b.pos.x, b.pos.z) < 1.4);
+  // beside a crate or a locker, searching that comes first, so take one that is offered itself when you walk up to it
+  let tk = null;
+  for (const b of small().filter(q => q.item && q.pos.y - W.heightAt(q.pos.x, q.pos.z) < 1.4).slice(0, 25)) {
+    P.pos.set(b.pos.x + 1, W.groundAt(b.pos.x + 1, b.pos.z, b.pos.y + 0.5), b.pos.z); P.yaw = Math.PI / 2; await H.frames(2, undefined, keep);
+    if (PH.nearestPickup(P) === b && !/search|open/i.test(G.prompt || '')) { tk = b; break; }
+  }
   if (tk) {
     const dx = 1.0;
     P.pos.set(tk.pos.x + dx, W.groundAt(tk.pos.x + dx, tk.pos.z, tk.pos.y + 0.5), tk.pos.z); P.yaw = Math.PI / 2; // facing -x, toward it
