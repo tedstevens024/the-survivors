@@ -79,8 +79,8 @@
   const hour = () => (((Z.Game && Z.Game.tod) || 0.4) % 1) * 24; R.hour = hour;
   const free = (u) => { if (u.rt.place && u.rt.place.by === u) u.rt.place.by = null; u.rt.place = null; };
   const pick = (u, act) => {
-    const T = u.rt, C = u.C; free(u); T.act = act; T.at = false; T.way = T.req = null; T.t = 0; let best = null, bs = 1e9; const home = act === 'sleep' ? T.bed : null;
-    for (const [o, k] of (USE[act] || ['room']).entries()) { for (const q of C.places) { if (q.k !== k || q.by || q.bad > 2) continue; const s = o * 100 + (q === home ? -50 : 0) + hypot(q.x - u.pos.x, q.z - u.pos.z) * 0.25 + abs(q.y - u.pos.y) * 0.5 + ((q.n * 7 + (T.r * 97 | 0)) % 13) * 0.35; if (s < bs) { bs = s; best = q; } } if (best) break; }
+    const T = u.rt, C = u.C; free(u); T.act = act; T.at = false; T.way = T.req = null; T.t = 0; let best = null, bs = 1e9; const home = act === 'sleep' ? T.bed : null; const high = act === 'watch' && !C.places.some(q => q.k === 'post' && q.roof && q.by); // somebody always keeps a lookout from a roof
+    for (const [o, k] of (USE[act] || ['room']).entries()) { for (const q of C.places) { if (q.k !== k || q.by || q.bad > 2) continue; const s = o * 100 + (q === home ? -50 : 0) - (high && q.roof ? 60 : 0) + hypot(q.x - u.pos.x, q.z - u.pos.z) * 0.25 + abs(q.y - u.pos.y) * 0.5 + ((q.n * 7 + (T.r * 97 | 0)) % 13) * 0.35; if (s < bs) { bs = s; best = q; } } if (best) break; }
     if (best) { best.by = u; T.place = best; if (act === 'sleep') T.bed = best; }
   };
   const approach = (q) => ({ x: q.ax != null ? q.ax : q.x, z: q.az != null ? q.az : q.z, y: q.y });

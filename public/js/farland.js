@@ -270,6 +270,11 @@
         idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
       }
     }
+    // round 15: the ponds out there, as plain discs
+    if (W.gen >= 16) for (let cx = center.ccx - Math.floor(FAR / CH); cx <= center.ccx + Math.floor(FAR / CH); cx++) for (let cz = center.ccz - Math.floor(FAR / CH); cz <= center.ccz + Math.floor(FAR / CH); cz++) {
+      const p = W.chunkInfo(cx, cz).pond; if (!p || covered(cx * CH, cz * CH)) continue; const b = pos.length / 3; pos.push(p.x, p.y, p.z); shore.push(1.6);
+      for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, d = (p.hw + 3) * (1 + 0.1 * Math.sin(2 * a + p.a)); pos.push(p.x + Math.cos(a) * d, p.y, p.z + Math.sin(a) * d); shore.push(0.3); idx.push(b, b + 1 + (k + 1) % 12, b + 1 + k); }
+    }
     if (!idx.length) return;
     const g = new Z.S.BufferGeometry();
     g.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3));
