@@ -326,7 +326,7 @@
     M.sidingB = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xa9bcc2), _pom: 0.012, _wear: 1 });
     M.crate = std({ map: T.crate, normalMap: T.crateN, roughness: 0.9, _pom: 0.02 });
     M.bark = std({ map: T.bark, normalMap: T.barkN, normalScale: new Z.M.Vector2(1.3, 1.3), roughness: 0.94, _pom: 0.026 });
-    M.rock = std({ map: T.rock, normalMap: T.rockN, normalScale: new Z.M.Vector2(1.35, 1.35), roughness: 0.91, _pom: 0.028 });
+    M.rock = std({ map: T.rock, normalMap: T.rockN, normalScale: new Z.M.Vector2(1.35, 1.35), roughness: 0.91, _pom: 0.028 }); M.rock._wear = 1;
     M.hay = std({ map: T.hay, normalMap: T.hayN, roughness: 1 });
     M.needles = std({ color: lc(0x9fb898), roughness: 0.82, map: T.pine || T.hay, normalMap: T.pineN || T.hayN, alphaTest: 0.34, side: THREE.DoubleSide, _canopyWind: true });
     M.leaves = std({ color: lc(0x9eb884), roughness: 0.80, map: T.leaf || T.pine, normalMap: T.leafN || T.pineN, alphaTest: 0.36, side: THREE.DoubleSide, _canopyWind: true });
@@ -347,10 +347,12 @@
     M.soil = std({ color: lc(0x2a2018), roughness: 1 });
     M.rag = std({ map: T.rag, roughness: 1 });
     M.hat = std({ color: lc(0x2a2018), roughness: 1 });
+    M.tubeGlass = new THREE.MeshBasicMaterial({ color: new Z.M.Color(2.6, 3.0, 3.3) }); M.tubeOff = std({ color: lc(0x9a9a92), roughness: 0.5 });
     M.lampGlass = new THREE.MeshBasicMaterial({ color: new Z.M.Color(4.5, 2.6, 1.1) });
     M.lampOff = std({ color: lc(0x222018), roughness: 0.3 });
     M.ember = new THREE.MeshBasicMaterial({ color: new Z.M.Color(5, 1.4, 0.3) });
-    M.asphalt = std({ map: T.asphalt, normalMap: T.asphaltN, roughness: 0.9, _pom: 0.02 });
+    M.debris = std({ map: T.debris, normalMap: T.debrisN, normalScale: new Z.M.Vector2(1.3, 1.3), roughness: 0.97 });
+    M.asphalt = std({ map: T.asphalt, normalMap: T.asphaltN, roughness: 0.9, _pom: 0.02 }); M.asphalt._wear = 2;
     M.sidewalk = std({ map: T.sidewalk, normalMap: T.sidewalkN, roughness: 0.9, _pom: 0.006 });
     M.brick = std({ map: T.brick, normalMap: T.brickN, roughness: 0.9, _pom: 0.010, _wear: 1 });
     M.concrete = std({ map: T.concrete, normalMap: T.concreteN, roughness: 0.92, _pom: 0.006, _wear: 1 });
@@ -1030,27 +1032,8 @@ void main(){
     m.castShadow = false; m.receiveShadow = true;
     return m;
   };
-  // High-poly stratified granite/slate boulder (icosphere detail 6 = 980 sculpted fracture triangles!)
-  W.makeRock = (r, s) => {
-    const g = Z.Geo.icosphere(1, 6), p = g.attributes.position, seed = r() * 50;
-    const v = new Z.M.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const n = fbm(v.x * 1.35 + seed, v.y * 1.35 + v.z, 4, N1);
-      const rd = Z.ridge(v.x * 2.1 + seed, v.z * 2.1 + v.y * 1.4, 3, N2);
-      const ledge = Math.sin(v.y * 6.5 + n * 2.5) * 0.06;
-      const flatBase = v.y < -0.45 ? lerp(1.0, 0.72, (-v.y - 0.45) / 0.55) : 1.0;
-      v.multiplyScalar((0.72 + n * 0.42 + rd * 0.22 + ledge) * flatBase);
-      p.setXYZ(i, v.x, v.y, v.z);
-    }
-    const sx = s * (0.85 + r() * 0.52), sy = s * (0.48 + r() * 0.34), sz = s * (0.85 + r() * 0.52);
-    g.scale(sx, sy, sz);
-    g.computeVertexNormals();
-    const m = new Z.S.Mesh(g, W.M.rock); m.castShadow = true; m.receiveShadow = true; m.rotation.y = r() * 6;
-    m.userData.col = { r: Math.max(sx, sz) * 0.85, h: sy * 0.92, mat: 'stone' };
-    m.userData.cullRadius = Math.max(sx, sy, sz) * 1.35; m.userData.cullDist = 78;
-    return m;
-  };
+  W.makeRock = (r, s) => Z.Rocks.boulder(r, s); // rocks.js
+  W.makeRubble = (r, s, mat, pick) => Z.Rocks.rubble(r, s, mat, pick); // pick: chooses the material by one more draw
   // AAA Ribbed 55-Gallon Industrial Steel Drum (28-seg lathe with stamped rolling hoops, chimes & threaded lid bungs!)
   W.makeBarrel = (r) => {
     const g = new Z.S.Group();

@@ -367,7 +367,7 @@
     for (let z = z0 + 0.4; z < z1; z += 0.8) K.box(x - 1.2, x + 1.2, lerp(y0, y1, (z - z0) / L), lerp(y0, y1, (z - z0) / L) + 0.13, z - 0.11, z + 0.11, M.pole);
   }
   function rubble(K, x, z, y, r, n, spread) {
-    for (let i = 0; i < n; i++) { const s = 0.3 + r() * 0.7, m = W().makeRock(r, s); m.material = r() < 0.6 ? K.M.concrete : K.M.brick; const px = x + (r() - 0.5) * spread, pz = z + (r() - 0.5) * 1.6; m.position.set(px - K.c.ox, y - 0.1 + r() * 0.5, pz - K.c.oz); K.g.add(m); }
+    for (let i = 0; i < n; i++) { const s = 0.3 + r() * 0.7, m = W().makeRubble(r, s, null, (q) => q < 0.6 ? K.M.concrete : K.M.brick); const px = x + (r() - 0.5) * spread, pz = z + (r() - 0.5) * 1.6; m.position.set(px - K.c.ox, y - 0.1 + r() * 0.5, pz - K.c.oz); K.g.add(m); }
   }
 
   U.subway = function* (c, inf) {

@@ -611,7 +611,7 @@
       c.addCol({ t: 'b', x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz, y0: base - 0.3, y1: base + h, mat: 'stone' });
     }
     for (let i = 0; i < 6; i++) {
-      const s = 0.6 + r() * 1.4, rk = Wd.makeRock(r, s); rk.material = r() < 0.5 ? M.concrete : M.brick;
+      const s = 0.6 + r() * 1.4, rk = Wd.makeRubble(r, s, null, (q) => q < 0.5 ? M.concrete : M.brick);
       const px = (r() - 0.5) * 8, pz = (r() - 0.5) * 8; rk.position.set(px, 0.1, pz); g.add(rk);
       c.addCol({ t: 'c', x: x + px, z: z + pz, r: rk.userData.col.r * 0.9, y0: base - 0.3, y1: base + rk.userData.col.h, mat: 'stone' });
       yield;
@@ -1341,7 +1341,7 @@
         const [twx, twz] = toW(-hw + 2, hd - 2);
         roofCols.push(c.addCol({ t: 'c', x: twx, z: twz, r: 1.12, y0: base + topY, y1: base + topY + 4.2, mat: 'wood' }));
       }
-      if (ruin === 2) for (let i = 0; i < 3; i++) { const rk = Wd.makeRock(r, 0.5 + r() * 0.9); rk.material = M.concrete; rk.position.set((r() - 0.5) * (Wb - 2), 0.1, (r() - 0.5) * (Db - 2)); g.add(rk); }
+      if (ruin === 2) for (let i = 0; i < 3; i++) { const rk = Wd.makeRubble(r, 0.5 + r() * 0.9, M.concrete); rk.position.set((r() - 0.5) * (Wb - 2), 0.1, (r() - 0.5) * (Db - 2)); g.add(rk); }
     } else {
       // gable roof with ridge along local z, eaves overhang, and a chimney
       const fall = lotCtx && lotCtx.fallen ? { x0: -hw + WT + 0.2, x1: Math.min(hx0 - 0.3, -hw + WT + 3.6), z0: -hd + WT + 0.7, z1: -hd * 0.08 } : null; // round 11j: the roof has come down over the front room
@@ -1428,7 +1428,7 @@
     }
     // rubble outside a ruined building
     if (ruin === 2) for (let i = 0; i < 3; i++) {
-      const s = 0.5 + r() * 0.8, rk = Wd.makeRock(r, s); rk.material = outMat === M.brick ? M.brick : M.concrete;
+      const s = 0.5 + r() * 0.8, rk = Wd.makeRubble(r, s, outMat === M.brick ? M.brick : M.concrete);
       const px = (r() - 0.5) * Wb, pz = r() < 0.5 ? -hd - 1.4 - r() : hd + 1.4 + r();
       // (generator 3 on: never in front of the door, and none in a camp's swept yard)
       if (G3 && (campBuild || (rec.porch && pz < 0) || (rec.mudroom && pz > 0) || (pz < 0 && Math.abs(px - (hw - WT - 1.4)) < 1.8) || (pz > 0 && backDoorG != null && Math.abs(px - backDoorG) < 1.6) || (rec.storm && pz > 0 && px < -hw + 4))) continue;
@@ -1534,9 +1534,10 @@
     function lootAt(lx, lz, y, tier) { const [x, z] = toW(lx, lz); c.loot.push({ x, z, y: base + y, tier }); }
     function lightAt(lx, lz, y, f) {
       const [x, z] = toW(lx, lz);
-      add(Z.Geo.sphere(0.08, 8, 6), r() < 0.6 ? M.lampGlass : M.lampOff, lx, y, lz);
+      const on = r() < 0.6; add(Z.Geo.sphere(0.08, 8, 6), on ? M.lampGlass : M.lampOff, lx, y, lz);
       add(Z.Geo.cylinder(0.005, 0.005, 0.3, 3), M.rubber, lx, y + 0.17, lz);
-      if (r() < 0.6) c.emitters.push({ x, y: base + y - 0.1, z, color: new Z.M.Color(r() < 0.7 ? 0xffb46a : 0xcfe0ff), i: 1.6, d: 9, flick: 0.08, dead: r() < 0.35, always: true });
+      let hue = 0xffb46a; if (r() < 0.6) { hue = r() < 0.7 ? 0xffb46a : 0xcfe0ff; r(); } // the draws of old, so nothing after them moves
+      if (on) c.emitters.push({ x, y: base + y - 0.1, z, color: new Z.M.Color(hue), i: 1.6, d: 9, flick: 0.08, always: true }); // a lamp that glows also lights the room
     }
     function colFurn(lx0, lx1, lz0, lz1, y0, h, mat = 'wood') { return colBox(lx0, lx1, lz0, lz1, y0, y0 + h, mat); }
     function furnishRoom(x0, x1, z0, z1, y, f, idx, shop, keep, force) {
@@ -1883,7 +1884,7 @@
       };
       if (kind !== 'shop' && kind !== 'bay' && kind !== 'courtroom' && !(IN && IN.has(kind))) { skirt('x', z0, x0, x1, 1); skirt('x', z1, x0, x1, -1); skirt('z', x0, z0, z1, 1); skirt('z', x1, z0, z1, -1); }
       // a ceiling light (some still glowing)
-      deco(Wd.boxGeo(0.55, 0.05, 0.55, 1), dr() < 0.5 ? M.lampGlass : M.lampOff, cx, y + Hc - 0.03, cz);
+      { const on = dr() < 0.14; deco(Wd.boxGeo(0.55, 0.05, 0.55, 1), on ? M.tubeGlass : M.tubeOff, cx, y + Hc - 0.03, cz); if (on) { const [ex, ez] = toW(cx, cz); c.emitters.push({ x: ex, y: base + y + Hc - 0.35, z: ez, color: new Z.M.Color(0xd6e6ff), i: 1.5, d: 8, flick: 0.14, always: true }); } }
       // pictures on walls with no window or door behind them
       const nPic = kind === 'living' || kind === 'bedroom' || kind === 'reception' || kind === 'courtroom' ? 1 + ((dr() * 2) | 0) : dr() < 0.3 ? 1 : 0;
       for (let i = 0; i < nPic; i++) {

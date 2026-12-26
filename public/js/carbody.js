@@ -183,7 +183,7 @@
     }
     yield;
     // the posts beside the screen are lined, so they look whole from the driver's seat
-    { const at = (y, q) => { const t = (y - P.belt) / F.H, z = F.wide(P.fw[0] + (P.fw[1] - P.fw[0]) * t, y) - 0.062, k = z / P.cabHalf; return [P.fw[0] + (P.fw[1] - P.fw[0]) * t - k * k * 0.10 - 0.055, y, z * q]; };
+    { const at = (y, q) => { const t = (y - P.belt) / F.H, z = F.wide(P.fw[0] + (P.fw[1] - P.fw[0]) * t, y) - 0.088, k = z / P.cabHalf; return [P.fw[0] + (P.fw[1] - P.fw[0]) * t - k * k * 0.10 - 0.088, y, z * q]; };
       for (const q of [-1, 1]) { const a = at(P.belt - 0.02, q), m = at(P.belt + F.H * 0.5, q), c = at(P.roof - 0.055, q), pf = (x, y, z) => smin(scap(x, y, z, a[0], a[1], a[2], m[0], m[1], m[2], 0.044, 0.038), scap(x, y, z, m[0], m[1], m[2], c[0], c[1], c[2], 0.038, 0.040), 0.03);
         pour(T, yield* S.nets(pf, [c[0] - 0.07, P.belt - 0.08, min(a[2], c[2]) - 0.07, a[0] + 0.07, P.roof, max(a[2], c[2]) + 0.07], fine ? 0.026 * Q : 0.07), (x, y, z, nx, ny, nz, ao) => [g3(0.05 * ao), 0, 0.1, 0]); } }
     // inside: dashboard, seats, the ribs of a pickup's bed

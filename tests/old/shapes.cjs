@@ -1,8 +1,8 @@
-// The cars as they were before round 13 gave them sculpted bodies. The layout test puts these back while it builds its
+// The cars, boulders and rubble as they were before round 13 gave them new shapes. The layout test puts these back while it builds its
 // worlds, so its hashes still prove that nothing else in a saved world has moved. Not used by the game.
 'use strict';
 module.exports = (Z) => {
-  const W = Z.World, boxGeo = W.boxGeo, mergeGroupByMat = W.mergeGroupByMat;
+  const W = Z.World, boxGeo = W.boxGeo, mergeGroupByMat = W.mergeGroupByMat, N1 = Z.N1, N2 = Z.N2, fbm = Z.fbm, lerp = Z.lerp;
   W.makeTruck = (r) => {
     const g = new Z.S.Group(), M = W.M;
     const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
@@ -67,6 +67,27 @@ module.exports = (Z) => {
     return g;
   };
 
+  W.makeRock = (r, s) => {
+    const g = Z.Geo.icosphere(1, 6), p = g.attributes.position, seed = r() * 50;
+    const v = new Z.M.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const n = fbm(v.x * 1.35 + seed, v.y * 1.35 + v.z, 4, N1);
+      const rd = Z.ridge(v.x * 2.1 + seed, v.z * 2.1 + v.y * 1.4, 3, N2);
+      const ledge = Math.sin(v.y * 6.5 + n * 2.5) * 0.06;
+      const flatBase = v.y < -0.45 ? lerp(1.0, 0.72, (-v.y - 0.45) / 0.55) : 1.0;
+      v.multiplyScalar((0.72 + n * 0.42 + rd * 0.22 + ledge) * flatBase);
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    const sx = s * (0.85 + r() * 0.52), sy = s * (0.48 + r() * 0.34), sz = s * (0.85 + r() * 0.52);
+    g.scale(sx, sy, sz);
+    g.computeVertexNormals();
+    const m = new Z.S.Mesh(g, W.M.rock); m.castShadow = true; m.receiveShadow = true; m.rotation.y = r() * 6;
+    m.userData.col = { r: Math.max(sx, sz) * 0.85, h: sy * 0.92, mat: 'stone' };
+    m.userData.cullRadius = Math.max(sx, sy, sz) * 1.35; m.userData.cullDist = 78;
+    return m;
+  };
+  W.makeRubble = (r, s, mat, pick) => { const m = W.makeRock(r, s); m.material = pick ? pick(r()) : mat; return m; };
   W.charCar = (car, how) => { const M = W.M; car.traverse(o => { if (o.isMesh && (how === 'all' || o.material !== M.glass)) o.material = how === 'rust' ? M.cars[4] : M.burnt; }); };
   W.stripCar = (car, r) => { const M = W.M; car.traverse(o => { if (o.isMesh && (o.material === M.rubber || o.material === M.burnt) && o.position.y < 0.5) o.visible = false; else if (o.isMesh && r() < 0.5 && o.material !== M.glass) o.material = M.rust; }); };
 };

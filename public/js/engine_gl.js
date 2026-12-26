@@ -745,6 +745,17 @@ void main() {
       baseCol = mix(baseCol, vec3(0.105, 0.085, 0.060) * (0.7 + 0.6 * w2), sp * 0.62); baseCol = mix(baseCol, vec3(0.055, 0.075, 0.030), sp * smoothstep(0.55, 0.8, vNoise2(vec2(hz * 0.6, up * 2.0) + 31.0)) * 0.5);
     }
   }
+  if (uWear == 2 && Ngeom0.y > 0.6) { // roads: tar gone grey in the wheel tracks, square repairs, sealed cracks, oil; laid out by where you are, so no two stretches match
+    vec2 w = vWorldPos.xz; float a1 = vNoise2(w * 0.11), a2 = vNoise2(w * 0.73 + 9.0), a3 = vNoise2(w * 3.1), a4 = vNoise2(w * 11.0 - 4.0), near = 1.0 - smoothstep(5.0, 16.0, camDist0);
+    baseCol *= mix(0.78, 1.20, a1 * 0.55 + a2 * 0.30 + a3 * 0.15);
+    vec2 cell = floor(w / vec2(6.3, 4.7)), q = w - cell * vec2(6.3, 4.7) - vec2(3.15, 2.35); float h1 = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.55), h2 = fract(h1 * 91.7), h3 = fract(h1 * 517.3); // a cut-out filled with new tar
+    vec2 e = vec2(0.6 + h2 * 1.9, 0.5 + h3 * 1.3) - abs(q - (vec2(h3, h2) - 0.5) * 1.2) + (a4 - 0.5) * 0.05; float ed = min(e.x, e.y), pa = h1 > 0.80 ? smoothstep(0.0, 0.03, ed) : 0.0; baseCol = mix(baseCol, vec3(0.020, 0.020, 0.021) * (0.8 + 0.5 * a4), pa * (0.45 + 0.3 * h2)); baseCol *= 1.0 - (h1 > 0.80 ? smoothstep(0.05, 0.0, abs(ed - 0.02)) * 0.5 : 0.0);
+    float c1 = abs(2.0 * vNoise2(w * 0.42 + a2 * 0.9) - 1.0), c2 = abs(2.0 * vNoise2(w * 1.7 + a3 * 0.5 + 30.0) - 1.0), wide = 0.012 + 0.016 * a4;
+    float crack = smoothstep(wide, wide * 0.35, c1) * smoothstep(0.35, 0.6, a1 + a3 * 0.2) + smoothstep(0.05, 0.02, c2) * smoothstep(0.62, 0.74, a2) * near; baseCol *= 1.0 - min(1.0, crack) * 0.72;
+    float weed = smoothstep(0.10, 0.02, c1) * smoothstep(0.55, 0.72, a3 * 0.6 + a4 * 0.4) * smoothstep(0.45, 0.7, a1); baseCol = mix(baseCol, vec3(0.050, 0.070, 0.022) * (0.6 + a4), weed * 0.6);
+    float oil = smoothstep(0.70, 0.86, a2 * 0.6 + a3 * 0.4); baseCol *= 1.0 - oil * 0.45;
+    if (near > 0.0) { float st1 = vNoise2(w * 74.0), st2 = vNoise2(w * 157.0 + 3.0); baseCol *= mix(1.0, mix(0.62, 1.55, smoothstep(0.30, 0.78, st1 * 0.6 + st2 * 0.4)), near * 0.75 * (1.0 - pa * 0.5)); }
+  }
   float bodyWet = 0.0, bodyMetal = 0.0, bodyGloss = 0.0, bodyRough = -1.0;
   if (uBody >= 7) { // cars (carbody.js): how likely rust is here, how much dirt lies here, and what it is made of
     vec2 q = vUv + uColor.rg * 23.0; float k = vTree.z, f1 = vNoise2(q * 3.1), f2 = vNoise2(q * 9.7 + 3.0), f3 = vNoise2(q * 31.0 - 7.0), f4 = vNoise2(q * 118.0 + 2.0), nn = f1 * 0.40 + f2 * 0.30 + f3 * 0.20 + f4 * 0.10;
@@ -2291,7 +2302,7 @@ ${ACES}void main() {
         gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
         gl.uniform1i(pr.u.uTreeMode, mat._treeMode || 0);
         const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
-        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); gl.uniform1i(pr.u.uWear, mat._wear ? 1 : 0); gl.uniform1i(pr.u.uBody, mat._body || 0);
+        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); gl.uniform1i(pr.u.uWear, mat._wear ? +mat._wear : 0); gl.uniform1i(pr.u.uBody, mat._body || 0);
         if (useSplat) {
           gl.activeTexture(gl.TEXTURE6);
           gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockMap));

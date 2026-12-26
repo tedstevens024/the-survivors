@@ -23,9 +23,10 @@
     const hole = () => [0, 0, W.CH, 0, 0];
     const ground = W.std({ map: T.ground, normalMap: T.groundN, normalScale: new Z.M.Vector2(0.9, 0.9), roughness: 0.96, vertexColors: true, _terrainSplat: !!(T.rock && T.rockN), _rockMap: T.rock, _rockNormal: T.rockN });
     const tree = W.std({ color: 0xffffff, roughness: 0.92, vertexColors: true });
-    const house = W.std({ color: 0xffffff, roughness: 0.9, vertexColors: true });
-    for (const m of [ground, tree, house]) m._farHole = hole(); ground._gain = W.M.ground._gain;
-    return { ground, tree, house };
+    const house = W.std({ map: T.farHouse, color: 0xffffff, roughness: 0.9, vertexColors: true });
+    const tower = W.std({ map: T.farTower, color: 0xffffff, roughness: 0.85, vertexColors: true });
+    for (const m of [ground, tree, house, tower]) m._farHole = hole(); ground._gain = W.M.ground._gain;
+    return { ground, tree, house, tower };
   }
 
   // one geometry per kind, coloured per vertex (trunk, leaves, walls, roof); each copy also gets its own tint
@@ -50,9 +51,10 @@
     // a house 1 x 1 x 1 m walls with a pitched roof on top; a tower is a plain block with a darker top
     const walls = G.box(1, 1, 1); walls.translate(0, 0.5, 0);
     const roof = G.cylinder(0.62, 0.62, 1.04, 3, 1, false); roof.rotateZ(Math.PI / 2); roof.rotateX(-Math.PI / 2); roof.scale(1, 0.55, 1.15); roof.translate(0, 1.17, 0);
-    const house = merge([paint(walls, () => [0.78, 0.76, 0.72]), paint(roof, () => [0.34, 0.3, 0.29])]);
-    const tw = G.box(1, 1, 1); tw.translate(0, 0.5, 0);
-    const tower = paint(tw, (x, y) => (y > 0.97 ? [0.36, 0.36, 0.37] : [0.72, 0.72, 0.7]));
+    { const u = roof.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 0.01, 0.01); }
+    const house = merge([paint(walls, () => [0.86, 0.84, 0.80]), paint(roof, () => [0.30, 0.27, 0.26])]);
+    const tw = G.box(1, 1, 1); tw.translate(0, 0.5, 0); const hut = G.box(0.42, 0.07, 0.36); hut.translate(0.12, 1.03, -0.08); { const u = hut.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 0.004, 0.004); } // the lift house on the roof
+    const tower = merge([paint(tw, (x, y) => (y > 0.97 ? [0.80, 0.80, 0.80] : [0.95, 0.95, 0.95])), paint(hut, () => [0.6, 0.6, 0.6])]);
     return { pine, leafy, house, tower };
   }
 
@@ -74,7 +76,7 @@
       pine: inst(geos.pine, mats.tree, MAX_TREES),
       leafy: inst(geos.leafy, mats.tree, MAX_TREES),
       house: inst(geos.house, mats.house, MAX_HOUSES),
-      tower: inst(geos.tower, mats.house, MAX_TOWERS),
+      tower: inst(geos.tower, mats.tower || mats.house, MAX_TOWERS),
     };
     // overhaul 9: far trees are pictures of the real ones (trees.js); the cones and blobs stay only where that can't run
     const pic = Z.Trees && Z.Trees.on ? Z.Trees.farMesh(MAX_TREES * 2) : null;
@@ -178,7 +180,7 @@
             if (onRiver(x, z)) continue;
             const y = surf(x, z) - 0.15, rot = (r() < 0.5 ? 0 : Math.PI / 2) + (r() - 0.5) * 0.08;
             const v = 0.75 + r() * 0.4;
-            const hue = r(), tint = hue < 0.35 ? [1.0 * v, 0.62 * v, 0.5 * v] : hue < 0.7 ? [0.95 * v, 0.93 * v, 0.88 * v] : [0.78 * v, 0.83 * v, 0.88 * v];
+            const hue = r(), tint = hue < 0.35 ? [0.62 * v, 0.38 * v, 0.29 * v] : hue < 0.7 ? [0.74 * v, 0.71 * v, 0.64 * v] : [0.56 * v, 0.60 * v, 0.63 * v];
             if (city && r() < 0.75) out.tower.push(x, y, z, 9 + r() * 5, 12 + r() * r() * 34, rot, tint[0], tint[1], tint[2], 9 + r() * 5);
             else out.house.push(x, y, z, 7 + r() * 3, 3.2 + r() * 2.6, rot, tint[0], tint[1], tint[2], 8 + r() * 3);
           }

@@ -1689,7 +1689,7 @@
           gb.m.position.y = gy; gb.v.y = Math.abs(gb.v.y) * 0.28; gb.v.x *= 0.48; gb.v.z *= 0.48; gb.r.multiplyScalar(0.45);
           if (!gb.bounced) { gb.bounced = true; Z.FX && Z.FX.bloodPool && Z.FX.bloodPool(gb.m.position); Z.Audio && Z.Audio.thud && Z.Audio.thud(gb.m.position, 0.3); }
         }
-        if (gb.t > 24) { ZM.scene.remove(gb.m); gb.m.geometry.dispose(); gb.m.material.dispose(); ZM.gibs.splice(i, 1); }
+        if (gb.t > 24) { ZM.scene.remove(gb.m); dropGib(gb.m); ZM.gibs.splice(i, 1); }
       }
     }
   };
@@ -1705,7 +1705,7 @@
   ZM.clear = () => {
     for (const zb of ZM.list.slice()) ZM.remove(zb);
     for (const c of ZM.corpses.slice()) disposeCorpse(c); ZM.corpses.length = 0;
-    for (const gb of ZM.gibs) { ZM.scene.remove(gb.m); gb.m.geometry.dispose(); gb.m.material.dispose(); } ZM.gibs.length = 0;
+    for (const gb of ZM.gibs) { ZM.scene.remove(gb.m); dropGib(gb.m); } ZM.gibs.length = 0;
     for (const pr of ZM.projectiles) { ZM.scene.remove(pr.mesh); pr.mesh.geometry.dispose(); } ZM.projectiles.length = 0;
     for (const ap of ZM.acidPools) { ZM.scene.remove(ap.mesh); ap.mesh.geometry.dispose(); } ZM.acidPools.length = 0;
     _pVelInit = false;
@@ -1814,21 +1814,46 @@
 
   // ---------------------------------------------------------------- dismemberment, detached flying 3D gibs and death
   ZM.gibs = [];
-  function spawnGib(pos, part, zb) {
+  // a torn end: lumps of flesh round a splintered bone, along +y, one unit across
+  let torn = null, tornMat = null;
+  function tornEnd(rad) {
+    if (!torn) {
+      const S = Z.Sculpt, r = S.run(S.nets((x, y, z) => { const n = S.noise(x * 2.6, y * 2.6, z * 2.6) * 0.20 + S.noise(x * 6, y * 6, z * 6) * 0.10; return S.smin(S.ell(x, y, z, 0.98, 0.42, 0.98) + n, S.cap(x, y, z, 0.08, 0, 0.05, 0.10, 0.62 + 0.14 * S.noise(x * 7, 1, z * 7), 0.02, 0.30, 0.24), 0.10); }, [-1.4, -0.7, -1.4, 1.4, 1.2, 1.4], 0.19)), c = new Float32Array(r.n * 3);
+      for (let i = 0; i < r.n; i++) { const bone = Math.hypot(r.pos[i * 3] - 0.09, r.pos[i * 3 + 2] - 0.04) < 0.42 && r.pos[i * 3 + 1] > 0.36, k = (0.4 + 0.6 * r.ao[i]) * (0.75 + 0.5 * Math.abs(S.noise(r.pos[i * 3] * 5, 3, r.pos[i * 3 + 2] * 5))); c[i * 3] = bone ? 0.52 * k : 0.20 * k; c[i * 3 + 1] = bone ? 0.42 * k : 0.018 * k; c[i * 3 + 2] = bone ? 0.30 * k : 0.014 * k; }
+      torn = new Z.S.BufferGeometry(); torn.setAttribute('position', new Z.S.BufferAttribute(r.pos, 3)); torn.setAttribute('normal', new Z.S.BufferAttribute(r.nor, 3)); torn.setAttribute('uv', new Z.S.BufferAttribute(new Float32Array(r.n * 2), 2)); torn.setAttribute('color', new Z.S.BufferAttribute(c, 3)); torn.setIndex(new Z.S.BufferAttribute(Uint16Array.from(r.idx), 1)); torn.userData.shared = true;
+      tornMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.26 });
+    }
+    const m = new Z.S.Mesh(torn, tornMat); m.scale.setScalar(rad); m.castShadow = true; return m;
+  }
+  const TEAR = { head: 0.062, lUA: 0.062, rUA: 0.062, lFA: 0.046, rFA: 0.046, lSh: 0.060, rSh: 0.060 };
+  // the part itself comes off, with its own skin, sleeve or hair: every triangle that hangs on that bone or below it
+  function cutPart(zb, bi) {
+    const g = zb.mesh.geometry, P = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ix = g.index; if (!P || !si || !sw || !ix || !zb.mesh.skeleton) return null;
+    const bones = zb.bones, own = bones.map(q => { for (let p = q; p; p = p.parent) if (p === bones[bi]) return 1; return 0; }), inv = zb.mesh.skeleton.boneInverses && zb.mesh.skeleton.boneInverses[bi]; if (!inv) return null;
+    const mats = Array.isArray(zb.mesh.material) ? zb.mesh.material : [zb.mesh.material], grp = g.groups && g.groups.length ? g.groups : [{ start: 0, count: ix.count, materialIndex: 0 }], map = new Map(), idx = [], src = [], groups = [];
+    const mine = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (own[si.array[v * 4 + k]]) w += sw.array[v * 4 + k]; return w > 0.5 * (sw.normalized && sw.array.BYTES_PER_ELEMENT < 4 ? (sw.array.BYTES_PER_ELEMENT === 1 ? 255 : 65535) : 1); };
+    for (const q of grp) { const from = idx.length; for (let i = q.start; i < q.start + q.count; i += 3) { const a = ix.array[i], b = ix.array[i + 1], c = ix.array[i + 2]; if (!mine(a) || !mine(b) || !mine(c)) continue; for (const v of [a, b, c]) { let n = map.get(v); if (n === undefined) { n = src.length; map.set(v, n); src.push(v); } idx.push(n); } } if (idx.length > from) groups.push([from, idx.length - from, q.materialIndex || 0]); }
+    if (idx.length < 60) return null;
+    const out = new Z.S.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'color', 'aBody']) { const A = g.attributes[k]; if (!A) continue; const w = A.itemSize, arr = new A.array.constructor(src.length * w); for (let i = 0; i < src.length; i++) for (let q = 0; q < w; q++) arr[i * w + q] = A.array[src[i] * w + q]; out.setAttribute(k, new Z.S.BufferAttribute(arr, w, A.normalized)); }
+    out.setIndex(new Z.S.BufferAttribute(src.length > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1)); out.applyMatrix4(inv); for (const q of groups) out.addGroup(q[0], q[1], q[2]);
+    const m = new Z.S.Mesh(out, mats.length > 1 ? mats : mats[0]); return m;
+  }
+  function spawnGib(pos, part, zb, m, quat, size) {
     if (!ZM.scene) return;
-    const isHead = part === 'head';
-    const geo = isHead ? Z.Geo.sphere(0.115 * (zb.dims ? zb.dims.hs : 1), 10, 8) : Z.Geo.cylinder(0.042, 0.052, 0.34, 8);
-    const mat = new THREE.MeshStandardMaterial({ color: isHead ? 0x55604e : 0x4b322c, roughness: 0.78 });
-    const m = new Z.S.Mesh(geo, mat);
+    if (!m) { m = tornEnd(0.09); }
+    else { m.quaternion.copy(quat); m.scale.copy(size); const cap = tornEnd(TEAR[part] || 0.05); if (part !== 'head') cap.position.y = 0.01; else cap.rotation.x = Math.PI; m.add(cap); }
     m.position.copy(pos); m.castShadow = true;
     ZM.scene.add(m);
     const vel = new Z.M.Vector3((Math.random() - 0.5) * 4.2, 2.8 + Math.random() * 2.6, (Math.random() - 0.5) * 4.2);
     ZM.gibs.push({ m, v: vel, r: new Z.M.Vector3(6 + Math.random() * 8, 5 + Math.random() * 7, 4 + Math.random() * 6), t: 0, bounced: false });
-    while (ZM.gibs.length > 24) { const old = ZM.gibs.shift(); ZM.scene.remove(old.m); old.m.geometry.dispose(); old.m.material.dispose(); }
+    while (ZM.gibs.length > 24) { const old = ZM.gibs.shift(); ZM.scene.remove(old.m); dropGib(old.m); }
   }
+  const dropGib = (m) => { if (m.geometry !== torn) m.geometry.dispose(); };
   ZM.sever = (zb, part) => {
     const s = zb.spec, b = zb.bones;
     let severed = null, boneIdx = -1;
+    const at = { head: B.head, lFA: B.lFA, lUA: B.lUA, rFA: B.rFA, rUA: B.rUA, lSh: B.lSh, rSh: B.rSh }[part], piece = at != null ? cutPart(zb, at) : null, bq = new Z.M.Quaternion(), bs = new Z.M.Vector3(1, 1, 1);
+    if (piece) { zb.mesh.updateMatrixWorld(true); b[at].getWorldQuaternion(bq); b[at].getWorldScale(bs); }
     if (part === 'head' && !zb.removed.head) { zb.removed.head = true; b[B.head].scale.setScalar(0.001); severed = 'head'; boneIdx = B.head; }
     else if ((part === 'lFA' || part === 'lUA') && !s.missingL) { s.missingL = part === 'lUA' ? 'arm' : 'fore'; boneIdx = part === 'lUA' ? B.lUA : B.lFA; b[boneIdx].scale.setScalar(0.001); severed = part; }
     else if ((part === 'rFA' || part === 'rUA') && !s.missingR) { s.missingR = part === 'rUA' ? 'arm' : 'fore'; boneIdx = part === 'rUA' ? B.rUA : B.rFA; b[boneIdx].scale.setScalar(0.001); severed = part; }
@@ -1837,8 +1862,9 @@
       const gp = new Z.M.Vector3();
       zb.mesh.updateMatrixWorld(true);
       b[boneIdx].getWorldPosition(gp);
-      spawnGib(gp, severed, zb);
-    }
+      spawnGib(gp, severed, zb, piece, bq, bs);
+      const up = b[boneIdx].parent; if (up && up.add) { const cap = tornEnd(TEAR[severed] || 0.05); cap.position.copy(b[boneIdx].position); if (severed !== 'head') { cap.rotation.x = Math.PI; } up.add(cap); } // what is left behind
+    } else if (piece) piece.geometry.dispose();
     return severed;
   };
 

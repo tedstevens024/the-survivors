@@ -339,25 +339,29 @@
   });
 
   // ---------- rock / stratified granite cliff & boulder (HD 512px + triplanar GPU detail) ----------
-  job('rock', () => {
-    const p = paint(512, 512, (u, v, x, y, o) => {
-      const strata = Math.sin((v * 14 + fbm(u * 4, v * 4, 3, N2, 4) * 2.2) * 3.14159) * 0.5 + 0.5;
-      const n = fbm(u * 10, v * 10, 5, N1, 10);
-      const cr = ridge(u * 8, v * 8, 4, N2, 8);
-      const cr2 = ridge(u * 22 + 3, v * 18, 3, N3, 22);
-      const crack = smooth(0.90, 0.985, cr) * 0.85 + smooth(0.93, 0.99, cr2) * 0.45;
-      const speck = N1(u * 256, v * 256, 256);
-      const c = 0.19 + n * 0.20 + strata * 0.08 + speck * 0.055;
-      o[0] = c * 1.01; o[1] = c * 0.99; o[2] = c * 0.94;
-      const lich = smooth(0.64, 0.74, fbm(u * 16 + 3, v * 16, 4, N3, 16));
-      mix3(o, o, [0.40, 0.44, 0.30], lich * 0.62);
-      const moss = smooth(0.56, 0.72, fbm(u * 6, v * 6, 4, N2, 6)) * smooth(0.35, 1, v);
-      mix3(o, o, [0.11, 0.17, 0.075], moss * 0.76);
-      const cd = clamp(crack, 0, 1);
-      o[0] *= 1 - cd * 0.72; o[1] *= 1 - cd * 0.72; o[2] *= 1 - cd * 0.72;
-      o[4] = n * 0.78 + strata * 0.38 - cd * 1.15 + speck * 0.18 + moss * 0.16;
+  job('rock', () => { // 2 m to a tile: grey granite, grains a few millimetres across, hairline splits, old lichen in crusts
+    const p = paint(1024, 1024, (u, v, x, y, o) => {
+      const big = fbm(u * 3, v * 3, 4, N3, 3), mid = fbm(u * 14, v * 14, 4, N1, 14), g1 = N1(u * 300, v * 300, 300), g2 = N2(u * 512, v * 512, 512), bed = fbm(u * 3 + 5, v * 22, 4, N2, 3 * 1);
+      let c = 0.33 + (big - 0.5) * 0.20 + (mid - 0.5) * 0.22 + (g1 - 0.5) * 0.13;
+      o[0] = c * 1.03; o[1] = c; o[2] = c * 0.94; mix3(o, o, [0.40, 0.33, 0.25], smooth(0.52, 0.75, bed) * 0.35); // iron in the rock
+      if (g2 > 0.80) { const k = smooth(0.80, 0.9, g2) * 0.55; mix3(o, o, [0.62, 0.60, 0.56], k); } else if (g2 < 0.18) mix3(o, o, [0.10, 0.10, 0.10], smooth(0.18, 0.08, g2) * 0.6); // quartz and mica
+      const cr = smooth(0.955, 0.992, ridge(u * 4, v * 4, 4, N2, 4)), cr2 = smooth(0.965, 0.995, ridge(u * 11 + 3, v * 11, 3, N3, 11)) * 0.6, cd = Math.min(1, cr + cr2); o[0] *= 1 - cd * 0.7; o[1] *= 1 - cd * 0.7; o[2] *= 1 - cd * 0.68;
+      const lf = fbm(u * 18 + 3, v * 18, 4, N3, 18), where = smooth(0.48, 0.66, fbm(u * 4 + 1, v * 4, 3, N1, 4)), li = smooth(0.60, 0.625, lf) * where, rim = smooth(0.60, 0.61, lf) * smooth(0.64, 0.62, lf) * where; mix3(o, o, [0.50, 0.53, 0.42], li * (0.55 + 0.35 * g1)); mix3(o, o, [0.62, 0.63, 0.55], rim * 0.5);
+      const or = smooth(0.70, 0.72, fbm(u * 26 + 9, v * 26, 3, N2, 26)) * smooth(0.55, 0.7, big); mix3(o, o, [0.50, 0.32, 0.10], or * 0.7);
+      const wet = smooth(0.55, 0.8, fbm(u * 9, v * 2.0 + 0, 3, N2, 1 * 1)) * 0; o[0] *= 1 - wet;
+      o[4] = mid * 0.9 + big * 0.5 + g1 * 0.16 + g2 * 0.10 - cd * 0.8 + li * 0.10;
     }, true);
-    T.rock = tex(p.canvas); T.rockN = tex(normalFrom(p, 6.2), false);
+    T.rock = tex(p.canvas); T.rockN = tex(normalFrom(p, 3.4), false);
+  });
+
+  job('debris', () => { // 2 m to a tile: what lies between broken bricks and slabs: mortar dust, grit, crumbs of both
+    const p = paint(512, 512, (u, v, x, y, o) => {
+      const big = fbm(u * 5, v * 5, 4, N3, 5), g = N1(u * 120, v * 120, 120), g2 = N2(u * 256, v * 256, 256), l = N3(u * 46, v * 46, 46), id = N1(u * 23 + 5, v * 23, 23);
+      const c = 0.36 + (big - 0.5) * 0.24 + (g2 - 0.5) * 0.14; o[0] = c * 1.05; o[1] = c * 0.98; o[2] = c * 0.88;
+      const bit = smooth(0.62, 0.70, l), bit2 = smooth(0.66, 0.76, g); if (id > 0.60) mix3(o, o, [0.46, 0.25, 0.18], bit * 0.85); else mix3(o, o, [0.52, 0.51, 0.48], bit * 0.8); mix3(o, o, [0.20, 0.185, 0.165], smooth(0.42, 0.30, l) * 0.6); mix3(o, o, [0.55, 0.53, 0.49], bit2 * 0.4);
+      o[4] = bit * 0.9 + bit2 * 0.4 + g2 * 0.15 + big * 0.3;
+    }, true);
+    T.debris = tex(p.canvas, true); T.debrisN = tex(normalFrom(p, 3.2), false);
   });
 
   // ---------- weathered painted metal (realistic automotive patina, subtle edge rust + roughness/metal map) ----------
@@ -683,18 +687,15 @@
 
 
   // ---------- town surfaces: 1024px HD asphalt & brick + concrete, plaster, tiles, sidewalk ----------
-  job('asphalt', () => {
+  job('asphalt', () => { // 5.5 m to a tile: worn blacktop, the stones showing where tyres polished the tar off (engine_gl.js adds cracks and repairs that never repeat)
     const p = paint(1024, 1024, (u, v, x, y, o) => {
-      const g = N2(u * 256, v * 256, 256), g2 = N1(u * 512, v * 512, 512), m = fbm(u * 6, v * 6, 4, N3, 6);
-      const c = 0.11 + g * 0.05 + g2 * 0.04 + (m - 0.5) * 0.06;
-      o[0] = c; o[1] = c * 1.01; o[2] = c * 1.03;
-      const crack = smooth(0.94, 0.985, ridge(u * 5 + 3, v * 5, 4, N1, 5));
-      o[0] *= 1 - crack * 0.6; o[1] *= 1 - crack * 0.6; o[2] *= 1 - crack * 0.6;
-      const patch = smooth(0.7, 0.72, fbm(u * 3 + 9, v * 3, 3, N2, 3)); mix3(o, o, [0.075, 0.075, 0.08], patch * 0.45);
-      const weed = crack * smooth(0.55, 0.7, fbm(u * 20, v * 20, 2, N3, 20)); mix3(o, o, [0.12, 0.17, 0.07], weed);
-      o[4] = g * 0.3 + g2 * 0.3 - crack * 0.8;
+      const g = N2(u * 512, v * 512, 512), g2 = N1(u * 340, v * 340, 340), m = fbm(u * 5, v * 5, 5, N3, 5), f = fbm(u * 60, v * 60, 3, N1, 60);
+      let c = 0.215 + (g - 0.5) * 0.10 + (g2 - 0.5) * 0.09 + (m - 0.5) * 0.07 + (f - 0.5) * 0.05; if (g > 0.86) c += 0.13 * smooth(0.86, 0.95, g);
+      o[0] = c * 1.01; o[1] = c; o[2] = c * 0.985;
+      const cr = smooth(0.972, 0.994, ridge(u * 7 + 3, v * 7, 4, N1, 7)) * smooth(0.45, 0.6, m); o[0] *= 1 - cr * 0.6; o[1] *= 1 - cr * 0.6; o[2] *= 1 - cr * 0.6;
+      o[4] = g * 0.42 + g2 * 0.34 + f * 0.2 - cr * 0.9;
     }, true);
-    T.asphalt = tex(p.canvas, true); T.asphaltN = tex(normalFrom(p, 4.0), false);
+    T.asphalt = tex(p.canvas, true); T.asphaltN = tex(normalFrom(p, 2.6), false);
   });
   // Round 13: walls at their true size and depth. A tile is 2 m: 26 courses of brick, each brick its own shade from the
   // kiln, some spalled, lime washed out of the joints, soot under the wear. Heights are in millimetres, so light rakes them right.
@@ -820,6 +821,14 @@
       o[4] = 0.5 + s * 0.05 - seam * 0.05 - dirt * 0.08;
     }, true);
     T.terrazzo = tex(q.canvas); T.terrazzoN = tex(normalFrom(q, 1.5), false);
+  });
+  job('farTower', () => { // one side of a high block seen from far off: floors, rows of windows, some gone, soot over some
+    const W = 128, H = 256, nx = 9, ny = 18, r = rng(311), hole = []; for (let i = 0; i < nx * ny; i++) hole.push(r()); const burn = [[r(), 0.3 + r() * 0.5], [r(), 0.4 + r() * 0.5]];
+    const p = paint(W, H, (u, v, x, y, o) => { const cx = u * nx, cy = v * ny, i = Math.floor(cx), j = Math.floor(cy), fx = cx - i, fy = cy - j, h = hole[(j * nx + i) % hole.length], win = fx > 0.22 && fx < 0.80 && fy > 0.24 && fy < 0.80;
+      let c = 0.80 + (N3(u * 20, v * 40, 20) - 0.5) * 0.16; if (fy < 0.08) c *= 0.82; let q = [c, c, c]; if (win) q = h < 0.16 ? [0.05, 0.05, 0.05] : h < 0.60 ? [0.20, 0.23, 0.26] : [0.30, 0.34, 0.38]; let so = 0; for (const b of burn) so = Math.max(so, smooth(0.20, 0.0, Math.hypot(u - b[0], (v - b[1]) * 1.6))); so = Math.max(so, smooth(0.6, 0.9, fbm(u * 3, v * 2, 3, N2, 3)) * 0.4); for (let k = 0; k < 3; k++) o[k] = q[k] * (1 - so * 0.75); }, false);
+    T.farTower = tex(p.canvas, true);
+    const h = paint(128, 64, (u, v, x, y, o) => { const cx = u * 4, i = Math.floor(cx), fx = cx - i, fy = 1 - v, win = i !== 1 && fx > 0.28 && fx < 0.72 && fy > 0.42 && fy < 0.76, door = i === 1 && fx > 0.32 && fx < 0.68 && fy < 0.70, c = 0.82 + (N3(u * 14, v * 8, 14) - 0.5) * 0.2 - (Math.sin(v * 95) > 0.86 ? 0.07 : 0) - smooth(0.16, 0.0, fy) * 0.25; o[0] = win ? 0.13 : door ? 0.20 : c; o[1] = win ? 0.15 : door ? 0.16 : c; o[2] = win ? 0.17 : door ? 0.13 : c; if (!win && !door && (i !== 1 ? fx > 0.24 && fx < 0.76 && fy > 0.38 && fy < 0.80 : fx > 0.28 && fx < 0.72 && fy < 0.75)) { o[0] = o[1] = o[2] = 0.92; } }, false);
+    T.farHouse = tex(h.canvas, true);
   });
   job('skyline', () => {
     // distant ruined city skyline silhouette (alpha), with a few dead window lights
