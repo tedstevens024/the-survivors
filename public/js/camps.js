@@ -77,7 +77,7 @@
     function wallPiece(x, z, yaw, pl, rr) {
       if (fac === 'raiders' && pl > 3) {
         // a wreck on its side or burnt out, pushed into the line
-        const car = Wd.makeCar(rr); car.rotation.y = yaw; if (rr() < 0.5) car.traverse(o => { if (o.isMesh && o.material !== M.glass) o.material = M.burnt; });
+        const car = Wd.makeCar(rr); car.rotation.y = yaw; if (rr() < 0.5) Wd.charCar(car);
         stat(car, x, z); obb(x, z, 4.2, 1.9, yaw, 1.5, 'metal');
       } else if (fac === 'raiders') {
         // scrap sheets on posts, with spikes along the top
@@ -177,7 +177,7 @@
       c.emitters.push({ x: gate.x - gate.nx * 1.5, y: g0(gate.x, gate.z) + 4.0, z: gate.z - gate.nz * 1.5, color: new Z.M.Color(0xe8eeff), i: 3.0, d: 22, flick: 0.02, always: true });
     } else if (fac === 'raiders') {
       // a burnt-out car in the yard
-      const p = place(2.4); if (p) { const car = Wd.makeCar(sr); car.rotation.y = sr() * 6.28; car.traverse(o => { if (o.isMesh) o.material = M.burnt; }); stat(car, p[0], p[1]); obb(p[0], p[1], 4.2, 1.9, car.rotation.y, 1.4, 'metal'); }
+      const p = place(2.4); if (p) { const car = Wd.makeCar(sr); car.rotation.y = sr() * 6.28; Wd.charCar(car, 'all'); stat(car, p[0], p[1]); obb(p[0], p[1], 4.2, 1.9, car.rotation.y, 1.4, 'metal'); }
     }
     // people also live in the building: one spot in each ground floor room
     if (b) for (const rm of b.rooms) if (rm.f === 0) { const [x, z] = b.toW((rm.x0 + rm.x1) / 2, (rm.z0 + rm.z1) / 2); spots.push({ x, z, yaw: sr() * 6.28, inside: true }); }

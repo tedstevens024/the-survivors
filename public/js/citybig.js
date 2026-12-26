@@ -31,7 +31,7 @@
   // a parked or abandoned car on a deck, with its collider
   function car(c, f, lx, lz, y, rot, r) {
     const Wd = W(), M = Wd.M, cm = Wd.makeCar(r);
-    if (r() < 0.3) cm.traverse(o => { if (o.isMesh && o.material !== M.glass) o.material = M.cars[4]; });
+    if (r() < 0.3) Wd.charCar(cm, 'rust');
     cm.rotation.y = rot; cm.position.set(lx, y, lz); f.g.add(cm);
     const [wx, wz] = f.toW(lx, lz); c.addCol(Wd.makeOBB(wx, wz, 4.2, 1.9, f.theta + rot, f.base + y - 0.1, f.base + y + 1.4, 'metal'));
   }

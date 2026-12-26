@@ -210,8 +210,9 @@
     let n = g.index ? g.toNonIndexed() : g.clone();
     if (!n.attributes.normal) n.computeVertexNormals();
     if (!n.attributes.uv) n.setAttribute('uv', new Z.S.BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2));
-    for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') n.deleteAttribute(k);
-    n.clearGroups();
+    const painted = g.userData && g.userData.painted; // a car's shell carries its own colours, rust and dirt (carbody.js)
+    for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && !(painted && (k === 'color' || k === 'aBody'))) n.deleteAttribute(k);
+    n.clearGroups(); n.userData = painted ? { painted: true } : {};
     return n;
   }
   W.norm = norm;
@@ -333,6 +334,11 @@
     M.barrelA = metal(T.barrelA, T.barrelAN, T.barrelARM); M.barrelB = metal(T.barrelB, T.barrelBN, T.barrelBRM);
     M.truck = metal(T.truck, T.truckN, T.truckRM);
     M.cars = ['carRed', 'carWhite', 'carBlack', 'carGreen', 'carBurnt'].map(k => metal(T[k], T[k + 'N'], T[k + 'RM']));
+    // car paint as it came from the factory (the shader lays sun, rust, chips and dirt over it), everything on a car that is not paint, and its glass
+    M.paints = [0x7a1512, 0xb9b6ac, 0x15181c, 0x1d3a5c, 0x274a33, 0x8f8b82, 0x6d5a34, 0x3c6f77].map(c => { const m = std({ color: lc(c), vertexColors: true, roughness: 0.42, metalness: 0, envMapIntensity: 1.0 }); m._body = 7; return m; });
+    M.paintArmy = M.paints[4].clone(); M.paintArmy.color = lc(0x4a5038); M.paintArmy.roughness = 0.8; M.paintArmy._body = 7; M.paintQuad = M.paints[0].clone(); M.paintQuad.color = lc(0xa8420f); M.paintQuad._body = 7;
+    M.carTrim = std({ vertexColors: true, roughness: 0.74, envMapIntensity: 0.9 }); M.carTrim._body = 8;
+    M.carGlass = std({ color: lc(0x141a1b), roughness: 0.07, metalness: 0.1, envMapIntensity: 1.5, transparent: true, opacity: 0.50, depthWrite: false });
     M.roof = metal(T.roof, T.roofN, T.roofRM); M.roof.side = THREE.DoubleSide;
     M.iron = std({ color: lc(0x1d1f22), roughness: 0.55, metalness: 0.9, envMapIntensity: 0.8 });
     M.steel = std({ color: lc(0x6a6d70), roughness: 0.45, metalness: 0.85, envMapIntensity: 0.8 });
@@ -1111,69 +1117,31 @@ void main(){
     return g;
   }
   W.mergeGroupByMat = mergeGroupByMat;
+  // Wrecked cars (carbody.js): a sculpted shell bent by what happened to it, on wheels that may be flat or gone. The
+  // random draws are the same ones, in the same order, as before round 13, so saved worlds keep everything in its place.
+  const wreckOf = (g, model, paint, how, flats, M) => {
+    const G = Z.CarBody.geos(model, 0.5, how), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = mat !== M.carGlass; m.receiveShadow = true; g.add(m); return m; };
+    for (const k of ['paint', 'trim', 'head', 'tail', 'glass']) if (G[k]) add(G[k], k === 'paint' ? paint : k === 'glass' ? M.carGlass : M.carTrim).userData.part = k;
+    const P = Z.CarBody.MODELS[model]; let i = 0;
+    for (const x of P.wx) for (const z of [P.wz, -P.wz]) { const f = flats[i++]; if (f === 0) continue; const w = add(Z.CarBody.wheel(model, how === 3, f < 1), M.carTrim, x, P.wr * (f < 1 ? 0.80 : 1), z - Math.sign(z) * 0.10); w.rotation.y = z < 0 ? Math.PI : 0; w.userData.wheel = 1; }
+    g.userData.wreck = { model, how }; Z.CarBody.live.add(g);
+  };
   W.makeTruck = (r) => {
-    const g = new Z.S.Group(), M = W.M;
-    const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
-    add(boxGeo(1.92, 0.64, 1.70, 0.6), M.truck, 1.15, 0.88, 0);
-    add(boxGeo(1.84, 0.14, 1.62, 0.6), M.truck, 1.13, 1.22, 0, 0, 0, -0.055); // sloped hood
-    add(boxGeo(1.36, 0.08, 0.90, 0.6), M.truck, 1.05, 1.29, 0, 0, 0, -0.045); // hood bulge
-    add(boxGeo(1.46, 0.72, 1.78, 0.6), M.truck, -0.28, 0.96, 0);
-    add(boxGeo(1.22, 0.12, 1.68, 0.6), M.truck, -0.34, 1.89, 0);
-    for (const sz of [-0.84, 0.84]) {
-      add(boxGeo(0.09, 0.68, 0.09, 0.6), M.truck, 0.34, 1.56, sz, 0, 0, 0.28);
-      add(boxGeo(0.14, 0.64, 0.09, 0.6), M.truck, -0.96, 1.56, sz);
-      for (const wx of [1.32, -2.38]) add(Z.Geo.torus(0.50, 0.06, 8, 14, Math.PI), M.iron, wx, 0.45, sz * 1.04);
-    }
-    add(boxGeo(0.02, 0.60, 1.52), M.glass, 0.40, 1.58, 0, 0, 0, -0.26);
-    add(boxGeo(0.95, 0.52, 0.02), M.glass, -0.34, 1.60, 0.90); add(boxGeo(0.95, 0.52, 0.02), M.glass, -0.34, 1.60, -0.90);
-    add(boxGeo(2.6, 0.13, 1.85, 0.6), M.truck, -2.35, 0.72, 0);
-    add(boxGeo(2.6, 0.55, 0.09, 0.6), M.truck, -2.35, 1.05, 0.89); add(boxGeo(2.6, 0.55, 0.09, 0.6), M.truck, -2.35, 1.05, -0.89);
-    add(boxGeo(0.09, 0.55, 1.85, 0.6), M.truck, -3.62, 1.05, 0, 0, 0, 0.45);
-    add(boxGeo(0.25, 0.28, 1.92, 0.6), M.iron, 2.18, 0.68, 0);
-    for (let gi = 0; gi < 4; gi++) add(boxGeo(0.04, 0.045, 1.04), M.steel, 2.13, 0.84 + gi * 0.09, 0);
-    add(boxGeo(0.10, 0.14, 0.28), M.lampOff, 2.13, 1.04, 0.65); add(boxGeo(0.10, 0.14, 0.28), M.lampOff, 2.13, 1.04, -0.65);
-    add(boxGeo(0.42, 0.52, 1.5), M.soil, -0.58, 1.15, 0);
-    const wheel = Z.Geo.cylinder(0.43, 0.43, 0.28, 24); wheel.rotateX(Math.PI / 2);
-    const hub = Z.Geo.cylinder(0.24, 0.24, 0.30, 14); hub.rotateX(Math.PI / 2);
-    for (const [x, z, s] of [[1.32, 0.88, 1], [1.32, -0.88, 1], [-2.38, 0.88, r && r() < 0.5 ? 0.78 : 1], [-2.38, -0.88, 1]]) {
-      const w = add(wheel, M.rubber, x, 0.43 * s, z); w.scale.y = s;
-      const h = add(hub, M.steel, x, 0.43 * s, z); h.scale.y = s;
-    }
-    mergeGroupByMat(g);
+    const g = new Z.S.Group(), q = r ? r() : 0.7;
+    wreckOf(g, 'pickup', W.M.paints[(q * 997 | 0) % W.M.paints.length], [0, 1, 2, 2][(q * 7919 | 0) % 4], [1, q < 0.5 ? 0.8 : 1, 1, q > 0.8 ? 0.8 : 1], W.M);
     g.userData.cols = [[-2.4, 1.05], [-0.6, 1.05], [1.2, 1.05]]; g.userData.halfLen = 2.2; g.userData.halfWid = 0.9; g.userData.obb = { w: 5.75, d: 1.92, offX: -0.72, h: 1.95 }; g.userData.cullRadius = 4.2;
     return g;
   };
-  // a wrecked sedan: beveled low body, sloped cabin, fender flares, alloy rims, open or missing doors, flat tyres, maybe burnt out
   W.makeCar = (r) => {
-    const g = new Z.S.Group(), M = W.M;
-    const burnt = r() < 0.25, paint = burnt ? M.cars[4] : M.cars[(r() * 4) | 0];
-    const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
-    add(boxGeo(4.3, 0.54, 1.78, 0.6), paint, 0, 0.58, 0);
-    add(boxGeo(1.32, 0.16, 1.66, 0.6), paint, 1.46, 0.89, 0, 0, 0, -0.08);
-    add(boxGeo(0.90, 0.14, 1.64, 0.6), paint, -1.62, 0.88, 0, 0, 0, 0.04);
-    const cab = Z.Geo.path(); cab.moveTo(-1.35, 0); cab.lineTo(0.96, 0); cab.lineTo(0.36, 0.62); cab.lineTo(-0.88, 0.62); cab.lineTo(-1.35, 0);
-    const cg = Z.Geo.extrude(cab, { depth: 1.56, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.025, bevelSegments: 2 }); cg.translate(0, 0, -0.78);
-    add(cg, paint, -0.1, 0.89, 0);
-    const winMat = burnt ? M.burnt : M.glass;
-    add(boxGeo(0.02, 0.58, 1.44), winMat, 0.58, 1.22, 0, 0, 0, -0.76);
-    add(boxGeo(1.85, 0.44, 0.02), winMat, -0.24, 1.20, 0.81); add(boxGeo(1.85, 0.44, 0.02), winMat, -0.24, 1.20, -0.81);
-    for (const sz of [-0.84, 0.84]) for (const wx of [1.34, -1.34]) add(Z.Geo.torus(0.40, 0.048, 8, 14, Math.PI), M.iron, wx, 0.36, sz * 1.02);
-    add(boxGeo(0.12, 0.22, 1.66), M.steel, 2.18, 0.47, 0); add(boxGeo(0.12, 0.22, 1.66), M.steel, -2.18, 0.47, 0);
-    for (let gi = 0; gi < 3; gi++) add(boxGeo(0.04, 0.035, 0.90), M.iron, 2.16, 0.65 + gi * 0.06, 0);
-    add(boxGeo(0.06, 0.13, 0.28), M.lampOff, 2.16, 0.74, 0.6); add(boxGeo(0.06, 0.13, 0.28), M.lampOff, 2.16, 0.74, -0.6);
-    if (r() < 0.5) { const d = add(boxGeo(1.0, 0.58, 0.05, 0.6), paint, 0.05, 0.74, 1.2, 0, -0.9, 0); d.position.x = 0.4; }
-    const wheel = Z.Geo.cylinder(0.35, 0.35, 0.24, 22); wheel.rotateX(Math.PI / 2);
-    const hub = Z.Geo.cylinder(0.20, 0.20, 0.26, 12); hub.rotateX(Math.PI / 2);
-    for (const [x, z] of [[1.34, 0.84], [1.34, -0.84], [-1.34, 0.84], [-1.34, -0.84]]) {
-      const flat = r() < 0.4 ? 0.72 : 1;
-      const w = add(wheel, burnt ? M.burnt : M.rubber, x, 0.35 * flat, z); w.scale.y = flat;
-      const h = add(hub, burnt ? M.iron : M.steel, x, 0.35 * flat, z); h.scale.y = flat;
-    }
-    mergeGroupByMat(g);
+    const g = new Z.S.Group(), M = W.M, burnt = r() < 0.25, c = burnt ? 0.5 : r(), door = r(), flats = []; for (let i = 0; i < 4; i++) flats.push(r() < 0.4 ? 0.8 : 1);
+    wreckOf(g, ['saloon', 'hatch', 'estate'][(door * 997 | 0) % 3], M.paints[(c * 997 | 0) % M.paints.length], burnt ? 3 : door < 0.35 ? 0 : door < 0.65 ? 1 : 2, flats, M);
     g.userData.cols = [[-1.4, 0.95], [0, 0.95], [1.4, 0.95]]; g.userData.halfLen = 1.6; g.userData.halfWid = 0.8; g.userData.obb = { w: 4.42, d: 1.80, offX: 0, h: 1.55 }; g.userData.cullRadius = 3.8;
     g.userData.burnt = burnt;
     return g;
   };
+  // set one of those cars on fire long ago; take its wheels and leave it to rust on its blocks
+  W.charCar = (car) => { const w = car.userData.wreck; if (!w || w.how === 3) return; const flats = [0, 0, 0, 0]; for (const c of car.children) if (c.userData.wheel) flats[(c.position.x > 0 ? 0 : 2) + (c.position.z > 0 ? 0 : 1)] = 0.8; for (const c of car.children.slice()) car.remove(c); wreckOf(car, w.model, W.M.paints[0], 3, flats, W.M); };
+  W.stripCar = (car, r) => { for (let i = car.userData.burnt ? 4 : 5; i > 0; i--) r(); for (const c of car.children.slice()) if (c.userData.wheel) car.remove(c); };
 
   // ---------------------------------------------------------------- fenced farm sites (local frame, gate on +x side)
   function wallBox(cols, x0, x1, z0, z1, h = 2.5, mat = 'wood') { cols.push({ t: 'b', x0, x1, z0, z1, h, mat }); }
@@ -1931,6 +1899,7 @@ void main(){
     const still = [], extra = new Map(), more = (mat, n) => { if (n) extra.set(mat, (extra.get(mat) || 0) + n); };
     statics.traverse(o => { if (o.userData.tree && !sleep.includes(o) && !keep.includes(o)) still.push(o); });
     for (const o of still) { const t = o.userData.tree, p = o.getWorldPosition(new Z.M.Vector3()); Z.Trees.place(o, p.x, p.z); (c.trees || (c.trees = [])).push(Z.Trees.addItem(Z.Trees.itemOf(o))); more(W.M.bark, t.layout[0]); more(t.coni ? W.M.needles : W.M.leaves, t.layout[1]); o.parent.remove(o); }
+    statics.traverse(o => { if (o.userData.wreck && !keep.includes(o)) keep.push(o); }); // cars share their shells, so they are cheaper left whole
     const baked = bake(statics, keep.concat(sleep), inv);
     if (c.bushes) for (const b of c.bushes) { more(W.M.leaves || W.M.needles, b.n); (c.trees || (c.trees = [])).push(Z.Trees.addItem(b)); }
     for (const [mat, n] of extra) { // tests/layout.cjs still counts the corners these had when they were baked into the block

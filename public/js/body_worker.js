@@ -4,9 +4,13 @@
 self.window = self;
 self.document = { createElement: () => new OffscreenCanvas(1, 1) };
 self.THREE = {};
-importScripts('math.js', 'util.js', 'sculpt.js', 'human.js', 'dress.js', 'zombie_body.js');
+importScripts('math.js', 'util.js', 'sculpt.js', 'human.js', 'dress.js', 'carbody.js', 'zombie_body.js');
 self.onmessage = (ev) => {
   try {
+    if (ev.data.car) { // a car's shell (carbody.js)
+      const shape = self.Z.CarBody.raw(ev.data.car, ev.data.fine), give = []; for (const k in shape) for (const q in shape[k]) give.push(shape[k][q].buffer);
+      return self.postMessage({ car: ev.data.car, fine: ev.data.fine, shape }, give);
+    }
     const m = self.Z.Zombies.sculpted(ev.data.type, ev.data.seed), hand = [];
     for (const g of [m.near, m.far]) for (const k of ['pos', 'nor', 'uv', 'col', 'body', 'si', 'sw', 'index']) hand.push(g[k].buffer);
     self.postMessage(m, hand);

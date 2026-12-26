@@ -246,7 +246,7 @@
   // a car with its wheels off, up on cinder blocks in the yard
   function carOnBlocks(c, x, z, yaw, r) {
     const Wd = W(), M = Wd.M, y = Wd.heightAt(x, z), car = Wd.makeCar(r);
-    car.traverse(o => { if (o.isMesh && (o.material === M.rubber || o.material === M.burnt) && o.position.y < 0.5) o.visible = false; else if (o.isMesh && r() < 0.5 && o.material !== M.glass) o.material = M.rust; });
+    Wd.stripCar(car, r);
     car.rotation.y = yaw; car.position.set(x - c.ox, y + 0.28, z - c.oz); car.userData.cullRadius = 3; c.statics.add(car);
     const blocks = new Z.S.Group(); blocks.position.set(x - c.ox, y, z - c.oz); blocks.rotation.y = yaw;
     for (const sx of [-1.3, 1.3]) for (const sz of [-0.7, 0.7]) { const m = new Z.S.Mesh(B(0.4, 0.3, 0.2), M.concrete); m.position.set(sx, 0.15, sz); blocks.add(m); }

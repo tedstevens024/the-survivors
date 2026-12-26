@@ -1570,7 +1570,7 @@
         const la = Math.random() * 6.28, ld = 38 + Math.random() * 55;
         Z.FX.lightningBolt(_v.set(P.pos.x + Math.cos(la) * ld, W.heightAt(P.pos.x + Math.cos(la) * ld, P.pos.z + Math.sin(la) * ld), P.pos.z + Math.sin(la) * ld));
       }
-      Z.Zombies.details(camera); Z.Zombies.update(dt, P, t, G);
+      Z.Zombies.details(camera); Z.CarBody.update(camera.position); Z.Zombies.update(dt, P, t, G);
       Z.Physics.update(dt, P);
       Z.Destruct && Z.Destruct.update(dt);
       updateRockets(dt);

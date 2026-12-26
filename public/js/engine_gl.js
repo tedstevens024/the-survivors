@@ -745,8 +745,24 @@ void main() {
       baseCol = mix(baseCol, vec3(0.105, 0.085, 0.060) * (0.7 + 0.6 * w2), sp * 0.62); baseCol = mix(baseCol, vec3(0.055, 0.075, 0.030), sp * smoothstep(0.55, 0.8, vNoise2(vec2(hz * 0.6, up * 2.0) + 31.0)) * 0.5);
     }
   }
-  float bodyWet = 0.0, bodyMetal = 0.0, bodyGloss = 0.0;
-  if (uBody > 0) {
+  float bodyWet = 0.0, bodyMetal = 0.0, bodyGloss = 0.0, bodyRough = -1.0;
+  if (uBody >= 7) { // cars (carbody.js): how likely rust is here, how much dirt lies here, and what it is made of
+    vec2 q = vUv + uColor.rg * 23.0; float k = vTree.z, f1 = vNoise2(q * 3.1), f2 = vNoise2(q * 9.7 + 3.0), f3 = vNoise2(q * 31.0 - 7.0), f4 = vNoise2(q * 118.0 + 2.0), nn = f1 * 0.40 + f2 * 0.30 + f3 * 0.20 + f4 * 0.10;
+    vec3 rustC = mix(vec3(0.085, 0.032, 0.014), vec3(0.26, 0.095, 0.030), clamp(f3 * 0.7 + f4 * 0.6 - 0.15, 0.0, 1.0)); rustC = mix(rustC, vec3(0.040, 0.022, 0.016), smoothstep(0.55, 0.85, f2 * 0.6 + f4 * 0.4));
+    float ru = vTree.x > 0.001 ? smoothstep(0.0, 0.035, vTree.x * 0.86 - nn) : 0.0;
+    if (k > 3.5) { // burnt out: the paint is gone, bare steel gone to orange, soot and pale ash
+      baseCol = mix(rustC * 1.05, vec3(0.022, 0.020, 0.019), smoothstep(0.42, 0.62, f1 * 0.6 + f2 * 0.4)); baseCol = mix(baseCol, vec3(0.24, 0.22, 0.20), smoothstep(0.62, 0.80, f2 * 0.5 + f1 * 0.5) * (0.4 + 0.4 * f4)); bodyRough = 0.94;
+    } else if (k > 2.5) { bodyRough = 0.95; baseCol = mix(vColor, vec3(0.085, 0.066, 0.048), (0.35 + 0.5 * f2) * vTree.y); }
+    else if (k > 1.5) { bodyRough = 0.93; baseCol = vColor * (0.93 + 0.14 * f4); baseCol = mix(baseCol, vec3(0.12, 0.10, 0.08), smoothstep(0.45, 0.8, f1 * 0.5 + f2 * 0.5) * vTree.y); }
+    else if (k > 0.5) { bodyRough = 0.24; bodyMetal = baseCol.r > baseCol.b * 1.6 ? 0.0 : 0.65; }
+    else if (uBody == 7) { // paint: clear coat over colour, bleached and peeling where the sun gets at it, chipped to primer round the rust
+      float sun = smoothstep(0.45, 0.95, Ngeom0.y) , peel = smoothstep(0.52, 0.60, f1 * 0.55 + f2 * 0.35 + f3 * 0.10) * sun; baseCol = mix(baseCol, vec3(dot(baseCol, vec3(0.34))) * 1.25 + 0.02, sun * 0.18 + peel * 0.42); bodyRough = mix(0.20 + 0.10 * f2, 0.70, peel);
+      float edge = vTree.x > 0.001 ? smoothstep(-0.055, -0.035, vTree.x * 0.86 - nn) * step(0.18, vTree.x) : 0.0; baseCol = mix(baseCol, vec3(0.30, 0.27, 0.24) * (0.7 + 0.4 * f4), edge * 0.75); bodyRough = mix(bodyRough, 0.75, edge);
+      float scr = smoothstep(0.93, 0.97, vNoise2(vec2(q.x * 5.0 + q.y * 3.0, q.y * 210.0))) * smoothstep(0.55, 0.7, f1); baseCol = mix(baseCol, vec3(0.35), scr * 0.5);
+    }
+    baseCol = mix(baseCol, rustC, ru); if (ru > 0.0) { bodyRough = mix(bodyRough < 0.0 ? 0.74 : bodyRough, 0.92, ru); bodyMetal *= 1.0 - ru; }
+    float dust = clamp(vTree.y * (0.35 + 0.9 * f2) + smoothstep(0.62, 0.85, vNoise2(vec2(q.x * 14.0, q.y * 1.3))) * 0.16 * vTree.y, 0.0, 1.0); if (k < 2.5) { baseCol = mix(baseCol, vec3(0.150, 0.125, 0.095) * (0.75 + 0.4 * f4), dust * 0.50); if (bodyRough >= 0.0) bodyRough = mix(bodyRough, 0.90, dust * 0.65); }
+  } else if (uBody > 0) {
     vec2 q = vUv; float n1 = vNoise2(q * 41.0), n2 = vNoise2(q * 173.0 + 5.0), n3 = vNoise2(q * 9.0 - 3.0);
     if (uBody == 2) { // the dead: blotched where the blood settled, dark veins under thin skin
       baseCol *= mix(vec3(1.0), vec3(0.60, 0.52, 0.66), smoothstep(0.42, 0.80, n3 * 0.65 + n1 * 0.35)); float w = n3 * 1.6, ve = 1.0 - abs(2.0 * vNoise2(q * 13.0 + w) - 1.0); baseCol *= mix(vec3(1.0), vec3(0.50, 0.46, 0.62), smoothstep(0.90, 0.985, ve) * smoothstep(0.3, 0.6, vNoise2(q * 5.0 + 20.0)) * 0.8);
@@ -824,7 +840,7 @@ void main() {
     float metal = uMetalness;
     if (uUseRoughMap == 1) rough *= texture(uRoughMap, uv).g;
     if (uUseMetalMap == 1) metal *= texture(uMetalMap, uv).b;
-    if (uBody > 0) { rough = mix(rough, 0.24, bodyWet); rough = mix(rough, 0.10, bodyGloss); metal = bodyMetal; }
+    if (uBody > 0) { rough = mix(rough, 0.24, bodyWet); rough = mix(rough, 0.10, bodyGloss); metal = bodyMetal; if (bodyRough >= 0.0) rough = bodyRough; }
     // World-space multi-scale micro-detail breakup on close matte terrain/surfaces (crisp detail right at boots!)
     float camDist = camDist0;
     if (uBody == 0 && metal < 0.12 && rough > 0.65 && camDist < 28.0) {

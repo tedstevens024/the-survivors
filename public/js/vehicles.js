@@ -32,7 +32,7 @@
   // Build an articulated high-poly vehicle with beveled body lines, wheel-arch flares,
   // slatted radiator grille, rollbars, side mirrors, cab interior/steering wheel, and
   // 28-segment torus-sidewall tires with 6-spoke metallic alloy rims. Local +X is forward.
-  function buildVehicleMesh(kind, state, r) {
+  function buildVehicleMesh(kind, state, r, q) {
     const W = Z.World, M = W.M;
     const root = new Z.S.Group();
     const chassis = new Z.S.Group();
@@ -55,22 +55,22 @@
     };
 
     const isTruck = kind === 'truck', isHumvee = kind === 'humvee', isAtv = kind === 'atv';
-    const paint = isHumvee
-      ? new THREE.MeshStandardMaterial({ color: new Z.M.Color(0.24, 0.27, 0.19), roughness: 0.68, metalness: 0.26 })
-      : isAtv
-        ? new THREE.MeshStandardMaterial({ color: new Z.M.Color(0.68, 0.26, 0.08), roughness: 0.36, metalness: 0.34 })
-        : isTruck ? M.truck : M.cars[(r() * 4) | 0];
+    // the shell comes from carbody.js; a car that needs repair looks it until it has been
+    const CB = Z.CarBody, pick = isTruck || isHumvee || isAtv ? q : r(), model = isTruck ? 'pickup' : isHumvee ? 'truck4' : ['saloon', 'hatch', 'estate'][(pick * 997 | 0) % 3], P = CB.MODELS[model];
+    const paint = isHumvee ? M.paintArmy : isAtv ? M.paintQuad : M.paints[(pick * 7919 | 0) % M.paints.length];
     const heads = [], tails = [];
     let wheelPivot = null, speedNeedle = null, fuelNeedle = null, wipers = [], turretPivot = null, turretMuzzle = null;
     const liveParts = new Set();
-    const dialMat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.18, 0.55, 0.36), toneMapped: false });
+    const part = (geo, mat, name) => { const o = new Z.S.Mesh(geo, mat); o.castShadow = mat !== M.carGlass; o.receiveShadow = true; o.userData.part = name; chassis.add(o); liveParts.add(o); return o; };
+    const shell = () => { const G = CB.geos(model, 1, state === 'broken' ? 2 : -1); part(G.paint, paint, 'paint'); part(G.trim, M.carTrim, 'trim'); part(G.glass, M.carGlass, 'glass'); heads.push(part(G.head, M.carTrim, 'head')); tails.push(part(G.tail, M.carTrim, 'tail')); };
+    const dialMat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.05, 0.15, 0.10), toneMapped: false });
     const needleMat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(3.2, 0.45, 0.18), toneMapped: false });
     const buildCockpit = (swX, swY, swZ, dashX, dashY, dashZ, wiperX, wiperY) => {
       // Live articulated steering wheel pivot (24-seg rim + central airbag boss + 3 spokes)
       wheelPivot = new Z.S.Group();
       wheelPivot.position.set(swX, swY, swZ);
       wheelPivot.rotation.set(0, 0, 0.42);
-      const rimG = Z.Geo.torus(0.165, 0.023, 12, 24); rimG.rotateY(Math.PI / 2);
+      const rimG = Z.Geo.torus(0.175, 0.016, 12, 32); rimG.rotateY(Math.PI / 2);
       wheelPivot.add(new Z.S.Mesh(rimG, M.rubber));
       const boss = new Z.S.Mesh(Z.Geo.cylinder(0.052, 0.058, 0.05, 16), M.iron); boss.rotation.z = Math.PI / 2;
       wheelPivot.add(boss);
@@ -78,50 +78,35 @@
       wheelPivot.add(new Z.S.Mesh(Z.Geo.bevelBox(0.032, 0.15, 0.036, 0.008, 1), M.iron).translateY(-0.07));
       chassis.add(wheelPivot); liveParts.add(wheelPivot);
       // Glowing Instrument Cluster (Speedometer & Fuel Gauge with live rotating needles!)
-      const spDial = new Z.S.Mesh(Z.Geo.circle(0.068, 22), dialMat);
-      spDial.rotation.y = -Math.PI / 2; spDial.position.set(dashX, dashY, dashZ + 0.08);
+      const spDial = new Z.S.Mesh(Z.Geo.circle(0.044, 22), dialMat);
+      spDial.rotation.y = -Math.PI / 2; spDial.position.set(dashX, dashY, dashZ + 0.055);
       chassis.add(spDial); liveParts.add(spDial);
-      speedNeedle = new Z.S.Group(); speedNeedle.position.set(dashX - 0.008, dashY, dashZ + 0.08);
-      const sn = new Z.S.Mesh(Z.Geo.box(0.006, 0.055, 0.008), needleMat); sn.position.y = 0.024;
+      speedNeedle = new Z.S.Group(); speedNeedle.position.set(dashX - 0.008, dashY, dashZ + 0.055);
+      const sn = new Z.S.Mesh(Z.Geo.box(0.004, 0.036, 0.004), needleMat); sn.position.y = 0.016;
       speedNeedle.add(sn); chassis.add(speedNeedle); liveParts.add(speedNeedle);
-      const flDial = new Z.S.Mesh(Z.Geo.circle(0.052, 18), dialMat);
-      flDial.rotation.y = -Math.PI / 2; flDial.position.set(dashX, dashY, dashZ - 0.07);
+      const flDial = new Z.S.Mesh(Z.Geo.circle(0.036, 18), dialMat);
+      flDial.rotation.y = -Math.PI / 2; flDial.position.set(dashX, dashY, dashZ - 0.045);
       chassis.add(flDial); liveParts.add(flDial);
-      fuelNeedle = new Z.S.Group(); fuelNeedle.position.set(dashX - 0.008, dashY, dashZ - 0.07);
-      const fn = new Z.S.Mesh(Z.Geo.box(0.006, 0.042, 0.007), needleMat); fn.position.y = 0.018;
+      fuelNeedle = new Z.S.Group(); fuelNeedle.position.set(dashX - 0.008, dashY, dashZ - 0.045);
+      const fn = new Z.S.Mesh(Z.Geo.box(0.004, 0.030, 0.004), needleMat); fn.position.y = 0.013;
       fuelNeedle.add(fn); chassis.add(fuelNeedle); liveParts.add(fuelNeedle);
       if (wiperX != null) {
-        for (const wz of [0.36, -0.22]) {
-          const wp = new Z.S.Group(); wp.position.set(wiperX, wiperY, wz);
+        const lean = new Z.S.Group(); lean.position.set(wiperX, wiperY, 0); lean.rotation.z = Math.atan2(P.fw[0] - P.fw[1], P.roof - P.belt); chassis.add(lean); liveParts.add(lean); // they lie on the screen
+        for (const wz of [0.52, -0.10]) {
+          const wp = new Z.S.Group(); wp.position.set(0, 0, wz);
           const arm = new Z.S.Mesh(Z.Geo.box(0.015, 0.44, 0.018), M.iron); arm.position.y = 0.22;
-          wp.add(arm); chassis.add(wp); liveParts.add(wp); wipers.push(wp);
+          wp.add(arm); lean.add(wp); wipers.push(wp);
         }
       }
     };
 
     if (isHumvee) {
-      // AAA Sculpted Slant-Back Armored HMMWV (beveled extruded profile, wheel arches, snorkel, winch, spare wheel & .50-cal turret)
-      const hullProf = Z.Geo.path();
-      hullProf.moveTo(-2.38, 0.56).lineTo(2.34, 0.56).lineTo(2.38, 1.24).lineTo(0.62, 1.38)
-        .lineTo(0.32, 2.04).lineTo(-1.24, 2.04).lineTo(-2.34, 1.44).lineTo(-2.38, 0.56);
-      const hullG = Z.Geo.extrude(hullProf, { depth: 1.96, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.06, bevelSegments: 3 });
-      hullG.translate(0, 0, -0.98);
-      addMesh(hullG, paint, 0, 0, 0);
-      // Hood louver grille + raised armored hood scoop + side running boards + wheel-arch armor flares
-      box(0.92, 0.09, 1.15, M.iron, 1.44, 1.37, 0, 0, 0, -0.08, 0.018);
-      for (const sz of [-0.98, 0.98]) {
-        box(2.55, 0.10, 0.18, M.iron, 0, 0.52, sz * 1.07, 0, 0, 0, 0.02); // side rock sliders
-        box(1.92, 0.36, 0.04, M.glass, -0.58, 1.66, sz * 1.06, 0, 0, 0, 0); // armored side glass
-        box(0.10, 0.16, 0.24, M.iron, 0.52, 1.52, sz * 1.16, 0, 0, 0, 0.016); // side mirrors
-        for (const wx of [1.62, -1.62]) {
-          addMesh(Z.Geo.torus(0.56, 0.072, 12, 24, Math.PI), M.iron, wx, 0.52, sz * 1.05);
-        }
-      }
-      box(0.04, 0.48, 1.66, M.glass, 0.49, 1.68, 0, 0, 0, -0.34, 0); // split armored windshield
-      box(0.07, 0.52, 0.08, paint, 0.50, 1.68, 0, 0, 0, -0.34, 0.012); // center windshield mullion
+      // the army truck: slab sides, a slanted back, sliders, armour on the arches
+      shell();
+      for (const sz of [-0.98, 0.98]) box(2.30, 0.10, 0.16, M.iron, 0, 0.52, sz * 1.04, 0, 0, 0, 0.02);
       // Roof snorkel air intake + rear swing-mounted spare tire + heavy brushguard bullbar + winch drum
-      addMesh(Z.Geo.cylinder(0.055, 0.062, 0.95, 16), M.iron, 0.56, 1.72, -1.04);
-      addMesh(Z.Geo.cylinder(0.09, 0.06, 0.16, 16), M.iron, 0.56, 2.22, -1.04);
+      addMesh(Z.Geo.cylinder(0.055, 0.062, 0.95, 16), M.iron, 0.62, 1.70, -1.06);
+      addMesh(Z.Geo.cylinder(0.09, 0.06, 0.16, 16), M.iron, 0.62, 2.20, -1.06);
       const spareT = Z.Geo.torus(0.36, 0.13, 12, 24); spareT.rotateY(Math.PI / 2);
       addMesh(spareT, M.rubber, -2.44, 1.04, 0);
       addMesh(Z.Geo.cylinder(0.24, 0.24, 0.16, 18), M.steel, -2.44, 1.04, 0, 0, 0, Math.PI / 2);
@@ -133,12 +118,6 @@
         addMesh(Z.Geo.torus(0.055, 0.018, 8, 14), M.steel, 2.60, 0.72, sz, 0, Math.PI / 2);
       }
       addMesh(Z.Geo.cylinder(0.034, 0.034, 1.32, 14), M.iron, 2.52, 1.28, 0, Math.PI / 2);
-      for (let gi = -3; gi <= 3; gi++) box(0.05, 0.34, 0.08, M.iron, 2.40, 1.04, gi * 0.16, 0, 0, 0, 0.012);
-      for (const sz of [-0.74, 0.74]) {
-        addMesh(Z.Geo.cylinder(0.125, 0.135, 0.10, 18), M.iron, 2.38, 1.08, sz, 0, 0, Math.PI / 2);
-        heads.push(addMesh(Z.Geo.cylinder(0.105, 0.105, 0.06, 18), M.lampOff, 2.42, 1.08, sz, 0, 0, Math.PI / 2));
-        tails.push(box(0.08, 0.18, 0.24, M.lampOff, -2.40, 1.04, sz, 0, 0, 0, 0));
-      }
       // Armored Roof Turret Cupola + High-Detail .50-Cal M2 Browning HMG + Gunshield!
       addMesh(Z.Geo.cylinder(0.48, 0.56, 0.28, 24), M.iron, -0.45, 2.18, 0);
       addMesh(Z.Geo.torus(0.50, 0.045, 10, 24), M.steel, -0.45, 2.31, 0, Math.PI / 2);
@@ -151,35 +130,9 @@
       turretPivot.add(bbl, shroud, ammoBox, shield);
       turretMuzzle = new Z.S.Object3D(); turretMuzzle.position.set(1.38, 0.03, 0); turretPivot.add(turretMuzzle);
       chassis.add(turretPivot); liveParts.add(turretPivot);
-      box(0.34, 0.28, 1.72, M.iron, 0.24, 1.32, 0, 0, 0, 0, 0.02);
-      buildCockpit(0.04, 1.46, 0.48, 0.16, 1.42, 0.48, 0.48, 1.38);
+      buildCockpit(0.10, 1.43, 0.40, 0.185, 1.40, 0.40, P.fw[0] + 0.02, P.belt + 0.06);
     } else if (isAtv) {
-      // AAA Sculpted Off-Road 4x4 Tactical Quad Bike (contoured mudguards, V-twin engine, coilovers, dual exhaust, tubular racks!)
-      const atvProf = Z.Geo.path();
-      atvProf.moveTo(-1.02, 0.56).lineTo(-0.96, 0.88).lineTo(-0.46, 0.90).lineTo(-0.34, 0.72)
-        .lineTo(0.28, 0.72).lineTo(0.44, 0.96).lineTo(0.98, 0.92).lineTo(1.04, 0.66)
-        .lineTo(0.60, 0.52).lineTo(-0.60, 0.52).lineTo(-1.02, 0.56);
-      const atvG = Z.Geo.extrude(atvProf, { depth: 0.92, bevelEnabled: true, bevelThickness: 0.055, bevelSize: 0.05, bevelSegments: 3 });
-      atvG.translate(0, 0, -0.46);
-      addMesh(atvG, paint, 0, 0, 0);
-      // Contoured leather saddle seat + tank bolster
-      const seat = Z.Geo.bevelBox(0.76, 0.22, 0.44, 0.06, 3);
-      addMesh(seat, M.soil, -0.26, 0.96, 0);
-      // Visible V-twin engine block + cooling fins + dual chrome exhaust mufflers + 4 coilover shock springs!
-      box(0.56, 0.34, 0.46, M.iron, 0.0, 0.48, 0, 0, 0, 0, 0.03);
-      for (const sz of [-0.22, 0.22]) {
-        addMesh(Z.Geo.cylinder(0.045, 0.052, 0.64, 16), M.steel, -0.64, 0.54, sz, 0, 0, Math.PI / 2 - 0.14);
-      }
-      for (const [sx, sz] of [[0.68, 0.44], [0.68, -0.44], [-0.68, 0.44], [-0.68, -0.44]]) {
-        addMesh(Z.Geo.cylinder(0.022, 0.022, 0.34, 12), M.steel, sx, 0.48, sz, sz > 0 ? -0.28 : 0.28);
-        for (let ci = 0; ci < 4; ci++) addMesh(Z.Geo.torus(0.042, 0.011, 8, 14), paint, sx, 0.38 + ci * 0.055, sz, Math.PI / 2);
-      }
-      // Tubular front/rear steel cargo racks + bullbar bumper
-      for (const rx of [0.72, -0.78]) {
-        box(0.56, 0.045, 0.88, M.iron, rx, 1.00, 0, 0, 0, 0, 0.012);
-        for (const sz of [-0.42, 0.42]) addMesh(Z.Geo.cylinder(0.020, 0.020, 0.56, 12), M.iron, rx, 1.04, sz, 0, 0, Math.PI / 2);
-      }
-      addMesh(Z.Geo.cylinder(0.028, 0.028, 0.92, 14), M.iron, 1.06, 0.72, 0, Math.PI / 2);
+      const Q = CB.quad(); part(Q.paint, paint, 'q1'); part(Q.trim, M.carTrim, 'q2');
       // Live turning handlebars + grips + handguards
       wheelPivot = new Z.S.Group(); wheelPivot.position.set(0.32, 1.08, 0);
       const hb = new Z.S.Mesh(Z.Geo.cylinder(0.022, 0.022, 0.84, 16), M.steel); hb.rotation.x = Math.PI / 2;
@@ -194,95 +147,19 @@
       speedNeedle = new Z.S.Group(); speedNeedle.position.set(0.35, 1.10, 0);
       const sn = new Z.S.Mesh(Z.Geo.box(0.006, 0.048, 0.007), needleMat); sn.position.y = 0.02; speedNeedle.add(sn);
       chassis.add(speedNeedle); liveParts.add(speedNeedle);
-      heads.push(box(0.08, 0.14, 0.34, M.lampOff, 1.02, 0.84, 0, 0, 0, 0, 0));
-      tails.push(box(0.07, 0.10, 0.28, M.lampOff, -1.02, 0.82, 0, 0, 0, 0, 0));
+      for (const sz of [-0.13, 0.13]) heads.push(addMesh(Z.Geo.sphere(0.062, 14, 10), M.lampOff, 0.93, 0.87, sz));
+      tails.push(box(0.04, 0.05, 0.26, M.lampOff, -0.90, 0.80, 0, 0, 0, 0, 0));
     } else if (isTruck) {
-      // AAA Sculpted 4x4 Pickup Truck (beveled panels, curved fenders, exhaust, LED roof lightbar, bed spare tire & bullbar)
-      box(1.96, 0.62, 1.72, paint, 1.16, 0.88, 0, 0, 0, 0, 0.055);
-      box(1.88, 0.16, 1.64, paint, 1.14, 1.21, 0, 0, 0, -0.055, 0.045);
-      box(1.38, 0.09, 0.94, paint, 1.06, 1.28, 0, 0, 0, -0.045, 0.028);
-      box(1.50, 0.72, 1.80, paint, -0.28, 0.96, 0, 0, 0, 0, 0.05);
-      box(1.26, 0.12, 1.68, paint, -0.34, 1.89, 0, 0, 0, 0, 0.04);
-      box(1.16, 0.07, 1.50, paint, -0.34, 1.95, 0, 0, 0, 0, 0.025);
-      for (const sz of [-0.84, 0.84]) {
-        box(0.10, 0.68, 0.10, paint, 0.34, 1.56, sz, 0, 0, 0.28, 0.02);
-        box(0.14, 0.64, 0.10, paint, -0.96, 1.56, sz, 0, 0, 0, 0.02);
-        box(0.11, 0.17, 0.24, M.iron, 0.34, 1.40, sz * 1.16, 0, 0, 0, 0.022);
-        box(1.42, 0.08, 0.16, M.iron, -0.30, 0.48, sz * 1.10, 0, 0, 0, 0.018); // side running board step
-        for (const wx of [1.32, -2.35]) {
-          addMesh(Z.Geo.torus(0.52, 0.072, 12, 24, Math.PI), M.iron, wx, 0.45, sz * 1.05);
-        }
-      }
-      box(0.03, 0.60, 1.54, M.glass, 0.40, 1.58, 0, 0, 0, -0.27, 0);
-      box(0.03, 0.54, 1.50, M.glass, -1.01, 1.58, 0, 0, 0, 0, 0);
-      box(1.02, 0.50, 0.03, M.glass, -0.32, 1.58, 0.89, 0, 0, 0, 0);
-      box(1.02, 0.50, 0.03, M.glass, -0.32, 1.58, -0.89, 0, 0, 0, 0);
-      box(0.32, 0.26, 1.52, M.iron, 0.26, 1.22, 0, 0, 0, 0, 0.025);
-      box(0.45, 0.56, 1.48, M.soil, -0.62, 1.18, 0, 0, 0, 0, 0.04);
-      buildCockpit(0.04, 1.36, 0.42, 0.14, 1.34, 0.42, 0.40, 1.30);
-      // Cargo bed + spare tire inside bed + chrome exhaust tailpipe + tubular rollbar + roof floodlights
-      box(2.58, 0.14, 1.84, paint, -2.30, 0.72, 0, 0, 0, 0, 0.025);
-      box(2.58, 0.56, 0.12, paint, -2.30, 1.04, 0.89, 0, 0, 0, 0.025);
-      box(2.58, 0.56, 0.12, paint, -2.30, 1.04, -0.89, 0, 0, 0, 0.025);
-      box(2.58, 0.06, 0.14, M.iron, -2.30, 1.33, 0.89, 0, 0, 0, 0.015);
-      box(2.58, 0.06, 0.14, M.iron, -2.30, 1.33, -0.89, 0, 0, 0, 0.015);
-      box(0.12, 0.55, 1.84, paint, -3.56, 1.04, 0, 0, 0, 0, 0.025);
-      addMesh(Z.Geo.torus(0.32, 0.11, 10, 22), M.rubber, -2.70, 0.90, 0, Math.PI / 2); // spare tire in truck bed
-      addMesh(Z.Geo.cylinder(0.042, 0.042, 0.65, 16), M.steel, -3.45, 0.44, -0.68, 0, 0, Math.PI / 2); // chrome exhaust
-      const rbTop = Z.Geo.cylinder(0.048, 0.048, 1.66, 18); rbTop.rotateX(Math.PI / 2);
-      addMesh(rbTop, M.iron, -1.24, 1.94, 0);
-      for (const sz of [-0.82, 0.82]) {
-        addMesh(Z.Geo.cylinder(0.048, 0.048, 0.84, 16), M.iron, -1.24, 1.52, sz);
-        addMesh(Z.Geo.cylinder(0.042, 0.042, 1.18, 16), M.iron, -1.78, 1.56, sz, 0, 0, 0.72);
-      }
-      // Roof auxiliary off-road spotlamp pods on rollbar
-      for (const sz of [-0.42, 0, 0.42]) {
-        addMesh(Z.Geo.cylinder(0.085, 0.065, 0.10, 16), M.iron, -1.22, 2.06, sz, 0, 0, Math.PI / 2);
-      }
-      box(0.26, 0.28, 1.96, M.iron, 2.20, 0.66, 0, 0, 0, 0, 0.032);
-      addMesh(Z.Geo.cylinder(0.034, 0.034, 1.24, 16), M.iron, 2.24, 1.12, 0, Math.PI / 2);
-      for (const sz of [-0.58, 0.58]) addMesh(Z.Geo.cylinder(0.034, 0.034, 0.44, 16), M.steel, 2.24, 0.88, sz);
-      for (let gi = 0; gi < 4; gi++) box(0.04, 0.045, 1.02, M.steel, 2.15, 0.84 + gi * 0.095, 0, 0, 0, 0, 0.01);
-      box(0.18, 0.20, 1.88, M.iron, -3.64, 0.62, 0, 0, 0, 0, 0.025);
-      for (const sz of [-0.66, 0.66]) {
-        heads.push(box(0.08, 0.16, 0.30, M.lampOff, 2.15, 1.02, sz, 0, 0, 0, 0));
-        tails.push(box(0.07, 0.18, 0.22, M.lampOff, -3.62, 0.96, sz, 0, 0, 0, 0));
-      }
-      for (const sz of [-0.64, 0.64]) box(1.12, 0.045, 0.045, M.iron, -0.34, 2.00, sz, 0, 0, 0, 0.01);
-      for (const rx of [-0.82, -0.34, 0.14]) box(0.045, 0.035, 1.32, M.iron, rx, 2.01, 0, 0, 0, 0, 0.01);
+      shell();
+      buildCockpit(0.27, 1.37, 0.40, 0.365, 1.33, 0.40, P.fw[0] + 0.015, P.belt + 0.05);
+      const tyre = Z.Geo.torus(0.30, 0.12, 12, 28); addMesh(tyre, M.rubber, -2.95, 0.90, 0.15, Math.PI / 2); // the spare, thrown in the bed
+      const top = Z.Geo.cylinder(0.036, 0.036, 1.52, 16); top.rotateX(Math.PI / 2); addMesh(top, M.iron, -1.30, 2.02, 0); // roll bar with work lamps
+      for (const sz of [-0.76, 0.76]) { addMesh(Z.Geo.cylinder(0.036, 0.036, 0.80, 14), M.iron, -1.30, 1.63, sz); addMesh(Z.Geo.cylinder(0.030, 0.030, 1.02, 14), M.iron, -1.62, 1.60, sz, 0, 0, -0.68); }
+      for (const sz of [-0.42, 0.42]) { addMesh(Z.Geo.cylinder(0.085, 0.060, 0.09, 18), M.iron, -1.28, 2.13, sz, 0, 0, -Math.PI / 2); addMesh(Z.Geo.cylinder(0.076, 0.076, 0.012, 18), M.steel, -1.232, 2.13, sz, 0, 0, Math.PI / 2); }
     } else {
-      // AAA Sculpted Survivor Sedan — smooth multi-curve aerodynamic extruded body, beveled bumpers, dual exhaust & flares
-      const bodyProf = Z.Geo.path();
-      bodyProf.moveTo(-2.12, 0.34).lineTo(2.14, 0.34).quadraticCurveTo(2.22, 0.62, 2.06, 0.82)
-        .quadraticCurveTo(1.52, 0.96, 0.88, 0.96).lineTo(0.32, 1.52).lineTo(-0.92, 1.52)
-        .lineTo(-1.42, 0.96).quadraticCurveTo(-1.88, 0.95, -2.14, 0.86).lineTo(-2.12, 0.34);
-      const bodyG = Z.Geo.extrude(bodyProf, { depth: 1.62, curveSegments: 10, bevelEnabled: true, bevelThickness: 0.085, bevelSize: 0.07, bevelSegments: 3 });
-      bodyG.translate(0, 0, -0.81);
-      addMesh(bodyG, paint, 0, 0, 0);
-      // Windshield, rear glass & side windows
-      box(0.03, 0.58, 1.44, M.glass, 0.60, 1.24, 0, 0, 0, -0.78, 0);
-      box(0.03, 0.52, 1.42, M.glass, -1.16, 1.24, 0, 0, 0, 0.72, 0);
-      box(1.82, 0.44, 0.03, M.glass, -0.26, 1.24, 0.88, 0, 0, 0, 0);
-      box(1.82, 0.44, 0.03, M.glass, -0.26, 1.24, -0.88, 0, 0, 0, 0);
-      // Aerodynamic side mirrors, door trim strips, 24-seg wheel flares, dual chrome exhausts & shark-fin antenna
-      for (const sz of [-0.86, 0.86]) {
-        box(0.11, 0.13, 0.22, M.iron, 0.56, 1.04, sz * 1.12, 0, 0, 0, 0.025);
-        box(2.05, 0.055, 0.045, M.iron, -0.05, 0.60, sz * 1.07, 0, 0, 0, 0.012);
-        for (const wx of [1.32, -1.32]) {
-          addMesh(Z.Geo.torus(0.43, 0.056, 12, 24, Math.PI), M.iron, wx, 0.37, sz * 1.04);
-        }
-      }
-      for (const sz of [-0.52, 0.52]) addMesh(Z.Geo.cylinder(0.034, 0.034, 0.26, 14), M.steel, -2.16, 0.34, sz, 0, 0, Math.PI / 2);
-      box(0.16, 0.09, 0.03, M.iron, -0.82, 1.62, 0, 0, 0, 0.35, 0.008); // roof shark-fin
-      box(0.28, 0.22, 1.44, M.iron, 0.42, 0.94, 0, 0, 0, 0, 0.02);
-      buildCockpit(0.22, 1.04, 0.38, 0.31, 1.02, 0.38, 0.54, 1.00);
-      box(0.16, 0.22, 1.78, M.steel, 2.22, 0.46, 0, 0, 0, 0, 0.035);
-      box(0.16, 0.22, 1.78, M.steel, -2.20, 0.46, 0, 0, 0, 0, 0.035);
-      for (let gi = 0; gi < 3; gi++) box(0.04, 0.035, 0.94, M.iron, 2.20, 0.66 + gi * 0.065, 0, 0, 0, 0, 0.01);
-      for (const sz of [-0.60, 0.60]) {
-        heads.push(box(0.08, 0.14, 0.28, M.lampOff, 2.18, 0.74, sz, 0, 0, 0, 0));
-        tails.push(box(0.07, 0.14, 0.30, M.lampOff, -2.19, 0.74, sz, 0, 0, 0, 0));
-      }
+      shell();
+      buildCockpit(P.fw[0] - 0.61, P.belt + 0.055, 0.39, P.fw[0] - 0.525, P.belt + 0.03, 0.39, P.fw[0] + 0.015, P.belt + 0.05);
+      addMesh(Z.Geo.cylinder(0.003, 0.004, 0.55, 6), M.iron, 0.62, P.belt + 0.20, -0.74, 0.1, 0, 0.5); // aerial
     }
 
     // Bake static chassis pieces by material (keeps headlights/taillights live for dynamic switching!)
@@ -306,50 +183,19 @@
       gs.forEach(g => g.dispose()); chassis.add(m);
     }
 
-    // AAA 32-segment deep-profile wheels + recessed 6-spoke alloy rims + ventilated brake disc rotor & lug nuts
-    const wR = isHumvee ? 0.50 : isTruck ? 0.44 : isAtv ? 0.32 : 0.36;
-    const wW = isHumvee ? 0.34 : isTruck ? 0.30 : isAtv ? 0.24 : 0.24;
-    const makeWheelGeos = (sgn) => {
-      const rubParts = [], metParts = [];
-      const treadG = Z.Geo.cylinder(wR, wR, wW * 0.72, 32, 2); treadG.rotateX(Math.PI / 2); rubParts.push(W.norm(treadG)); treadG.dispose();
-      const sOut = Z.Geo.torus(wR - wW * 0.22, wW * 0.22, 12, 32); sOut.translate(0, 0, sgn * wW * 0.26); rubParts.push(W.norm(sOut)); sOut.dispose();
-      const sIn = Z.Geo.torus(wR - wW * 0.22, wW * 0.22, 12, 32); sIn.translate(0, 0, -sgn * wW * 0.26); rubParts.push(W.norm(sIn)); sIn.dispose();
-      const rim = Z.Geo.torus(wR * 0.57, 0.030, 10, 28); rim.translate(0, 0, sgn * wW * 0.44); metParts.push(W.norm(rim)); rim.dispose();
-      const rotor = Z.Geo.cylinder(wR * 0.46, wR * 0.46, 0.032, 24); rotor.rotateX(Math.PI / 2); rotor.translate(0, 0, sgn * wW * 0.14); metParts.push(W.norm(rotor)); rotor.dispose();
-      const hub = Z.Geo.cylinder(wR * 0.22, wR * 0.25, wW * 0.58, 18); hub.rotateX(Math.PI / 2); metParts.push(W.norm(hub)); hub.dispose();
-      for (let sp = 0; sp < 6; sp++) {
-        const ang = sp * Math.PI / 3;
-        const sm = Z.Geo.bevelBox(wR * 0.46, 0.044, 0.038, 0.008, 1);
-        sm.translate(wR * 0.30, 0, 0); sm.rotateZ(ang); sm.translate(0, 0, sgn * wW * 0.40);
-        metParts.push(W.norm(sm)); sm.dispose();
-        const lug = Z.Geo.cylinder(0.015, 0.015, 0.035, 8); lug.rotateX(Math.PI / 2);
-        lug.translate(Math.cos(ang) * wR * 0.14, Math.sin(ang) * wR * 0.14, sgn * wW * 0.48);
-        metParts.push(W.norm(lug)); lug.dispose();
-      }
-      const rg = W.merge(rubParts), mg = W.merge(metParts);
-      rubParts.forEach(p => p.dispose()); metParts.forEach(p => p.dispose());
-      return [rg, mg];
-    };
-    const [wRubPos, wMetPos] = makeWheelGeos(1);
-    const [wRubNeg, wMetNeg] = makeWheelGeos(-1);
-    const coords = isHumvee
-      ? [[1.62, 1.04, true], [1.62, -1.04, true], [-1.62, 1.04, false], [-1.62, -1.04, false]]
-      : isAtv
-        ? [[0.72, 0.58, true], [0.72, -0.58, true], [-0.72, 0.58, false], [-0.72, -0.58, false]]
-        : isTruck
-          ? [[1.32, 0.90, true], [1.32, -0.90, true], [-2.35, 0.90, false], [-2.35, -0.90, false]]
-          : [[1.32, 0.86, true], [1.32, -0.86, true], [-1.32, 0.86, false], [-1.32, -0.86, false]];
+    const wR = isAtv ? 0.32 : P.wr, wheelG = CB.wheel(isAtv ? 'atv' : model, false, state === 'broken');
+    const coords = []; for (const x of isAtv ? [0.72, -0.72] : P.wx) for (const z of [1, -1]) coords.push([x, z * (isAtv ? 0.56 : P.wz - 0.10), x > 0]);
 
     const wheels = [];
     for (const [wx, wz, front] of coords) {
       const piv = new Z.S.Group(); piv.position.set(wx, wR, wz);
       const spin = new Z.S.Group();
-      const tire = new Z.S.Mesh(wz >= 0 ? wRubPos : wRubNeg, M.rubber); tire.castShadow = true;
-      const rim = new Z.S.Mesh(wz >= 0 ? wMetPos : wMetNeg, M.steel);
-      spin.add(tire, rim); piv.add(spin); root.add(piv);
+      const w = new Z.S.Mesh(wheelG, M.carTrim); w.castShadow = true; w.receiveShadow = true; w.rotation.y = wz < 0 ? Math.PI : 0; w.userData.wheel = 1;
+      spin.add(w); piv.add(spin); root.add(piv);
       wheels.push({ piv, spin, front, r: wR });
     }
     root.userData.cullRadius = isAtv ? 2.8 : 4.6;
+    if (!isAtv) { root.userData.wreck = { model, how: state === 'broken' ? 2 : -1, fine: 1, root: chassis }; CB.live.add(root); }
 
     return { root, chassis, wheels, heads, tails, wR, wheelPivot, speedNeedle, fuelNeedle, wipers, turretPivot, turretMuzzle };
   }
@@ -360,7 +206,7 @@
     const kind = opts.kind || (Math.random() < 0.35 ? 'truck' : Math.random() < 0.65 ? 'sedan' : Math.random() < 0.85 ? 'atv' : 'humvee');
     const state = opts.state || 'drivable'; // 'drivable' | 'broken'
     const r = opts.r || Math.random;
-    const built = buildVehicleMesh(kind, state, r);
+    const built = buildVehicleMesh(kind, state, r, Math.abs(Math.sin(opts.x * 12.9898 + opts.z * 78.233) * 43758.5453) % 1);
     const gy = W.heightAt(opts.x, opts.z);
     const isTruck = kind === 'truck', isHumvee = kind === 'humvee', isAtv = kind === 'atv';
     const trunkGrid = Z.Prog && Z.Prog.Grid ? new Z.Prog.Grid(isAtv ? 4 : 6, isAtv ? 3 : 5) : null;
@@ -501,7 +347,7 @@
     if (!W || !W.scene) return;
     const r = Z.rng(((v.pos.x * 91 + v.pos.z * 53) | 0) ^ 0x1357);
     const wreck = v.kind === 'truck' ? W.makeTruck(r) : W.makeCar(r);
-    wreck.traverse(o => { if (o.isMesh) o.material = W.M.burnt; });
+    W.charCar(wreck, 'all');
     wreck.position.copy(v.pos);
     wreck.rotation.order = 'YXZ';
     wreck.rotation.set(v.roll, v.yaw, v.pitch);
@@ -569,6 +415,10 @@
       return false;
     }
     v.state = 'drivable';
+    { // straightened out, glass back in, tyres pumped up
+      const w = v.mesh.userData.wreck, CB = Z.CarBody, G = w && CB.geos(w.model, 1, (w.how = -1)); if (w) v.mesh.userData.far = false;
+      v.mesh.traverse(o => { if (G && o.userData.part && G[o.userData.part]) o.geometry = G[o.userData.part]; if (o.userData.wheel) o.geometry = CB.wheel(w ? w.model : 'atv'); });
+    }
     v.hp = Math.min(v.maxHp, Math.max(v.hp + v.maxHp * 0.55, v.maxHp * 0.85));
     v.fuel = Math.max(v.fuel, 65);
     Z.Audio && Z.Audio.buy && Z.Audio.buy();
@@ -952,8 +802,8 @@
         }
       }
 
-      const hMat = v.lights ? LM.lampOnMat : W.M.lampOff;
-      const tMat = v.braking ? LM.brakeOnMat : v.lights ? LM.tailOnMat : W.M.lampOff;
+      const off = v.kind === 'atv' ? W.M.lampOff : W.M.carTrim, hMat = v.lights ? LM.lampOnMat : off;
+      const tMat = v.braking ? LM.brakeOnMat : v.lights ? LM.tailOnMat : off;
       for (const h of v.heads) if (h.material !== hMat) h.material = hMat;
       for (const tl of v.tails) if (tl.material !== tMat) tl.material = tMat;
 
