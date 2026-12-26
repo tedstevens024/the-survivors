@@ -70,10 +70,10 @@
     },
     arcade: {
       name: 'Arcade',
-      sub: 'CoD Zombies × Extraction Shooter',
+      sub: 'Only you and the dead',
       ruleset: 'arcade',
       density: 1.0, escalation: 1.0, bloodEvery: 2,
-      desc: 'All-out action zombie shooter: chalked wall-buys, Perk Machines, Mystery Scavenger Caches, Pack-a-Punch Forge, power-up drops, points, and 45-min extraction raids — with full destruction, drivable vehicles, Valheim building & ARC Raiders AI!',
+      desc: 'All-out zombie shooter: nobody else is left alive. Chalked wall-buys, perk machines, mystery caches, the forge, power-up drops, points and 45-minute extraction raids, with full destruction, drivable vehicles, building, wild animals and infected ones.',
     },
   };
   const ARCADE_PRESETS = {
@@ -189,10 +189,10 @@
     G.threat = Math.min(10, 1 + Math.floor(te / 90));
     G.zombieSpeedMul = (1 + Math.min(0.35, te / 1500)) * (0.88 + night * 0.2) + (e && e.type === 'bloodmoon' ? 0.2 : 0);
     G.zombieDmgMul = 1 + te / 700;
-    const dayMul = lerp(0.75, 1.38, night);
+    const dayMul = lerp(0.62, 1.32, night); // fewer by day: with people further off nobody else thins them out for you
     const phase = I.R.pace.phase;
     // Core 80/15/5 World Balance: Zombies ALWAYS dominate the post-apocalyptic world from minute 1!
-    let cap = Math.max(14, (14 + te / 12) * M.density * phaseMul() * dayMul * (quiet && !bigEvent ? 0.72 : 1) + I.R.attn * 0.14);
+    let cap = Math.max(night > 0.5 ? 14 : 11, (14 + te / 12) * M.density * phaseMul() * dayMul * (quiet && !bigEvent ? 0.72 : 1) + I.R.attn * 0.14);
     if (e && e.type !== 'fog') cap += 14 * M.density;
     if (I.R.extract) cap += 12 * M.density;
     G.spawnWant = cap; // before the hardware limit
@@ -207,12 +207,12 @@
       const fastFill = ZL.length < 10 ? 0.45 : 1.0;
       I.R.spawnT = Math.max(0.28, (2.1 - te / 260) * fastFill) * (night > 0.5 ? 0.7 : 1.05) / Math.sqrt(M.density) * (I.R.attn > 40 ? 0.75 : 1);
       // days are mostly far wanderers; nights and peaks bring them close
-      const near = !grace && Math.random() < (phase === 'peak' ? 0.6 : 0.2 + night * 0.35);
+      const near = !grace && Math.random() < (phase === 'peak' ? 0.6 : 0.12 + night * 0.4);
       const sp = spawnSpot(near ? 18 : 30, near ? 30 : 55, P.pos, bigEvent ? null : I.R.base);
       const rise = near && (night > 0.5 || phase === 'peak') && !(quiet && !bigEvent) && Math.random() < 0.7;
       // during the landing grace period new arrivals are slow wanderers, not hunters sent straight at the player
       let type = pickType(te); if (grace && type === 'runner') type = 'walker';
-      if (sp) G.spawnZombie(type, sp[0], sp[1], { rise, wander: grace || (!near && Math.random() < (night > 0.5 ? 0.5 : 0.8)) });
+      if (sp) G.spawnZombie(type, sp[0], sp[1], { rise, wander: grace || (!near && Math.random() < (night > 0.5 ? 0.55 : 0.9)) });
     }
     // wandering hordes cross the land; by day they pass by unless they notice you
     I.R.hordeT -= dt;

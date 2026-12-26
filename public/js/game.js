@@ -24,6 +24,8 @@
   // Survival: 2 minutes after touchdown; Arcade: 45 seconds. Both spawners (director and ecosystem hordes) respect it.
   G.GRACE = { survival: 120, arcade: 45 };
   G.inGrace = () => !!(R && G.state === 'play' && R.t < (G.isSurvival() ? G.GRACE.survival : G.GRACE.arcade));
+  // Arcade is about the dead: no people live there or come by, only zombies and animals (the owner's choice, 2026-12-26)
+  G.noPeople = () => G.activeRuleset === 'arcade';
   G.isSurvival = () => (R && R.mode ? R.mode.ruleset === 'survival' : G.activeRuleset === 'survival');
   G.state = 'boot'; // boot, title, loading, play, paused, menu, over
   let R = null; // the current run

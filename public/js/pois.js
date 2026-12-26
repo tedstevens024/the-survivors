@@ -606,25 +606,25 @@
     const NL = (Z.NPCs && Z.NPCs.units) || [];
     // Respect strict 80/15/5 wildlife population budget (~15% of active world!)
     wildSpawnT -= dt;
-    const canWild = Z.Eco ? Z.Eco.canSpawn('wildlife') : POIs.wildlife.length < 5;
-    if (wildSpawnT <= 0 && canWild) {
-      wildSpawnT = 8 + Math.random() * 6;
-      const ang = Math.random() * 6.28, d = 26 + Math.random() * 28;
+    // what is infected and what isn't: infected animals are the second most common thing after the dead, healthy ones are rarer
+    const E = Z.Eco, sick = E ? E.canSpawn('infected') : POIs.wildlife.length < 5, well = E ? E.canSpawn('healthy') : POIs.wildlife.length < 5;
+    if (wildSpawnT <= 0 && (sick || well)) {
+      wildSpawnT = sick ? 5 + Math.random() * 4 : 9 + Math.random() * 7;
+      const ill = sick && (!well || Math.random() < 0.72), ang = Math.random() * 6.28, d = ill ? 38 + Math.random() * 26 : 26 + Math.random() * 28;
       const sx = P.pos.x + Math.cos(ang) * d, sz = P.pos.z + Math.sin(ang) * d;
       if ((!W.riverInfo || !W.riverInfo(sx, sz).inWater) && !(Z.Water && Z.Water.deeper(sx, sz, 0.05))) {
         const r = Math.random();
-        const sp = r < 0.28 ? 'deer' : r < 0.44 ? 'rabbit' : r < 0.56 ? 'boar'
-          : r < 0.68 ? 'wolf' : r < 0.74 ? 'bear'
-          : r < 0.86 ? 'infected_wolf' : r < 0.93 ? 'infected_raven' : 'infected_bear';
+        const sp = ill ? (r < 0.6 ? 'infected_wolf' : r < 0.9 ? 'infected_raven' : 'infected_bear')
+          : r < 0.38 ? 'deer' : r < 0.6 ? 'rabbit' : r < 0.76 ? 'boar' : r < 0.92 ? 'wolf' : 'bear';
         const lead = POIs.spawnWildlife(sp, sx, sz);
         // round 10b: wolves run in packs of two or three that share one target, if the world has room for them
-        if (sp === 'wolf') {
+        if (sp === 'wolf' || sp === 'infected_wolf') {
           lead.pack = 'pack' + lead.aiId;
-          const more = 1 + (Math.random() < 0.5 ? 1 : 0);
-          for (let k = 0; k < more && (!Z.Eco || Z.Eco.canSpawn('wildlife')); k++) {
+          const more = 1 + (Math.random() < 0.5 ? 1 : 0), room = ill ? 'infected' : 'healthy';
+          for (let k = 0; k < more && (!E || E.canSpawn(room)); k++) {
             const px = sx + (Math.random() - 0.5) * 5, pz = sz + (Math.random() - 0.5) * 5;
             if (Z.Water && Z.Water.deeper(px, pz, 0.05)) continue;
-            POIs.spawnWildlife('wolf', px, pz).pack = lead.pack;
+            POIs.spawnWildlife(sp, px, pz).pack = lead.pack;
           }
         }
       }
@@ -718,7 +718,8 @@
           // behind you and can creep up; infected ones come for you from 28 m either way
           let unseenP = 0;
           if (distP > 0.1) { const fx = -Math.sin(P.yaw || 0), fz = -Math.cos(P.yaw || 0); unseenP = clamp(0.35 - (fx * (a.pos.x - P.pos.x) + fz * (a.pos.z - P.pos.z)) / distP, 0, 1); }
-          const pRange = a.infected ? 28 : unseenP > 0.3 ? 30 : 14;
+          const still = P.crouch > 0.5 ? 0.6 : 1; // keep low and they may pass you by
+          const pRange = a.infected ? 25 * still : unseenP > 0.3 ? 30 : 14;
           if (!graceP && !P.dead && distP < pRange) { bestObj = P; bestD = distP; }
           if (a.infected) {
             for (const u of NL) { if (!u.alive) continue; const d = Math.hypot(u.pos.x - a.pos.x, u.pos.z - a.pos.z); if (d < bestD) { bestObj = u; bestD = d; } }

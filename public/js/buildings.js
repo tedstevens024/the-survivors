@@ -507,7 +507,7 @@
         else if (inCamp) {
           b.camp = camp.faction;
           const lot = { x0: ox + Math.min(sx * lx0, sx * lx1), x1: ox + Math.max(sx * lx0, sx * lx1), z0: oz + Math.min(sz * lx0, sz * lx1), z1: oz + Math.max(sz * lx0, sz * lx1), fx: faceX ? -sx : 0, fz: faceX ? 0 : -sz };
-          yield* Z.Camps.yard(c, lot, b, camp, sr);
+          const lit = c.emitters.length, burn = c.fires.length; yield* Z.Camps.yard(c, lot, b, camp, sr); if (!Z.Camps.lived(c.cx, c.cz)) { c.emitters.length = lit; c.fires.length = burn; }
         }
       } else if (G5) {
         const kind = r(), pk = zone === 'bigcity' ? 0.5 : zone === 'city' ? 0.6 : 0.25, rb = zone === 'smalltown' ? 0.55 : 0.85;
@@ -522,7 +522,7 @@
       }
       yield;
     }
-    if (camp15 && camp15.list.length) yield* Z.Camps.site(c, camp, camp15.list, sr);
+    if (camp15 && camp15.list.length) { const lit = c.emitters.length, burn = c.fires.length; yield* Z.Camps.site(c, camp, camp15.list, sr); if (!Z.Camps.lived(c.cx, c.cz)) { c.emitters.length = lit; c.fires.length = burn; } } // given up: cold and dark
   };
   // round 11c: the building kit for the country's houses, cabins and stores (country.js)
   T.building = (...a) => building(...a);

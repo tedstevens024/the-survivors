@@ -4,7 +4,8 @@
 'use strict';
 const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + '/tests/harness.cjs' : './harness.cjs');
 (async () => {
-  const H = makeHarness(); await H.boot(); const Z = H.Z, G = Z.Game, W = Z.World, CH = W.CH, fails = [], ok = (c, m) => { if (!c) fails.push(m); else if (process.env.V) console.log('ok', m); };
+  const H = makeHarness(); await H.boot(); H.Z.Camps.SPREAD = 0; // every camp lived in, as this test needs (tests/spread.cjs checks how far apart they are)
+  const Z = H.Z, G = Z.Game, W = Z.World, CH = W.CH, fails = [], ok = (c, m) => { if (!c) fails.push(m); else if (process.env.V) console.log('ok', m); };
   G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 11 }); for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60); G.god = true; G.onMenu = () => {}; G.onBoonReady = () => {};
   const P = G.P, clear = () => { P.hp = Math.max(P.hp, 100); P.dead = false; if (G.state === 'menu') G.state = 'play'; for (const z of Z.Zombies.list.slice()) Z.Zombies.remove(z, Z.Zombies.list.indexOf(z)); };
   ok(W.GEN >= 16 && W.gen === W.GEN, 'the newest generator is 16 or later');

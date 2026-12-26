@@ -197,7 +197,7 @@
     NM._idSeq = 1;
     NM._struggleCd = 48;
     NM._reinfCd = 22;
-    NM._huntCd = 38;
+    NM._huntCd = 420;
     // Seed each of the 3 human factions with 1 Warlord + 2 Lieutenants (leaving 1 open Lt slot for live grunt promotion!)
     for (const fid of ['raiders', 'survivors', 'militia']) {
       const wl = makeProfile(fid, 'warlord');
@@ -729,6 +729,7 @@
       NM._barkT -= dt;
       if (NM._barkT <= 0 && NM._barkEl) NM._barkEl.style.display = 'none';
     }
+    if (Z.NPCs && Z.NPCs.none && Z.NPCs.none()) return; // Arcade: no rivals, no struggles, no trip-flares
     // Escaped nemesis return cooldowns
     for (const p of NM.profiles.values()) {
       if (p.returnCd > 0) {
@@ -776,7 +777,7 @@
     // Enemy Nemesis / Blood-Feud Rival active hunt & base-heat raid (strictly respecting 80/15/5 cap!)
     NM._huntCd -= dt;
     if (NM._huntCd <= 0 && Z.Eco && Z.Eco.canSpawn('humans') && Z.NPCs && Z.NPCs.spawnNemesis) {
-      NM._huntCd = 78 + Math.random() * 42;
+      NM._huntCd = 540 + Math.random() * 300; // a rival comes for you now and then, not every other minute
       const hunters = NM.list(p =>
         (p.relationTag === 'BLOOD_FEUD' || p.faction === 'raiders')
         && p.status === 'active' && !p.worldUnitId && p.returnCd <= 0
@@ -786,7 +787,7 @@
         hunters.sort((a, b) => (b.relationTag === 'BLOOD_FEUD' ? 10 : b.scars.length) - (a.relationTag === 'BLOOD_FEUD' ? 10 : a.scars.length));
         const hunter = hunters[0];
         const ang = Math.random() * Math.PI * 2;
-        const dist = 42 + Math.random() * 14;
+        const dist = 66 + Math.random() * 18;
         const hx = P.pos.x + Math.cos(ang) * dist, hz = P.pos.z + Math.sin(ang) * dist;
         if (hunter.traits.includes('trap_layer')) {
           NM.placeTrap(hunter, P.pos.x + Math.cos(ang) * 18, P.pos.z + Math.sin(ang) * 18);

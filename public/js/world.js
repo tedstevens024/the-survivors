@@ -1331,7 +1331,7 @@ void main(){
   W.GEN = 16; W.gen = W.GEN; // 16 (round 15): ponds, hedgerows, logs, farm gear, junk, ivy, churches, warehouses, loose chairs, worn rooms; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
-    SEED = seed; infoCache.clear(); W.gen = gen;
+    SEED = seed; infoCache.clear(); W.gen = gen; if (Z.Camps) Z.Camps.forget();
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);

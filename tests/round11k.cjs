@@ -6,7 +6,7 @@
 const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + '/tests/harness.cjs' : './harness.cjs');
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 (async () => {
-  const H = makeHarness({ seed: 1 }); await H.boot();
+  const H = makeHarness({ seed: 1 }); await H.boot(); H.Z.Camps.SPREAD = 0; // every camp lived in, as this test needs (tests/spread.cjs checks how far apart they are)
   const Z = H.Z, G = Z.Game, W = Z.World, CH = W.CH, V = Z.M.Vector3, NP = Z.NPCs, CP = Z.Camps;
   G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 4242 }); for (let i = 0; i < 4; i++) await H.frames(60);
   G.onMenu = () => {}; G.onBoonReady = () => {}; G.hurtPlayer = () => {};

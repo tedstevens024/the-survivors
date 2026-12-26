@@ -10,7 +10,7 @@ let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) fails++; };
 
 (async () => {
-  const H = makeHarness({ seed: 1 }); await H.boot();
+  const H = makeHarness({ seed: 1 }); await H.boot(); H.Z.Camps.SPREAD = 0; // every camp lived in, as this test needs (tests/spread.cjs checks how far apart they are)
   const Z = H.Z, G = Z.Game, W = Z.World, NP = Z.NPCs, CP = Z.Camps;
   ok(W.GEN >= 4 && !!CP, `the world generator is version 4 or later, with camps (${W.GEN})`);
 

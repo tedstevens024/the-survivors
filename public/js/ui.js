@@ -955,9 +955,10 @@
         <li><b>Endless Open World:</b> Chop/mine resources [V], build Valheim forts, Bedrolls &amp; Storage Chests [B], repair vehicles [F], survive Night ${m.bloodEvery} Blood Moons.</li></ul>`, L);
     } else {
       el('div', 'rules', `<h4>ARCADE RULES (ACTION ZOMBIE SHOOTER)</h4><ul>
-        <li>Full action shooter: chalked wall-buys, 8 Perk Machines, Scavenger Mystery Caches, Pack-a-Punch Forge, and CoD power-up drops.</li>
+        <li><b>Only you and the dead:</b> no survivors, raiders or militia. Zombies come for you, and so do infected animals.</li>
+        <li>Chalked wall-buys, 8 perk machines, mystery caches, the forge and power-up drops, all paid with the points you earn.</li>
         <li>Three extraction ways out: <b style="color:#ff4a3a">Radio Pickup</b>, <b style="color:#ffc040">Toll Gate</b> (2000 pts), and <b style="color:#50ff80">Storm Drain</b> (20 kg max).</li>
-        <li>Includes full Battlefield building destruction, Valheim structural base-building, drivable vehicles, and ARC Raiders tactical AI!</li></ul>`, L);
+        <li>Buildings break, bases can be built, and vehicles can be driven.</li></ul>`, L);
     }
     const R = el('div', 'dr', null, z);
     el('h4', '', 'YOUR KIT', R);

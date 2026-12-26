@@ -22,8 +22,29 @@
   CP.pick = (cx, cz, hv) => {
     if (Math.hypot(cx, cz) < 2.5 || hv % 10 !== 0) return null;
     const fac = ['raiders', 'survivors', 'militia'][(hv >>> 3) % 3], [lo, hi] = CP.FACTIONS[fac].heads;
-    return { faction: fac, heads: lo + ((hv >>> 7) % (hi - lo + 1)) };
+    return { faction: fac, heads: lo + ((hv >>> 7) % (hi - lo + 1)), n: hv >>> 0 };
   };
+
+  // Which camps still have people (the owner, 2026-12-26: people were "way to close and constantly around you"). The
+  // buildings stand where they always did, so old worlds keep their layout, but only one camp in a wide stretch of
+  // land is lived in: the one with the lowest number of all within SPREAD blocks (a block is 40 m), and none near the
+  // landing zone. The others were given up: cold fires, dark lamps, whatever was left behind.
+  CP.SPREAD = 8; CP.CLEAR = 5;
+  const known = new Map(); CP.forget = () => known.clear(); // each world has its own
+  CP.lived = (cx, cz) => {
+    if (Z.NPCs && Z.NPCs.none && Z.NPCs.none()) return false; // Arcade: nobody
+    if (!CP.SPREAD) return true;
+    const Wd = Z.World, k = cx + ',' + cz;
+    let v = known.get(k); if (v !== undefined) return v;
+    const mine = Wd.chunkInfo(cx, cz).camp; v = !!mine && Math.hypot(cx, cz) >= CP.CLEAR; const S = CP.SPREAD;
+    for (let x = cx - S; v && x <= cx + S; x++) for (let z = cz - S; v && z <= cz + S; z++) {
+      if ((x === cx && z === cz) || Math.hypot(x - cx, z - cz) > S || Math.hypot(x, z) < CP.CLEAR) continue;
+      const o = Wd.chunkInfo(x, z).camp; if (o && (o.n < mine.n || (o.n === mine.n && (x < cx || (x === cx && z < cz))))) v = false;
+    }
+    known.set(k, v); return v;
+  };
+  // the nearest camp with people, within r blocks
+  CP.near = (cx, cz, r) => { for (let x = cx - r; x <= cx + r; x++) for (let z = cz - r; z <= cz + r; z++) if (Z.World.chunkInfo(x, z).camp && CP.lived(x, z)) return true; return false; };
 
   let mats = null;
   const MT = () => {

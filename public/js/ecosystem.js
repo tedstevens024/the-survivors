@@ -74,7 +74,7 @@
     Eco.hordes.length = 0;
     Eco.events.length = 0;
     Eco.baseHeat = 0;
-    Eco._eventCd = 28;
+    Eco._eventCd = 28; Eco._peopleCd = 300;
     Eco._hordeInit = false;
     spawnInitialHordes();
   };
@@ -92,9 +92,10 @@
     return f.rep;
   };
 
+  const nobody = () => !!(Z.Game && Z.Game.noPeople && Z.Game.noPeople()); // Arcade: no factions, no people
   Eco.addRep = (fid, delta, reason = '', G = null) => {
     const f = Eco.factions[fid];
-    if (!f || !delta) return f ? f.rep : 0;
+    if (!f || !delta || nobody()) return f ? f.rep : 0;
     if (f.locked) return f.rep;
     const before = f.rep;
     const beforeStance = Eco.getStance(fid);
@@ -189,11 +190,13 @@
     // Strict 80/15/5 caps scaled from active zombie budget so humans ALWAYS remain ~5% (rare, intense!)
     const capZ = maxZ;
     const capW = clamp(Math.round(maxZ * (Eco.RATIO.wildlife / Eco.RATIO.zombies)), 4, 8);
-    const capH = clamp(Math.round(maxZ * (Eco.RATIO.humans / Eco.RATIO.zombies)) + 1, 3, 5);
+    const capH = 2; // passing people; a camp's own come on top
+    const G = Z.Game, grace = !!(G && G.inGrace && G.inGrace());
+    const capI = grace ? 1 : clamp(Math.round(zN * 0.3), 2, Math.round(maxZ * 0.16)), capA = grace ? 3 : 2;
     return {
       zombies: zN, wildlife: wN, wildlifeHealthy: wHealthy, wildlifeInfected: wInfected,
       humans: hNonRecruited, humansTotal: hAll,
-      caps: { zombies: capZ, wildlife: capW, humans: capH },
+      caps: { zombies: capZ, wildlife: capW, humans: capH, infected: capI, healthy: capA },
       pct: {
         zombies: Math.round((zN / total) * 100),
         wildlife: Math.round((wN / total) * 100),
@@ -206,9 +209,13 @@
     const c = Eco.getCounts();
     if (bucket === 'zombies') return c.zombies < c.caps.zombies;
     if (bucket === 'wildlife') return c.wildlife < c.caps.wildlife;
+    // what is infected and what isn't (the owner, 2026-12-26): zombies most, then infected animals, then people and
+    // healthy animals. Infected animals keep to about a third of the dead about; healthy ones are fewer still.
+    if (bucket === 'infected') return c.wildlifeInfected < c.caps.infected;
+    if (bucket === 'healthy') return c.wildlifeHealthy < c.caps.healthy;
     if (bucket === 'humans') {
       // Never let ambient humans swamp the map when zombies are sparse!
-      if (c.humans >= c.caps.humans) return false;
+      if (nobody() || c.humans >= c.caps.humans) return false;
       return true;
     }
     return true;
@@ -418,14 +425,17 @@
   }
 
   // ---------------------------------------------------------------- 6. EMERGENT SYSTEMIC OPEN-WORLD ENCOUNTERS
+  const PEOPLE = { survivor_siege: 1, raider_ambush: 1, militia_patrol: 1 };
   Eco.triggerEvent = (kind, P, G, forcePos = null) => {
     const W = Z.World;
     if (!W || !P) return null;
     let ex, ez;
     if (forcePos) { ex = forcePos.x; ez = forcePos.z; }
     else {
-      const ang = Math.random() * 6.28, dist = 36 + Math.random() * 18;
+      // people fight their own fights a good way off: you hear them, and going there is up to you
+      const far = PEOPLE[kind], ang = Math.random() * 6.28, dist = far ? 68 + Math.random() * 20 : 36 + Math.random() * 18;
       ex = P.pos.x + Math.cos(ang) * dist; ez = P.pos.z + Math.sin(ang) * dist;
+      if (far && Z.Camps && Z.Camps.near(Math.round(ex / W.CH), Math.round(ez / W.CH), 3)) return null; // a camp close by is company enough
       if (W.riverInfo && W.riverInfo(ex, ez).inWater) return null;
       if (W.isLoaded && !W.isLoaded(ex, ez)) return null;
     }
@@ -463,12 +473,15 @@
       for (let i = 0; i < 4; i++) spawnZ(i === 0 ? 'runner' : 'walker', Math.cos(i * 1.5) * 14, Math.sin(i * 1.5) * 14);
       Eco.emitHeat({ x: ex, y: W.heightAt(ex, ez), z: ez }, 48, 1.3, 'gunshot', 'raiders');
       if (G && G.msg) G.msg(`Gunfire nearby — ${r1 ? r1.name : 'Raiders'} ambushing scavengers! Zombies closing in on the noise.`);
+    } else if (kind === 'dead_pack' && Eco.canSpawn('zombies')) {
+      // Arcade: the same packs the people's fights would have drawn, without the people
+      const n = 4 + (Math.random() * 3 | 0);
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.28; spawnZ(i ? 'walker' : Math.random() < 0.3 ? 'spitter' : 'runner', Math.cos(a) * 10, Math.sin(a) * 10); }
     } else if (kind === 'predator_hunt' && Z.POIs && Z.POIs.spawnWildlife && Eco.canSpawn('wildlife')) {
       // Infected Wolves hunting Healthy Deer/Boar (or Healthy Wolf clashing with Zombies!)
-      Z.POIs.spawnWildlife('deer', ex - 3, ez);
-      Z.POIs.spawnWildlife('boar', ex + 2, ez - 3);
-      Z.POIs.spawnWildlife('infected_wolf', ex + 10, ez + 4);
-      Z.POIs.spawnWildlife('wolf', ex - 10, ez + 4);
+      Z.POIs.spawnWildlife(Math.random() < 0.7 ? 'deer' : 'boar', ex - 3, ez);
+      if (Eco.canSpawn('infected')) Z.POIs.spawnWildlife('infected_wolf', ex + 10, ez + 4);
+      if (Eco.canSpawn('infected')) Z.POIs.spawnWildlife('infected_wolf', ex + 12, ez + 1);
       spawnZ('walker', -12, 7); spawnZ('walker', -8, 9);
     } else if (kind === 'militia_patrol' && Z.NPCs && Z.NPCs.spawnUnit && Eco.canSpawn('humans')) {
       const milLt = Z.Nemesis && Z.Nemesis.list(p => p.faction === 'militia' && p.status === 'active' && !p.worldUnitId)[0];
@@ -546,12 +559,14 @@
     }
 
     // Periodically spawn a fresh organic emergent world encounter (every ~55-75s)
-    Eco._eventCd -= dt;
+    Eco._eventCd -= dt; Eco._peopleCd = (Eco._peopleCd == null ? 300 : Eco._peopleCd) - dt;
     if (Eco._eventCd <= 0 && Eco.events.length < 2 && G && G.state === 'play') {
       Eco._eventCd = 55 + Math.random() * 25;
-      const pool = ['predator_hunt', 'survivor_siege', 'raider_ambush', 'militia_patrol'];
-      const pick = pool[(Math.random() * pool.length) | 0];
-      Eco.triggerEvent(pick, P, G);
+      const early = G.inGrace && G.inGrace();
+      if (nobody()) Eco.triggerEvent(!early && Math.random() < 0.75 ? 'dead_pack' : 'predator_hunt', P, G);
+      else if (Eco._peopleCd <= 0 && !early) { // other people's trouble: every eight to twelve minutes
+        if (Eco.triggerEvent(['survivor_siege', 'raider_ambush', 'militia_patrol'][(Math.random() * 3) | 0], P, G)) Eco._peopleCd = 480 + Math.random() * 240;
+      } else if (Math.random() < 0.6) Eco.triggerEvent('predator_hunt', P, G);
     }
 
     if (Eco.debugOpen) {

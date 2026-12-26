@@ -8,7 +8,7 @@ let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) fails++; };
 
 (async () => {
-  const H = makeHarness({ seed: 1 }); await H.boot();
+  const H = makeHarness({ seed: 1 }); await H.boot(); H.Z.Camps.SPREAD = 0; // every camp lived in, as this test needs (tests/spread.cjs checks how far apart they are)
   const Z = H.Z, G = Z.Game, P = G.P, W = Z.World, NP = Z.NPCs, R = Z.Routine, V = Z.M.Vector3, CH = W.CH;
   G.god = true; let t = 0; G.addXP = () => {}; G.addScore = G.addScore || (() => {});
   console.log('jobs and hours:');

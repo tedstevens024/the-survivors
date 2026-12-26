@@ -108,7 +108,7 @@
             <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);padding:8px 12px;font-size:12px;color:#b2bab4;line-height:1.5;">
               <div><span style="color:#4aa8ff;">■</span> River &nbsp;<span style="color:#d4b884;">■</span> Bridges &nbsp;<span style="color:#888c92;">■</span> Roads/Towns</div>
               <div><span style="color:#38f098;">▲</span> Story POI &nbsp;<span style="color:#ffb648;">◆</span> Trader &nbsp;<span style="color:#ff4838;">◎</span> Campaign</div>
-              <div><span style="color:#58d8ff;">●</span> Power Grid &nbsp;<span style="color:#a4ff68;">▣</span> Vehicles &nbsp;<span style="color:#ff5454;">◆</span> Raiders</div>
+              <div><span style="color:#58d8ff;">●</span> Power Grid &nbsp;<span style="color:#a4ff68;">▣</span> Vehicles <span id="tac-map-people"> &nbsp;<span style="color:#ff5454;">◆</span> Raiders</span></div>
             </div>
           </div>
         </div>
@@ -450,7 +450,8 @@
       const ps = Z.Structural ? Z.Structural.powerStats : { generators: 0, capacity: 0, load: 0 };
       const allies = Z.NPCs ? Z.NPCs.allies.filter(a => a.alive && a.recruited) : [];
       const tOpen = Z.Stations && Z.Stations.isTraderOpen ? Z.Stations.isTraderOpen() : true;
-      const ecoBlock = Z.Eco ? (() => {
+      const nobody = !!(Z.NPCs && Z.NPCs.none && Z.NPCs.none());
+      const ecoBlock = Z.Eco && !nobody ? (() => {
         const c = Z.Eco.getCounts();
         const nm = Z.Nemesis ? (() => {
           const all = Z.Nemesis.list();
@@ -467,10 +468,11 @@
       MAP._infoEl.innerHTML = `
         <div style="font-size:11px;letter-spacing:.22em;color:#52e8a8;margin-bottom:4px;">MISSION & BASE COMMAND</div>
         ${act ? `<div><b style="color:#ffd068;">${act.code}:</b> ${act.title}</div><div style="font-size:12px;color:#b8c2bc;margin-bottom:6px;">${act.desc}</div>` : '<div><b>Arcade Mode</b> — Survive & Extract</div>'}
-        <div><b>Trader Outpost:</b> <span style="color:${tOpen ? '#78ff98' : '#ff8a64'};">${tOpen ? 'OPEN (06:00-22:00)' : 'CLOSED (Reopens 06:00)'}</span></div>
+        ${nobody ? '' : `<div><b>Trader Outpost:</b> <span style="color:${tOpen ? '#78ff98' : '#ff8a64'};">${tOpen ? 'OPEN (06:00-22:00)' : 'CLOSED (Reopens 06:00)'}</span></div>`}
         <div><b>Power Grid:</b> ${ps.generators} Gen · ${ps.load}/${ps.capacity}W</div>
         <div><b>Bedroll Spawn:</b> ${Z.Base && Z.Base.bedroll ? '<span style="color:#78ff98;">ACTIVE</span>' : '<span style="color:#aaa;">None placed</span>'}</div>
-        <div><b>Squad Allies:</b> ${allies.length ? allies.map(a => `${a.name} (${a.order.toUpperCase()})`).join(', ') : 'None recruited'}</div>${ecoBlock}`;
+        ${nobody ? '' : `<div><b>Squad Allies:</b> ${allies.length ? allies.map(a => `${a.name} (${a.order.toUpperCase()})`).join(', ') : 'None recruited'}</div>`}${ecoBlock}`;
+      if (MAP._legendPeople) MAP._legendPeople.style.display = nobody ? 'none' : '';
     }
     if (MAP._wpListEl) {
       MAP._wpListEl.innerHTML = MAP.waypoints.length

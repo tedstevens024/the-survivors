@@ -213,10 +213,12 @@
     }
   }
 
+  NPCs.none = () => !!(Z.Game && Z.Game.noPeople && Z.Game.noPeople()); // Arcade has no people at all
+
   // Unified spawner for all 3 human factions: 'raiders' | 'survivors' | 'militia'
   NPCs.spawnUnit = (faction, x, z, opts = {}) => {
     const W = Z.World;
-    if (!W || !W.scene) return null;
+    if (!W || !W.scene || NPCs.none()) return null;
     const f = faction === 'ally' ? 'survivors' : faction === 'raider' ? 'raiders' : faction;
     const m = buildHumanoid(f);
     const y = opts.y != null ? opts.y : W.heightAt(x, z);
@@ -301,10 +303,13 @@
   NPCs.spawnAlly = (x, z, opts = {}) => NPCs.spawnUnit('survivors', x, z, { ...opts, rescueTarget: !opts.recruited });
   NPCs.spawnMilitia = (x, z, opts = {}) => NPCs.spawnUnit('militia', x, z, opts);
 
+  // Someone living on their own: about one in 300 m of land, never near the landing zone or a camp with people
+  NPCs.loner = (cx, cz) => (Z.World.hash(cx, cz, 7731) % 58) === 0 && Math.hypot(cx, cz) > 6 && !(Z.Camps && Z.Camps.near(cx, cz, 4));
+
   // Strict 80/15/5 Human Faction Chunk Population (RARE encounters — NEVER floods the world with Raiders!)
   NPCs.populateChunk = (c) => {
     const W = Z.World;
-    if (!c || (c.cx === 0 && c.cz === 0)) return;
+    if (!c || (c.cx === 0 && c.cz === 0) || NPCs.none()) return;
     // 1. Guaranteed rescueable Cautious Survivor (Cpl. Vance) NW of spawn
     if (c.cx === -1 && c.cz === 0 && !NPCs.allies.length) {
       NPCs.spawnUnit('survivors', -22, -16, { recruited: false, rescueTarget: true, name: 'Cpl. Vance' });
@@ -312,6 +317,7 @@
     }
     // round 10b, phase 4: a faction camp's people live there (camps.js lays out where); the camp is their home
     if (c.camp && c.campSpots && c.campSpots.length) {
+      if (Z.Camps && !Z.Camps.lived(c.cx, c.cz)) return; // given up: only the buildings are left
       const sp = c.campSpots, gone = NPCs.campDead[c.key];
       for (let i = 0; i < c.camp.heads; i++) {
         const s = sp[i % sp.length], j = i < sp.length ? 0 : 0.8;
@@ -332,17 +338,13 @@
       if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) NPCs.spawnUnit('militia', rx, rz, { chunkKey: c.key });
       return;
     }
-    // 3. Cautious Survivor scavengers holding Route 9 Gas Station (-2,0) (1 cautious guard!)
-    if (c.cx === -2 && c.cz === 0) {
-      const rx = c.ox - 6.5, rz = c.oz + 5.0;
-      if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) NPCs.spawnUnit('survivors', rx, rz, { chunkKey: c.key });
-      return;
-    }
-    // 4. Rare Raider scout near Bravo Convoy (0,-2) (ONLY 1 scout, not a whole army!) or very sparse remote roads (1 in 29 chunks)
+    // 3. (Route 9 Gas Station stands empty: with Vance and the laboratory's guard, two people near the landing are plenty)
+    if (c.cx === -2 && c.cz === 0) return;
+    // 4. One raider scout near Bravo Convoy (0,-2), and now and then someone on their own far from any camp
     if (c.cx === 0 && c.cz === -2) {
       const rx = c.ox + 9.5, rz = c.oz + 6.5;
       if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) NPCs.spawnUnit('raiders', rx, rz, { chunkKey: c.key });
-    } else if ((W.hash(c.cx, c.cz, 7731) % 29) === 0) {
+    } else if (NPCs.loner(c.cx, c.cz)) {
       const rx = c.ox + 5, rz = c.oz - 4;
       if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) {
         const roll = (W.hash(c.cx, c.cz, 119) % 10);
@@ -608,6 +610,12 @@
     return best;
   }
 
+  NPCs.leave = (u) => {
+    if (u.nemesisId && Z.Nemesis) { const p = Z.Nemesis.get(u.nemesisId); if (p && p.worldUnitId === u.id) p.worldUnitId = null; }
+    const W = Z.World; W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh);
+    u.alive = false; const i = NPCs.units.indexOf(u); if (i >= 0) NPCs.units.splice(i, 1); syncSubsets();
+  };
+
   NPCs.update = (dt, P, G, t) => {
     const W = Z.World;
     const ZL = (Z.Zombies && Z.Zombies.list) || [];
@@ -630,7 +638,12 @@
         if (u.dmgTakenFromPlayer > 35 && !u.nemesisId && Z.Nemesis) {
           Z.Nemesis.handleEscape(u, u.lastHitCause || 'bullet', G);
         }
+        if (!u.chunkKey) NPCs.leave(u); // people who came with an event or a hunt go on their way
         continue;
+      }
+      if (!u.recruited && !u.chunkKey && !u.rescueTarget) { // passing through: after a while with nothing to fight they move on, away from you
+        u.stay = (u.stay || 0) + dt;
+        if (u.stay > 80 && !u.lastTargetKind) { u.stay = 45; const a = Math.atan2(u.pos.z - P.pos.z, u.pos.x - P.pos.x); u.homeX = P.pos.x + Math.cos(a) * 170; u.homeZ = P.pos.z + Math.sin(a) * 170; }
       }
       const prof = (u.nemesisId && Z.Nemesis) ? Z.Nemesis.get(u.nemesisId) : null;
       if (prof) prof.lastPos = { x: u.pos.x, z: u.pos.z };
