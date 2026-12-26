@@ -231,7 +231,7 @@
   ZM.detail = (mesh, d) => { const u = mesh.userData; if (!u.far) return; const g = mesh.geometry === u.near ? (d > 17 ? u.far : u.near) : (d < 15 ? u.near : u.far); if (g !== mesh.geometry) mesh.geometry = g; };
 
   ZM.details = (cam) => {
-    const p = cam.position, go = (o, q) => { if (o && o.userData.far) ZM.detail(o, Math.hypot(q.x - p.x, q.y + 1 - p.y, q.z - p.z) * (cam.fov ? Math.min(1, cam.fov / 70) : 1)); };
+    const p = cam.position, go = (o, q) => { if (o && o.userData.far) ZM.detail(o, Math.hypot(q.x - p.x, q.y + 1 - p.y, q.z - p.z) * (cam.fov ? Math.min(1, cam.fov / 70) : 1) * soon); }, soon = Z.quality && Z.quality.grass < 0.6 ? 2.2 : Z.quality && Z.quality.grass < 0.9 ? 1.25 : 1;
     for (const z of ZM.list) go(z.mesh, z.pos); for (const c of ZM.corpses) if (c.mesh && c.zb) go(c.mesh, c.zb.pos);
     if (Z.NPCs) for (const u of Z.NPCs.units) go(u.skinnedMesh, u.pos);
   };

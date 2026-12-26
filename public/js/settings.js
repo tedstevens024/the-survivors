@@ -67,6 +67,8 @@
       csm: true,
       pom: true,
       ssao: true,
+      skyLight: true,
+      turf: true,
       ssr: true,
       godRays: true,
       motionBlur: true,
@@ -168,6 +170,10 @@
       r.setPixelRatio(pr);
       if (G.resize) G.resize(); else if (G.post) G.post.setSize(window.innerWidth, window.innerHeight);
     }
+    { // the sky's light and the short grass; the game may leave either out for a while when the frame rate sinks (game.js, adapt)
+      const sl = G && G.renderer && G.renderer.skylight, on = d.skyLight !== false && !G.noSky; if (sl && sl.on !== on) { sl.on = on; if (on && G.primeLight) G.primeLight(); }
+      if (Z.Turf && Z.Turf.setOn) Z.Turf.setOn(d.turf !== false && !(G && G.noTurf));
+    }
     if (Z.World) Z.World.physSky = !!d.physSky;
     if (Z.Farland) Z.Farland.on = d.farLand !== false;
     if (Z.World && Z.World.setClutter) Z.World.setClutter(d.groundDetail !== false);
@@ -179,7 +185,7 @@
       const u = G.post.grade && G.post.grade.uniforms;
       if (u) {
         if (u.uFxaaOn) u.uFxaaOn.value = d.fxaa && !d.taa ? 1 : 0; // TAA already smooths edges
-        if (u.uSsaoOn) u.uSsaoOn.value = d.ssao ? 1 : 0;
+        if (u.uSsaoOn) u.uSsaoOn.value = d.ssao && !(Z.Game && Z.Game.noAO) ? 1 : 0;
         if (u.uSsrOn) u.uSsrOn.value = d.ssr ? 1 : 0;
         if (u.uGodRaysOn) u.uGodRaysOn.value = d.godRays ? 1 : 0;
         if (u.uMotionOn) u.uMotionOn.value = d.motionBlur ? 1 : 0;
@@ -196,10 +202,10 @@
 
   // Overhaul 5: one-click quality presets (Ultra: 4096 shadow maps and everything on)
   const PRESETS = {
-    low: { motionBlur: false, dof: false, lensFx: true, groundDetail: false, renderScale: 0.8, shadows: 'low', csm: false, pom: false, ssao: false, ssr: false, godRays: false, bloom: true, fxaa: true, taa: false, dynRes: true, flashShadow: false, physSky: true, autoExposure: true, farLand: true },
-    medium: { motionBlur: false, dof: true, lensFx: true, groundDetail: true, renderScale: 0.9, shadows: 'low', csm: true, pom: false, ssao: true, ssr: false, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: false, physSky: true, autoExposure: true, farLand: true },
-    high: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'high', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true, farLand: true },
-    ultra: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true, farLand: true },
+    low: { motionBlur: false, dof: false, lensFx: true, groundDetail: false, renderScale: 0.8, shadows: 'low', csm: false, pom: false, ssao: false, skyLight: false, turf: false, ssr: false, godRays: false, bloom: true, fxaa: true, taa: false, dynRes: true, flashShadow: false, physSky: true, autoExposure: true, farLand: true },
+    medium: { motionBlur: false, dof: true, lensFx: true, groundDetail: true, renderScale: 0.9, shadows: 'low', csm: true, pom: false, ssao: true, skyLight: true, turf: true, ssr: false, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: false, physSky: true, autoExposure: true, farLand: true },
+    high: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'high', csm: true, pom: true, ssao: true, skyLight: true, turf: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true, farLand: true },
+    ultra: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, skyLight: true, turf: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true, farLand: true },
   };
   S.PRESETS = PRESETS;
   S.applyPreset = (name) => {
@@ -269,9 +275,11 @@
         ${toggleRow('taa', 'Temporal Anti-Aliasing (TAA)', d.taa, 'Clean, steady edges on grass, wires and fences (FXAA is skipped while on)')}
         ${toggleRow('dynRes', 'Dynamic Resolution', d.dynRes, 'Lowers the 3D resolution a little when the frame rate drops below about 50')}
         ${toggleRow('groundDetail', 'Ground Detail', d.groundDetail, 'Wild flowers and pebbles on the ground')}
+        ${toggleRow('turf', 'Turf', d.turf, 'Short grass that covers lawns and fields blade by blade')}
         ${toggleRow('flashShadow', 'Real-Time Flashlight Shadows', d.flashShadow, 'Dynamic perspective spotlight shadows inside bunkers & night')}
         ${toggleRow('pom', 'Parallax Occlusion Mapping (POM)', d.pom, '3D micro-relief on 1024px brick mortar, asphalt & bark')}
-        ${toggleRow('ssao', 'Hardware-Depth SSAO', d.ssao, 'Screen-space ambient occlusion contact shadows')}
+        ${toggleRow('skyLight', 'Sky Light', d.skyLight, 'Daylight finds its way in through windows and doors, and fades deeper inside')}
+        ${toggleRow('ssao', 'Contact Shading (GTAO)', d.ssao, 'Soft shade in corners, folds and where things touch the ground')}
         ${toggleRow('ssr', 'Screen-Space Reflections (SSR)', d.ssr, 'Reflective wet roads, puddles & flowing river water')}
         ${toggleRow('physSky', 'Physically Based Sky & Height Fog', d.physSky, 'Real sky colours from scattering, lit clouds, mist in low ground')}
         ${toggleRow('farLand', 'Distant Land', d.farLand, 'Hills, woods and towns drawn out to about 640 m instead of fog')}

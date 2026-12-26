@@ -50,7 +50,7 @@
     // listen for size changes from the start: the desktop app maximizes its window while the game is still loading
     addEventListener('resize', onResize);
     G.renderer = renderer;
-    if (Z.SkyLight) { renderer.skylight = new Z.SkyLight(renderer); renderer.skylight.on = G.qName !== 'low'; }
+    if (Z.SkyLight) { renderer.skylight = new Z.SkyLight(renderer); renderer.skylight.on = G.qName !== 'low' && (!Z.Settings || Z.Settings.data.skyLight !== false); }
     G.primeLight = () => { const s = renderer.skylight; if (s && scene) { scene.updateMatrixWorld(false); const d = Z.World.lightDir; s.prime(scene, camera.position, d ? [d.x, d.y, d.z] : null); } };
     // log and recover if the browser drops the graphics context (the silent "backs out" crash)
     if (Z.Diag) Z.Diag.watchCanvas(renderer.domElement);
@@ -1512,13 +1512,23 @@
     fpsAcc += rawDt; fpsN++; fpsT += rawDt;
     if (fpsT > 1) { G.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsT = 0; adapt(); }
   }
-  // adaptive quality: lower the render scale when the frame rate sinks, raise it when there's headroom
-  function adapt() {
+  // adaptive quality: when the frame rate sinks, first draw a little smaller, then leave out one costly thing at a time;
+  // with headroom to spare for a while, take them back in the opposite order. Only on the 'auto' setting.
+  const STEPS = ['noTurf', 'noSky', 'noAO'], setStep = (i, off) => { G[STEPS[i]] = off; Z.Settings && Z.Settings.apply(); if (G.scaleK) G.setQualityScale(G.scaleK); }; // least missed first
+  G.shed = 0;
+  const adapt = (G.adapt = () => {
     if (G.save.settings.quality !== 'auto' || G.state !== 'play') return;
     G.scaleK = G.scaleK || Z.quality.scale;
-    if (G.fps < 22 && G.scaleK > 0.85) { G.scaleK = Math.max(0.85, G.scaleK - 0.05); G.setQualityScale(G.scaleK); }
-    else if (G.fps > 40 && G.scaleK < 1) { adaptT++; if (adaptT > 2) { adaptT = 0; G.scaleK = Math.min(1, G.scaleK + 0.05); G.setQualityScale(G.scaleK); } }
-  }
+    if (G.fps < 24) {
+      adaptT = 0; if (G.scaleK > 0.80) { G.scaleK = Math.max(0.80, G.scaleK - 0.05); G.setQualityScale(G.scaleK); lowT = 0; }
+      else if (++lowT > 2 && G.shed < STEPS.length) { lowT = 0; setStep(G.shed++, true); }
+    } else if (G.fps > 42) {
+      lowT = 0; adaptT++;
+      if (G.shed && adaptT > 12 && G.shedBack < 2) { adaptT = 0; G.shedBack++; setStep(--G.shed, false); } // tried twice at most, so nothing flickers in and out
+      else if (!G.shed && G.scaleK < 1 && adaptT > 2) { adaptT = 0; G.scaleK = Math.min(1, G.scaleK + 0.05); G.setQualityScale(G.scaleK); }
+    } else { lowT = 0; adaptT = 0; }
+  });
+  let lowT = 0; G.shedBack = 0;
   G.step = (dt) => {
     const W = Z.World;
     const t = (G.time = (G.time || 0) + dt);
