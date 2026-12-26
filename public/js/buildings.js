@@ -149,13 +149,13 @@
         } else {
           for (let a = -H + 1; a < H - 1; a += 4) { if (skipX(a + 1, 5)) continue; seg(a, a + 2, 0, 0.14, yo + 0.012, M.paint, 1); }
         }
-        if (!urban) for (const sd of [-1, 1]) seg(-H, H, sd * 3.3, 0.12, yo + 0.012, M.paintW, 1);
+        if (!urban) for (const sd of [-1, 1]) seg(-H, H, sd * 3.3, 0.12, yo + 0.012, (M.road || M.paintW), 1);
         if (urban && both) {
           // zebra crossings and stop lines on each arm of the crossing
           kit.crossings++;
           for (const sg of [-1, 1]) {
-            for (let b = -3.0; b <= 3.01; b += 0.75) seg(sg * 4.1, sg * 6.3, b, 0.42, yo + 0.013, M.paintW, 1);
-            seg(sg * 6.8, sg * 7.15, sg * 1.75, 3.3, yo + 0.013, M.paintW, 1);
+            for (let b = -3.0; b <= 3.01; b += 0.75) seg(sg * 4.1, sg * 6.3, b, 0.42, yo + 0.013, (M.road || M.paintW), 1);
+            seg(sg * 6.8, sg * 7.15, sg * 1.75, 3.3, yo + 0.013, (M.road || M.paintW), 1);
             kit.zebras++;
           }
         }
@@ -164,7 +164,7 @@
           for (const sd of [-1, 1]) for (let a = -H + 2.5; a < H - 2; a += 3.0) {
             if (skipX(a, 8.5)) continue;
             const [x0, z0] = A(a, sd * 3.55), [x1, z1] = A(a - 1.15, sd * 1.55);
-            c.statics.add(Wd.ribbon(x0, z0, x1, z1, 0.1, yo + 0.013, M.paintW, ox, oz, 1)); kit.bays++;
+            c.statics.add(Wd.ribbon(x0, z0, x1, z1, 0.1, yo + 0.013, (M.road || M.paintW), ox, oz, 1)); kit.bays++;
             if (r() < 0.22 && !skipX(a, 11) && !(Wd.gen >= 15 && inf.camp)) {
               const [px, pz] = A(a + 0.9, sd * 2.4);
               if (!nearRiver(px, pz, 8) && c.free(px, pz, 2.4)) {
@@ -231,6 +231,11 @@
         if (nearRiver(x, z, 7.5) || !c.free(x, z, 3)) continue;
         c.addVehicle(x, z, (ew ? 0 : Math.PI / 2) + (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.7);
         c.avoid.push([x, z, 3]);
+      }
+      // polish 2 (generator 17): the cars of the people who tried to get out, nose to tail where the street jammed
+      if (Wd.gen >= 17 && urban && !inf.camp) {
+        const jam = Z.fbm(ox * 0.011 + 7, oz * 0.011 + 3, 2, Z.N1) + (zone === 'bigcity' ? 0.10 : zone === 'city' ? 0.03 : -0.08), clear = (x, z) => c.avoid.every(a => typeof a[0] === 'string' || Math.hypot(x - a[0], z - a[1]) > a[2] + 1.65); // (c.free counts the road itself as taken)
+        for (const sd of [-1, 1]) { if (r() > 0.25 + jam * 0.9) continue; const n = 1 + Math.round(r() * (1.5 + jam * 4)), way = (ew ? 0 : Math.PI / 2) + (sd > 0 ? 0 : Math.PI); let a = -H + 4 + r() * 16; for (let i = 0; i < n && a < H - 3; i++, a += 5.4 + r() * r() * 7) { const [x, z] = A(a, sd * (1.75 + (r() - 0.5) * 0.7)); if (skipX(a, 6.4) || nearRiver(x, z, 7.5) || !clear(x, z)) continue; c.addVehicle(x, z, way + (r() < 0.12 ? 1.2 : (r() - 0.5) * 0.22), 'dead'); c.avoid.push([x, z, 1.65]); kit.jam = (kit.jam || 0) + 1; } }
       }
       if (r() < (urban ? 0.45 : 0.2)) {
         const a = (r() - 0.5) * (CH - 14);
@@ -744,7 +749,7 @@
     const hw = Wb / 2, hd = Db / 2;
     let porch = false, backDoorG = null;
     const rec = { x0: 0, x1: 0, z0: 0, z1: 0, base, floors, FH, toW, toL, theta, style, stairs: [], doors: [], wallSpots: [], rooms: [], key: c.key, hw, hd, ruin };
-    Object.defineProperty(rec, 'outMat', { value: outMat }); if (camp15) rec.breaches = []; // round 11k: holes for the camp to close
+    Object.defineProperty(rec, 'outMat', { value: outMat }); Object.defineProperty(rec, 'holes', { value: [] }); /* windows, doors and breaches in the outside walls, for what climbs them (overgrow.js) */ if (camp15) rec.breaches = []; // round 11k: holes for the camp to close
     { const [ax, az] = toW(-hw, -hd), [bx2, bz2] = toW(hw, hd); rec.x0 = Math.min(ax, bx2); rec.x1 = Math.max(ax, bx2); rec.z0 = Math.min(az, bz2); rec.z1 = Math.max(az, bz2); }
     // round 11a, step 2 (world generator 3): what the building is for, from its own random stream
     const G3 = Wd.gen >= 3;
@@ -807,6 +812,7 @@
       const ops = openings.slice().sort((p, q) => p.a - q.a);
       const pieces = [];
       let cur = a0;
+      if (mOut !== mIn) for (const o of ops) rec.holes.push({ ax: axis, s: Math.sign(k), a: o.a, b: o.b, y0: y0 + o.y0, y1: y0 + o.y1, door: !o.win });
       for (const o of ops) { if (o.a > cur) pieces.push([cur, o.a, 0, h]); if (o.y0 > 0.01) pieces.push([o.a, o.b, 0, o.y0]); if (o.y1 < h - 0.01) pieces.push([o.a, o.b, o.y1, h]); cur = Math.max(cur, o.b); }
       if (cur < a1) pieces.push([cur, a1, 0, h]);
       for (const [p0, p1, q0, q1] of pieces) {
@@ -916,7 +922,7 @@
       const L = p1 - p0, H2 = q1 - q0, n = Math.max(3, Math.round(L / 0.22));
       const cw = L / n, skins = mOut === mIn ? [[mOut, 0, WT]] : [[mOut, outSign * WT / 4, WT / 2], [mIn, -outSign * WT / 4, WT / 2]];
       const band = H2 > 1.6 && r() < 0.7 ? 0.25 + r() * 0.3 : 0;
-      let h = H2 * (0.15 + r() * 0.3); const torn = [];
+      let h = H2 * (0.15 + r() * 0.3); const torn = []; if (mOut !== mIn) rec.holes.push({ ax: axis, s: Math.sign(k), a: p0, b: p1, y0: y0 + q0 + H2 * 0.3, y1: y0 + q1, door: true });
       for (let i = 0; i < n; i++) {
         const edge = Math.min(i, n - 1 - i);               // the ends stay tall so the break reads as torn, not cut
         h = clamp(h + (r() - 0.5) * H2 * 0.25, Math.min(H2, 0.25), Math.max(H2 * 0.55, Math.min(H2, 0.25)));

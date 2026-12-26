@@ -537,6 +537,7 @@
     if (d.hp <= 0) {
       d.alive = false;
       for (const c of d.cols) if (c) W.removeCol(c);
+      if (d.building && Z.Overgrow) Z.Overgrow.cut(d); // the leaves on a wall go with it
       // Immediately invalidate zombie flow field so infected surge dynamically through freshly blasted breaches!
       if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav();
 

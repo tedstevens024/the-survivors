@@ -236,10 +236,11 @@ void main(){ vec4 t = texture(uMap, vUv); if (uCut > 0.0 && t.a < uCut * 0.8) di
     for (const it of TR.items) {
       const d = Math.hypot(it.x - px, it.z - pz), v = it.v;
       if (v >= BUSH) { const g0 = clamp((A * 0.8 + band - d) / band, 0, 1), g1 = clamp((B * 0.85 + band - d) / band, 0, 1); if (g1 <= 0) continue; const L = TR.get(v); if (g0 > 0) { put(batch(v + 'b0', L.bark, m.bark), it, g0); put(batch(v + 'l0', L.leaf, m.leaves), it, g0); } if (g0 < 1) put(batch(v + 'l1', L.leaf1, m.leaves), it, g0 > 0 ? 2 + g0 : g1); if (d < 24) put(batch(v + 's0', L.sh, m.leaves, { shadow: 'near' }), it, 1); continue; }
-      const L = TR.get(v), f0 = clamp((A + band - d) / band, 0, 1), f1 = pics ? clamp((B + band - d) / band, 0, 1) : 1; // how much of the full build, and of the light build, shows here
+      const L = TR.get(v), e = it.small ? d * it.small : d, f0 = clamp((A + band - e) / band, 0, 1), f1 = pics ? clamp((B + band - e) / band, 0, 1) : 1; // how much of the full build, and of the light build, shows here
       if (f0 > 0) { put(batch(v + 'b0', L.bark, m[L.K.bark]), it, f0); put(batch(v + 'l0', L.leaf, m.leaves), it, f0); n0++; }
       if (f0 < 1 && f1 > 0) { const f = f0 > 0 ? 2 + f0 : f1; put(batch(v + 'b1', L.bark1, m[L.K.bark]), it, f); put(batch(v + 'l1', L.leaf1, m.leaves), it, f); n1++; }
       if (f1 < 1 && nearIm) { put(nearIm, it, f1 > 0 ? 2 + f1 : 1, v); n2++; }
+      if (it.small && d > 40) continue; // a sapling's shadow is too thin to see from there
       if (d < 34) put(batch(v + 's0', L.sh, m.leaves, { shadow: 'near' }), it, 1); if (d < 92) put(d < 46 ? batch(v + 's1', L.sh, m.leaves, { shadow: 'far' }) : batch(v + 's2', L.sh2, m.leaves, { shadow: 'far' }), it, 1);
     }
     for (const b of [...batches.values(), ...(nearIm ? [nearIm] : [])]) { b.im.count = b.n; b.im.visible = b.n > 0; if (b.n) { b.im.instanceMatrix.needsUpdate = true; b.im.instanceColor.needsUpdate = true; } }

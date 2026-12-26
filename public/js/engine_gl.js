@@ -724,8 +724,8 @@ void main() {
     if (uMapSRGB == 1) texCol.rgb = pow(max(texCol.rgb, vec3(0.0)), vec3(2.2));
   }
   float alpha = texCol.a * uOpacity;
-  if (uTreeMode == 1 || uTreeMode == 3) { // small, far leaves blur away in the picture's smaller copies: make up for it so crowns stay full
-    vec2 tx = vUv * vec2(textureSize(uMap, 0)), dx = dFdx(tx), dy = dFdy(tx); alpha *= 1.0 + max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6))) * (uTreeMode == 1 ? 0.24 : 0.12);
+  if (uTreeMode == 1 || uTreeMode == 3 || uGrassWind == 2) { // small, far leaves blur away in the picture's smaller copies: make up for it so crowns stay full
+    vec2 tx = vUv * vec2(textureSize(uMap, 0)), dx = dFdx(tx), dy = dFdy(tx); alpha *= 1.0 + max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6))) * (uTreeMode == 3 ? 0.12 : 0.24);
   }
   if (uAlphaTest > 0.0 && alpha < uAlphaTest) discard;
 
@@ -754,7 +754,20 @@ void main() {
     float crack = smoothstep(wide, wide * 0.35, c1) * smoothstep(0.35, 0.6, a1 + a3 * 0.2) + smoothstep(0.05, 0.02, c2) * smoothstep(0.62, 0.74, a2) * near; baseCol *= 1.0 - min(1.0, crack) * 0.72;
     float weed = smoothstep(0.10, 0.02, c1) * smoothstep(0.55, 0.72, a3 * 0.6 + a4 * 0.4) * smoothstep(0.45, 0.7, a1); baseCol = mix(baseCol, vec3(0.050, 0.070, 0.022) * (0.6 + a4), weed * 0.6);
     float oil = smoothstep(0.70, 0.86, a2 * 0.6 + a3 * 0.4); baseCol *= 1.0 - oil * 0.45;
+    // polish 2: years of nobody sweeping. Soil blown in, moss on the damp of it, dead leaves caught in it
+    float big = vNoise2(w * 0.057 + 17.0), silt = smoothstep(0.42, 0.68, big * 0.50 + a2 * 0.32 + a3 * 0.18); vec3 dirt = mix(vec3(0.095, 0.074, 0.050), vec3(0.170, 0.135, 0.092), a3 * 0.6 + a4 * 0.4);
+    baseCol = mix(baseCol, dirt, silt * (0.55 + 0.35 * a4)); baseCol = mix(baseCol, vec3(0.052, 0.068, 0.024) * (0.6 + 0.8 * a4), smoothstep(0.62, 0.80, vNoise2(w * 0.31 - 8.0) * 0.55 + a3 * 0.25 + silt * 0.25) * 0.7);
+    if (near > 0.0) { vec2 lc = floor(w * 9.0), lf = fract(w * 9.0) - 0.5; float lh = fract(sin(dot(lc, vec2(41.3, 289.1))) * 43758.5), la = lh * 6.28; lf -= (vec2(fract(lh * 17.0), fract(lh * 53.0)) - 0.5) * 0.5; vec2 lr = vec2(lf.x * cos(la) + lf.y * sin(la), -lf.x * sin(la) + lf.y * cos(la)); float leaf = smoothstep(1.0, 0.8, length(lr / vec2(0.36, 0.17))) * step(0.72 - silt * 0.3, fract(lh * 91.0)) * smoothstep(0.35, 0.6, big + silt * 0.3); baseCol = mix(baseCol, mix(vec3(0.20, 0.105, 0.035), vec3(0.29, 0.20, 0.07), fract(lh * 7.0)), leaf * near * 0.85); }
     if (near > 0.0) { float st1 = vNoise2(w * 74.0), st2 = vNoise2(w * 157.0 + 3.0); baseCol *= mix(1.0, mix(0.62, 1.55, smoothstep(0.30, 0.78, st1 * 0.6 + st2 * 0.4)), near * 0.75 * (1.0 - pa * 0.5)); }
+  }
+  if (uWear == 3) { // painted lines: worn through to the tar by the wheels, gone altogether in places
+    vec2 w = vWorldPos.xz; float b1 = vNoise2(w * 0.21 + 5.0), b2 = vNoise2(w * 1.9), b3 = vNoise2(w * 9.0 - 2.0), b4 = vNoise2(w * 31.0); if (b1 * 0.42 + b2 * 0.24 + b3 * 0.20 + b4 * 0.14 > 0.555) discard;
+    baseCol *= mix(0.45, 0.95, b2 * 0.5 + b3 * 0.5); baseCol = mix(baseCol, vec3(0.105, 0.085, 0.060), smoothstep(0.50, 0.74, vNoise2(w * 0.057 + 17.0) * 0.5 + vNoise2(w * 0.73 + 9.0) * 0.32 + 0.09) * 0.75);
+  }
+  if (uWear == 4 && Ngeom0.y > 0.6) { // pavements: stained slabs, soil in the corners, moss in the joints
+    vec2 w = vWorldPos.xz; float a1 = vNoise2(w * 0.17 + 3.0), a2 = vNoise2(w * 0.9), a3 = vNoise2(w * 4.3 + 1.0), a4 = vNoise2(w * 17.0); baseCol *= mix(0.62, 1.10, a1 * 0.5 + a2 * 0.3 + a3 * 0.2);
+    float silt = smoothstep(0.52, 0.78, a1 * 0.45 + a2 * 0.35 + a3 * 0.20); baseCol = mix(baseCol, mix(vec3(0.085, 0.066, 0.045), vec3(0.160, 0.128, 0.088), a4), silt * 0.75); baseCol = mix(baseCol, vec3(0.050, 0.066, 0.022) * (0.6 + 0.8 * a4), smoothstep(0.55, 0.78, vNoise2(w * 0.4 + 23.0) * 0.6 + a3 * 0.4) * 0.6);
+    float blot = smoothstep(0.74, 0.80, vNoise2(w * 2.3 + 60.0)); baseCol *= 1.0 - blot * 0.35;
   }
   float bodyWet = 0.0, bodyMetal = 0.0, bodyGloss = 0.0, bodyRough = -1.0;
   if (uBody >= 7) { // cars (carbody.js): how likely rust is here, how much dirt lies here, and what it is made of

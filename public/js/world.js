@@ -363,7 +363,7 @@
     M.ember = new THREE.MeshBasicMaterial({ color: new Z.M.Color(5, 1.4, 0.3) });
     M.debris = std({ map: T.debris, normalMap: T.debrisN, normalScale: new Z.M.Vector2(1.3, 1.3), roughness: 0.97 });
     M.asphalt = std({ map: T.asphalt, normalMap: T.asphaltN, roughness: 0.9, _pom: 0.02 }); M.asphalt._wear = 2;
-    M.sidewalk = std({ map: T.sidewalk, normalMap: T.sidewalkN, roughness: 0.9, _pom: 0.006 });
+    M.sidewalk = std({ map: T.sidewalk, normalMap: T.sidewalkN, roughness: 0.9, _pom: 0.006 }); M.sidewalk._wear = 4;
     M.brick = std({ map: T.brick, normalMap: T.brickN, roughness: 0.9, _pom: 0.010, _wear: 1 });
     M.concrete = std({ map: T.concrete, normalMap: T.concreteN, roughness: 0.92, _pom: 0.006, _wear: 1 });
     M.plaster = [0, 1, 2].map(k => std({ map: T['plaster' + k], normalMap: T['plaster' + k + 'N'], roughness: 0.95 }));
@@ -372,12 +372,12 @@
     M.carpet = std({ map: T.carpet, normalMap: T.carpetN, roughness: 1 });
     M.floor = std({ map: T.floor || T.wood, normalMap: T.floorN || T.woodN, roughness: 0.62, color: lc(0xe8ddd0) });
     M.ceiling = std({ map: T.ceil || T.concrete, normalMap: T.ceilN || T.concreteN, roughness: 0.95 });
-    M.paint = std({ color: lc(0xb8a040), roughness: 0.8 });
+    M.paint = std({ color: lc(0xb8a040), roughness: 0.8 }); M.paint._wear = 3;
     M.fabric = std({ map: T.rag, roughness: 1, color: lc(0x8a6a5a) });
     M.fabricB = std({ map: T.rag, roughness: 1, color: lc(0x5a6a7a) });
     M.burnt = std({ color: lc(0x141210), roughness: 1 });
     // round 11b: white road paint, gravel and dirt, standing water, rusted steel, utility pole wood
-    M.paintW = std({ color: lc(0xc9c6bc), roughness: 0.78 });
+    M.paintW = std({ color: lc(0xc9c6bc), roughness: 0.78 }); M.road = std({ color: lc(0xc9c6bc), roughness: 0.8 }); M.road._wear = 3;
     M.gravel = std({ map: T.asphalt, normalMap: T.asphaltN, normalScale: new Z.M.Vector2(1.8, 1.8), color: lc(0xb8a88e), roughness: 1, _pom: 0.03 });
     M.wear = std({ map: T.wear, transparent: true, depthWrite: false, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); // round 15: stains (buildings.js)
     // round 15: ivy (small leaves from the woods' picture) and moss
@@ -1328,7 +1328,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 16; W.gen = W.GEN; // 16 (round 15): ponds, hedgerows, logs, farm gear, junk, ivy, churches, warehouses, loose chairs, worn rooms; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
+  W.GEN = 17; W.gen = W.GEN; // 17 (polish 2): queues of dead cars in the towns' streets; 16 (round 15): ponds, hedgerows, logs, farm gear, junk, ivy, churches, warehouses, loose chairs, worn rooms; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen; if (Z.Camps) Z.Camps.forget();
@@ -1588,19 +1588,20 @@ void main(){
     const addVehicle = (x, z, ry, forceState) => {
       // Three authentic post-apocalyptic vehicle states: ~35% totaled wreck (salvage), ~35% broken (needs repair), ~30% drivable!
       const roll = r();
-      const state = forceState || (roll < 0.35 ? 'wreck' : roll < 0.70 ? 'broken' : 'drivable');
+      const old = forceState === 'dead', state = old ? 'wreck' : forceState || (roll < 0.35 ? 'wreck' : roll < 0.70 ? 'broken' : 'drivable');
       if (state !== 'wreck' && Z.Vehicles) {
         Z.Vehicles.spawn({ kind: r() < 0.45 ? 'truck' : 'sedan', state, x, z, yaw: ry, r, chunkKey: c.key });
         return;
       }
       const t = r() < 0.7 ? W.makeCar(r) : W.makeTruck(r);
       t.rotation.y = ry; t.rotation.z = (r() - 0.5) * 0.05; addProp(t, x, z, null, 0, 'tilt');
-      keep.push(t);
+      keep.push(t); if (Z.Overgrow) Z.Overgrow.car(t, x, z, urban);
       const cc = Math.cos(ry), ss = Math.sin(ry), gy = heightAt(x, z);
       const ob = t.userData.obb || { w: 4.4, d: 1.8, offX: 0, h: 1.6 };
       const vCol = addCol(W.makeOBB(x + ob.offX * cc, z - ob.offX * ss, ob.w, ob.d, ry, gy - 0.25, gy + ob.h, 'metal'));
       if (Z.Destruct) Z.Destruct.register({ kind: 'wreck', name: t.userData.burnt ? 'Burnt Wreck (Salvage)' : 'Totaled Wreck (Salvage)', mat: 'metal', x: x + ob.offX * cc, y: gy, z: z - ob.offX * ss, w: ob.w, h: ob.h, d: ob.d, yaw: ry, mesh: t, cols: [vCol], chunk: c });
-      if (t.userData.burnt && r() < 0.5) { const y = gy + 1.0; c.fires.push(new Z.M.Vector3(x, y, z)); c.emitters.push({ x, y: y + 0.4, z, color: new Z.M.Color(0xff6a20), i: 2.2, d: 12, flick: 0.6 }); }
+      if (t.userData.burnt && r() < 0.5 && !old) { // (one of a long dead queue burnt out years ago)
+        const y = gy + 1.0; c.fires.push(new Z.M.Vector3(x, y, z)); c.emitters.push({ x, y: y + 0.4, z, color: new Z.M.Color(0xff6a20), i: 2.2, d: 12, flick: 0.6 }); }
     };
     c.addVehicle = addVehicle;
     yield;
@@ -1612,6 +1613,7 @@ void main(){
     if (W.gen >= 12 && inf.subway && Z.Under) yield* Z.Under.subway(c, inf);
     if (W.gen >= 11 && Z.StreetProps) yield* Z.StreetProps.build(c, inf, urban); // round 11g: street and yard props
     if (W.gen >= 16 && Z.Wild) yield* Z.Wild.build(c, inf, urban); // round 15
+    if (urban && Z.Overgrow) yield* Z.Overgrow.build(c, inf); // polish 2: green over the streets and walls, only to look at
     yield;
     // Animated Reflective River Strip + Walkable/Drivable Road Bridges wherever this chunk intersects the river!
     const rX0 = W.riverCenterX(oz - CH * 0.5), rX1 = W.riverCenterX(oz), rX2 = W.riverCenterX(oz + CH * 0.5);
@@ -2047,6 +2049,7 @@ void main(){
     if (c.pebbles && c.pebbles.dispose) c.pebbles.dispose();
     for (const cl of c.cols) W.removeCol(cl);
     if (c.trees) for (const it of c.trees) Z.Trees.dropItem(it);
+    if (Z.Overgrow) Z.Overgrow.forget(c);
     if (c.caves && Z.Under) Z.Under.unloadChunk(c);
     if (c.tower && Z.High) Z.High.unloadChunk(c);
     if (c.site) { W.siteState.set(c.key, c.site.state); W.sites = W.sites.filter(s => s !== c.site); }

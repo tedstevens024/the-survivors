@@ -270,14 +270,41 @@
     GEO.set(key, g); return g;
   };
   CB.jobs = () => { const J = []; for (const n of ['saloon', 'hatch', 'estate', 'pickup']) J.push([n, 1], [n, 0.5]); J.push(['truck4', 1]); for (const n in MODELS) J.push([n, 0]); return J; };
-  // cars far off get the plain version of their shell
+  // the same shape with its corners gathered into cells of `cell` metres: for cars far off, and for what casts a shadow
+  CB.coarse = (g, cell) => {
+    const A = g.attributes, P = A.position.array, N = A.normal.array, ix = g.index ? g.index.array : null, nI = ix ? ix.length : A.position.count, at = new Map(), to = new Int32Array(A.position.count).fill(-1), keep = [], sum = [], idx = [];
+    const cl = (i) => { if (to[i] >= 0) return to[i]; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz), f = ay > ax && ay > az ? (ny > 0 ? 1 : 2) : az > ax ? (nz > 0 ? 3 : 4) : nx > 0 ? 5 : 6, k = Math.floor(x / cell) + ',' + Math.floor(y / cell) + ',' + Math.floor(z / cell) + ',' + f; let c = at.get(k); if (c == null) { c = keep.length; at.set(k, c); keep.push(i); sum.push([0, 0, 0, 0]); } const q = sum[c]; q[0] += x; q[1] += y; q[2] += z; q[3]++; return (to[i] = c); };
+    const seen = new Set(); for (let i = 0; i < nI; i += 3) { const a = cl(ix ? ix[i] : i), b = cl(ix ? ix[i + 1] : i + 1), c = cl(ix ? ix[i + 2] : i + 2); if (a === b || b === c || a === c) continue; const m = Math.min(a, b, c), k = m === a ? a + ',' + b + ',' + c : m === b ? b + ',' + c + ',' + a : c + ',' + a + ',' + b; if (seen.has(k)) continue; seen.add(k); idx.push(a, b, c); }
+    const out = new Z.S.BufferGeometry(); for (const n in A) { const a = A[n], w = new Float32Array(keep.length * a.itemSize); keep.forEach((i, j) => { for (let c = 0; c < a.itemSize; c++) w[j * a.itemSize + c] = n === 'position' ? sum[j][c] / sum[j][3] : a.array[i * a.itemSize + c]; }); out.setAttribute(n, new Z.S.BufferAttribute(w, a.itemSize)); }
+    out.setIndex(new Z.S.BufferAttribute(keep.length > 65000 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); out.computeBoundingSphere(); out.userData = Object.assign({}, g.userData, { shared: true }); return out;
+  };
+  const LITE = new Map(), lite = (g, cell) => { let m = LITE.get(g); if (!m) LITE.set(g, (m = {})); return m[cell] || (m[cell] = CB.coarse(g, cell)); };
+  // How much of a car is drawn, by how far off it is: 0 all of it, 1 the plain shell (from 20 m), 2 a rough one (from 46 m).
+  // Its shadow always comes from the rough one: nobody can count the spokes in a shadow.
   CB.live = new Set(); let tick = 0;
+  const NEAR = [20, 23], MID = [46, 52];
+  CB.level = (d, was) => d > (was >= 2 ? MID[0] : MID[1]) ? 2 : d > (was >= 1 ? NEAR[0] : NEAR[1]) ? 1 : 0;
+  CB.show = (g, lv) => {
+    const w = g.userData.wreck, G = CB.geos(w.model, lv ? 0 : w.fine || 0.5, w.how), kids = w.root ? w.root.children : g.children;
+    for (const c of kids) {
+      const k = c.userData.part; if (k && G[k]) { c.geometry = lv > 1 ? lite(G[k], 0.115) : G[k]; }
+      else if (c.userData.wheel && c.geometry) { const full = c.userData.full || (c.userData.full = c.geometry); c.geometry = lv ? lite(full, lv > 1 ? 0.10 : 0.045) : full; }
+    }
+  };
+  const CASTS = new Map(), casters = (g) => { // one stand-in for the whole car that only casts: made once, when the car is first near
+    const w = g.userData.wreck, P = w.root || g; if (g.userData.cast === w.how) return; g.userData.cast = w.how; for (const c of P.children.slice()) if (c.userData.caster) P.remove(c);
+    const G = CB.geos(w.model, 0, w.how), list = [], key = [w.model, w.how]; let mat = null;
+    for (const c of P.children) { const k = c.userData.part, wh = c.userData.wheel; if (!(k ? c.castShadow || c.userData.didCast : wh)) continue; c.castShadow = false; c.userData.didCast = true; if (k && k !== 'paint' && k !== 'trim') continue; if (k === 'trim') mat = c.material; list.push([k ? lite(G[k], 0.115) : lite(c.userData.full || (c.userData.full = c.geometry), 0.10), c]); key.push(k || [c.position.x, c.position.y, c.position.z].map(q => q.toFixed(2)).join('/')); }
+    if (!list.length) return; const id = key.join(); let geo = CASTS.get(id); if (!geo) { geo = Z.Geo.merge(list.map(([q, c]) => { c.updateMatrix(); const n = q.clone(); n.applyMatrix4(c.matrix); return n; })); if (!geo) return; geo.computeBoundingSphere(); geo.userData = { shared: true, painted: true }; CASTS.set(id, geo); }
+    for (const on of ['near', 'far']) { const m = new Z.S.Mesh(geo, mat || list[0][1].material); m.castShadow = true; m.receiveShadow = false; m.userData.shadowOnly = on; m.userData.caster = true; m.userData.decor = true; P.add(m); }
+  };
   CB.update = (cam) => {
-    if (tick++ % 6) return;
+    const all = tick++ % 6 === 0;
     for (const g of CB.live) {
+      if (!all && g.userData.lod != null) continue; // a car just built is set right at once
       if (!g.parent) { g.userData.lost = (g.userData.lost || 0) + 1; if (g.userData.lost > 60) CB.live.delete(g); continue; } g.userData.lost = 0;
-      const e = g.matrixWorld.elements, d = hypot(e[12] - cam.x, e[14] - cam.z), w = g.userData.wreck, far = d > (g.userData.far ? 30 : 34); if (far === !!g.userData.far) continue; g.userData.far = far;
-      const G = CB.geos(w.model, far ? 0 : w.fine || 0.5, w.how); for (const c of w.root ? w.root.children : g.children) if (c.userData.part && G[c.userData.part]) c.geometry = G[c.userData.part];
+      const u = g.userData, e = g.matrixWorld.elements, d = hypot(e[12] - cam.x, e[14] - cam.z), was = u.far === false ? 0 : u.lod || 0, lv = CB.level(d, was); if (d < 95) casters(g); if (lv === was && u.lod != null) continue; // (far = false: someone has just put the full shell back on)
+      u.lod = lv; u.far = lv > 0 ? true : undefined; CB.show(g, lv);
     }
   };
 

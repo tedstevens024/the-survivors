@@ -1,0 +1,26 @@
+// Checks for polish round 2 (streets): the green over the towns (overgrow.js) is only to look at: it adds no collider and
+// moves nothing; it keeps clear of doors and of streets people live in; what grows on a wall goes when the wall is
+// broken; it all goes when a block is unloaded. New worlds (generator 17) have queues of dead cars you can walk past.
+'use strict';
+const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + '/tests/harness.cjs' : './harness.cjs');
+let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const H = makeHarness({ seed: 1 }); await H.boot(); const Z = H.Z, G = Z.Game, W = Z.World, O = Z.Overgrow;
+  const spots = {}; G.newWorld(11, true); for (const zone of ['bigcity', 'city', 'smalltown']) for (let R = 2; R < 40 && !spots[zone]; R++) for (let x = -R; x <= R && !spots[zone]; x++) for (const z of [-R, R]) { const i = W.chunkInfo(x, z); if (i.zone === zone && i.roadEW && !i.camp) { spots[zone] = [x, z]; break; } }
+  const r3 = (v) => Math.round(v * 1000) / 1000, build = (on, gen) => { O.on = on; let st = 7; H.w.Math.random = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; }; G.newWorld(11, true, gen); const out = [], n = { creepers: 0, weeds: 0, grass: 0, bushes: 0, walls: 0, jam: 0, blocks: 0, ms: 0 };
+    for (const k in spots) { const t = Date.now(); W.stream(spots[k][0] * W.CH, spots[k][1] * W.CH, 25); n.ms += Date.now() - t; for (const [key, c] of [...W.chunks].sort((a, b) => a[0] < b[0] ? -1 : 1)) { out.push(key + JSON.stringify(c.cols.map(q => [q.t, r3(q.x || q.x0 || 0), r3(q.z || q.z0 || 0), r3(q.y0 || 0), r3(q.y1 || 0)])) + JSON.stringify(c.loot.map(l => [r3(l.x), r3(l.z)])) + c.dyn.length); if (c.roadKit) { n.blocks++; n.jam += c.roadKit.jam || 0; } if (c.overgrown) for (const q in c.overgrown) n[q] += c.overgrown[q]; } } return { out, n }; };
+  console.log('only to look at:');
+  for (const gen of [5, 16, W.GEN]) { const a = build(false, gen), b = build(true, gen); ok(a.out.length === b.out.length && a.out.every((s, i) => s === b.out[i]), `generator ${gen}: colliders, loot and loose things are the same with and without it (${b.n.creepers} creepers, ${b.n.weeds} weeds, ${b.n.grass} grass, ${b.n.bushes} bushes, ${b.n.walls} walls; building takes ${b.n.ms} ms, ${a.n.ms} without)`); if (gen === 16) ok(!b.n.jam, 'no new cars in older worlds'); if (gen === W.GEN) ok(b.n.jam / b.n.blocks > 1.5, `queues of dead cars in new ones (${b.n.jam} over ${b.n.blocks} blocks)`); }
+  const near = [...W.chunks.values()].filter(c => c.overgrown); ok(near.length > 5, `${near.length} blocks have it`);
+
+  console.log('\nclear of doors and people:');
+  let blocked = 0, seen = 0; for (const c of near) for (const b of c.buildings) for (const d of b.doors || []) { seen++; for (const it of c.trees || []) if (it.n === 0 && Math.abs(it.y - W.heightAt(it.x, it.z)) < 0.4 && Math.hypot(it.x - d.x, it.z - d.z) < 1.6) blocked++; } ok(seen > 10 && blocked < seen * 0.05, `bushes leave the doors open (${blocked} of ${seen} have one in the way)`);
+  let gap = 0, rows = 0; for (const c of W.chunks.values()) if (c.roadKit && c.roadKit.jam) { rows++; const ew = W.chunkInfo(c.cx, c.cz).roadEW; let open = 0; for (let a = -18; a <= 18; a += 2) { let free = false; for (let b = -3.2; b <= 3.2 && !free; b += 0.4) { const x = ew ? c.ox + a : c.ox + b, z = ew ? c.oz + b : c.oz + a; free = !(W.colsAt(x, z) || []).some(q => q.t === 'obb' && Math.abs((x - q.x) * q.cos - (z - q.z) * q.sin) < q.hx + 0.35 && Math.abs((x - q.x) * q.sin + (z - q.z) * q.cos) < q.hz + 0.35); } if (free) open++; } if (open >= 18) gap++; } ok(rows > 3 && gap === rows, `you can always walk past the cars (${gap} of ${rows} streets)`);
+
+  console.log('\nit goes with the wall:');
+  let hit = null; for (const c of near) for (const b of c.buildings) { if (hit) break; for (const d of Z.Destruct.list) if (d.building === b && d.alive && /^wall/.test(d.kind) && d.kind !== 'wallInterior') { const me = c.group.children.find(q => q.userData.decor && q.geometry && q.geometry.index && q.material === O.mat() && !q.isInstancedMesh); if (!me) continue; const cnt = (d2) => { let n = 0; for (const q of c.group.children) if (q.userData.decor && !q.isInstancedMesh && q.material === O.mat()) for (let i = 0; i < q.geometry.index.array.length; i += 6) if (q.geometry.index.array[i + 1]) n++; return n; }; const n0 = cnt(); Z.Destruct.damage(d, 1e6, null, null, { blast: true }); const n1 = cnt(); if (n1 < n0) { hit = [n0, n1]; break; } } }
+  ok(hit, `leaves on a broken wall are gone (${hit})`);
+  const items = Z.Trees.items.size; W.stream(9e3, 9e3, 9); const left = [...Z.Trees.items].filter(it => Math.hypot(it.x - spots.smalltown[0] * W.CH, it.z - spots.smalltown[1] * W.CH) < 300).length; ok(items > 100 && left === 0, `and all of it goes when you leave (${left} left of ${items})`);
+  O.on = true; ok(H.errors.length === 0, `no script errors (${H.errors.slice(0, 3).join(' | ')})`);
+  console.log(fails ? `FAIL overgrow (${fails})` : 'PASS overgrow'); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); console.log('FAIL overgrow (crash)'); process.exit(1); });
