@@ -802,6 +802,7 @@ void main(){
     const silo = 0.0025 + day * 0.12;
     W.treeline.material.color.copy(cH).multiplyScalar(0.22).addScalar(0.002 * (1 - day));
     W.skyline.material.color.copy(cH).multiplyScalar(0.42 + day * 0.1);
+    if (Z.Farland && Z.Farland.tint) Z.Farland.tint(tmpC.copy(cH).multiplyScalar(phys ? 0.95 : 0.68));
     { const sl = Z.Game && Z.Game.renderer && Z.Game.renderer.skylight; if (sl) sl.least = lerp(0.2, 0.03, day); } // moonless rooms stay just readable
     W.dayness = day; W.exposure = lerp(1.02, 0.80, day);
     return silo;

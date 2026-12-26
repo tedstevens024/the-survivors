@@ -912,12 +912,12 @@
       const L = p1 - p0, H2 = q1 - q0, n = Math.max(3, Math.round(L / 0.22));
       const cw = L / n, skins = mOut === mIn ? [[mOut, 0, WT]] : [[mOut, outSign * WT / 4, WT / 2], [mIn, -outSign * WT / 4, WT / 2]];
       const band = H2 > 1.6 && r() < 0.7 ? 0.25 + r() * 0.3 : 0;
-      let h = H2 * (0.15 + r() * 0.3);
+      let h = H2 * (0.15 + r() * 0.3); const torn = [];
       for (let i = 0; i < n; i++) {
         const edge = Math.min(i, n - 1 - i);               // the ends stay tall so the break reads as torn, not cut
         h = clamp(h + (r() - 0.5) * H2 * 0.25, Math.min(H2, 0.25), Math.max(H2 * 0.55, Math.min(H2, 0.25)));
         const hc = edge === 0 ? H2 * (0.6 + r() * 0.35) : edge === 1 ? Math.max(h, H2 * (0.3 + r() * 0.3)) : h;
-        const a = p0 + i * cw, m = a + cw / 2, ym = y0 + q0 + hc / 2;
+        const a = p0 + i * cw, m = a + cw / 2, ym = y0 + q0 + hc / 2; torn.push([a, cw, hc]);
         for (const [mat, off, th] of skins) {
           const tw = th * (0.7 + r() * 0.3); // a slightly thinner, crumbled skin at the break
           if (axis === 'x') add(Wd.boxGeo(cw + 0.005, hc, tw, 0.5), mat, m, ym, k + off);
@@ -937,6 +937,8 @@
         if (axis === 'x') colBox(p0, p1, k - WT / 2, k + WT / 2, y0 + q1 - band, y0 + q1, matName(mOut));
         else colBox(k - WT / 2, k + WT / 2, p0, p1, y0 + q1 - band, y0 + q1, matName(mOut));
       }
+      // loose bricks, splintered boards or bent bars along the break (rocks.js); no colliders, no draws from the world's numbers
+      if (!Wd.plainBreaks) for (const o of Z.Rocks.tornWall(mOut, torn, WT, band ? H2 - band : null, ((bx + p0) * 131.7 + (bz + k) * 977.3 + y0 * 57) | 0)) { const h = new Z.S.Group(); h.position.set(axis === 'x' ? 0 : k, y0 + q0, axis === 'x' ? k : 0); h.rotation.y = axis === 'x' ? 0 : -Math.PI / 2; h.add(o); g.add(h); }
       // debris from the missing wall, lying on the floor on both sides
       const dm = mOut === M.brick ? M.brick : M.concrete;
       for (let i = 0, nd = 4 + ((r() * 4) | 0); i < nd; i++) {

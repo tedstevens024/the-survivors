@@ -57,4 +57,25 @@
     more(geo(dust), M.debris); if (!bricks) for (let i = 0, n = 2 + (q() * 3 | 0); i < n; i++) { const p = spot(0.6), L = 0.35 + q() * 0.5 * s, bar = more(Z.Geo.cylinder(0.008, 0.008, L, 5), M.rust || M.iron); bar.position.set(p[0], p[1] + 0.12 + L * 0.25, p[2]); bar.rotation.set((q() - 0.5) * 1.6, q() * 6, (q() - 0.5) * 1.6); }
     m.userData.col = { r: Math.max(sx, sz) * 0.85, h: sy * 0.92, mat: 'stone' }; m.userData.cullRadius = W * 1.4; m.userData.cullDist = 78; return m;
   };
+  // The torn edge of a broken wall: what stands proud of it once the wall itself has gone. cols: [start, width, height]
+  // along the wall; th: its thickness; top: the underside of the lintel, if one is left hanging. Local frame: x along the
+  // wall, y up, z through it. Returns meshes, all from a random stream of its own.
+  R.tornWall = (mat, cols, th, top, seed) => {
+    const M = Z.World.M, q = Z.rng(seed), b = bag(), kind = mat === M.brick ? 0 : mat === M.concrete || mat === M.sidewalk ? 1 : 2, out = [], bars = [];
+    const lay = (x, y, dx, up) => { // two rows of bricks, some missing, some knocked round
+      for (let row = 0; row < 2; row++) for (const s of [-1, 1]) { if (q() < 0.25 + row * 0.35) continue; const loose = q() < 0.35; brick(b, turn(loose ? (q() - 0.5) * 0.9 : (q() - 0.5) * 0.06, loose ? (q() - 0.5) * 0.3 : 0, loose ? (q() - 0.5) * 0.3 : 0, [x + (q() - 0.5) * dx * 0.5, y + up * (0.030 + row * 0.072), s * (th / 2 - 0.045) + (loose ? (q() - 0.5) * 0.05 : 0)]), q() < 0.3 ? 0.11 : BR[0], q); }
+    };
+    for (const [a, w, h] of cols) {
+      const x = a + w / 2;
+      if (kind === 0) lay(x, h, w, 1);
+      else if (kind === 1) { for (let k = 0; k < 2; k++) chunk(b, turn(q() * 6.28, (q() - 0.5) * 0.8, (q() - 0.5) * 0.8, [x + (q() - 0.5) * w, h - 0.01, (q() - 0.5) * th * 0.6]), 0.06 + q() * 0.07, 0.07 + q() * 0.09, q, 0.5); if (q() < 0.55) bars.push([x, h, (q() - 0.5) * th * 0.4, 0.15 + q() * 0.45]); }
+      else { const n = q() < 0.7 ? 1 : 2; for (let k = 0; k < n; k++) { const L = 0.10 + q() * 0.42, W2 = 0.02 + q() * 0.05, T = turn(0, (q() - 0.5) * 0.25, (q() - 0.5) * 0.35, [x + (q() - 0.5) * w * 0.7, h, (k ? -1 : 1) * th * 0.30]), D = 0.011, v = [[-W2, -0.05, -D], [W2, -0.05, -D], [W2, L * (0.5 + q() * 0.4), -D], [-W2 * 0.2, L, -D], [-W2, -0.05, D], [W2, -0.05, D], [W2, L * 0.7, D], [-W2 * 0.2, L, D]].map(c => T(c[0], c[1], c[2])), u = q() * 3; // splintered boards and studs
+        for (const f of [[4, 5, 6, 7], [1, 0, 3, 2], [7, 6, 2, 3], [5, 1, 2, 6], [0, 4, 7, 3]]) face(b, f.map(i => v[i]), f.map(i => [u + (i & 1 ? W2 : 0), (i % 4 > 1 ? L : 0)])); } }
+      if (top != null && q() < 0.7) { if (kind === 0) lay(x, top, w, -1); else if (kind === 1) { chunk(b, turn(q() * 6.28, (q() - 0.5) * 0.7, (q() - 0.5) * 0.7, [x, top, 0]), 0.05 + q() * 0.07, 0.06 + q() * 0.08, q, 0.5); if (q() < 0.4) bars.push([x, top - 0.30, 0, 0.3]); } }
+    }
+    const mk = (g, m) => { const o = new Z.S.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; out.push(o); return o; };
+    if (b.p.length) mk(geo(b), kind === 0 ? M.brick : kind === 1 ? M.concrete : M.wood);
+    for (const [x, y, z, L] of bars) { const o = mk(Z.Geo.cylinder(0.007, 0.007, L, 5), M.rust); o.position.set(x, y + L / 2 - 0.03, z); o.rotation.set((q() - 0.5) * 0.9, 0, (q() - 0.5) * 0.9); }
+    return out;
+  };
 })();

@@ -64,6 +64,21 @@
     return m;
   }
 
+  // Round 13: hills on the horizon, past the last real land. Two rows of ridges, each fading into the haze at its foot;
+  // their shape comes from the world's seed, their colour from the sky (F.tint, called with the horizon's colour).
+  let hills = null, hillSeed = null;
+  function makeHills(seed) {
+    const W = Z.World, K = 220, pos = [], col = [], idx = [], r = Z.rng((seed || 1) ^ 0x51ab), ph = [0, 1, 2, 3, 4, 5, 6, 7].map(() => r() * 6.28), rise = 0.75 + r() * 0.5;
+    for (const [R, H, dark, o] of [[646, 74, 0.90, 0], [634, 44, 0.80, 4]]) { const b0 = pos.length / 3; for (let i = 0; i <= K; i++) { const a = i / K * Math.PI * 2, wave = Math.sin(a * 2 + ph[o]) * 0.5 + Math.sin(a * 3 + ph[o + 1]) * 0.45 + Math.sin(a * 7 + ph[o + 2]) * 0.22 + Math.sin(a * 13 + ph[o + 3]) * 0.13, fine = (Z.fbm(Math.cos(a) * 9 + o + ph[0], Math.sin(a) * 9, 4, Z.N1) - 0.5) * 0.75;
+        const h = Math.max(4, H * rise * (0.55 + wave * 0.40 + fine * 0.62)); for (const [y, c] of [[-60, 1.0], [h * 0.25, 0.4 + 0.6 * dark], [h, dark]]) { pos.push(Math.cos(a) * R, y, Math.sin(a) * R); col.push(c * 0.99, c, c * (1 + (1 - c) * 0.35)); }
+        if (i) for (let k = 0; k < 2; k++) { const p = b0 + (i - 1) * 3 + k, q = b0 + i * 3 + k; idx.push(p, q, q + 1, p, q + 1, p + 1); } } }
+    const g = new Z.S.BufferGeometry(); g.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new Z.S.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+    if (hills) { hills.geometry.dispose(); hills.geometry = g; } else { hills = new Z.S.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false, side: THREE.DoubleSide })); hills.castShadow = false; hills.receiveShadow = false; hills.frustumCulled = false; hills.userData.farland = true; }
+    hillSeed = seed; if (W.scene && hills.parent !== meshes.group) meshes.group.add(hills);
+  }
+  F.tint = (c) => { if (hills) hills.material.color.copy(c); };
+  F.hills = () => hills;
+
   function ensure() {
     if (meshes) return true;
     const W = Z.World;
@@ -294,7 +309,7 @@
     const key = (W.theme && W.theme.seed) + ':' + (W.theme && W.theme.name);
     if (key !== seedKey) { F.reset(); seedKey = key; }
     meshes.group.visible = F.on;
-    const th = W.theme || {};
+    const th = W.theme || {}; if (hillSeed !== (th.seed || 1)) makeHills(th.seed || 1); hills.position.set(px, F.surfaceAt(px, pz) || 0, pz); hills.visible = !!center;
     if (!F.on) { if (W.treeline) W.treeline.visible = true; if (W.skyline) W.skyline.visible = th.town > 0.3 || !!th.hasCity; for (const c of W.chunks.values()) c.group.visible = true; return; }
     // keep the ground colour in step with the region's
     mats.ground.color.copy(W.M.ground.color);

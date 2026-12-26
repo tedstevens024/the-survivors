@@ -33,6 +33,8 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   for (const k of Object.keys(now)) ok(now[k].join() === then[k].join(), `${k}: takes the random numbers the old one took (${now[k].slice(0, 5).join(', ')}...)`);
   { let bad = ''; let s = 5; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; for (let i = 0; i < 12; i++) { const b = W.makeRock(r, 1), q = W.makeRubble(r, 1, i & 1 ? W.M.brick : W.M.concrete); bad = bad || whole(b.geometry) || whole(q.geometry) || (q.children.length ? '' : 'no dust under the rubble'); } ok(!bad, 'boulders and rubble are whole ' + bad); }
 
+  { let bad = '', n = 0; for (const m of [W.M.brick, W.M.concrete, W.M.siding]) for (let i = 1; i < 8; i++) { const cols = []; for (let k = 0; k < 9; k++) cols.push([k * 0.22, 0.22, 0.4 + (k * i % 5) * 0.2]); const L = Z.Rocks.tornWall(m, cols, 0.2, i & 1 ? 2.2 : null, i); n += L.length; for (const o of L) bad = bad || whole(o.geometry); if (!L.length) bad = 'nothing along a break'; } ok(!bad && n < 21 * 14, 'broken walls have loose bricks, lumps and bars, or splinters along them ' + bad); }
+
   G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 4242 });
   for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60);
   G.god = true; G.onMenu = () => {}; G.onBoonReady = () => {};
@@ -57,6 +59,8 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
 
   const u = Z.NPCs.spawnUnit('militia', P.pos.x + 6, P.pos.z - 4, { recruited: true }); u.order = 'hold'; await H.frames(60, undefined, keep);
   const gun = u.riflePivot; if (gun) { const B = ZM.B, a = new V(), b = new V(), c = new V(); u.mesh.updateMatrixWorld(true); u.bones[B.lH].getWorldPosition(a); u.bones[B.rH].getWorldPosition(b); gun.getWorldPosition(c); ok(a.distanceTo(c) < 0.62 && b.distanceTo(c) < 0.42 && a.distanceTo(b) > 0.08 && a.distanceTo(b) < 0.62, `both hands on the rifle (${a.distanceTo(c).toFixed(2)} and ${b.distanceTo(c).toFixed(2)} m from its middle)`); } else ok(false, 'the soldier has a gun');
+
+  { const h = Z.Farland.hills(); ok(h && h.visible && !whole({ attributes: { position: h.geometry.attributes.position, normal: { array: [] } }, index: h.geometry.index }) && Math.hypot(h.position.x - P.pos.x, h.position.z - P.pos.z) < 5, 'hills stand on the horizon and stay there as you walk'); }
 
   console.log('\nswitches:');
   const S = Z.Settings, sl = G.renderer.skylight, ao = () => G.post.grade.uniforms.uSsaoOn.value;

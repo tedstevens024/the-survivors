@@ -17,6 +17,7 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   if (H.errors.length) { console.log('FAIL boot errors\n' + H.errors.join('\n')); process.exit(1); }
   const Z = H.Z, G = Z.Game, W = Z.World;
   require('./old/shapes.cjs')(Z); // cars, boulders and rubble got new shapes in round 13; the old ones stand in for them here
+  W.plainBreaks = true; // the loose bricks and splinters along broken walls came in round 13 too
   W.M.ceiling = null; // round 13 gave ceilings their own surface (buildings.js); without it they are one with the slab above, as when the hashes were made
   const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
   const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id',
