@@ -50,6 +50,8 @@
     // listen for size changes from the start: the desktop app maximizes its window while the game is still loading
     addEventListener('resize', onResize);
     G.renderer = renderer;
+    if (Z.SkyLight) { renderer.skylight = new Z.SkyLight(renderer); renderer.skylight.on = G.qName !== 'low'; }
+    G.primeLight = () => { const s = renderer.skylight; if (s && scene) { scene.updateMatrixWorld(false); const d = Z.World.lightDir; s.prime(scene, camera.position, d ? [d.x, d.y, d.z] : null); } };
     // log and recover if the browser drops the graphics context (the silent "backs out" crash)
     if (Z.Diag) Z.Diag.watchCanvas(renderer.domElement);
     scene = new Z.S.Scene(); scene.fog = new Z.S.FogExp2(0x000000, 0.02);
@@ -1717,7 +1719,9 @@
       if (Math.abs(err) > 0.07) G.autoEv = clamp((G.autoEv || 0) + err * (err < 0 ? 2.2 : 0.75) * dt, -0.32, 0.44);
       G.adaptExp = Math.pow(2, G.autoEv || 0);
     } else {
-      G.adaptExp = damp(G.adaptExp || 1.0, (G.state === 'play' && indoors) ? 1.24 : 1.0, 1.35, dt);
+      // round 13: eyes open up indoors by how little daylight reaches you (skylight.js), less so at night
+      const dim = renderer.skylight && renderer.skylight.active ? 2.1 : 1.24;
+      G.adaptExp = damp(G.adaptExp || 1.0, (G.state === 'play' && indoors) ? lerp(1.3, dim, day) : 1.0, 1.35, dt);
       G.autoEv = Math.log2(G.adaptExp);
     }
     if (gradePass.uniforms.uNightVis) gradePass.uniforms.uNightVis.value = post && post.autoExp ? clamp(1 - day * 1.6, 0, 1) * (R && R.blood > 0.5 ? 0.4 : 1) : 0;

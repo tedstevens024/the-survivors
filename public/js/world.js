@@ -806,6 +806,7 @@ void main(){
     const silo = 0.0025 + day * 0.12;
     W.treeline.material.color.copy(cH).multiplyScalar(0.22).addScalar(0.002 * (1 - day));
     W.skyline.material.color.copy(cH).multiplyScalar(0.42 + day * 0.1);
+    { const sl = Z.Game && Z.Game.renderer && Z.Game.renderer.skylight; if (sl) sl.least = lerp(0.2, 0.03, day); } // moonless rooms stay just readable
     W.dayness = day; W.exposure = lerp(1.02, 0.68, day);
     return silo;
   };
@@ -841,12 +842,14 @@ void main(){
   W.addCol = (c, owner) => {
     const [x0, x1, z0, z1] = colExtent(c);
     const i0 = Math.floor((x0 - PAD) / GRID), i1 = Math.floor((x1 + PAD) / GRID), j0 = Math.floor((z0 - PAD) / GRID), j1 = Math.floor((z1 + PAD) / GRID);
-    c._keys = [];
+    c._keys = []; W.solidSeen(x0, z0);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = gkey(i, j); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(c); c._keys.push(k); }
     if (owner) owner.push(c);
     return c;
   };
-  W.removeCol = (c) => { if (!c._keys) return; for (const k of c._keys) { const a = grid.get(k); if (!a) continue; const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); if (!a.length) grid.delete(k); } c._keys = null; };
+  // round 13: walls and doors that come and go near you change how much daylight gets in (skylight.js)
+  W.solidSeen = (x, z) => { const s = Z.Game && Z.Game.renderer && Z.Game.renderer.skylight; if (s) s.changed(x, z); };
+  W.removeCol = (c) => { if (!c._keys) return; { const e = colExtent(c); W.solidSeen(e[0], e[2]); } for (const k of c._keys) { const a = grid.get(k); if (!a) continue; const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); if (!a.length) grid.delete(k); } c._keys = null; };
   const colsAt = (x, z) => grid.get(gkey(Math.floor(x / GRID), Math.floor(z / GRID)));
   W.colsAt = colsAt;
   W.forColsInRect = (x0, x1, z0, z1, fn) => {

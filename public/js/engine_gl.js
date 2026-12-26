@@ -484,6 +484,7 @@ uniform float uNoiseFrame, uShadowDepthRange, uShadowWorldSize;
 uniform float uFogBaseY, uMist;
 // Round 8: the haze fades things toward the sky's own colour at the horizon in that direction
 uniform vec3 uSkySun, uSkyNight, uSkyHaze;
+//@SKYLIGHT
 uniform float uSkyFogCap; // round 10c: brightest the haze may get (see world.js)
 uniform vec2 uSkyCB;     // cloud cover, blood moon
 uniform float uFarEnd;   // camera far plane: everything has melted into the horizon by here
@@ -807,11 +808,18 @@ void main() {
       cloudSh = mix(1.0, 0.58, smoothstep(0.68 - uCloudCover * 0.34, 0.88 - uCloudCover * 0.25, cn) * uCloudCover * 0.72);
     }
 
+    float slIn = 0.0; vec4 sl = vec4(0.0, 0.75, 0.0, 0.5); float slSun = 1.0;
+#ifdef SKYLIGHT
+    if (uSlOn == 1) {
+      vec3 sp = vWorldPos + Ngeom * 0.55 + V * 0.12; slIn = skyInside(sp);
+      if (slIn > 0.0) { vec3 sg = (sp - uSlOrg) / SL_CELL; sl = skyFetch(uSlVis, sg); slSun = skyFetch(uSlSun, sg).r; }
+    }
+#endif
     for (int i = 0; i < 2; i++) {
       if (i >= uDirCount) break;
       vec3 L = normalize(uDirPos[i]);
       float sh = (i == 0) ? calcShadow(vLightPos, vLightPosFar, Ngeom, L) : 0.0;
-      float sunVis = (1.0 - sh * 0.86) * (i == 0 ? cloudSh : 1.0);
+      float sunVis = (1.0 - sh * mix(0.86, 1.0, slIn)) * (i == 0 ? cloudSh : 1.0);
       Lo += sunVis * evalLight(N, V, L, uDirCol[i], baseCol, rough, metal, F0) * msComp;
       // Backlit foliage subsurface translucency & soft organic wrap (rich warm emerald-gold glow, never clips white!)
       if (i == 0 && (foliage || (rough > 0.84 && metal < 0.05))) {
@@ -836,7 +844,8 @@ void main() {
           float w = clamp(1.0 - pow(dist / maxD, 4.0), 0.0, 1.0);
           att *= w * w;
         }
-        Lo += evalLight(N, V, L, uPtColDecay[i].rgb * att, baseCol, rough, metal, F0) * msComp;
+        Lo += evalLight(N, V, L, uPtColDecay[i].rgb * (att * 0.4), // surfaces give back their true share of light since round 13, so lamps need less
+          baseCol, rough, metal, F0) * msComp;
       }
     }
 
@@ -862,7 +871,7 @@ void main() {
         float att = clamp(1.0 - fd / 54.0, 0.0, 1.0);
         att = att * att / (1.0 + 0.028 * fd * fd);
         vec3 ledCol = mix(vec3(3.6, 3.8, 4.4), vec3(5.6, 5.4, 4.9), hotspot);
-        Lo += evalLight(N, V, -df, ledCol * beam * att, baseCol, rough, metal, F0);
+        Lo += evalLight(N, V, -df, ledCol * (beam * att * 0.5), baseCol, rough, metal, F0);
       }
     }
 
@@ -880,7 +889,7 @@ void main() {
           float wide = smoothstep(0.68, 0.90, cosH) * 0.42;
           float att = clamp(1.0 - hd / 68.0, 0.0, 1.0);
           att = att * att / (1.0 + 0.018 * hd * hd);
-          vec3 halCol = vec3(5.2, 4.85, 4.1) * (core + wide) * att;
+          vec3 halCol = vec3(5.2, 4.85, 4.1) * (core + wide) * (att * 0.55);
           Lo += evalLight(N, V, -dh, halCol, baseCol, rough, metal, F0);
         }
       }
@@ -891,6 +900,22 @@ void main() {
     float cavityAO = mix(0.62, 1.0, smoothstep(-0.75, 0.38, N.y));
     float groundContact = mix(0.84, 1.0, smoothstep(0.0, 0.65, abs(Ngeom.y) + 0.25));
     vec3 skyIrr = mix(uHemiGround, uHemiSky, hemiT) * uHemiInt * cavityAO * groundContact;
+#ifdef SKYLIGHT
+    float slOpen = 1.0, slRefl = 1.0;
+    if (slIn > 0.0) {
+      // light from the open sky this point can see, light thrown up by the land where the land is lit, and what the walls
+      // of a closed-in place pass between themselves
+      slOpen = clamp(sl.w * 2.0, 0.0, 1.0);
+      float up = clamp(sl.w + 0.667 * dot(sl.xyz, N), 0.0, 1.1);
+      up = up < 1.0 ? pow(up, 0.66) : up; // light that gets in is passed from wall to wall, so a little goes a long way
+      vec3 e = uHemiSky * up + uHemiGround * (0.5 - 0.5 * N.y) * mix(slOpen * slOpen, 1.0, 0.12);
+      float nearSun = slSun * smoothstep(0.02, 0.3, slOpen) * (1.0 - slOpen); // a patch of sun on the floor lights the room
+      if (uDirCount > 0) e += uDirCol[0] * nearSun * 0.09;
+      e *= 1.0 + (1.0 - slOpen) * 0.35;
+      e = max(e, (uHemiSky * 0.7 + uHemiGround * 0.3) * uSlK.x * (0.75 + 0.25 * N.y));
+      skyIrr = mix(skyIrr, e * uHemiInt * uSlK.y * mix(0.85, 1.0, cavityAO), slIn);
+    }
+#endif
     float NdotV = max(dot(N, V), 0.0);
     if (foliage) NdotV = max(abs(dot(N, V)), 0.55); // a leaf's bent normal may face away from you; that must not turn it into a mirror of the sky
     vec3 kS = fresnelSchlick(NdotV, F0);
@@ -912,18 +937,31 @@ void main() {
     vec3 groundBounce = uHemiGround * (0.55 + 0.45 * vNoise2(vec2(az * 3.0, R.y * 4.0))) * skyScale;
     vec3 lowerHalf = mix(groundBounce, darkBand, smoothstep(-0.35, 0.04, R.y));
     vec3 studioRefl = mix(lowerHalf, skyDome, aboveTrees);
+#ifdef SKYLIGHT
+    if (slIn > 0.0) { // indoors a mirror shows the room, not the sky; the sky only where it can be seen that way
+      slRefl = smoothstep(0.0, 0.55, sl.w * 0.4 + dot(sl.xyz, R)); vec3 room = skyIrr * 0.55;
+      studioRefl = mix(studioRefl, mix(room, studioRefl, slRefl), slIn);
+    }
+#endif
     // Crisp high-energy directional sun/moon reflection hotspot on metals & wet glass
     if (uDirCount > 0) {
       float sunDot = max(dot(R, normalize(uDirPos[0])), 0.0);
       float sunSpec = pow(sunDot, mix(140.0, 10.0, rough)) * (1.25 - rough * 0.85) + pow(sunDot, 12.0) * 0.25;
-      studioRefl += uDirCol[0] * sunSpec * cloudSh;
+      studioRefl += uDirCol[0] * sunSpec * cloudSh * mix(1.0, slSun, slIn);
     }
-    vec3 specIBL = studioRefl * kS * msComp * pow(1.0 - rough, 1.55) * uEnvInt * cavityAO;
+    // what a surface mirrors: sharp when polished, a wide blur of its surroundings when rough (worn metal used to go black)
+    vec3 blurred = skyIrr * mix(1.0, 0.82, rough);
+    vec2 ab; { vec4 q = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a4 = min(q.x * q.x, exp2(-9.28 * NdotV)) * q.x + q.y; ab = vec2(-1.04, 1.04) * a4 + q.zw; }
+    vec3 envF = F0 * ab.x + vec3(ab.y);
+    vec3 specIBL = mix(blurred, studioRefl, pow(1.0 - rough, 1.2)) * envF * msComp * uEnvInt * cavityAO;
     if (foliage) specIBL *= 0.35;
     // Physically grounded grazing rim: crisp metallic gleam, ZERO pale halo on foliage/grass!
     float smoothK = foliage ? 0.0 : pow(1.0 - rough, 2.2);
     float rim = pow(1.0 - NdotV, 3.4) * smoothK * (0.16 + metal * 0.48);
     vec3 rimCol = (horizonGlow * 0.9 + vec3(0.06, 0.08, 0.11)) * rim;
+#ifdef SKYLIGHT
+    rimCol *= mix(1.0, slRefl, slIn);
+#endif
 
     vec3 em = uEmissive * uEmissiveInt;
     if (uUseEmissiveMap == 1) em *= texture(uEmissiveMap, vUv).rgb;
@@ -1107,7 +1145,7 @@ ${ACES}void main() {
 
       // Round 8: the haze uses the sky model from atmo.js (loaded after this file, before the renderer is made)
       const atmoGLSL = (typeof Z !== 'undefined' && Z.Atmo && Z.Atmo.GLSL) || 'vec3 atmoSky(vec3 v, vec3 s){ return vec3(0.0); }\n';
-      this._pbrProg = this._compile(PBR_VS, PBR_FS.replace('//@ATMO', atmoGLSL), 'PBR');
+      this._pbrProg = this._compile(PBR_VS, PBR_FS.replace('//@ATMO', atmoGLSL).replace('//@SKYLIGHT', (Z.SkyLight && Z.SkyLight.GLSL) || 'uniform int uSlOn;'), 'PBR');
       this._shProg = this._compile(SHADOW_VS, SHADOW_FS, 'Shadow');
       this._shCut = this._compile(SHADOW_CUT_VS, SHADOW_CUT_FS, 'ShadowCut');
       this._sprProg = this._compile(SPRITE_VS, SPRITE_FS, 'Sprite');
@@ -1636,6 +1674,50 @@ ${ACES}void main() {
       this._drawMesh(quad, mat, camera, null, this._camPos, null, null, null);
     }
 
+    _drawDepth(fbo, sz, mat4, list, bothSides) { // draws a list of casters into a depth map, seen through mat4
+      const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, sz, sz);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      let sp = this._shProg; gl.useProgram(sp.p);
+      gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements);
+      let cutMat = null, both = false;
+      for (let i = 0; i < list.length; i++) {
+        const obj = list[i], geo = obj.geometry;
+        if (!geo || !geo.attributes.position) continue;
+        const rec = this._getGeo(geo), mt = obj.material, cut = mt && mt.alphaTest > 0 && mt.map && !obj.isSkinnedMesh ? mt : null;
+        if (cut !== cutMat) {
+          if (!cut !== !cutMat) { sp = cut ? this._shCut : this._shProg; gl.useProgram(sp.p); gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements); }
+          if (cut) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this._getTex(cut.map)); gl.uniform1i(sp.u.uMap, 0); gl.uniform1f(sp.u.uCut, cut.alphaTest); gl.uniform2f(sp.u.uUvRepeat, cut.map.repeat ? cut.map.repeat.x : 1, cut.map.repeat ? cut.map.repeat.y : 1); }
+          cutMat = cut;
+        }
+        const ds = !!(cut && cut.side === DoubleSide); if (ds !== both && !bothSides) { both = ds; if (ds) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); }
+        gl.bindVertexArray(rec.vao);
+        gl.uniformMatrix4fv(sp.u.uModel, false, obj.matrixWorld.elements);
+        gl.uniform1i(sp.u.uInstanced, obj.isInstancedMesh ? 1 : 0);
+        gl.uniform1i(sp.u.uSkinned, obj.isSkinnedMesh ? 1 : 0);
+        if (obj.isSkinnedMesh && obj.skeleton) {
+          gl.uniformMatrix4fv(sp.u.uBindMatrix, false, obj.bindMatrix.elements);
+          gl.uniformMatrix4fv(sp.u.uBindMatrixInv, false, obj.bindMatrixInverse.elements);
+          gl.uniformMatrix4fv(sp.u.uBones, false, obj.skeleton.boneMatrices);
+        }
+        if (obj.isInstancedMesh) {
+          if (obj.count > 0) {
+            this._bindInstanced(obj);
+            if (rec.idxBuf) gl.drawElementsInstanced(gl.TRIANGLES, rec.idxCount, rec.idxType, 0, this._instCount(obj));
+            else gl.drawArraysInstanced(gl.TRIANGLES, 0, geo.attributes.position.count, this._instCount(obj));
+            this._unbindInstanced();
+            this.info.render.calls++;
+          }
+        } else {
+          if (rec.idxBuf) gl.drawElements(gl.TRIANGLES, rec.idxCount, rec.idxType, 0);
+          else gl.drawArrays(gl.TRIANGLES, 0, geo.attributes.position.count);
+          this.info.render.calls++;
+        }
+      }
+      if (both) gl.enable(gl.CULL_FACE);
+    }
+
     render(scene, camera) {
       const gl = this.gl;
       this._now = performance.now();
@@ -1746,53 +1828,9 @@ ${ACES}void main() {
         le[12] += (Math.round(le[12] * halfS) - le[12] * halfS) / halfS;
         le[13] += (Math.round(le[13] * halfS) - le[13] * halfS) / halfS;
 
-        let sp = this._shProg;
         gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
-        gl.useProgram(sp.p);
-
-        const renderCascade = (fbo, sz, mat4, list) => {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-          gl.viewport(0, 0, sz, sz);
-          gl.clear(gl.DEPTH_BUFFER_BIT);
-          sp = this._shProg; gl.useProgram(sp.p);
-          gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements);
-          let cutMat = null, both = false;
-          for (let i = 0; i < list.length; i++) {
-            const obj = list[i], geo = obj.geometry;
-            if (!geo || !geo.attributes.position) continue;
-            const rec = this._getGeo(geo), mt = obj.material, cut = mt && mt.alphaTest > 0 && mt.map && !obj.isSkinnedMesh ? mt : null;
-            if (cut !== cutMat) {
-              if (!cut !== !cutMat) { sp = cut ? this._shCut : this._shProg; gl.useProgram(sp.p); gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements); }
-              if (cut) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this._getTex(cut.map)); gl.uniform1i(sp.u.uMap, 0); gl.uniform1f(sp.u.uCut, cut.alphaTest); gl.uniform2f(sp.u.uUvRepeat, cut.map.repeat ? cut.map.repeat.x : 1, cut.map.repeat ? cut.map.repeat.y : 1); }
-              cutMat = cut;
-            }
-            const ds = !!(cut && cut.side === DoubleSide); if (ds !== both) { both = ds; if (ds) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); }
-            gl.bindVertexArray(rec.vao);
-            gl.uniformMatrix4fv(sp.u.uModel, false, obj.matrixWorld.elements);
-            gl.uniform1i(sp.u.uInstanced, obj.isInstancedMesh ? 1 : 0);
-            gl.uniform1i(sp.u.uSkinned, obj.isSkinnedMesh ? 1 : 0);
-            if (obj.isSkinnedMesh && obj.skeleton) {
-              gl.uniformMatrix4fv(sp.u.uBindMatrix, false, obj.bindMatrix.elements);
-              gl.uniformMatrix4fv(sp.u.uBindMatrixInv, false, obj.bindMatrixInverse.elements);
-              gl.uniformMatrix4fv(sp.u.uBones, false, obj.skeleton.boneMatrices);
-            }
-            if (obj.isInstancedMesh) {
-              if (obj.count > 0) {
-                this._bindInstanced(obj);
-                if (rec.idxBuf) gl.drawElementsInstanced(gl.TRIANGLES, rec.idxCount, rec.idxType, 0, this._instCount(obj));
-                else gl.drawArraysInstanced(gl.TRIANGLES, 0, geo.attributes.position.count, this._instCount(obj));
-                this._unbindInstanced();
-                this.info.render.calls++;
-              }
-            } else {
-              if (rec.idxBuf) gl.drawElements(gl.TRIANGLES, rec.idxCount, rec.idxType, 0);
-              else gl.drawArrays(gl.TRIANGLES, 0, geo.attributes.position.count);
-              this.info.render.calls++;
-            }
-          }
-          if (both) gl.enable(gl.CULL_FACE);
-        };
+        const renderCascade = (fbo, sz, mat4, list) => this._drawDepth(fbo, sz, mat4, list);
 
         // Pass 1A: Near Cascade (every frame, razor sharp)
         renderCascade(this._shadowFbo, sSize, this._lightSpace, castersNear);
@@ -1832,6 +1870,12 @@ ${ACES}void main() {
         this._glState.depthTest = 1; this._glState.depthWrite = 1; this._glState.blend = 0; this._glState.cull = 1;
       } else {
         this._flashShadowReady = false;
+      }
+
+      // Round 13: one more direction of the sky for the grid of open sky round the player (skylight.js)
+      if (this.skylight && this._skylightNow) {
+        let sd = null; if (dirLights.length) { const a = dirLights[0].getWorldPosition(this._v3A), b = dirLights[0].target ? dirLights[0].target.getWorldPosition(this._v3B) : this._v3B.set(0, 0, 0), l = a.distanceTo(b) || 1; sd = [(a.x - b.x) / l, (a.y - b.y) / l, (a.z - b.z) / l]; }
+        this.skylight.step(scene, camPos, sd);
       }
 
       // 2. MAIN PASS (Per-frame uniform setup + material-sorted opaque pass)
@@ -1956,6 +2000,7 @@ ${ACES}void main() {
       } else {
         gl.uniform1i(pr.u.uUseFlashShadow, 0);
       }
+      if (this.skylight) this.skylight.bind(pr, 10);
       gl.uniform1i(pr.u.uMap, 0);
       gl.uniform1i(pr.u.uNormalMap, 1);
       gl.uniform1i(pr.u.uRoughMap, 2);

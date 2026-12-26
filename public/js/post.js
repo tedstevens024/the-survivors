@@ -444,7 +444,7 @@
         const pe = cam.projectionMatrix.elements; pe[8] += jx; pe[9] += jy;
       }
       r._noiseFrame = taa ? this._jit : 0;
-      r.setRenderTarget(this.sceneRT); r.clear(); r.render(this.scene, cam);
+      r.setRenderTarget(this.sceneRT); r.clear(); r._skylightNow = true; r.render(this.scene, cam); r._skylightNow = false;
       r._sceneCalls = r.info.render.calls; r._sceneCulled = r.info.render.culled;
       if (taa) {
         const pe = cam.projectionMatrix.elements; pe[8] -= jx; pe[9] -= jy;
