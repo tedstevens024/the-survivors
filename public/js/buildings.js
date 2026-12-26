@@ -1886,7 +1886,7 @@
       };
       if (kind !== 'shop' && kind !== 'bay' && kind !== 'courtroom' && !(IN && IN.has(kind))) { skirt('x', z0, x0, x1, 1); skirt('x', z1, x0, x1, -1); skirt('z', x0, z0, z1, 1); skirt('z', x1, z0, z1, -1); }
       // a ceiling light (some still glowing)
-      { const on = dr() < 0.14; deco(Wd.boxGeo(0.55, 0.05, 0.55, 1), on ? M.tubeGlass : M.tubeOff, cx, y + Hc - 0.03, cz); if (on) { const [ex, ez] = toW(cx, cz); c.emitters.push({ x: ex, y: base + y + Hc - 0.35, z: ez, color: new Z.M.Color(0xd6e6ff), i: 1.5, d: 8, flick: 0.14, always: true }); } }
+      { const on = dr() < (Wd.tubesLit || 0.14); deco(Wd.boxGeo(0.55, 0.05, 0.55, 1), on ? M.tubeGlass : M.tubeOff, cx, y + Hc - 0.03, cz); if (on) { const [ex, ez] = toW(cx, cz); c.emitters.push({ x: ex, y: base + y + Hc - 0.35, z: ez, color: new Z.M.Color(0xd6e6ff), i: 1.5, d: 8, flick: 0.14, always: true }); } }
       // pictures on walls with no window or door behind them
       const nPic = kind === 'living' || kind === 'bedroom' || kind === 'reception' || kind === 'courtroom' ? 1 + ((dr() * 2) | 0) : dr() < 0.3 ? 1 : 0;
       for (let i = 0; i < nPic; i++) {

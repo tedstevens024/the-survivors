@@ -19,6 +19,7 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   require('./old/shapes.cjs')(Z); // cars, boulders and rubble got new shapes in round 13; the old ones stand in for them here
   W.plainBreaks = true; // the loose bricks and splinters along broken walls came in round 13 too
   W.M.ceiling = null; // round 13 gave ceilings their own surface (buildings.js); without it they are one with the slab above, as when the hashes were made
+  W.tubesLit = 0.5; W.M.tubeGlass = W.M.lampGlass; W.M.tubeOff = W.M.lampOff; // and fewer ceiling panels glow, on a surface of their own; which panel hangs where did not change
   const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
   const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id',
     'visualMat']); // back-links and random ids; and how a thing's surface looks, which may improve without moving anything
