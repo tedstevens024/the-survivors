@@ -366,24 +366,23 @@
 
   // ---------- weathered painted metal (realistic automotive patina, subtle edge rust + roughness/metal map) ----------
   function metal(paintHex, rustAmt, ribs, seed) {
-    const pc = hex3(paintHex), rust = hex3(0x3f1f11), rustL = hex3(0x69371b);
+    // round 13: rust that bleeds down from seams and scratches and eats in with a ragged, blistered rim, not in patches
+    const pc = hex3(paintHex), dark = [0.17, 0.095, 0.065], mid = [0.36, 0.20, 0.12], hot = [0.50, 0.29, 0.15];
     const rmC = canvasOf(512, 512), rctx = rmC.getContext('2d'), rimg = rctx.createImageData(512, 512);
-    const off = seed * 3.7;
+    const off = seed * 3.7, cover = 1 - rustAmt; // about how much of it has gone
     const p = paint(512, 512, (u, v, x, y, o) => {
-      const n = fbm(u * 7 + off, v * 7, 5, N3, 7);
-      const r = smooth(rustAmt, rustAmt + 0.09, n + (ribs ? smooth(0.02, 0, Math.abs(((v * 3) % 1) - 0.5) - 0.47) * 0.3 : 0) + smooth(0.84, 1, v) * 0.22);
-      const scratch = smooth(0.985, 1, N2(u * 512, v * 8, 512)) * 0.58;
-      const grime = smooth(0.55, 0.85, fbm(u * 12 + off, v * 4, 3, N1, 12)) * smooth(0.5, 1.0, v) * 0.35;
-      const rc = [0, 0, 0]; mix3(rc, rust, rustL, fbm(u * 40, v * 40, 3, N1, 40));
-      mix3(o, pc, [pc[0] * 0.74, pc[1] * 0.74, pc[2] * 0.74], fbm(u * 20, v * 20, 3, N2, 20));
-      o[0] *= 1 - grime; o[1] *= 1 - grime; o[2] *= 1 - grime;
-      mix3(o, o, [0.58, 0.60, 0.63], scratch * (1 - r));
-      mix3(o, o, rc, r * 0.88);
-      let h = r * 0.55 + fbm(u * 64, v * 64, 2, N1, 64) * r * 0.5 - scratch * 0.25;
+      const big = fbm(u * 3 + off, v * 3, 4, N3, 3), run = fbm(u * 26 + off, v * 2, 3, N1, 26), fine = fbm(u * 34, v * 34, 4, N2, 34), g = N2(u * 256, v * 256, 256), blis = N1(u * 90 + off, v * 90, 90);
+      const seam = ribs ? smooth(0.10, 0.0, Math.abs(((v * 3) % 1) - 0.5) - 0.38) * 0.10 : 0, q = big * 0.42 + run * 0.30 + fine * 0.28 + seam + smooth(0.8, 1, v) * 0.06, lim = 0.66 - cover * 0.34;
+      const r = smooth(lim, lim + 0.035, q), halo = smooth(lim - 0.11, lim, q) * (1 - r), pit = smooth(lim + 0.05, lim + 0.16, q); // bare rust, the stain round it, the eaten-out middle
+      const scratch = smooth(0.985, 1, N2(u * 512, v * 8, 512)) * 0.4, chalk = fbm(u * 5 + 9, v * 5, 3, N3, 5);
+      for (let k = 0; k < 3; k++) o[k] = pc[k] * (0.84 + chalk * 0.30 + (g - 0.5) * 0.08);
+      mix3(o, o, [0.42, 0.28, 0.18], halo * 0.42 + smooth(0.56, 0.8, run) * 0.16); mix3(o, o, [0.58, 0.59, 0.60], scratch * (1 - r));
+      const rc = [0, 0, 0]; mix3(rc, mid, hot, smooth(0.45, 0.75, fine * 0.6 + blis * 0.4)); mix3(rc, rc, dark, pit * (0.35 + 0.6 * blis)); mix3(o, o, rc, r * 0.96);
+      let h = r * (0.30 + blis * 0.35) - pit * 0.30 + halo * 0.12 - scratch * 0.2 + g * 0.05;
       if (ribs) { const band = Math.abs(((v * 3) % 1) - 0.5); h += smooth(0.06, 0.0, band - 0.44) * 2; }
       o[4] = h;
       const i = (y * 512 + x) * 4;
-      rimg.data[i] = 0; rimg.data[i + 1] = clamp(0.32 + r * 0.56 + grime * 0.35 - scratch * 0.18, 0.12, 0.96) * 255; rimg.data[i + 2] = (1 - r * 0.85) * 0.78 * 255; rimg.data[i + 3] = 255;
+      rimg.data[i] = 0; rimg.data[i + 1] = clamp(0.38 + r * 0.52 + halo * 0.2 + chalk * 0.12 - scratch * 0.15, 0.12, 0.97) * 255; rimg.data[i + 2] = (1 - r * 0.92) * (1 - halo * 0.4) * 0.72 * 255; rimg.data[i + 3] = 255;
     }, true);
     rctx.putImageData(rimg, 0, 0);
     return { p, rm: rmC };
@@ -402,7 +401,7 @@
     for (const k in defs) { const m = metal(defs[k][0], defs[k][1], false, defs[k][2]); T[k] = tex(m.p.canvas); T[k + 'N'] = tex(normalFrom(m.p, 2.4), false); T[k + 'RM'] = tex(m.rm, false); }
   });
   job('roof', () => {
-    const m = metal(0x6f7275, 0.4, false, 3);
+    const m = metal(0x7d7a74, 0.46, false, 3);
     // corrugation baked into the height
     const H = m.p.height; for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) H[y * 512 + x] += Math.sin(x / 512 * Math.PI * 2 * 12) * 1.6;
     T.roof = tex(m.p.canvas, true, 3, 2); T.roofN = tex(normalFrom(m.p, 2.4), false, 3, 2); T.roofRM = tex(m.rm, false, 3, 2);

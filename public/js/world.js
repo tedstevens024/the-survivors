@@ -370,7 +370,7 @@
     M.paintW = std({ color: lc(0xc9c6bc), roughness: 0.78 });
     M.gravel = std({ map: T.asphalt, normalMap: T.asphaltN, normalScale: new Z.M.Vector2(1.8, 1.8), color: lc(0xb8a88e), roughness: 1, _pom: 0.03 });
     M.crack = std({ color: lc(0x16130f), roughness: 1 });
-    M.puddle = std({ color: lc(0x090b09), roughness: 0.16, metalness: 0.0, envMapIntensity: 0.42 });
+    M.puddle = std({ color: lc(0x1c1a14), roughness: 0.05, metalness: 0.0, envMapIntensity: 1.7, transparent: true, opacity: 0.55, depthWrite: false }); // still water: the road shows through, the sky lies on top
     M.rust = std({ color: lc(0x5a3220), roughness: 0.82, metalness: 0.35 });
     M.dumpster = std({ color: lc(0x2c4a34), roughness: 0.6, metalness: 0.55 });
     M.pole = std({ map: T.wood, normalMap: T.woodN, color: lc(0x6a5440), roughness: 0.95 });
