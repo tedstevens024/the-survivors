@@ -605,6 +605,8 @@
     }
     if (mode === 2) armsBrace(zb, clamp((1 - zb.getupT / GETUP - 0.08) / 0.92, 0, 1), dt);
   }
+  // the ground under a hand or foot while getting up: the slope it lies on, not a table or a ledge beside it
+  const upGround = (zb, x, z) => { const y0 = zb.mesh.position.y; if ((zb.lodD || 0) > 42) return y0; const g = Z.World.groundAt(x, z, y0 + 0.3); return Math.abs(g - y0) < 0.45 ? g : y0; };
   // getting up, the hands press on the ground: they never go through it, and while the arms carry weight they stay
   // where they were put down
   const _aS = new Z.M.Vector3(), _aE = new Z.M.Vector3(), _aH = new Z.M.Vector3(), _aD = new Z.M.Vector3(), _aP = new Z.M.Vector3(), _aF = new Z.M.Vector3(), _aH2 = new Z.M.Vector3();
@@ -612,8 +614,8 @@
     const b = zb.bones, y0 = zb.mesh.position.y, hold = clamp((u - 0.08) / 0.06, 0, 1) * clamp((0.6 - u) / 0.12, 0, 1);
     zb.mesh.updateMatrixWorld(true);
     // while it is still easing out of the way it lay, a foot or knee can dip under: lift the hips by that much
-    let dip = 0; for (const bi of [B.lF, B.rF, B.lSh, B.rSh]) dip = Math.max(dip, 0.045 - (b[bi].matrixWorld.elements[13] - y0));
-    if (dip > 0) { b[B.root].position.y += Math.min(dip, 0.2); zb.mesh.updateMatrixWorld(true); }
+    let dip = 0; for (const bi of [B.lF, B.rF, B.lSh, B.rSh]) { const e = b[bi].matrixWorld.elements; dip = Math.max(dip, 0.045 - (e[13] - upGround(zb, e[12], e[14]))); }
+    if (dip > 0) { b[B.root].position.y += Math.min(dip, 0.4); zb.mesh.updateMatrixWorld(true); }
     if (u < 0.1 || !zb.hand) zb.hand = null;
     const e = b[B.chest].matrixWorld.elements; _aF.set(e[8], e[9], e[10]);
     for (let i = 0; i < 2; i++) {
@@ -777,7 +779,9 @@
     const A = T[i - 1], C = T[i], w0 = clamp((u - A[0]) / (C[0] - A[0]), 0, 1), w = w0 * w0 * (3 - 2 * w0);
     for (let k = 1; k < 16; k++) _k[k] = A[k] + (C[k] - A[k]) * w;
     const mir = zb.seed & 1, L = mir ? 3 : 0; // half of them lead with the other leg and arm
-    E(b[B.root], _k[1], 0, Math.sin(Math.PI * Math.min(1, u * 1.2)) * (mir ? -0.1 : 0.1));
+    // lying on a slope, the whole body lies along it
+    const sn = Math.sin(zb.yaw) * 0.6, cs = Math.cos(zb.yaw) * 0.6, X = zb.mesh.position.x, Z0 = zb.mesh.position.z, sl = Math.atan((upGround(zb, X + sn, Z0 + cs) - upGround(zb, X - sn, Z0 - cs)) / 1.2) * clamp(Math.abs(_k[1]) / 1.2, 0, 1);
+    E(b[B.root], _k[1] - sl, 0, Math.sin(Math.PI * Math.min(1, u * 1.2)) * (mir ? -0.1 : 0.1));
     E(b[B.spine], _k[2], 0, 0); E(b[B.chest], _k[3], 0, 0); E(b[B.neck], _k[4], 0, 0);
     E(b[B.head], _k[5], (zb.headYaw || 0) * 0.5 * u, Math.sin(t * 5 + zb.seed) * 0.05);
     const lT = mir ? 8 : 6, rT = mir ? 6 : 8;

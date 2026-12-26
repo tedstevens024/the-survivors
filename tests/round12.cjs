@@ -44,11 +44,13 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   for (const z of ZM.list.slice()) ZM.remove(z, ZM.list.indexOf(z));
   const NP = Z.NPCs;
   if (NP && NP.spawnUnit) {
-    const u = NP.spawnUnit('survivors', P.pos.x + 10, P.pos.z + 10, { recruited: true }); u.order = 'follow';
+    // on dry land all the way: a swimmer takes no steps
+    const wet = (x, z) => Z.World.riverInfo(x, z).inWater; let dir = [1, 1]; for (const q of [[1, 1], [-1, 1], [1, -1], [-1, -1], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) if (![2, 5, 8, 11, 14, 16].some(k => wet(P.pos.x + q[0] * k, P.pos.z + q[1] * k))) { dir = q; break; }
+    const u = NP.spawnUnit('survivors', P.pos.x + dir[0] * 10, P.pos.z + dir[1] * 10, { recruited: true }); u.order = 'follow';
     const s = []; let lx = u.pos.x, lz = u.pos.z;
     await H.frames(160, undefined, (i) => {
       keep();
-      if (i % 50 === 0) { u.pos.x = P.pos.x + 16; u.pos.z = P.pos.z + 16; lx = u.pos.x; lz = u.pos.z; return; }
+      if (i % 50 === 0) { u.pos.x = P.pos.x + dir[0] * 16; u.pos.z = P.pos.z + dir[1] * 16; lx = u.pos.x; lz = u.pos.z; return; }
       const sp = Math.hypot(u.pos.x - lx, u.pos.z - lz) / (1 / 60); lx = u.pos.x; lz = u.pos.z;
       if (sp > 0.6 && u.cadence) s.push(Math.abs(sp - u.stepLen * u.cadence / Math.PI) / Math.max(0.3, u.stepLen * u.cadence / Math.PI));
     });

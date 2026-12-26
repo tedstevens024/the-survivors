@@ -17,6 +17,8 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   G.god = true; G.onMenu = () => {}; G.onBoonReady = () => {};
   const keep = () => { P.hp = Math.max(P.hp, 100); P.dead = false; if (G.state === 'menu') G.state = 'play'; };
   await H.frames(20, undefined, keep);
+  // the walks and falls are measured on dry, fairly level ground: where the lab stands moves with the random numbers, and on a river bank half of this would be swimming
+  { let best = null; for (let x = -60; x <= 60; x += 6) for (let z = -60; z <= 60; z += 6) { let bad = 0, lo = 1e9, hi = -1e9; for (let k = 0; k <= 16; k += 2) for (const o of [0, 3]) { const X = x + k + o, Z2 = z + k - o, h = W.heightAt(X, Z2); lo = Math.min(lo, h); hi = Math.max(hi, h); if (W.riverInfo(X, Z2).inWater || W.groundAt(X, Z2) - h > 0.3) bad++; } const c = bad * 10 + hi - lo + Math.hypot(x, z) * 0.002; if (!best || c < best[0]) best = [c, x, z]; } P.pos.set(best[1], W.groundAt(best[1], best[2]), best[2]); P.vel.set(0, 0, 0); await H.frames(20, undefined, keep); console.log('on level ground at', best.slice(1).join(', '), 'worst', best[0].toFixed(2)); }
   const v = new V(), q = (a, p) => { a = a.slice().sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, (a.length * p) | 0)] : NaN; };
   let only = null;
   const alone = () => { keep(); for (const z of ZM.list.slice()) if (z !== only) ZM.remove(z, ZM.list.indexOf(z)); };
