@@ -950,6 +950,7 @@
       }
     }
     function slab(lx0, lx1, lz0, lz1, y, topMat, ceilMat, floorIdx = 0) {
+      const under = M.ceiling && !(ceilMat === M.wood || ceilMat === M.crate) ? M.ceiling : ceilMat; // what you see looking up
       const w = lx1 - lx0, d = lz1 - lz0, cx = (lx0 + lx1) / 2, cz = (lz0 + lz1) / 2;
       if (w < 0.05 || d < 0.05) return;
       const fCol = colFloor(lx0, lx1, lz0, lz1, y);
@@ -957,7 +958,7 @@
         const sg = new Z.S.Group();
         sg.position.set(cx, y, cz);
         const top = new Z.S.Mesh(Wd.boxGeo(w, 0.05, d, 0.5), topMat); top.position.y = -0.025; top.castShadow = true; top.receiveShadow = true;
-        const bot = new Z.S.Mesh(Wd.boxGeo(w, 0.2, d, 0.3), ceilMat); bot.position.y = -0.15; bot.castShadow = false; bot.receiveShadow = true;
+        const bot = new Z.S.Mesh(Wd.boxGeo(w, 0.2, d, 0.3), under); bot.position.y = -0.15; bot.castShadow = false; bot.receiveShadow = true;
         sg.add(top, bot);
         sg.userData.cullRadius = Math.hypot(w, d) * 0.55;
         g.add(sg); c.keep.push(sg);
@@ -970,7 +971,7 @@
         });
       } else {
         add(Wd.boxGeo(w, 0.05, d, 0.5), topMat, cx, y - 0.025, cz);
-        add(Wd.boxGeo(w, 0.2, d, 0.3), ceilMat, cx, y - 0.15, cz);
+        add(Wd.boxGeo(w, 0.2, d, 0.3), under, cx, y - 0.15, cz);
       }
     }
     // round 11i: sheets of ply screwed over the windows of empty flats

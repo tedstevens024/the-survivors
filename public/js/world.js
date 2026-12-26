@@ -292,7 +292,7 @@
   // (asphalt gave back 1.6% of the light, real asphalt about 9%; concrete 3%, really about 30%), so shadow sides went black
   // however bright the day. Each surface keeps its painted detail and is scaled so its average matches the real one.
   const REFLECT = {
-    ground: [0.105, 0.112, 0.056], barn: [0.17, 0.058, 0.038], wood: [0.22, 0.155, 0.10], siding: [0.36, 0.33, 0.275], sidingB: [0.21, 0.255, 0.27], crate: [0.25, 0.18, 0.11], bark: [0.115, 0.088, 0.062], rock: [0.225, 0.215, 0.195],
+    ground: [0.105, 0.112, 0.056], barn: [0.17, 0.058, 0.038], wood: [0.22, 0.155, 0.10], siding: [0.46, 0.43, 0.36], sidingB: [0.27, 0.325, 0.34], ceiling: [0.52, 0.49, 0.42], crate: [0.25, 0.18, 0.11], bark: [0.115, 0.088, 0.062], rock: [0.225, 0.215, 0.195],
     hay: [0.38, 0.28, 0.115], barrelA: [0.15, 0.062, 0.03], barrelB: [0.19, 0.075, 0.03], truck: [0.065, 0.095, 0.125], roof: [0.17, 0.105, 0.085], iron: [0.055, 0.058, 0.062], steel: [0.36, 0.37, 0.385], rubber: [0.022, 0.022, 0.022],
     soil: [0.09, 0.064, 0.042], rag: [0.15, 0.115, 0.08], hat: [0.09, 0.065, 0.045], lampOff: [0.05, 0.047, 0.036], asphalt: [0.085, 0.086, 0.089], sidewalk: [0.27, 0.26, 0.24], brick: [0.215, 0.098, 0.068], concrete: [0.30, 0.29, 0.27],
     plaster0: [0.46, 0.42, 0.32], plaster1: [0.34, 0.40, 0.35], plaster2: [0.46, 0.33, 0.28], cars0: [0.20, 0.022, 0.016], cars1: [0.52, 0.49, 0.44], cars2: [0.026, 0.028, 0.032], cars3: [0.066, 0.095, 0.042], cars4: [0.095, 0.05, 0.03],
@@ -319,10 +319,10 @@
     W.time = { value: 0 };
     const M = (W.M = {});
     M.ground = std({ map: T.ground, normalMap: T.groundN, normalScale: new Z.M.Vector2(1.25, 1.25), roughness: 0.94, vertexColors: true, _terrainSplat: true, _rockMap: T.rock, _rockNormal: T.rockN });
-    M.barn = std({ map: T.barn, normalMap: T.barnN, roughness: 0.9, _pom: 0.022 });
-    M.wood = std({ map: T.wood, normalMap: T.woodN, roughness: 0.92, _pom: 0.018 });
-    M.siding = std({ map: T.wood, normalMap: T.woodN, roughness: 0.9, color: lc(0xb8b2a0), _pom: 0.018 });
-    M.sidingB = std({ map: T.wood, normalMap: T.woodN, roughness: 0.9, color: lc(0x8aa0a8), _pom: 0.018 });
+    M.barn = std({ map: T.barn, normalMap: T.barnN, roughness: 0.9, _pom: 0.010, _wear: 1 });
+    M.wood = std({ map: T.wood, normalMap: T.woodN, roughness: 0.88, _pom: 0.006 });
+    M.siding = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xe6dfcb), _pom: 0.012, _wear: 1 });
+    M.sidingB = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xa9bcc2), _pom: 0.012, _wear: 1 });
     M.crate = std({ map: T.crate, normalMap: T.crateN, roughness: 0.9, _pom: 0.02 });
     M.bark = std({ map: T.bark, normalMap: T.barkN, normalScale: new Z.M.Vector2(1.3, 1.3), roughness: 0.94, _pom: 0.026 });
     M.rock = std({ map: T.rock, normalMap: T.rockN, normalScale: new Z.M.Vector2(1.35, 1.35), roughness: 0.91, _pom: 0.028 });
@@ -345,14 +345,15 @@
     M.lampOff = std({ color: lc(0x222018), roughness: 0.3 });
     M.ember = new THREE.MeshBasicMaterial({ color: new Z.M.Color(5, 1.4, 0.3) });
     M.asphalt = std({ map: T.asphalt, normalMap: T.asphaltN, roughness: 0.9, _pom: 0.02 });
-    M.sidewalk = std({ map: T.sidewalk, normalMap: T.sidewalkN, roughness: 0.92, _pom: 0.02 });
-    M.brick = std({ map: T.brick, normalMap: T.brickN, roughness: 0.92, _pom: 0.028 });
-    M.concrete = std({ map: T.concrete, normalMap: T.concreteN, roughness: 0.94, _pom: 0.022 });
+    M.sidewalk = std({ map: T.sidewalk, normalMap: T.sidewalkN, roughness: 0.9, _pom: 0.006 });
+    M.brick = std({ map: T.brick, normalMap: T.brickN, roughness: 0.9, _pom: 0.010, _wear: 1 });
+    M.concrete = std({ map: T.concrete, normalMap: T.concreteN, roughness: 0.92, _pom: 0.006, _wear: 1 });
     M.plaster = [0, 1, 2].map(k => std({ map: T['plaster' + k], normalMap: T['plaster' + k + 'N'], roughness: 0.95 }));
     M.tile = std({ map: T.tile, normalMap: T.tileN, roughness: 0.6 });
     M.metro = std({ map: T.metro, normalMap: T.metroN, roughness: 0.38 }); M.terrazzo = std({ map: T.terrazzo, normalMap: T.terrazzoN, roughness: 0.55 });
     M.carpet = std({ map: T.carpet, normalMap: T.carpetN, roughness: 1 });
-    M.floor = std({ map: T.wood, normalMap: T.woodN, roughness: 0.8, color: lc(0x9a8a78) });
+    M.floor = std({ map: T.floor || T.wood, normalMap: T.floorN || T.woodN, roughness: 0.62, color: lc(0xe8ddd0) });
+    M.ceiling = std({ map: T.ceil || T.concrete, normalMap: T.ceilN || T.concreteN, roughness: 0.95 });
     M.paint = std({ color: lc(0xb8a040), roughness: 0.8 });
     M.fabric = std({ map: T.rag, roughness: 1, color: lc(0x8a6a5a) });
     M.fabricB = std({ map: T.rag, roughness: 1, color: lc(0x5a6a7a) });

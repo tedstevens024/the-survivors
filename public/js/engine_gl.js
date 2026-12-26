@@ -513,6 +513,7 @@ uniform highp sampler2D uField;
 uniform mediump sampler2DArray uLayC, uLayN;
 uniform vec3 uLayG[4];
 uniform vec3 uRockG;
+uniform int uWear; // round 13: outside walls weather by where they stand: mud splashed up from the ground, rain runs, dull and bright patches
 uniform float uSkyFogCap; // round 10c: brightest the haze may get (see world.js)
 uniform vec2 uSkyCB;     // cloud cover, blood moon
 uniform float uFarEnd;   // camera far plane: everything has melted into the horizon by here
@@ -732,6 +733,14 @@ void main() {
     baseCol *= mix(vec3(0.82, 0.88, 0.80), vec3(1.12, 1.06, 0.86), tv) * (0.9 + tv2 * 0.2);
   }
 
+  if (uWear == 1) {
+    float hz = abs(Ngeom0.x) > abs(Ngeom0.z) ? vWorldPos.z : vWorldPos.x, w1 = vNoise2(vec2(hz * 0.23 + 3.0, vWorldPos.y * 0.31)), w2 = vNoise2(vec2(hz * 1.1 - 7.0, vWorldPos.y * 0.9)), run = vNoise2(vec2(hz * 3.7, vWorldPos.y * 0.16 + 5.0)) * vNoise2(vec2(hz * 0.8 + 9.0, vWorldPos.y * 0.4));
+    baseCol *= mix(0.80, 1.14, w1 * 0.7 + w2 * 0.3) * (1.0 - smoothstep(0.28, 0.62, run) * 0.3) * mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), w2);
+    vec2 fd = abs(vWorldPos.xz - uCameraPos.xz); if (uLayOn == 2 && max(fd.x, fd.y) < 44.0 && abs(Ngeom0.y) < 0.6) {
+      float up = vWorldPos.y - texture(uField, (vWorldPos.xz + Ngeom0.xz * 0.6) / 96.0).r, sp = 1.0 - smoothstep(0.05, 0.55 + w2 * 0.9, up); // mud
+      baseCol = mix(baseCol, vec3(0.105, 0.085, 0.060) * (0.7 + 0.6 * w2), sp * 0.62); baseCol = mix(baseCol, vec3(0.055, 0.075, 0.030), sp * smoothstep(0.55, 0.8, vNoise2(vec2(hz * 0.6, up * 2.0) + 31.0)) * 0.5);
+    }
+  }
   if (uUnlit == 1) {
     color = baseCol;
   } else {
@@ -2242,7 +2251,7 @@ ${ACES}void main() {
         gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
         gl.uniform1i(pr.u.uTreeMode, mat._treeMode || 0);
         const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
-        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, useSplat && this._layOk ? 1 : 0);
+        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); gl.uniform1i(pr.u.uWear, mat._wear ? 1 : 0);
         if (useSplat) {
           gl.activeTexture(gl.TEXTURE6);
           gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockMap));

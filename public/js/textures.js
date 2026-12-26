@@ -171,7 +171,7 @@
   });
 
   // ---------- barn wood: red paint peeling off grey boards ----------
-  function boards(paintCol, peelAmt, boardsN, seed) {
+  function wideBoards(paintCol, peelAmt, boardsN, seed) {
     const r = rng(seed);
     const shades = Array.from({ length: boardsN }, () => 0.75 + r() * 0.35);
     const wood = hex3(0x7a6a58), woodD = hex3(0x3b3027), paintC = hex3(paintCol || 0x000000);
@@ -202,12 +202,42 @@
       o[4] = h;
     }, true);
   }
-  job('barn', () => { const p = boards(0x7a2318, 0.42, 7, 11); T.barn = tex(p.canvas); T.barnN = tex(normalFrom(p, 5.8), false); });
-  job('wood', () => { const p = boards(null, 0, 5, 23); T.wood = tex(p.canvas); T.woodN = tex(normalFrom(p, 5.8), false); });
+  // sawn planks running up the picture: boardsN across, each with its own tone, run of grain, ends and nails
+  function boards(paintCol, peelAmt, boardsN, seed, o2 = {}) {
+    const N = o2.size || 1024, hs = (a, b) => { const q = Math.sin(a * 127.1 + b * 311.7 + seed) * 43758.5453; return q - Math.floor(q); }, wood = o2.wood || [0.55, 0.475, 0.385], woodD = o2.dark || [0.27, 0.215, 0.165], pc0 = hex3(paintCol || 0), W = 2200 / boardsN; // W: board width in mm
+    return paint(N, N, (u, v, x, y, o) => {
+      const bx = u * boardsN, bi = Math.floor(bx) % boardsN, bf = bx - Math.floor(bx), off = hs(bi, 1), ev = (v + off) % 1, piece = o2.ends ? (ev < 0.46 ? 1 : 2) : 0, id = hs(bi + piece * 17, 5), id2 = hs(bi + piece * 31, 9);
+      const e = Math.min(bf, 1 - bf) * W, end = o2.ends ? Math.min(Math.abs(ev - 0.46), ev, 1 - ev) * 2200 : 99, gap = smooth(1.0, 2.6, Math.min(e, end));
+      const w = fbm(u * boardsN * 1.0 + id * 9, v * 3, 3, N2, 64), gr = fbm(u * 210 + w * 9, v * 5 + id * 7, 3, N1, 210), ring = Math.sin((bf * (5 + id * 5) + w * 7 + id2 * 9) * 6.283) * 0.5 + 0.5, fine = N3(u * 700, v * 26, 700);
+      const kx = (bf - 0.3 - id * 0.4) * W, ky = (((v * 2 + id2 * 3) % 1) - 0.5) * 1100, kd = Math.hypot(kx, ky * 0.62), knot = id > 0.62 ? smooth(13, 7, kd) : 0, halo = id > 0.62 ? smooth(40, 12, kd) : 0;
+      const t = clamp(0.62 + (id - 0.5) * 0.4 + (gr - 0.5) * 0.7 + (ring - 0.5) * 0.22 + (fine - 0.5) * 0.16 - halo * 0.16, 0, 1.15); mix3(o, woodD, wood, t); mix3(o, o, [0.16, 0.11, 0.075], knot * 0.75);
+      let h = 0.6 + (gr - 0.5) * 0.24 + (fine - 0.5) * 0.08 + (id2 - 0.5) * 0.1 - knot * 0.08;
+      if (paintCol != null) { const pm = fbm(u * 26 + id, v * 7, 4, N3, 26) * 0.65 + fbm(u * 5, v * 5, 3, N2, 5) * 0.35 + (gr - 0.5) * 0.12, on = smooth(peelAmt, peelAmt + 0.012, pm), lip = smooth(peelAmt + 0.05, peelAmt + 0.012, pm) * on, k = 0.82 + fbm(u * 7, v * 7, 4, N1, 7) * 0.4 + (id - 0.5) * 0.1; mix3(o, o, [pc0[0] * k, pc0[1] * k, pc0[2] * k], on * 0.97); o[0] += lip * 0.05; o[1] += lip * 0.05; o[2] += lip * 0.05; h += on * 0.14 + lip * 0.07; }
+      const ny = (v * (o2.ends ? 1 : 3)) % 1, nail = o2.ends ? smooth(3.6, 2.4, Math.hypot(Math.min(Math.abs(bf - 0.18), Math.abs(bf - 0.82)) * W, end - 16)) : smooth(3.8, 2.6, Math.hypot(Math.min(Math.abs(bf - 0.2), Math.abs(bf - 0.8)) * W, (ny - 0.5) * 733)); mix3(o, o, [0.17, 0.12, 0.1], nail * 0.85);
+      const rust = o2.ends ? 0 : smooth(3, 1, Math.min(Math.abs(bf - 0.2), Math.abs(bf - 0.8)) * W) * smooth(0.5, 0.52, ny) * smooth(0.75, 0.52, ny); mix3(o, o, [0.3, 0.18, 0.11], rust * 0.35);
+      const dirt = smooth(0.45, 0.8, fbm(u * 3, v * 3, 4, N1, 3)) * 0.28; o[0] *= 1 - dirt; o[1] *= 1 - dirt; o[2] *= 1 - dirt; const g = 0.2 + 0.8 * gap; o[0] *= g; o[1] *= g; o[2] *= g;
+      o[4] = h * gap;
+    }, true);
+  }
+  // weatherboard: long boards laid level, each lapping the one below, paint flaking along the grain
+  function lapped(seed) {
+    const R = 18, hs = (a) => { const q = Math.sin(a * 127.1 + seed) * 43758.5453; return q - Math.floor(q); };
+    return paint(1024, 1024, (u, v, x, y, o) => {
+      const ry = v * R, ri = Math.floor(ry) % R, rf = ry - Math.floor(ry), id = hs(ri + 1), jo = (u + id) % 1, joint = smooth(0.0016, 0.0006, Math.min(jo, 1 - jo)), gr = fbm(u * 6 + id * 5, v * 260, 3, N1, 260), fine = N3(u * 30, v * 620, 620);
+      const pm = fbm(u * 7, v * 40, 4, N2, 40) * 0.62 + fbm(u * 3 + 1, v * 3, 4, N3, 3) * 0.38 + (gr - 0.5) * 0.14 - smooth(0.82, 1, rf) * 0.05, on = smooth(0.4, 0.412, pm), lip = smooth(0.45, 0.412, pm) * on; // paint: thinnest along the drip edge
+      mix3(o, [0.3, 0.25, 0.2], [0.55, 0.49, 0.41], clamp(0.5 + (gr - 0.5) * 1.2 + (fine - 0.5) * 0.3, 0, 1)); const k = 0.83 + (id - 0.5) * 0.06 + (fbm(u * 9, v * 9, 4, N1, 9) - 0.5) * 0.16; mix3(o, o, [k, k * 0.985, k * 0.95], on * 0.97);
+      const sh = smooth(0.0, 0.085, rf), drip = smooth(0.55, 0.85, fbm(u * 60, v * 1.5, 3, N3, 60)) * 0.16 + smooth(0.5, 0.85, fbm(u * 4, v * 4, 4, N3, 4)) * 0.18; const d = (0.42 + 0.58 * sh) * (1 - drip) * (1 - joint * 0.5); o[0] *= d; o[1] *= d; o[2] *= d * (1 - drip * 0.15);
+      o[4] = 0.25 + rf * 0.55 + on * 0.05 + lip * 0.03 + (gr - 0.5) * 0.05 - joint * 0.25;
+    }, true);
+  }
+  job('barn', () => { const p = boards(0x7a2a1e, 0.44, 11, 11); T.barn = tex(p.canvas); T.barnN = tex(normalFrom(p, 2.6), false); });
+  job('wood', () => { const p = boards(null, 0, 14, 23); T.wood = tex(p.canvas); T.woodN = tex(normalFrom(p, 2.4), false); });
+  job('floor', () => { const p = boards(null, 0, 18, 67, { ends: true, wood: [0.62, 0.45, 0.29], dark: [0.29, 0.185, 0.11] }); T.floor = tex(p.canvas); T.floorN = tex(normalFrom(p, 1.8), false); });
+  job('clap', () => { const p = lapped(5); T.clap = tex(p.canvas); T.clapN = tex(normalFrom(p, 5.0), false); });
 
   // ---------- crate: framed boards with a diagonal brace ----------
   job('crate', () => {
-    const base = boards(null, 0, 4, 41);
+    const base = wideBoards(null, 0, 4, 41);
     const c = canvasOf(512, 512), ctx = c.getContext('2d');
     ctx.drawImage(base.canvas, 0, 0);
     const H = new Float32Array(base.height);
@@ -681,59 +711,61 @@
     }, true);
     T.asphalt = tex(p.canvas, true); T.asphaltN = tex(normalFrom(p, 4.0), false);
   });
+  // Round 13: walls at their true size and depth. A tile is 2 m: 26 courses of brick, each brick its own shade from the
+  // kiln, some spalled, lime washed out of the joints, soot under the wear. Heights are in millimetres, so light rakes them right.
   job('brick', () => {
-    const tint = [hex3(0x6e2e22), hex3(0x8a3d2a), hex3(0x5a2a22), hex3(0x7a4632)];
+    const PAL = [[0.45, 0.245, 0.18], [0.50, 0.285, 0.205], [0.385, 0.205, 0.155], [0.54, 0.345, 0.25], [0.33, 0.185, 0.15], [0.47, 0.265, 0.19]], hs = (a, b) => { const q = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return q - Math.floor(q); };
     const p = paint(1024, 1024, (u, v, x, y, o) => {
-      const rows = 16, cols = 8, ry = v * rows, ri = Math.floor(ry), rf = ry - ri;
-      const rx = u * cols + (ri % 2) * 0.5, ci = Math.floor(rx), cf = rx - ci;
-      const mortar = 1 - smooth(0.0, 0.07, rf) * smooth(1.0, 0.93, rf) * smooth(0.0, 0.035, cf) * smooth(1.0, 0.965, cf);
-      const id = Math.abs(Math.sin(ci * 12.9898 + ri * 78.233) * 43758.5453) % 1;
-      const bc = tint[(id * 4) | 0], n = fbm(u * 32, v * 32, 3, N1, 32);
-      mix3(o, bc, [bc[0] * 0.7, bc[1] * 0.7, bc[2] * 0.7], n);
-      mix3(o, o, [0.42, 0.4, 0.36], mortar);
-      const soot = smooth(0.45, 0.8, fbm(u * 4, v * 4, 4, N3, 4)) * 0.6 + smooth(0.75, 1, v) * 0.3;
-      o[0] *= 1 - soot * 0.6; o[1] *= 1 - soot * 0.6; o[2] *= 1 - soot * 0.55;
-      const ivy = smooth(0.62, 0.72, fbm(u * 6 + 4, v * 6, 4, N2, 6)) * smooth(0.3, 1, v);
-      mix3(o, o, [0.06, 0.1, 0.03], ivy * 0.85);
-      o[4] = (1 - mortar) * 0.9 + n * 0.2 + ivy * 0.3;
+      const rows = 26, cols = 9, wob = (fbm(u * 9, v * 9, 3, N3, 9) - 0.5) * 0.09, ry = v * rows + wob, ri = ((Math.floor(ry) % rows) + rows) % rows, rf = ry - Math.floor(ry);
+      const rx = u * cols + (ri % 2) * 0.5 + (hs(ri, 3.3) - 0.5) * 0.08 + wob * 0.4, ci = ((Math.floor(rx) % cols) + cols) % cols, cf = rx - Math.floor(rx), id = hs(ci + 1, ri + 7), id2 = hs(ci + 31, ri + 3);
+      const g = fbm(u * 60, v * 60, 3, N1, 60), f = N2(u * 420, v * 420, 420), ex = Math.min(cf, 1 - cf) * 222, ey = Math.min(rf, 1 - rf) * 77, e = Math.min(ex, ey) + (g - 0.5) * 3.5; // mm from the brick's edge
+      const face = smooth(4.2, 7.0, e), spall = id2 > 0.93 ? smooth(0.42, 0.55, fbm(u * 24 + 3, v * 24, 3, N3, 24)) * face : 0;
+      const c = PAL[(id * PAL.length) | 0], sh = 0.86 + id2 * 0.26 + (g - 0.5) * 0.42 + (f - 0.5) * 0.12; o[0] = c[0] * sh; o[1] = c[1] * sh; o[2] = c[2] * sh;
+      const rim = smooth(12, 6.5, e) * face; o[0] = lerp(o[0], o[0] * 1.14 + 0.02, rim); o[1] = lerp(o[1], o[1] * 1.16 + 0.02, rim); o[2] = lerp(o[2], o[2] * 1.18 + 0.02, rim);
+      mix3(o, o, [0.58, 0.36, 0.26], spall * 0.7);
+      const m = 0.47 + (g - 0.5) * 0.2 + (f - 0.5) * 0.12; mix3(o, [m, m * 0.955, m * 0.87], [o[0], o[1], o[2]], face);
+      const big = fbm(u * 3, v * 3, 4, N3, 3), salt = smooth(0.6, 0.78, fbm(u * 7 + 5, v * 7, 4, N2, 7)) * 0.3; mix3(o, o, [0.66, 0.62, 0.56], salt * (0.5 + 0.5 * (1 - face)));
+      const soot = smooth(0.42, 0.8, big) * 0.34; o[0] *= 1 - soot; o[1] *= 1 - soot; o[2] *= 1 - soot * 0.95;
+      o[4] = face * (0.72 + (g - 0.5) * 0.22 + (hs(ci, ri) - 0.5) * 0.14) - spall * 0.3 + f * 0.05 + (1 - face) * (0.12 + g * 0.1);
     }, true);
-    T.brick = tex(p.canvas); T.brickN = tex(normalFrom(p, 6.0), false);
+    T.brick = tex(p.canvas); T.brickN = tex(normalFrom(p, 2.6), false);
   });
+  // cast concrete, 3 m to a tile: panels a metre and a half across, tie holes, air bubbles, hairline cracks, rain marks
   job('concrete', () => {
-    const p = paint(512, 512, (u, v, x, y, o) => {
-      const n = fbm(u * 8, v * 8, 5, N1, 8), s = N2(u * 512, v * 512, 512), st = fbm(u * 2, v * 30, 3, N3, 2);
-      const c = 0.5 + (n - 0.5) * 0.14 + s * 0.04;
-      o[0] = c; o[1] = c * 0.99; o[2] = c * 0.96;
-      const streak = smooth(0.5, 0.8, st) * smooth(0.0, 0.6, v); o[0] *= 1 - streak * 0.35; o[1] *= 1 - streak * 0.35; o[2] *= 1 - streak * 0.32;
-      const seam = smooth(0.006, 0.0, Math.abs((v * 2 % 1) - 0.5) - 0.494) + smooth(0.006, 0.0, Math.abs((u * 2 % 1) - 0.5) - 0.494);
-      o[0] *= 1 - seam * 0.3; o[1] *= 1 - seam * 0.3; o[2] *= 1 - seam * 0.3;
-      const crack = smooth(0.95, 0.99, ridge(u * 4, v * 4, 4, N2, 4)); o[0] *= 1 - crack * 0.5; o[1] *= 1 - crack * 0.5; o[2] *= 1 - crack * 0.5;
-      const tie = smooth(0.014, 0.005, Math.hypot(((u * 2) % 1) - 0.5, ((v * 2) % 1) - 0.5));
-      o[0] *= 1 - tie * 0.55; o[1] *= 1 - tie * 0.55; o[2] *= 1 - tie * 0.55;
-      const moss = smooth(0.6, 0.75, fbm(u * 5 + 2, v * 5, 4, N2, 5)) * smooth(0.5, 1, v); mix3(o, o, [0.12, 0.15, 0.07], moss * 0.7);
-      o[4] = s * 0.25 + n * 0.35 - crack * 1.1 - seam * 0.55 - tie * 0.8;
+    const p = paint(1024, 1024, (u, v, x, y, o) => {
+      const n = fbm(u * 5, v * 5, 5, N1, 5), f = fbm(u * 70, v * 70, 3, N2, 70), s = N3(u * 512, v * 512, 512), c = 0.56 + (n - 0.5) * 0.17 + (f - 0.5) * 0.09 + (s - 0.5) * 0.05;
+      o[0] = c; o[1] = c * 0.982; o[2] = c * 0.94;
+      const run = smooth(0.52, 0.85, fbm(u * 34, v * 1.0, 3, N3, 34)) * smooth(0.35, 0.7, fbm(u * 4 + 2, v * 2, 3, N2, 4)); o[0] *= 1 - run * 0.24; o[1] *= 1 - run * 0.24; o[2] *= 1 - run * 0.22;
+      const seam = Math.max(smooth(0.0022, 0.0008, Math.abs((v * 2 % 1) - 0.5) / 2), smooth(0.0022, 0.0008, Math.abs((u * 2 % 1) - 0.5) / 2)), tone = N2(Math.floor(u * 2 + 0.5) % 2 * 3.7 + 0.5, Math.floor(v * 2 + 0.5) % 2 * 5.1 + 0.5, 64) - 0.5; o[0] *= 1 + tone * 0.1; o[1] *= 1 + tone * 0.1; o[2] *= 1 + tone * 0.1;
+      const crack = smooth(0.972, 0.994, ridge(u * 3 + 1, v * 3, 5, N2, 3)) * smooth(0.45, 0.6, fbm(u * 3, v * 3 + 4, 3, N1, 3)), hx = ((u * 4) % 1) - 0.5, hy = ((v * 4) % 1) - 0.5, hole = smooth(0.02, 0.014, Math.hypot(hx, hy));
+      const b = cell(u, v, 70, 9), pit = smooth(0.13, 0.05, b[0]) * (b[2] > 0.72 ? 1 : 0), dk = Math.max(seam * 0.35, crack * 0.55, hole * 0.62, pit * 0.45); o[0] *= 1 - dk; o[1] *= 1 - dk; o[2] *= 1 - dk;
+      o[4] = 0.7 + (n - 0.5) * 0.25 + (f - 0.5) * 0.1 + (s - 0.5) * 0.05 - seam * 0.3 - crack * 0.4 - hole * 0.6 - pit * 0.35;
     }, true);
-    T.concrete = tex(p.canvas); T.concreteN = tex(normalFrom(p, 4.2), false);
+    T.concrete = tex(p.canvas); T.concreteN = tex(normalFrom(p, 1.7), false);
+    // a plastered ceiling: roller marks, yellow water rings, hairline cracks, flakes of paint gone
+    const q = paint(1024, 1024, (u, v, x, y, o) => {
+      const n = fbm(u * 4, v * 4, 5, N1, 4), f = fbm(u * 90, v * 90, 3, N2, 90), c = 0.74 + (n - 0.5) * 0.12 + (f - 0.5) * 0.05; o[0] = c; o[1] = c * 0.975; o[2] = c * 0.91;
+      const w = fbm(u * 3 + 7, v * 3, 4, N3, 3), ring = smooth(0.035, 0.0, Math.abs(w - 0.6)) * 0.8 + smooth(0.6, 0.72, w) * 0.45; mix3(o, o, [0.47, 0.37, 0.22], ring * 0.38);
+      const fl = fbm(u * 9 + 3, v * 9, 5, N2, 9) + smooth(0.55, 0.75, w) * 0.12, gone = smooth(0.752, 0.762, fl), under = 0.55 + (f - 0.5) * 0.3 + (n - 0.5) * 0.3; mix3(o, o, [under, under * 0.93, under * 0.82], gone); const lip = smooth(0.725, 0.75, fl) - gone, crack = smooth(0.965, 0.99, ridge(u * 4, v * 4, 4, N1, 4)) * smooth(0.45, 0.6, n);
+      o[0] *= 1 - crack * 0.5 + lip * 0.06; o[1] *= 1 - crack * 0.5 + lip * 0.06; o[2] *= 1 - crack * 0.5 + lip * 0.06; o[4] = 0.6 + (f - 0.5) * 0.14 - gone * 0.3 + lip * 0.16 - crack * 0.35;
+    }, true);
+    T.ceil = tex(q.canvas); T.ceilN = tex(normalFrom(q, 1.6), false);
   });
+  // old wallpaper, 2.2 m to a tile: a printed pattern gone dull, seams lifting, strips torn down to the plaster
   job('plaster', () => {
-    const papers = [[0x6a6248, 0x7d7458], [0x4a5a52, 0x5c6c62], [0x6a4a42, 0x7a5a50]];
-    const mk = (k) => paint(512, 512, (u, v, x, y, o) => {
-      const [a, b] = papers[k].map(hex3);
-      const stripe = smooth(0.3, 0.5, Math.abs(((u * 12) % 1) - 0.5)) * 0.5 + 0.5;
-      const motif = k === 2 ? smooth(0.15, 0.05, Math.hypot(((u * 12) % 1) - 0.5, ((v * 16) % 1) - 0.5)) : 0;
-      mix3(o, a, b, stripe * 0.6 + motif * 0.5);
-      const n = fbm(u * 10, v * 10, 4, N1, 10);
-      const water = smooth(0.5, 0.75, fbm(u * 3 + k, v * 2, 4, N3, 3)) * smooth(0.6, 0.0, v);
-      mix3(o, o, [0.28, 0.24, 0.16], water * 0.6);
-      const peel = smooth(0.66, 0.7, fbm(u * 5 + k * 3, v * 5, 4, N2, 5));
-      mix3(o, o, [0.55, 0.52, 0.46], peel); // plaster under the paper
-      const grime = smooth(0.8, 1, v) * 0.5 + (n - 0.5) * 0.3;
-      o[0] *= 1 - grime * 0.5; o[1] *= 1 - grime * 0.5; o[2] *= 1 - grime * 0.5;
-      const bs = smooth(0.08, 0.0, Math.abs(cell(u, v, 5, 11 + k)[0] - 0.02)) * smooth(0.6, 0.62, N3(u * 5 + 2, v * 5, 5));
-      mix3(o, o, [0.2, 0.02, 0.02], bs * 0.8); // old blood spatter
-      o[4] = peel * 0.4 + n * 0.1;
+    const papers = [[[0.56, 0.52, 0.41], [0.63, 0.59, 0.48], [0.47, 0.42, 0.31]], [[0.43, 0.51, 0.47], [0.50, 0.58, 0.535], [0.35, 0.42, 0.38]], [[0.57, 0.43, 0.38], [0.64, 0.51, 0.455], [0.47, 0.33, 0.285]]];
+    const mk = (k) => paint(1024, 1024, (u, v, x, y, o) => {
+      const [a, b, d] = papers[k], q = k === 0 ? 24 : 16, px = (u * q) % 1 - 0.5, st = smooth(0.24, 0.3, Math.abs(px)); mix3(o, a, b, st * 0.8);
+      if (k === 0) { const l = smooth(0.03, 0.015, Math.abs(Math.abs(px) - 0.27)); mix3(o, o, d, l * 0.6); }
+      else { const row = Math.floor(v * q), qx = (u * q + (row & 1) * 0.5) % 1 - 0.5, qy = (v * q) % 1 - 0.5, r = Math.hypot(qx, qy), an = Math.atan2(qy, qx), pet = k === 1 ? 0.2 + 0.08 * Math.cos(an * 5) : 0.17 + 0.09 * Math.abs(Math.cos(an * 2)); mix3(o, o, d, (smooth(pet, pet - 0.03, r) * 0.55 + smooth(0.02, 0.0, Math.abs(r - 0.32)) * 0.3)); mix3(o, o, b, smooth(0.07, 0.05, r)); }
+      const n = fbm(u * 6, v * 6, 5, N1, 6), f = fbm(u * 80, v * 80, 3, N3, 80), sh = 0.9 + (n - 0.5) * 0.34 + (f - 0.5) * 0.1; o[0] *= sh; o[1] *= sh; o[2] *= sh;
+      const water = smooth(0.5, 0.8, fbm(u * 5 + k * 2, v * 2, 5, N3, 5)); mix3(o, o, [o[0] * 0.78, o[1] * 0.68, o[2] * 0.5], water * 0.75);
+      const sx = (u * 4 + 0.13) % 1, seam = smooth(0.006, 0.002, Math.abs(sx - 0.5)), t = fbm(u * 3 + k * 5, v * 3 + k, 4, N2, 3) * 0.7 + fbm(u * 22, v * 14, 3, N1, 22) * 0.3 + smooth(0.12, 0.0, Math.abs(sx - 0.5)) * 0.035, torn = smooth(0.642, 0.65, t), edge = smooth(0.622, 0.642, t) - torn;
+      const pl = 0.62 + (f - 0.5) * 0.2 + (n - 0.5) * 0.16; mix3(o, o, [pl, pl * 0.95, pl * 0.85], torn); mix3(o, o, [0.76, 0.71, 0.61], edge * 0.8); // the paper's pale back along the tear
+      const scr = smooth(0.985, 0.996, ridge(u * 7 + 2, v * 2, 3, N3, 7)); o[0] *= 1 - seam * 0.22 - scr * 0.25; o[1] *= 1 - seam * 0.22 - scr * 0.25; o[2] *= 1 - seam * 0.22 - scr * 0.25;
+      o[4] = 0.6 - torn * 0.32 + edge * 0.22 + (f - 0.5) * 0.1 + seam * 0.1 - scr * 0.1;
     }, true);
-    for (let k = 0; k < 3; k++) { const p = mk(k); T['plaster' + k] = tex(p.canvas); T['plaster' + k + 'N'] = tex(normalFrom(p, 2), false); }
+    for (let k = 0; k < 3; k++) { const p = mk(k); T['plaster' + k] = tex(p.canvas); T['plaster' + k + 'N'] = tex(normalFrom(p, 1.5), false); }
   });
   job('tile', () => {
     const p = paint(512, 512, (u, v, x, y, o) => {
@@ -746,15 +778,14 @@
       o[4] = (1 - grout) * 0.6;
     }, true);
     T.tile = tex(p.canvas, true, 1, 1); T.tileN = tex(normalFrom(p, 3), false);
-    const sw = paint(512, 512, (u, v, x, y, o) => {
-      const tx = u * 4, fx = tx % 1, fy = (v * 4) % 1, seam = 1 - smooth(0, 0.02, fx) * smooth(1, 0.98, fx) * smooth(0, 0.02, fy) * smooth(1, 0.98, fy);
-      const n = fbm(u * 12, v * 12, 4, N1, 12), c = 0.3 + (n - 0.5) * 0.1;
-      o[0] = c; o[1] = c * 0.98; o[2] = c * 0.94;
-      const weed = seam * smooth(0.45, 0.6, fbm(u * 24, v * 24, 2, N3, 24)); mix3(o, o, [0.15, 0.2, 0.08], weed);
-      o[0] *= 1 - seam * 0.4; o[1] *= 1 - seam * 0.4; o[2] *= 1 - seam * 0.4;
-      o[4] = -seam + n * 0.2;
+    const sw = paint(1024, 1024, (u, v, x, y, o) => {
+      const tx = u * 4, ty = v * 4, fx = tx % 1, fy = ty % 1, e = Math.min(fx, 1 - fx, fy, 1 - fy), n = fbm(u * 8, v * 8, 5, N1, 8), f = fbm(u * 120, v * 120, 3, N2, 120), s = N3(u * 512, v * 512, 512), id = N2(Math.floor(tx) * 2.7 + 0.5, Math.floor(ty) * 3.9 + 0.5, 64);
+      const seam = 1 - smooth(0.004, 0.011, e + (f - 0.5) * 0.006), trowel = smooth(0.05, 0.03, e) * (1 - seam), c = 0.55 + (n - 0.5) * 0.15 + (f - 0.5) * 0.1 + (s - 0.5) * 0.09 + (id - 0.5) * 0.12 + trowel * 0.03; o[0] = c; o[1] = c * 0.975; o[2] = c * 0.925;
+      const crack = smooth(0.962, 0.988, ridge(u * 4 + 2, v * 4, 5, N3, 4)) * smooth(0.5, 0.62, fbm(u * 3 + 6, v * 3, 3, N1, 3)), b = cell(u, v, 26, 21), gum = smooth(0.12, 0.09, b[0]) * (b[2] > 0.955 ? 1 : 0), stain = smooth(0.5, 0.78, fbm(u * 5 + 3, v * 5, 4, N2, 5)) * 0.24;
+      const d = 1 - Math.max(stain, crack * 0.5, gum * 0.45); o[0] *= d; o[1] *= d; o[2] *= d; mix3(o, o, [0.23, 0.2, 0.15], seam * 0.85); mix3(o, o, [0.2, 0.25, 0.1], seam * smooth(0.55, 0.66, fbm(u * 24, v * 24, 2, N3, 24)));
+      o[4] = 0.7 - seam * 0.5 - crack * 0.35 + (f - 0.5) * 0.12 + (s - 0.5) * 0.08 + gum * 0.03 - trowel * 0.03;
     }, true);
-    T.sidewalk = tex(sw.canvas); T.sidewalkN = tex(normalFrom(sw, 3), false);
+    T.sidewalk = tex(sw.canvas); T.sidewalkN = tex(normalFrom(sw, 1.9), false);
     const carpet = paint(256, 256, (u, v, x, y, o) => {
       const n = N2(u * 256, v * 256, 256), m = fbm(u * 4, v * 4, 4, N1, 4);
       const c = 0.18 + n * 0.06; o[0] = c * 1.4; o[1] = c * 0.8; o[2] = c * 0.7;
@@ -828,7 +859,7 @@
   Z.runTexJob = (name) => { const j = jobs.find(q => q[0] === name); if (j) j[1](); };
 
   // Rough cost of each job, so the heavy ones start first and the workers finish together.
-  const COST = { gTurf: 9, gLitter: 8, gDirt: 8, gMoss: 8, metro: 9, foliage: 9, skin: 10, cars: 10, plaster: 8, cloth: 7, asphalt: 6, brick: 4, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 2, barn: 2, bark: 2, tile: 2 };
+  const COST = { gTurf: 9, gLitter: 8, gDirt: 8, gMoss: 8, metro: 9, foliage: 9, skin: 10, cars: 10, plaster: 12, floor: 7, clap: 7, wood: 7, cloth: 7, asphalt: 6, brick: 8, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 9, barn: 7, bark: 2, tile: 6 };
   const canUseWorkers = () => {
     try {
       if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return false;
