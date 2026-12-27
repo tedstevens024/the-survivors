@@ -459,12 +459,22 @@
 
   // round 10b: an animal's bite or charge on something other than you; true if it landed
   function wildHit(a, tg) {
-    if (a.rig) Z.Beasts.bite(a);
     const dir = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw));
     if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 1.4, dir, null, a.faction, a); return true; }
     if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg, dir, 'melee'); return true; } return false; }
     if (Z.NPCs && Z.NPCs.damageUnit && tg.faction) { Z.NPCs.damageUnit(tg, a.def.dmg, dir, { G: null, srcFaction: a.faction }); return true; }
     return false;
+  }
+
+  // A bite takes a moment: the lunge starts here, and the teeth close when the head is furthest out (the same quarter of a
+  // second a zombie's swing takes). Step back or jump up on something in that time and it bites air.
+  const JAWS = 0.22, inReach = (a, tg, d) => Math.hypot(tg.pos.x - a.pos.x, tg.pos.z - a.pos.z) < a.def.rad + d && Math.abs(tg.pos.y - a.pos.y) < (a.def.role === 'flyer' ? 3 : 1.1 + a.def.h * 0.5);
+  function lunge(a, tg, cd, learn) { a.atkCd = cd; if (a.rig) Z.Beasts.bite(a); a.jaws = { tg, t: JAWS, learn }; }
+  function closeJaws(a, dt, P, G, inCar) {
+    const j = a.jaws; if (!j || (j.t -= dt) > 0) return; a.jaws = null; const tg = j.tg;
+    if (tg.dead || tg.alive === false || !inReach(a, tg, 1.6)) return;
+    if (tg === P) { if (inCar || !G || !G.hurtPlayer) return; G.hurtPlayer(a.def.dmg, a.pos, 'claw'); } else if (!wildHit(a, tg)) return;
+    Z.AI.learn.credit(a, j.learn);
   }
 
   POIs.spawnWildlife = (kind, x, z) => {
@@ -660,6 +670,7 @@
       const AI = Z.AI, prof = AI.profiles[a.kind] || AI.profiles[role === 'prey' ? 'deer' : 'wolf'];
       const homeD = Math.hypot(a.pos.x - a.homeX, a.pos.z - a.homeZ);
       const inCar = !!(Z.Vehicles && Z.Vehicles.active);
+      closeJaws(a, dt, P, G, inCar);
       if (role === 'prey' || role === 'defend') {
         if (AI.due(a, distP, dt)) {
           // the nearest threat: you, zombies, infected animals and healthy predators
@@ -699,11 +710,7 @@
             a.state = 'attack'; spd = a.def.spd;
             const dx = by.pos.x - a.pos.x, dz = by.pos.z - a.pos.z, d = Math.hypot(dx, dz);
             a.yaw = Math.atan2(dx, dz);
-            if (d < a.def.rad + 1.3 && a.atkCd <= 0) {
-              a.atkCd = 1.4;
-              const hitIt = by === P ? !inCar && !P.dead && (G && G.hurtPlayer && (a.rig && Z.Beasts.bite(a), G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, by);
-              if (hitIt) AI.learn.credit(a, 0.35);
-            }
+            if (a.atkCd <= 0 && inReach(a, by, 1.3) && !(by === P && inCar)) lunge(a, by, 1.4, 0.35);
           }
         } else if (a.goal === 'home') {
           a.state = 'graze'; spd = a.def.spd * 0.35;
@@ -758,10 +765,7 @@
           if (a.goal === 'stalk') { a.state = 'stalk'; spd = a.def.spd * 0.45; }
           else if (AI.director.token(tg, a, tg === P ? 2 : 3)) {
             a.state = 'attack'; spd = a.def.spd;
-            if (d < a.def.rad + 1.25 && a.atkCd <= 0) {
-              a.atkCd = 1.25;
-              if (tg === P ? !inCar && (G && G.hurtPlayer && (a.rig && Z.Beasts.bite(a), G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, tg)) AI.learn.credit(a, 0.3);
-            }
+            if (a.atkCd <= 0 && inReach(a, tg, 1.25) && !(tg === P && inCar)) lunge(a, tg, 1.25, 0.3);
           } else {
             // others already have it: circle at a distance on its own side, waiting for an opening
             a.state = 'attack';

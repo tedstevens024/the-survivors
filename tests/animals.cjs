@@ -17,6 +17,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
       r.feet.forEach((f, q) => { if (f.sw >= 0) { was[q] = null; return; } r.bones[D[q]].getWorldPosition(v3); const e = Math.hypot(v3.x - f.x, v3.z - f.z) / r.m.L, ey = Math.abs(v3.y - f.y - r.m.legs[q].hD) / r.m.L; n++; if (e > 0.07 || ey > 0.07) over++; if (Math.max(e, ey) > reach) { reach = Math.max(e, ey); reachK = `${k} at ${spd} m/s${hill ? ' uphill' : ''}`; } if (was[q]) { const s = Math.hypot(f.x - was[q][0], f.z - was[q][1]); if (s > slide) { slide = s; slideK = k; } } was[q] = [f.x, f.z]; }); }
     a.alive = false; W.scene.remove(a.mesh); PO.wildlife.length = 0; } }
   ok(slide < 0.005, `a foot that is down stays put: ${(slide * 1000).toFixed(1)} mm at most ${slideK}`); ok(over / n < 0.03, `legs reach their feet: ${(100 * over / n).toFixed(1)}% of ${n} looks are more than 7% of the leg off, worst ${(reach * 100).toFixed(0)}% (${reachK})`);
+  // bites: the teeth close a moment after the lunge begins, so a step back or a ledge saves you
+  { const G = Z.Game, was = G.hurtPlayer; let bites = 0; G.hurtPlayer = (d, s, k) => { if (k === 'claw') bites++; }; const Y0 = P.pos.y, PX = P.pos.x, PZ = P.pos.z;
+    const go = (up, back) => { PO.wildlife.length = 0; P.pos.set(PX, W.heightAt(PX, PZ) + up, PZ); P.dead = false; const a = PO.spawnWildlife('infected_wolf', PX + 1.2, PZ); bites = 0; let began = -1, landed = -1, bend = 0;
+      for (let i = 0; i < 150 && landed < 0; i++) { P.pos.y = W.heightAt(PX, PZ) + up; if (a.jaws && began < 0) { began = i; if (back) P.pos.x -= 4; } PO.update(1 / 60, P, G, i / 60); if (bites && landed < 0) { landed = i; bend = a.rig.biteT; } if (back && began >= 0 && i > began + 30) break; }
+      const r = { began, landed, bend }; a.alive = false; W.scene.remove(a.mesh); PO.wildlife.length = 0; return r; };
+    const flat = go(0), dodge = go(0, true), roof = go(3); P.pos.set(PX, Y0, PZ); G.hurtPlayer = was;
+    ok(flat.began >= 0 && flat.landed - flat.began >= 11 && flat.landed - flat.began <= 16 && Math.abs(flat.bend - 0.225) < 0.04, `a bite lands ${flat.landed - flat.began} frames after the lunge starts, with the head furthest out (${flat.bend && flat.bend.toFixed(2)} s)`);
+    ok(dodge.began >= 0 && dodge.landed < 0, 'step back in time and it bites air'); ok(roof.landed < 0, 'nothing bites you through a floor or up on a roof'); }
   // shots
   const hit = (a, o, t) => { const d = new V(t[0] - o[0], t[1] - o[1], t[2] - o[2]).normalize(); return PO.rayHit(new V(...o), d, 40); };
   { const a = PO.spawnWildlife('deer', X0, Z0); a.pos.set(X0, 50, Z0); const gr = () => 50; for (let i = 0; i < 90; i++) BE.pose(a, 0, 0, 1 / 60, { ground: gr }); a.mesh.updateMatrixWorld(true); const hd = new V(); a.rig.bones[BE.B.head].getWorldPosition(hd);
