@@ -305,7 +305,7 @@
   const REFLECT = {
     ground: [0.105, 0.112, 0.056], barn: [0.17, 0.058, 0.038], wood: [0.22, 0.155, 0.10], siding: [0.46, 0.43, 0.36], sidingB: [0.27, 0.325, 0.34], ceiling: [0.52, 0.49, 0.42], crate: [0.25, 0.18, 0.11], bark: [0.115, 0.088, 0.062], rock: [0.150, 0.143, 0.127],
     hay: [0.38, 0.28, 0.115], barrelA: [0.15, 0.062, 0.03], barrelB: [0.19, 0.075, 0.03], truck: [0.065, 0.095, 0.125], roof: [0.17, 0.105, 0.085], iron: [0.055, 0.058, 0.062], steel: [0.36, 0.37, 0.385], rubber: [0.022, 0.022, 0.022],
-    soil: [0.09, 0.064, 0.042], rag: [0.15, 0.115, 0.08], hat: [0.09, 0.065, 0.045], lampOff: [0.05, 0.047, 0.036], asphalt: [0.085, 0.086, 0.089], sidewalk: [0.27, 0.26, 0.24], brick: [0.215, 0.098, 0.068], concrete: [0.30, 0.29, 0.27],
+    soil: [0.09, 0.064, 0.042], rag: [0.15, 0.115, 0.08], hat: [0.09, 0.065, 0.045], lampOff: [0.05, 0.047, 0.036], asphalt: [0.085, 0.086, 0.089], sidewalk: [0.27, 0.26, 0.24], brick: [0.205, 0.108, 0.078], concrete: [0.30, 0.29, 0.27],
     plaster0: [0.46, 0.42, 0.32], plaster1: [0.34, 0.40, 0.35], plaster2: [0.46, 0.33, 0.28], cars0: [0.20, 0.022, 0.016], cars1: [0.52, 0.49, 0.44], cars2: [0.026, 0.028, 0.032], cars3: [0.066, 0.095, 0.042], cars4: [0.095, 0.05, 0.03],
     tile: [0.42, 0.41, 0.38], metro: [0.52, 0.50, 0.45], terrazzo: [0.30, 0.28, 0.25], carpet: [0.14, 0.052, 0.044], floor: [0.20, 0.125, 0.072], fabric: [0.13, 0.068, 0.046], fabricB: [0.066, 0.082, 0.105], burnt: [0.024, 0.021, 0.019],
     gravel: [0.235, 0.205, 0.165], crack: [0.024, 0.022, 0.019], rust: [0.175, 0.083, 0.046], dumpster: [0.05, 0.125, 0.068], pole: [0.125, 0.088, 0.058], signal: [0.05, 0.05, 0.036],
@@ -332,8 +332,8 @@
     M.ground = std({ map: T.ground, normalMap: T.groundN, normalScale: new Z.M.Vector2(1.25, 1.25), roughness: 0.94, vertexColors: true, _terrainSplat: true, _rockMap: T.rock, _rockNormal: T.rockN });
     M.barn = std({ map: T.barn, normalMap: T.barnN, roughness: 0.9, _pom: 0.010, _wear: 1 });
     M.wood = std({ map: T.wood, normalMap: T.woodN, roughness: 0.88, _pom: 0.006 });
-    M.siding = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xe6dfcb), _pom: 0.012, _wear: 1 });
-    M.sidingB = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xa9bcc2), _pom: 0.012, _wear: 1 });
+    M.siding = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xe6dfcb), _pom: 0.012, _wear: 10 });
+    M.sidingB = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xa9bcc2), _pom: 0.012, _wear: 10 });
     M.crate = std({ map: T.crate, normalMap: T.crateN, roughness: 0.9, _pom: 0.02 });
     M.bark = std({ map: T.bark, normalMap: T.barkN, normalScale: new Z.M.Vector2(1.3, 1.3), roughness: 0.94, _pom: 0.026 });
     M.rock = std({ map: T.rock, normalMap: T.rockN, normalScale: new Z.M.Vector2(1.35, 1.35), roughness: 0.91, _pom: 0.028 }); M.rock._wear = 7; // 7: weathered like 1, with moss where rain sits
@@ -365,8 +365,8 @@
     M.debris = std({ map: T.debris, normalMap: T.debrisN, normalScale: new Z.M.Vector2(1.3, 1.3), roughness: 0.97 });
     M.asphalt = std({ map: T.asphalt, normalMap: T.asphaltN, roughness: 0.9, _pom: 0.02 }); M.asphalt._wear = 2;
     M.sidewalk = std({ map: T.sidewalk, normalMap: T.sidewalkN, roughness: 0.9, _pom: 0.006 }); M.sidewalk._wear = 4;
-    M.brick = std({ map: T.brick, normalMap: T.brickN, roughness: 0.9, _pom: 0.010, _wear: 1 });
-    M.concrete = std({ map: T.concrete, normalMap: T.concreteN, roughness: 0.92, _pom: 0.006, _wear: 1 });
+    M.brick = std({ map: T.brick, normalMap: T.brickN, roughness: 0.9, _pom: 0.010, _wear: 8 });
+    M.concrete = std({ map: T.concrete, normalMap: T.concreteN, roughness: 0.92, _pom: 0.006, _wear: 9 });
     M.plaster = [0, 1, 2].map(k => std({ map: T['plaster' + k], normalMap: T['plaster' + k + 'N'], roughness: 0.95 }));
     M.tile = std({ map: T.tile, normalMap: T.tileN, roughness: 0.6 });
     M.metro = std({ map: T.metro, normalMap: T.metroN, roughness: 0.38 }); M.terrazzo = std({ map: T.terrazzo, normalMap: T.terrazzoN, roughness: 0.55 });

@@ -737,7 +737,14 @@ void main() {
     baseCol *= mix(vec3(0.82, 0.88, 0.80), vec3(1.12, 1.06, 0.86), tv) * (0.9 + tv2 * 0.2);
   }
 
-  if (uWear == 1 || uWear == 7) {
+  if (uWear >= 8 && abs(Ngeom0.y) < 0.6) { // polish 5: no street is one colour. Every block of land has its own brick from its own kiln, its own concrete, its own house paint
+    vec2 lot = floor((vWorldPos.xz + 20.0) / 40.0); float a = fract(sin(dot(lot, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(lot, vec2(269.5, 183.3))) * 24634.6345); vec3 t;
+    if (uWear == 8) t = a < 0.42 ? vec3(1.0, 0.98, 0.96) : a < 0.62 ? vec3(0.74, 0.84, 0.92) : a < 0.80 ? vec3(1.14, 1.36, 1.34) : a < 0.92 ? vec3(1.34, 1.90, 2.12) : vec3(0.92, 0.80, 0.74);
+    else if (uWear == 9) t = a < 0.40 ? vec3(1.0) : a < 0.60 ? vec3(1.07, 1.0, 0.88) : a < 0.80 ? vec3(0.88, 0.93, 0.97) : vec3(1.10, 1.03, 0.94);
+    else t = a < 0.30 ? vec3(1.0) : a < 0.46 ? vec3(0.98, 0.90, 0.68) : a < 0.60 ? vec3(0.70, 0.82, 0.66) : a < 0.74 ? vec3(0.78, 0.88, 0.98) : a < 0.86 ? vec3(0.76, 0.38, 0.30) : vec3(0.72, 0.68, 0.62);
+    baseCol *= t * mix(0.90, 1.08, b);
+  }
+  if (uWear == 1 || uWear >= 7) {
     float hz = abs(Ngeom0.x) > abs(Ngeom0.z) ? vWorldPos.z : vWorldPos.x, w1 = vNoise2(vec2(hz * 0.23 + 3.0, vWorldPos.y * 0.31)), w2 = vNoise2(vec2(hz * 1.1 - 7.0, vWorldPos.y * 0.9)), run = vNoise2(vec2(hz * 3.7, vWorldPos.y * 0.16 + 5.0)) * vNoise2(vec2(hz * 0.8 + 9.0, vWorldPos.y * 0.4));
     baseCol *= mix(0.80, 1.14, w1 * 0.7 + w2 * 0.3) * (1.0 - smoothstep(0.28, 0.62, run) * 0.3) * mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), w2);
     if (uWear == 7 && Ngeom0.y > 0.35) { float mo = vNoise2(vWorldPos.xz * 1.3) * 0.6 + vNoise2(vWorldPos.xz * 9.0 + 4.0) * 0.4; baseCol = mix(baseCol, mix(vec3(0.050, 0.068, 0.022), vec3(0.090, 0.100, 0.035), vNoise2(vWorldPos.xz * 60.0)), smoothstep(0.50, 0.66, mo) * smoothstep(0.35, 0.75, Ngeom0.y) * 0.85); } // moss where rain sits

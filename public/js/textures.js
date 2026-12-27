@@ -662,13 +662,13 @@
   // ---------- weapon and arms (512px brushed gunmetal, diamond-stippled polymer, multicam camo, ballistic gloves) ----------
   job('gear', () => {
     const gm = paint(512, 512, (u, v, x, y, o) => {
-      const n = fbm(u * 14, v * 14, 4, N1, 14), brush = N2(u * 16, v * 512, 512), sp = N3(u * 256, v * 256, 256);
-      const c = 0.095 + n * 0.05 + brush * 0.035 + sp * 0.025;
-      o[0] = c * 0.98; o[1] = c * 1.02; o[2] = c * 1.09; // blued parkerized steel tone
-      const wear = smooth(0.68, 0.78, fbm(u * 8, v * 8, 4, N3, 8));
-      const scratch = smooth(0.975, 1.0, N1(u * 512, v * 12, 512)) * 0.55;
-      mix3(o, o, [0.48, 0.50, 0.54], clamp(wear * 0.65 + scratch, 0, 1));
-      o[4] = brush * 0.4 + sp * 0.3 - scratch * 0.6;
+      // phosphated steel: an even grey grain, the faint lay of the grinding under it, handling that only polishes it a little,
+      // and a few hair scratches that never line up. No bright patches: they would repeat all over a gun
+      const n = fbm(u * 5, v * 5, 4, N1, 5), brush = N2(u * 16, v * 512, 512), sp = N3(u * 256, v * 256, 256), g2 = N1(u * 128, v * 128, 128);
+      let c = 0.135 + (n - 0.5) * 0.034 + (brush - 0.5) * 0.020 + (sp - 0.5) * 0.022 + (g2 - 0.5) * 0.012;
+      let scr = 0; for (let k = 0; k < 9; k++) { const a = k * 2.399 + 0.4, ca = Math.cos(a), sa = Math.sin(a); let dx = u - ((k * 0.618) % 1), dy = v - ((k * 0.377 + 0.13) % 1); dx -= Math.round(dx); dy -= Math.round(dy); const al = dx * ca + dy * sa, ac = -dx * sa + dy * ca + al * al * (k % 2 ? 0.6 : -0.4), L = 0.05 + (k % 4) * 0.035; if (Math.abs(al) < L) scr = Math.max(scr, smooth(0.0022, 0.0004, Math.abs(ac)) * (1 - (al / L) * (al / L)) * (0.35 + (k % 3) * 0.2)); }
+      o[0] = c * 0.99; o[1] = c * 1.01; o[2] = c * 1.05; const rub = smooth(0.60, 0.86, fbm(u * 3 + 4, v * 3 + 1, 3, N3, 3)); mix3(o, o, [0.24, 0.245, 0.255], rub * 0.18); mix3(o, o, [0.36, 0.37, 0.39], scr * 0.55);
+      o[4] = brush * 0.32 + sp * 0.34 + g2 * 0.1 - scr * 0.35;
     }, true);
     T.gunmetal = tex(gm.canvas); T.gunmetalN = tex(normalFrom(gm, 2.4), false);
     const poly = paint(512, 512, (u, v, x, y, o) => {
@@ -681,7 +681,7 @@
     T.polymer = tex(poly.canvas); T.polymerN = tex(normalFrom(poly, 6.5), false);
     // Multicam / woodland tactical weapon finish
     const camo = paint(512, 512, (u, v, x, y, o) => {
-      const a = fbm(u * 6, v * 6, 4, N1, 6), b = fbm(u * 10 + 7, v * 10 + 3, 4, N2, 10), c2 = fbm(u * 14 + 2, v * 14 + 9, 3, N3, 14);
+      const a = fbm(u * 2, v * 2, 5, N1, 2), b = fbm(u * 3 + 1, v * 3 + 2, 5, N2, 3), c2 = fbm(u * 5 + 2, v * 5 + 4, 4, N3, 5);
       const base = [0.24, 0.25, 0.17], dark = [0.11, 0.13, 0.09], tan = [0.38, 0.33, 0.22], bark = [0.20, 0.15, 0.10];
       mix3(o, base, tan, smooth(0.48, 0.54, a));
       mix3(o, o, bark, smooth(0.55, 0.60, b) * 0.9);
@@ -731,7 +731,7 @@
       mix3(o, o, [0.58, 0.36, 0.26], spall * 0.7);
       const m = 0.47 + (g - 0.5) * 0.2 + (f - 0.5) * 0.12; mix3(o, [m, m * 0.955, m * 0.87], [o[0], o[1], o[2]], face);
       const big = fbm(u * 3, v * 3, 4, N3, 3), salt = smooth(0.6, 0.78, fbm(u * 7 + 5, v * 7, 4, N2, 7)) * 0.3; mix3(o, o, [0.66, 0.62, 0.56], salt * (0.5 + 0.5 * (1 - face)));
-      const soot = smooth(0.42, 0.8, big) * 0.34; o[0] *= 1 - soot; o[1] *= 1 - soot; o[2] *= 1 - soot * 0.95;
+      const soot = smooth(0.42, 0.8, big) * 0.15; o[0] *= 1 - soot; o[1] *= 1 - soot; o[2] *= 1 - soot * 0.95;
       o[4] = face * (0.72 + (g - 0.5) * 0.22 + (hs(ci, ri) - 0.5) * 0.14) - spall * 0.3 + f * 0.05 + (1 - face) * (0.12 + g * 0.1);
     }, true);
     T.brick = tex(p.canvas); T.brickN = tex(normalFrom(p, 2.6), false);

@@ -359,8 +359,8 @@
       if (!classic) P(pm, slab([[recF * 0.25 + 0.034, 0.06 + rh * 0.55], [recF * 0.25 + 0.034, 0.06 + rh * 0.78], [recF * 0.25 + 0.052, 0.06 + rh * 0.72], [recF * 0.25 + 0.052, 0.06 + rh * 0.55]], 0.010, 0.002, rw * 0.46)); // case deflector
       if (!classic) { P('dark', slab([[recB - 0.03, recTop - 0.0035, 0.001], [recB - 0.03, recTop - 0.012, 0.001], [recB + 0.006, recTop - 0.012, 0.002], [recB + 0.006, recTop - 0.0035, 0.002]], 0.013, 0.001)); P('dark', box(0.040, 0.0075, 0.0085, 0, recTop - 0.008, recB + 0.0035)); P('dark', box(0.012, 0.009, 0.020, -0.017, recTop - 0.008, recB - 0.004)); } // charging handle
       // Picatinny top rail with crisp individual cross-slots
-      const railEnd = classic || L.bow ? recF + rl * 0.35 : recF - (L.hand !== 'pistol' && L.barrel > 0.1 && !L.pump ? Math.min(L.barrel * 0.7, 0.3) - 0.012 : -0.01), rn = Math.floor((recB - 0.014 - railEnd) / 0.0100);
-      if (!classic || L.sight !== 'bead' && L.sight !== 'leaf') { for (let i = 0; i < rn; i++) P('dark', box(0.0212, 0.0058, 0.0055, 0, recTop + 0.0092, recB - 0.018 - i * 0.0100)); P('dark', box(0.0165, 0.0070, recB - 0.013 - railEnd, 0, recTop + 0.0030, (recB - 0.013 + railEnd) / 2)); }
+      const railEnd = classic || L.bow ? recF + rl * 0.35 : recF - (L.hand !== 'pistol' && L.barrel > 0.1 && !L.pump ? Math.min(L.barrel * 0.7, 0.3) - 0.012 : -0.01), rb0 = classic ? recB - 0.040 : recB, rn = Math.floor((rb0 - 0.014 - railEnd) / 0.0100);
+      if (!classic || L.sight !== 'bead' && L.sight !== 'leaf') { for (let i = 0; i < rn; i++) P('dark', box(0.0212, 0.0058, 0.0055, 0, recTop + 0.0092, rb0 - 0.018 - i * 0.0100)); P('dark', box(0.0165, 0.0070, rb0 - 0.013 - railEnd, 0, recTop + 0.0030, (rb0 - 0.013 + railEnd) / 2)); }
     }
     const uFront = Math.max(recF, recF * 0.45 - 0.050);
     // barrel(s) + gas block / barrel nut detail
@@ -455,12 +455,13 @@
       const kind = L.sight === 'bead' ? 'bead' : L.sight === 'leaf' ? 'leaf' : 'iron';
       const H = handgun ? 0.0065 : kind === 'bead' ? 0.005 : kind === 'leaf' ? 0.02 : 0.016;
       const lineY = railTop + H;
-      const rearZ = handgun ? recB - 0.012 : kind === 'leaf' ? recB - rl * 0.35 : recB - 0.035;
+      const rearZ = handgun ? recB - 0.012 : kind === 'leaf' ? recB - rl * 0.35 : classic ? recB - 0.062 : recB - 0.035, noRail = classic && kind !== 'iron', foot = noRail ? recTop - 0.004 : railTop;
       const frontZ = handgun && L.grip !== 'revolver' ? recF + 0.009 : muzzleZ + (L.muzzle ? 0.035 : 0.022);
       // rear: base block, two ears and a U notch the line runs through
       const nb = lineY - (handgun ? 0.0028 : 0.0035), earTop = lineY + (handgun ? 0.0022 : 0.0035), gap = handgun ? 0.0032 : 0.0036, ew = handgun ? 0.0065 : 0.008;
       const rd = kind === 'leaf' ? 0.004 : handgun ? 0.007 : 0.01;
-      if (nb - railTop > 0.0005) P('dark', box(gap * 2 + ew * 2, nb - railTop, rd, 0, (nb + railTop) / 2, rearZ));
+      if (nb - foot > 0.0005) P('dark', box(gap * 2 + ew * 2, nb - foot, rd, 0, (nb + foot) / 2, rearZ));
+      if (noRail) P('dark', slab([[rearZ - 0.021, recTop - 0.003], [rearZ - 0.019, recTop + 0.0035, 0.002], [rearZ + 0.010, recTop + 0.0035, 0.002], [rearZ + 0.012, recTop - 0.003]], gap * 2 + ew * 2 - 0.002, 0.001)); // the base it is screwed down on
       for (const sx of [-1, 1]) P('dark', box(ew, earTop - nb, rd, sx * (gap + ew / 2), (earTop + nb) / 2, rearZ));
       if (!handgun && kind === 'iron') for (const sx of [-1, 1]) P('dark', box(0.003, earTop - nb + 0.004, rd, sx * (gap + ew + 0.002), (earTop + nb + 0.004) / 2, rearZ)); // protective wings
       if (kind !== 'bead') for (const sx of [-1, 1]) tagged(Z.Geo.circle(0.00145, 10).translate(sx * (gap + ew / 2), lineY - 0.0007, rearZ + rd / 2 + 0.0004), glowMat(0x28ff5c), 'rearDot');
@@ -484,7 +485,7 @@
         tagged(Z.Geo.circle(0.00155, 10).translate(0, lineY - 0.0003, frontZ + 0.0022), glowMat(0xff7c18), 'frontDot');
         sightY = lineY + 0.0006; aimZ = frontZ;
       }
-      adsZ = rearZ + (handgun ? 0.34 : kind === 'leaf' ? 0.3 : 0.2);
+      adsZ = rearZ + (handgun ? 0.34 : kind === 'leaf' ? 0.3 : classic ? 0.227 : 0.2);
     } else {
       // rail mount under every optic
       const mL = L.sight === 'scope' ? 0.16 : 0.06;
