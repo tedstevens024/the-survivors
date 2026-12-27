@@ -119,7 +119,7 @@
       put(x, y, len + 4, (ctx) => { f(ctx, css(c, 0.62), w); ctx.translate(0.4, -0.6); f(ctx, css(c), w * 0.55); }, (ctx) => f(ctx, grey(h), w)); };
     const stone = (x, y, rad, c, h) => { const n = 9, pts = []; for (let i = 0; i < n; i++) { const t = i / n * 6.283, q = rad * (0.75 + r() * 0.4); pts.push([Math.cos(t) * q * 1.15, Math.sin(t) * q * 0.9]); }
       const path = (ctx, k) => { ctx.beginPath(); pts.forEach(([px, py], i) => { const [qx, qy] = pts[(i + 1) % n]; if (!i) ctx.moveTo((px + qx) / 2 * k, (py + qy) / 2 * k); const [sx, sy] = pts[(i + 2) % n]; ctx.quadraticCurveTo(qx * k, qy * k, (qx + sx) / 2 * k, (qy + sy) / 2 * k); }); ctx.closePath(); };
-      put(x, y, rad * 1.6, (ctx) => { ctx.fillStyle = 'rgba(8,6,4,0.55)'; ctx.translate(rad * 0.12, rad * 0.16); path(ctx, 1.12); ctx.fill(); ctx.translate(-rad * 0.12, -rad * 0.16); ctx.fillStyle = css(c, 0.8); path(ctx, 1); ctx.fill(); ctx.fillStyle = css(c, 1.08); ctx.translate(-rad * 0.12, -rad * 0.14); path(ctx, 0.66); ctx.fill(); },
+      put(x, y, rad * 1.6, (ctx) => { ctx.fillStyle = 'rgba(8,6,4,0.30)'; ctx.translate(rad * 0.10, rad * 0.13); path(ctx, 1.03); ctx.fill(); ctx.translate(-rad * 0.10, -rad * 0.13); const gr = ctx.createRadialGradient(-rad * 0.32, -rad * 0.36, rad * 0.08, 0, 0, rad * 1.12); gr.addColorStop(0, css(c, 1.08)); gr.addColorStop(0.55, css(c, 0.96)); gr.addColorStop(1, css(c, 0.66)); ctx.fillStyle = gr; path(ctx, 1); ctx.fill(); if (rad > 5) for (let q = 0; q < rad * 1.6; q++) { ctx.fillStyle = css(c, q & 1 ? 0.78 : 1.18); ctx.fillRect(((q * 7.3) % 1.3 - 0.65) * rad, ((q * 3.7) % 1.1 - 0.55) * rad, 1, 1); } },
         (ctx) => { for (let k = 0; k < 4; k++) { ctx.fillStyle = grey(h * (0.55 + k * 0.15)); path(ctx, 1 - k * 0.2); ctx.fill(); } }); };
     const twig = (x, y, len, w) => { const ang = r() * 6.283, k1 = ang + (r() - 0.5) * 0.7, c = [0.24 + r() * 0.1, 0.19 + r() * 0.06, 0.14], x1 = Math.cos(ang) * len * 0.55, y1 = Math.sin(ang) * len * 0.55, x2 = x1 + Math.cos(k1) * len * 0.45, y2 = y1 + Math.sin(k1) * len * 0.45, x3 = x1 + Math.cos(ang + 0.9) * len * 0.22, y3 = y1 + Math.sin(ang + 0.9) * len * 0.22;
       const f = (ctx, st, lw) => { ctx.strokeStyle = st; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.moveTo(x1, y1); ctx.lineTo(x3, y3); ctx.stroke(); };
@@ -155,7 +155,7 @@
   });
   job('gDirt', () => {
     const G = groundPair(977, (u, v, x, y, o) => { earth(o, u, v, [0.21, 0.165, 0.115], [0.40, 0.33, 0.245], 0.55); const cr = smooth(0.93, 0.985, ridge(u * 7, v * 7, 3, N2, 7)) * smooth(0.45, 0.65, fbm(u * 3, v * 3, 3, N3, 3)); o[0] *= 1 - cr * 0.45; o[1] *= 1 - cr * 0.45; o[2] *= 1 - cr * 0.45; o[4] -= cr * 0.12; }), { r } = G;
-    for (let i = 0; i < 2600; i++) { const rad = 1.4 + Math.pow(r(), 5) * 17, g = 0.3 + r() * 0.24, w = r() * 0.07; G.stone(r() * GN, r() * GN, rad, [g + w, g + w * 0.4, g - w * 0.5], 0.5 + Math.min(0.5, rad * 0.045)); }
+    for (let i = 0; i < 2600; i++) { const rad = 1.4 + Math.pow(r(), 5) * 17, g = 0.215 + r() * 0.165, w = 0.025 + r() * 0.055; G.stone(r() * GN, r() * GN, rad, [g + w, g + w * 0.4, g - w * 0.5], 0.5 + Math.min(0.5, rad * 0.045)); }
     for (let i = 0; i < 420; i++) G.blade(r() * GN, r() * GN, r() * 6.283, 14 + r() * 26, 1.2 + r(), [0.55, 0.47, 0.31], 0.72);
     for (let i = 0; i < 22; i++) G.twig(r() * GN, r() * GN, 20 + r() * 46, 1.6 + r() * 1.8);
     G.done('gDirt', 3.0);

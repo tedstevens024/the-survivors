@@ -1534,7 +1534,8 @@ void main(){
     const _pb = new Z.M.Box3();
     const addProp = (obj, x, z, colInfo, yOff = 0, how, destructKind) => {
       obj.position.x = 0; obj.position.z = 0; const y0 = obj.position.y; obj.position.y = 0; obj.updateMatrixWorld(true);
-      _pb.setFromObject(obj);
+      const foot = obj.userData.foot; if (foot) { foot.rotation.copy(obj.rotation); foot.updateMatrixWorld(true); } // a new model that must stand exactly where the old one did
+      _pb.setFromObject(foot || obj);
       const ex = Math.max(Math.abs(_pb.min.x), Math.abs(_pb.max.x)), ez = Math.max(Math.abs(_pb.min.z), Math.abs(_pb.max.z));
       let gy = heightAt(x, z);
       if (G2 && (how === 'tilt' || how === 'rest')) {

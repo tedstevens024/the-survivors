@@ -363,6 +363,7 @@
     return g;
   }
   T.barrier = (r) => barrier(r);
+  let bagFoot = null; // the footprint of the old heap
   function barrier(r) {
     const M = W().M, g = new Z.S.Group();
     if (r() < 0.5) {
@@ -370,11 +371,12 @@
       const e = Z.Geo.extrude(s, { depth: 1.9, bevelEnabled: false }); e.translate(0, 0, -0.95);
       const m = new Z.S.Mesh(e, M.concrete); m.castShadow = true; g.add(m);
     } else {
-      for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) {
-        const own = Z.Furn && Z.Furn.loose('sandbag', row * 5 + i * 3); // polish 3: a filled sack, not a boulder
-        if (own) { for (const [q, mt] of own) { const b = new Z.S.Mesh(q, mt); b.rotation.set(0, Math.PI / 2 + ((row * 7 + i * 5) % 5 - 2) * 0.05, 0); b.position.set(0, row * 0.265, -0.8 + i * 0.55 + row * 0.27); b.castShadow = true; g.add(b); } continue; }
-        const b = new Z.S.Mesh(Z.Geo.sphere(0.28, 8, 6), M.rag); b.scale.set(1.25, 0.55, 0.8); b.position.set(0, 0.15 + row * 0.27, -0.8 + i * 0.55 + row * 0.27); b.castShadow = true; g.add(b);
-      }
+      const heap = (fn) => { for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) fn(row, i); };
+      const old = (to) => heap((row, i) => { const b = new Z.S.Mesh(Z.Geo.sphere(0.28, 8, 6), M.rag); b.scale.set(1.25, 0.55, 0.8); b.position.set(0, 0.15 + row * 0.27, -0.8 + i * 0.55 + row * 0.27); b.castShadow = true; to.add(b); });
+      if (Z.Furn && Z.Furn.loose('sandbag', 0)) { // polish 3: filled sacks, not boulders, standing where the old heap stood
+        heap((row, i) => { for (const [q, mt] of Z.Furn.loose('sandbag', row * 5 + i * 3)) { const b = new Z.S.Mesh(q, mt); b.rotation.set(0, Math.PI / 2 + ((row * 7 + i * 5) % 5 - 2) * 0.05, 0); b.position.set(0, row * 0.265, -0.8 + i * 0.55 + row * 0.27); b.castShadow = true; g.add(b); } });
+        if (!bagFoot) { bagFoot = new Z.S.Group(); old(bagFoot); W().mergeGroupByMat(bagFoot); } g.userData.foot = bagFoot;
+      } else old(g);
     }
     return g;
   }
