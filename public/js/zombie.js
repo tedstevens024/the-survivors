@@ -1808,6 +1808,16 @@
     return [out.distanceTo(cp), sc];
   }
   ZM.raySeg = raySegDist;
+  // the same rods on the bones of anybody who stands on this skeleton (raiders, survivors, militia: npcs.js)
+  ZM.bodyHit = (u, o, d, maxD) => {
+    const b = u.bones, H = u.dims.H, cx = u.pos.x - o.x, cy = u.pos.y + H * 0.5 - o.y, cz = u.pos.z - o.z, tc = cx * d.x + cy * d.y + cz * d.z; if (tc < -1 || tc > maxD + 2 || cx * cx + cy * cy + cz * cz - tc * tc > H * H * 0.55) return null;
+    u.mesh.updateMatrixWorld(true); let best = null;
+    for (const [name, b0, b1, rad0, region] of CAPS) {
+      const rad = rad0 * (name === 'torso' ? 1.12 : 1.06); b[b0].getWorldPosition(pa); if (b1 != null) b[b1].getWorldPosition(pb); else { pb.copy(pa).add(_v.set(0, 0.16 * (u.dims.hs || 1), 0)); pa.y += 0.03; }
+      const [dd, t] = raySegDist(o, d, pa, pb, hitP); if (dd < rad && t < maxD && (!best || t < best.t)) best = { t, region, part: name, point: hitP.clone() };
+    }
+    return best;
+  };
   const hitP = new Z.M.Vector3();
   ZM.rayHit = (o, d, maxD, ignore) => {
     let best = null;

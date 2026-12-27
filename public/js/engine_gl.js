@@ -773,7 +773,7 @@ void main() {
   if (uWear == 5 || uWear == 6) { // bare earth: clods, damp and dry patches, small stones; 6: a rut worn into gravel, broken up along its edges
     vec2 w = vWorldPos.xz + vWorldPos.y * vec2(0.7, 0.4); float b1 = vNoise2(w * 0.6), b2 = vNoise2(w * 3.7 + 2.0), b3 = vNoise2(w * 14.0), b4 = vNoise2(w * 47.0);
     float rutK = b1 * 0.35 + b2 * 0.30 + b3 * 0.20 + b4 * 0.15; if (uWear == 6) { float h9 = fract(sin(dot(floor(w * 90.0), vec2(12.9898, 78.233))) * 43758.5453); if (rutK + (h9 - 0.5) * 0.30 < 0.50) discard; baseCol = mix(vec3(0.27, 0.235, 0.185), baseCol, smoothstep(0.44, 0.62, rutK)); }
-    baseCol *= mix(0.55, 1.45, b1 * 0.35 + b2 * 0.3 + b3 * 0.2 + b4 * 0.15); baseCol = mix(baseCol, vec3(0.20, 0.175, 0.14) * (0.7 + 0.5 * b4), smoothstep(0.74, 0.80, b3 * 0.6 + b4 * 0.4) * 0.8); baseCol = mix(baseCol, vec3(0.050, 0.062, 0.022), smoothstep(0.62, 0.8, b1 * 0.6 + b2 * 0.4) * 0.5);
+    baseCol *= mix(0.55, 1.45, b1 * 0.35 + b2 * 0.3 + b3 * 0.2 + b4 * 0.15); { float st5 = vNoise2(w * 33.0 + 9.0); baseCol = mix(baseCol, vec3(0.115, 0.100, 0.080) * (0.75 + 0.5 * b4), smoothstep(0.80, 0.88, st5) * 0.7); } baseCol = mix(baseCol, vec3(0.050, 0.062, 0.022), smoothstep(0.62, 0.8, b1 * 0.6 + b2 * 0.4) * 0.5);
   }
   float bodyWet = 0.0, bodyMetal = 0.0, bodyGloss = 0.0, bodyRough = -1.0;
   if (uBody >= 7) { // cars (carbody.js): how likely rust is here, how much dirt lies here, and what it is made of

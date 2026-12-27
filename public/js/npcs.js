@@ -375,6 +375,7 @@
     let best = null, bd = maxD;
     for (const u of NPCs.units) {
       if (!u.alive) continue;
+      if (u.bones && u.dims && Z.Zombies.bodyHit) { const h = Z.Zombies.bodyHit(u, origin, dir, bd); if (h) { bd = h.t; best = { kind: 'raider', faction: u.faction, target: u, region: h.region, part: h.part, t: h.t, point: h.point }; } continue; } // the body as it stands, not two balls
       const hx = u.pos.x - origin.x, hy = u.pos.y + 1.62 - origin.y, hz = u.pos.z - origin.z;
       const th = hx * dir.x + hy * dir.y + hz * dir.z;
       if (th > 0 && th < bd) {
@@ -397,7 +398,7 @@
     const head = !!opts.head, G = opts.G || Z.Game, srcFaction = opts.srcFaction || 'player';
     const cause = opts.kind || (head ? 'head' : 'bullet');
     const prof = (u.nemesisId && Z.Nemesis) ? Z.Nemesis.get(u.nemesisId) : null;
-    let finalDmg = dmg * (head ? 2.2 : 1.0);
+    let finalDmg = dmg * (head ? 2.2 : opts.region === 'arm' || opts.region === 'leg' ? 0.75 : 1.0);
     if (prof && Z.Nemesis && Z.Nemesis.modifyDamage) {
       finalDmg = Z.Nemesis.modifyDamage(prof, finalDmg, cause, head ? 'head' : 'torso', srcFaction);
     }
@@ -499,7 +500,7 @@
   };
   NPCs.damageRaider = (hit, dmg, dir, G) => {
     if (!hit || !hit.target) return;
-    NPCs.damageUnit(hit.target, dmg, dir, { head: hit.region === 'head', region: hit.region, kind: hit.kind || (hit.region === 'head' ? 'head' : 'bullet'), point: hit.point, G, srcFaction: G ? 'player' : 'zombies' });
+    NPCs.damageUnit(hit.target, dmg, dir, { head: hit.region === 'head', region: hit.region, part: hit.part, kind: hit.kind || (hit.region === 'head' ? 'head' : 'bullet'), point: hit.point, G, srcFaction: G ? 'player' : 'zombies' });
   };
 
   NPCs.nearestInteract = (P) => {

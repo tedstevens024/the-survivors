@@ -31,7 +31,7 @@
   let R = null; // the current run
   let renderer, scene, camera, composer, gradePass, vm, body, clock, T;
   const keys = {}, mouse = { l: false, r: false, dx: 0, dy: 0, lPressed: false };
-  let shakeAmt = 0, hitmarkT = 0, hitmarkKill = false, fireCd = 0, burstLeft = 0, reloadT = 0, reloadPhase = null, cycleT = 0, swapT = 0, meleeT = 0, meleeCd = 0, holdT = 0, holdTarget = null, navT = 0, hudT = 0;
+  let shakeAmt = 0, hitmarkT = 0, hitmarkKill = false, fireCd = 0, trigT = 0, burstLeft = 0, reloadT = 0, reloadPhase = null, cycleT = 0, swapT = 0, meleeT = 0, meleeCd = 0, holdT = 0, holdTarget = null, navT = 0, hudT = 0;
   const rockets = []; let pickNo = 0;
   G.rockets = rockets;
 
@@ -795,7 +795,7 @@
     if (w.broken) { Z.Audio.reload(d, 'empty'); fireCd = 0.35; G.msg(`${w.name} is BROKEN — repair in Pack [Tab] or at the Trader Outpost!`); return; }
     if (reloadT > 0) { if (d.reloadKind === 'shell' && w.mag > 0) reloadT = 0; else return; }
     if (cycleT > 0 || swapT > 0 || meleeT > 0 || fireCd > 0 || P.vault || P.ladder) return;
-    if (P.sprinting || P.swimming) return; // no shooting while swimming
+    if (P.sprinting || P.swimming || P.raiseT > 0) return; // no shooting while swimming, or before the gun is up after a sprint
     if (w.mag <= 0) { Z.Audio.reload(d, 'empty'); fireCd = 0.25; if (w.reserve > 0) G.reload(); return; }
     if (!(Math.random() < m.freeShot)) w.mag--;
     fireCd = 60 / (d.rpm * m.rpmMul);
@@ -821,7 +821,7 @@
     const sprayN = (G._sprayN = (G._sprayN || 0) + 1) - 1;
     const pat = Z.Guns.recoilPat ? Z.Guns.recoilPat(d, sprayN) : (Math.random() - 0.5);
     const up = d.recoil[0] * 0.0075 * rk, side = d.recoil[1] * 0.006 * rk * pat;
-    P.pitch += up; P.yaw -= side; P.recoilP += up * 0.6; P.recoilY -= side * 0.4;
+    P.kickP = (P.kickP || 0) + up; P.kickY = (P.kickY || 0) - side; // the muzzle climbs over a few frames (updatePlayer), not in one jump
     vm.fire(rk, pat);
     Z.Audio.gunshot(d, null, w.tier);
     Z.FX.muzzleSmoke(vm.gun.muzzle.getWorldPosition(_v3), fwd);
@@ -867,15 +867,20 @@
     setTimeout(() => {
       if (!R || P.dead) return;
       const eye = camera.getWorldPosition(new Z.M.Vector3()), fwd = camera.getWorldDirection(new Z.M.Vector3());
-      let best = null, bd = tool.reach || 2.4;
-      for (const zb of Z.Zombies.list) {
-        if (!zb.alive) continue;
-        const to = _v.set(zb.pos.x - eye.x, 0, zb.pos.z - eye.z), dd = to.length();
-        if (dd > bd || Math.abs(zb.pos.y + 1 - eye.y) > 1.6) continue;
-        if (to.normalize().dot(_v2.set(fwd.x, 0, fwd.z).normalize()) < 0.52) continue;
-        bd = dd; best = zb;
-      }
-      if (best) {
+      let best = null, kind = '', bs = 1e9; const reach = tool.reach || 2.4, fl = Math.hypot(fwd.x, fwd.z) || 1;
+      // whoever is nearest to where you look, the dead, animals and people alike (it only ever hit the dead)
+      const tryOne = (o, k, wide, low) => {
+        if (!o.alive) return; const dx = o.pos.x - eye.x, dz = o.pos.z - eye.z, dd = Math.hypot(dx, dz); if (dd > reach + wide || Math.abs(o.pos.y + 1 - eye.y) > (low ? 2.2 : 1.6)) return;
+        const dot = dd > 0.01 ? (dx * fwd.x + dz * fwd.z) / (dd * fl) : 1; if (dot < 0.52) return; const s = dd + (1 - dot) * 2.2; if (s < bs) { bs = s; best = o; kind = k; }
+      };
+      for (const zb of Z.Zombies.list) tryOne(zb, 'z', 0, false);
+      if (Z.POIs) for (const a of Z.POIs.wildlife) tryOne(a, 'a', a.def.rad * 0.5, true);
+      if (Z.NPCs) for (const u of Z.NPCs.units) if (!u.recruited) tryOne(u, 'n', 0, false);
+      if (best && kind !== 'z') {
+        const dir = _v.set(best.pos.x - eye.x, 0.2, best.pos.z - eye.z).normalize().clone(), dmg = tool.dmg * G.mods.meleeMul * armK(0.7), pt = best.pos.clone().setY(best.pos.y + (kind === 'a' ? best.def.h * 0.8 : 1.25));
+        if (vm && vm.triggerHitstop) vm.triggerHitstop(0.048); hitmarkT = 0.22; shakeAmt += tool.id === 'sledge' ? 0.32 : 0.22;
+        if (kind === 'a') Z.POIs.damageTarget({ kind: 'wildlife', target: best, point: pt }, dmg, dir, G); else Z.NPCs.damageUnit(best, dmg, dir, { kind: 'melee', region: 'torso', point: pt, G, srcFaction: 'player' });
+      } else if (best) {
         const dir = _v.set(best.pos.x - eye.x, 0.2, best.pos.z - eye.z).normalize();
         const hitP = best.pos.clone().setY(best.pos.y + best.dims.H * 0.74);
         Z.FX.blood(hitP, dir, 1.8, tool.sever > 0.45);
@@ -914,7 +919,9 @@
 
   // ---------------------------------------------------------------- movement
   function tryJump() {
-    if (P.vault || !P.onGround || P.dead) return;
+    if (P.vault || P.dead) return;
+    if (!P.onGround && !((P.airT || 0) < 0.10 && P.vel.y <= 0.2 && !P.swimming)) { P.jumpBuf = 0.13; return; } // pressed a moment too early: it counts when you land; a moment too late off a ledge still counts
+    P.jumpBuf = 0;
     // vault over something waist-high in front, else jump
     const W = Z.World, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
     const ax = P.pos.x + fx * 0.75, az = P.pos.z + fz * 0.75;
@@ -925,7 +932,7 @@
       }
     }
     if (P.leg) { P.vel.y = 3.5; } else P.vel.y = 6.2 * G.mods.jumpMul;
-    P.onGround = false; P.stamina = Math.max(0, P.stamina - 8);
+    P.onGround = false; P.airT = 1; P.stamina = Math.max(0, P.stamina - 8);
   }
   function updatePlayer(dt) {
     const W = Z.World, m = G.mods;
@@ -933,7 +940,10 @@
     const sens = 0.0022 * (G.save.settings.sens || 1) * (1 - vm.ads * 0.45) / (camera.aimK || camera.zoomK || 1);
     { const kl = 900 * dt; if (keys.ArrowLeft) mouse.dx -= kl; if (keys.ArrowRight) mouse.dx += kl; if (keys.ArrowUp) mouse.dy -= kl * 0.6; if (keys.ArrowDown) mouse.dy += kl * 0.6; }
     P.yaw -= mouse.dx * sens; P.pitch -= mouse.dy * sens * (G.save.settings.invert ? -1 : 1);
+    // polish: pulling down against the climb counts. What you have already brought back yourself is not taken off again
+    { const dn = mouse.dy * sens * (G.save.settings.invert ? -1 : 1), sd = mouse.dx * sens; if (dn > 0 && P.recoilP > 0) P.recoilP = Math.max(0, P.recoilP - dn); if (sd * P.recoilY < 0) P.recoilY = Math.abs(sd) >= Math.abs(P.recoilY) ? 0 : P.recoilY + sd; }
     G.lookDX = mouse.dx; G.lookDY = mouse.dy; mouse.dx = mouse.dy = 0;
+    if (P.kickP || P.kickY) { const kk = 1 - Math.exp(-dt * 48), kp = P.kickP * kk, ky = P.kickY * kk; P.pitch += kp; P.yaw += ky; P.recoilP += kp * 0.6; P.recoilY += ky * 0.4; P.kickP -= kp; P.kickY -= ky; if (Math.abs(P.kickP) + Math.abs(P.kickY) < 1e-5) P.kickP = P.kickY = 0; }
     // recoil recovery
     const rec = Math.min(1, dt * 5); P.pitch -= P.recoilP * rec; P.recoilP -= P.recoilP * rec; P.yaw -= P.recoilY * rec; P.recoilY -= P.recoilY * rec;
     P.pitch = clamp(P.pitch, -1.5, 1.5);
@@ -981,12 +991,15 @@
     G.load = load;
     const limp = P.limp > 0 && !P.leg ? 1 : 0;
     const wdep = P.waterDepth || 0; // how deep the water is at your feet (last frame), 0 on dry ground
-    const wantSprint = kh('sprint', 'ShiftLeft') && f > 0 && !P.leg && P.crouch < 0.3 && !mouse.r && wdep < 0.8;
+    const trig = (mouse.l || trigT > 0) && !build.on && !!G.weapon(); // pulling the trigger stops the run and brings the gun up
+    const wantSprint = kh('sprint', 'ShiftLeft') && f > 0 && !P.leg && P.crouch < 0.3 && !mouse.r && !trig && wdep < 0.8;
     const tireless = G.perks.has('fleetfoot');
     P.sprinting = wantSprint && (P.stamina > 0 || tireless) && !P.exhausted && over < 10;
     let speed = 4.2 * m.moveMul;
     if (P.sprinting) speed = 6.8 * m.moveMul * m.sprintMul;
+    P.raiseT = P.sprinting ? 0.13 : Math.max(0, (P.raiseT || 0) - dt);
     if (P.crouch > 0.5) speed = 2.1 * m.crouchMul;
+    if (f < 0) speed *= 0.85; // nobody runs backwards as fast as forwards
     if (vm.ads > 0.5) speed *= 0.6;
     if (P.leg) speed *= 0.6; else if (limp) speed *= P.sprinting ? 0.78 : 0.85;
     speed *= 1 - 0.1 * load;
@@ -1042,7 +1055,7 @@
     let lw = leanWant;
     if (lw) { const lx = P.pos.x + cos * lw * 0.45, lz = P.pos.z - sin * lw * 0.45; if (W.blocked(lx, lz, 0.15, P.pos.y + 1.2, 0.4)) lw = 0; }
     P.lean = damp(P.lean, lw, 9, dt);
-    const prevY = P.pos.y;
+    const prevY = P.pos.y, wasG = P.onGround;
     P.pos.y += P.vel.y * dt;
     const gy = W.groundAt(P.pos.x, P.pos.z, prevY);
     const ceil = W.ceilingAt(P.pos.x, P.pos.z, prevY);
@@ -1086,6 +1099,12 @@
       }
       if (!P.swimming) { P.pos.y = gy; P.vel.y = 0; P.onGround = true; }
     } else if (!P.swimming) P.onGround = false;
+    // polish: the view glides up and down stairs and kerbs instead of jumping with each one. Only what is steeper than a slope is held back
+    const dyG = P.pos.y - prevY, roomG = Math.hypot(P.vel.x, P.vel.z) * dt * 0.62 + 0.006;
+    if (P.onGround && wasG && Math.abs(dyG) > roomG && Math.abs(dyG) < 0.62) P.stepLag = clamp((P.stepLag || 0) - (dyG - Math.sign(dyG) * roomG), -0.45, 0.45);
+    P.stepLag = damp(P.stepLag || 0, 0, 9, dt);
+    P.airT = P.onGround ? 0 : (P.airT || 0) + dt;
+    if (P.jumpBuf > 0) { P.jumpBuf -= dt; if (P.onGround && P.jumpBuf > 0) tryJump(); }
     // head bob and footsteps
     const hs = Math.hypot(P.vel.x, P.vel.z);
     P.bob = damp(P.bob, P.onGround ? clamp(hs / 5, 0, 1.4) : 0, 8, dt);
@@ -1141,7 +1160,7 @@
     // Round 6: with a hurt or broken leg the view dips and tips on every second step
     G.limpK = damp(G.limpK || 0, P.leg ? 1 : P.limp > 0 ? 0.65 : 0, 4, dt);
     const lm = G.limpK * Math.min(1, P.bob * 1.5) * Math.pow(Math.max(0, Math.sin(P.bobPhase)), 2) * (1 - vm.ads * 0.6);
-    camera.position.set(P.pos.x + cos * (lean + bobX), P.pos.y + eyeH + bobY - lm * 0.05 - P.landDip * 0.12 - Math.abs(P.lean) * 0.06, P.pos.z - sin * (lean + bobX));
+    camera.position.set(P.pos.x + cos * (lean + bobX), P.pos.y + eyeH + (P.stepLag || 0) + bobY - lm * 0.05 - P.landDip * 0.12 - Math.abs(P.lean) * 0.06, P.pos.z - sin * (lean + bobX));
     shakeAmt = damp(shakeAmt, 0, 5, dt);
     G.killKick = damp(G.killKick || 0, 0, 14, dt);
     const sh = shakeAmt * shakeAmt * 0.02;
@@ -1553,7 +1572,8 @@
       const w = G.weapon();
       if (w && !build.on && !driving && !inHeli && G.state === 'play') {
         const d = w.def;
-        if (d.mode === 'auto' ? mouse.l : (mouse.lPressed || burstLeft > 0)) fireWeapon();
+        if (mouse.lPressed) trigT = 0.16; else trigT = Math.max(0, trigT - dt); // a click just before the gun is ready still fires it
+        if (d.mode === 'auto' ? mouse.l || trigT > 0 : (trigT > 0 || burstLeft > 0)) { const n0 = R.shots || 0; fireWeapon(); if ((R.shots || 0) !== n0 || fireCd > 0.2) trigT = 0; }
         if (mouse.lPressed && reloadT > 0 && d.reloadKind === 'shell' && w.mag > 0) { reloadT = 0; fireWeapon(); }
       }
       mouse.lPressed = false;

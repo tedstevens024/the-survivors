@@ -426,7 +426,7 @@
   };
   function fallPose(f, dt) { // shot out of the air: it tumbles down and crumples
     const a = f.a, r = f.r, b = r.bones, W2 = W(), gy = W2.heightAt(a.pos.x, a.pos.z), wy = W2.waterAt ? W2.waterAt(a.pos.x, a.pos.z, gy) : null, flr = (wy != null ? wy - 0.04 : gy) + 0.055 * r.m.scale; f.vy -= 11 * dt; f.vx *= 1 - 0.6 * dt; f.vz *= 1 - 0.6 * dt; if (f.t < 0.01) f.spin = [2 + f.rnd[0] * 5, (f.rnd[1] - 0.5) * 6, (f.rnd[2] - 0.5) * 9];
-    if (a.pos.y > flr) { a.pos.x += f.vx * dt; a.pos.z += f.vz * dt; a.pos.y = max(flr, a.pos.y + f.vy * dt); f.air = (f.air || 0) + dt; } else if (!f.hit) { f.hit = 1; f.t0 = f.t; Z.Audio && Z.Audio.thud && Z.Audio.thud(a.pos, 0.35); }
+    if (!f.land && a.pos.y > flr) { a.pos.x += f.vx * dt; a.pos.z += f.vz * dt; const ny = a.pos.y + f.vy * dt; if (ny <= flr) { f.land = 1; } a.pos.y = max(flr, ny); f.air = (f.air || 0) + dt; } else f.land = 1; if (f.land && !f.hit) { f.hit = 1; f.t0 = f.t; Z.Audio && Z.Audio.thud && Z.Audio.thud(a.pos, 0.35); }
     const q = f.air || 0, sp = f.spin || [3, 1, 2], g = f.hit ? st(0, 0.25, f.t - f.t0) : 0; _q2.setFromEuler(_e.set(sp[0] * q, sp[1] * q, sp[2] * q)); _q3.setFromEuler(_e.set(0.08, 0, f.side * (PI - 0.35))); b[0].quaternion.copy(_q2).slerp(_q3, g); a.mesh.position.copy(a.pos); wingPose(b, lerp(0.15 + 0.1 * sin(f.t * 30), 0.35 + f.rnd[3] * 0.35, g), lerp(0.9 + 0.4 * sin(f.t * 26), -0.12, g), dt); b[RB.head].quaternion.setFromEuler(_e.set(-0.5 * g, 0.7 * g * f.side, 0)); setX(b[RB.jaw], 0.35);
     if (f.hit && f.t - f.t0 > 0.5) { f.rest = wy == null; f.yR = a.pos.y; }
   }
