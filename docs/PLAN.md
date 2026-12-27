@@ -564,7 +564,7 @@ Tests: `tests/round15.cjs` (people, bosses, frenzy), `tests/round15b.cjs` (the n
   - Built for v1.0.20: filled sandbags, clean cloth, worn dirt roads, darker mossy boulders, half-buried ground stones, still ponds, truer metal and skin; sculpted animals with fur, planted feet, falls and carcasses (`animals.js`, `Z.Beasts`, `tests/animals.cjs`); hits land limb by limb; recoil, steps, jump and trigger grace (`tests/feel.cjs`).
   - Built for v1.0.21: street props and fallen logs (`streetprops.js`, `wild.js`, `tests/props.cjs`), fire engine, vault door, framed glass, tills, dummies, drinks machines, press and hose reels (`interiors.js`, `furniture.js`), moss only on rocks (`_wear` 7).
   - Built for v1.0.22: gun steel without repeating flecks, seated rear sights and rails on classic receivers, straw bales with strings (`W.makeBale`), tin roofs at true scale, calmer weatherboard and barn paint, one gain for all colours on two-coloured textures (`trueColours`), surfaces that come back empty from a texture worker are painted again (`Z.texRedo`), a shade per 40 m block for brick, concrete and siding (`_wear` 8, 9, 10 in `engine_gl.js`).
-  - Built for v1.0.23: loot lies on what is under it (`restOn` in `buildings.js`, `L.rest`), small things with nothing under them are left out (`d.none`), framed whiteboards never across a doorway.
+  - Built for v1.0.22: loot lies on what is under it (`restOn` in `buildings.js`, `L.rest`), small things with nothing under them are left out (`d.none`), framed whiteboards never across a doorway.
 - [ ] **P4, animations:** first person (sprint, reload, melee, landing), zombies (attacks, climbing, hits), people, animals.
   - Built for v1.0.21: posed swings and throws (`GN.SWINGS`, `startThrow`), four zombie attacks (`attackPhase`), `tests/bodies.cjs`.
   - Built for v1.0.22: climbing by handholds (`climbPose`, `limbTo`, `Z.Base.gap`), crouched people aim level. Looked over and fine: sprint, reloads, people walking, strafing, aiming.
@@ -572,7 +572,7 @@ Tests: `tests/round15.cjs` (people, bosses, frenzy), `tests/round15b.cjs` (the n
   - Built for v1.0.21: throws that tumble, bottles that break, ragdolls the same at any frame rate.
   - Built for v1.0.22: cars grip by the ground under them (`tyres`), understeer, slide outwards, roll on, handbrake turns (`tests/cars.cjs`).
 - [ ] **P6, gameplay:** gun feel, stamina, loot, day and night difficulty, very dark nights.
-  - Built: recoil, buffers, sprint (1.0.20 and 1.0.21), flashlight that reaches (1.0.21), loot (1.0.23).
+  - Built: recoil, buffers, sprint (1.0.20 and 1.0.21), flashlight that reaches (1.0.21), loot that lies on things, and in Survival the strength of the dead levels off (`G.growth`; 1.0.22).
 
 ## Next, in order
 
