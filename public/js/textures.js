@@ -542,6 +542,9 @@
     }, true), 2.5);
     plaid('w_plaidR', hex3(0x8a2a22), hex3(0x1d1716), hex3(0xb8a27a)); plaid('w_plaidB', hex3(0x35566e), hex3(0x1a2028), hex3(0xa8b0ae)); plaid('w_plaidG', hex3(0x4d6148), hex3(0x20241c), hex3(0xb39a5a));
   });
+  job('wfur', () => worn('w_fur', 0.13, true, paint(512, 512, (u, v, x, y, o) => { // short coat: hairs lying back in small locks (animals.js)
+    const wv = Math.sin(v * Math.PI * 4 + u * 9) * 0.007 + (fbm(u * 6, v * 6, 2, N3, 6) - 0.5) * 0.05, a = N1((u + wv) * 200, v * 9, 200), b = N2((u - wv) * 100, v * 7, 100), k = N3((u + wv) * 30, v * 6, 30), m = fbm(u * 5, v * 5, 3, N1, 5), lock = Math.pow(1 - Math.abs(((k * 3 + v * 6) % 1) * 2 - 1), 0.6), c = 0.60 + a * 0.20 + b * 0.14 + (lock - 0.5) * 0.18 + (m - 0.5) * 0.16; o[0] = c; o[1] = c * 0.985; o[2] = c * 0.965; o[4] = a * 0.30 + b * 0.26 + lock * 0.36 + k * 0.2;
+  }, true), 3.4));
   job('whair', () => worn('w_hair', 0.10, true, paint(512, 512, (u, v, x, y, o) => { const wv = Math.sin(v * Math.PI * 2) * 0.006, a = N1((u + wv) * 256, v * 5, 256), b = N2((u - wv) * 128, v * 3, 128), c2 = N3(u * 36, v * 2, 36), c = 0.52 + a * 0.26 + b * 0.20 + c2 * 0.16; o[0] = c; o[1] = c * 0.985; o[2] = c * 0.96; o[4] = a * 0.35 + b * 0.35 + c2 * 0.4; }, true), 3.2));
 
   // ---------- clothing: crisp 256px woven fabric, plaid, stitching, mud & tears (alpha) ----------
@@ -957,7 +960,7 @@
   Z.runTexJob = (name) => { const j = jobs.find(q => q[0] === name); if (j) j[1](); };
 
   // Rough cost of each job, so the heavy ones start first and the workers finish together.
-  const COST = { gTurf: 9, gLitter: 8, gDirt: 8, gMoss: 8, metro: 9, foliage: 9, wskin: 11, wclothA: 10, wclothB: 10, wclothC: 10, whair: 7, cars: 10, plaster: 12, roomWall: 13, roomFloor: 11, roomThings: 9, rugs: 8, floor: 7, clap: 7, wood: 7, cloth: 2, asphalt: 6, brick: 8, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 9, barn: 7, bark: 2, tile: 6 };
+  const COST = { gTurf: 9, gLitter: 8, gDirt: 8, gMoss: 8, metro: 9, foliage: 9, wskin: 11, wfur: 8, wclothA: 10, wclothB: 10, wclothC: 10, whair: 7, cars: 10, plaster: 12, roomWall: 13, roomFloor: 11, roomThings: 9, rugs: 8, floor: 7, clap: 7, wood: 7, cloth: 2, asphalt: 6, brick: 8, barrel: 4, gear: 4, rock: 2, ground: 2, concrete: 9, barn: 7, bark: 2, tile: 6 };
   const canUseWorkers = () => {
     try {
       if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return false;

@@ -1807,6 +1807,7 @@
     const cp = _v.copy(a).addScaledVector(v, tc);
     return [out.distanceTo(cp), sc];
   }
+  ZM.raySeg = raySegDist;
   const hitP = new Z.M.Vector3();
   ZM.rayHit = (o, d, maxD, ignore) => {
     let best = null;

@@ -1536,7 +1536,7 @@
   G.step = (dt) => {
     const W = Z.World;
     const t = (G.time = (G.time || 0) + dt);
-    if (G.state === 'title' || (G.state === 'over' && !R)) { if (Z.Zombies && Z.Zombies.warmOne && !G.warmDone) G.warmDone = !Z.Zombies.warmOne(); titleCam(dt, t); render(dt, t); return; }
+    if (G.state === 'title' || (G.state === 'over' && !R)) { if (Z.Zombies && Z.Zombies.warmOne && !G.warmDone) G.warmDone = !Z.Zombies.warmOne(); if (Z.Beasts && !Z.Beasts.all && Z.T) Z.Beasts.all = !Z.Beasts.warm(4); titleCam(dt, t); render(dt, t); return; }
     const live = G.state === 'play';
     if (live && R) {
       R.t += dt;

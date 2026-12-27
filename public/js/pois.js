@@ -267,6 +267,7 @@
   POIs.WILD_DEFS = WILD_DEFS;
 
   function buildAnimalMesh(kind) {
+    if (Z.Beasts && Z.Beasts.on && Z.T) return Z.Beasts.make(kind); // sculpted, furred, on real legs (animals.js)
     const W = Z.World;
     const g = new Z.S.Group();
     const bodyGrp = new Z.S.Group();
@@ -458,6 +459,7 @@
 
   // round 10b: an animal's bite or charge on something other than you; true if it landed
   function wildHit(a, tg) {
+    if (a.rig) Z.Beasts.bite(a);
     const dir = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw));
     if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 1.4, dir, null, a.faction, a); return true; }
     if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg, dir, 'melee'); return true; } return false; }
@@ -477,7 +479,7 @@
       kind, def, name: def.name,
       infected: !!def.infected,
       faction: def.infected ? 'wildlife_infected' : 'wildlife_healthy',
-      mesh: built.g, legs: built.legs, wings: built.wings,
+      mesh: built.g, legs: built.legs, wings: built.wings, rig: built.rig || null,
       pos: new Z.M.Vector3(x, y, z),
       yaw: Math.random() * 6.28, hp: def.hp, maxHp: def.hp,
       alive: true, state: def.infected ? 'prowl' : 'graze',
@@ -515,7 +517,7 @@
     if (W && W.scene) W.scene.add(built.g);
     a.kind = nextKind; a.def = def; a.name = def.name;
     a.infected = true; a.faction = 'wildlife_infected';
-    a.mesh = built.g; a.legs = built.legs; a.wings = built.wings;
+    a.mesh = built.g; a.legs = built.legs; a.wings = built.wings; a.rig = built.rig || null;
     a.hp = def.hp; a.maxHp = def.hp;
     a.turningT = 0; a.state = 'attack';
     a.goal = null; a.aiEp = null; a.tgt = null; a.pack = null; Z.AI && Z.AI.director.release(a); // a new animal, a new mind
@@ -547,6 +549,7 @@
     let best = null, bd = maxD;
     for (const a of POIs.wildlife) {
       if (!a.alive) continue;
+      if (a.rig) { const h = Z.Beasts.hit(a, origin, dir, bd); if (h) { bd = h.t; best = { kind: 'wildlife', target: a, t: h.t, region: h.region, point: origin.clone().addScaledVector(dir, h.t) }; } continue; }
       const cx = a.pos.x - origin.x, cy = a.pos.y + (a.def ? a.def.h : 0.7) - origin.y, cz = a.pos.z - origin.z;
       const t = cx * dir.x + cy * dir.y + cz * dir.z;
       if (t < 0 || t > bd) continue;
@@ -560,6 +563,7 @@
   POIs.damageTarget = (hit, dmg, dir, G, srcFaction = 'player', src = null) => {
     const obj = hit && hit.target;
     if (!obj || !obj.alive) return;
+    if (hit.region) dmg *= hit.region === 'head' ? 2 : hit.region === 'neck' ? 1.35 : hit.region === 'leg' ? 0.7 : 1; // where it was hit counts now
     obj.hp -= dmg;
     if (hit.kind === 'wildlife') {
       // round 10b: the animal remembers being hurt and by whom, and learns that whatever it was doing cost it
@@ -582,8 +586,7 @@
       }
       if (obj.hp <= 0) {
         obj.alive = false;
-        Z.World && Z.World.scene && Z.World.scene.remove(obj.mesh);
-        Z.disposeObj && Z.disposeObj(obj.mesh);
+        if (!(obj.rig && Z.Beasts.fall(obj, dir))) { Z.World && Z.World.scene && Z.World.scene.remove(obj.mesh); Z.disposeObj && Z.disposeObj(obj.mesh); } // it falls and lies there
         Z.FX && Z.FX.bloodPool && Z.FX.bloodPool(obj.pos);
         if (G && G.pack && !obj.infected) {
           for (let i = 0; i < (obj.def.meat || 1); i++) G.pack.place('rawmeat');
@@ -608,6 +611,7 @@
     wildSpawnT -= dt;
     // what is infected and what isn't: infected animals are the second most common thing after the dead, healthy ones are rarer
     const E = Z.Eco, sick = E ? E.canSpawn('infected') : POIs.wildlife.length < 5, well = E ? E.canSpawn('healthy') : POIs.wildlife.length < 5;
+    if (Z.Beasts) { Z.Beasts.update(dt, P); if (wildSpawnT <= 0 && !Z.Beasts.all && typeof process === 'undefined') { Z.Beasts.all = !Z.Beasts.warm(3); wildSpawnT = 0.05; } } // still sculpting the first animals
     if (wildSpawnT <= 0 && (sick || well)) {
       wildSpawnT = sick ? 5 + Math.random() * 4 : 9 + Math.random() * 7;
       const ill = sick && (!well || Math.random() < 0.72), ang = Math.random() * 6.28, d = ill ? 38 + Math.random() * 26 : 26 + Math.random() * 28;
@@ -697,7 +701,7 @@
             a.yaw = Math.atan2(dx, dz);
             if (d < a.def.rad + 1.3 && a.atkCd <= 0) {
               a.atkCd = 1.4;
-              const hitIt = by === P ? !inCar && !P.dead && (G && G.hurtPlayer && (G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, by);
+              const hitIt = by === P ? !inCar && !P.dead && (G && G.hurtPlayer && (a.rig && Z.Beasts.bite(a), G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, by);
               if (hitIt) AI.learn.credit(a, 0.35);
             }
           }
@@ -706,7 +710,8 @@
           a.yaw = Math.atan2(a.homeX - a.pos.x, a.homeZ - a.pos.z);
         } else {
           a.state = 'graze';
-          if (a.timer <= 0) { a.yaw += (Math.random() - 0.5) * 2.2; a.timer = 3 + Math.random() * 4; }
+          if (a.timer <= 0) { a.stroll = !a.stroll; if (a.stroll) a.yaw += (Math.random() - 0.5) * 2.2; a.timer = a.stroll ? 2 + Math.random() * 3 : 4 + Math.random() * 6; } // it feeds where it stands, then moves on a little
+          spd = a.stroll ? 0.9 : 0;
         }
       } else {
         // Predators (healthy wolves and bears, and every infected animal). Infected ones attack you, people and
@@ -755,7 +760,7 @@
             a.state = 'attack'; spd = a.def.spd;
             if (d < a.def.rad + 1.25 && a.atkCd <= 0) {
               a.atkCd = 1.25;
-              if (tg === P ? !inCar && (G && G.hurtPlayer && (G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, tg)) AI.learn.credit(a, 0.3);
+              if (tg === P ? !inCar && (G && G.hurtPlayer && (a.rig && Z.Beasts.bite(a), G.hurtPlayer(a.def.dmg, a.pos, 'claw'), true)) : wildHit(a, tg)) AI.learn.credit(a, 0.3);
             }
           } else {
             // others already have it: circle at a distance on its own side, waiting for an opening
@@ -812,14 +817,19 @@
         }
         spd *= a.wet ? a.wet.k : 1;
       }
-      a.pos.x += Math.sin(a.yaw) * spd * dt;
-      a.pos.z += Math.cos(a.yaw) * spd * dt;
+      // it turns and gets up to speed like something with weight, and slows down to turn sharply
+      if (a.hd == null) { a.hd = a.yaw; a.v = spd; }
+      const dy = angDiff(a.hd, a.yaw), quick = a.state === 'flee' || a.state === 'attack', tr = (role === 'flyer' ? 3.4 : quick ? 7.5 : 3.0) * dt; a.hd += clamp(dy * (1 - Math.exp(-(quick ? 12 : 5) * dt)), -tr, tr);
+      const wantV = spd * (role === 'flyer' ? 1 : clamp(1.15 - Math.abs(dy) * 0.45, 0.35, 1)); a.v += clamp(wantV - a.v, -14 * dt, (quick ? 12 : 4) * dt);
+      a.pos.x += Math.sin(a.hd) * a.v * dt;
+      a.pos.z += Math.cos(a.hd) * a.v * dt;
       if (role === 'flyer') {
         // Airborne Infected Raven: circles & swoops dynamically above terrain/targets!
         const groundY = W.heightAt(a.pos.x, a.pos.z);
         const wantAlt = a.state === 'attack' ? Math.max(1.25, Math.min(4.8, distP * 0.45)) : 5.2 + Math.sin(t * 1.8 + a.phase) * 1.2;
         a.alt = damp(a.alt, wantAlt, 3.5, dt);
         a.pos.y = groundY + a.alt;
+        if (a.rig) { Z.Beasts.fly(a, a.hd, a.v, dt, { attack: a.state === 'attack' }); continue; }
         a.mesh.position.copy(a.pos); a.mesh.rotation.set(a.state === 'attack' ? 0.22 : 0, a.yaw, 0);
         a.phase += dt * 11;
         const flap = Math.sin(a.phase) * 0.65;
@@ -830,6 +840,7 @@
         const wet = Z.Water ? Z.Water.creature(a, gy, dt, { h: hh, swimAt: hh * 0.85, float: hh * 0.62, swimK: a.kind === 'rabbit' ? 0.3 : 0.42, wadeK: 0.5, size: a.def.rad, near: distP < 30, speed: spd }) : null;
         const swim = !!(wet && wet.swim);
         if (!swim) a.pos.y = gy;
+        if (a.rig) { const lk = a.tgt && a.tgt.pos && a.state !== 'flee' ? angDiff(a.hd, Math.atan2(a.tgt.pos.x - a.pos.x, a.tgt.pos.z - a.pos.z)) : 0; Z.Beasts.pose(a, a.hd, a.v, dt, { swim, graze: a.state === 'graze' && !a.stroll && !swim, stalk: a.state === 'stalk', attack: a.state === 'attack', look: lk }); continue; }
         a.mesh.position.copy(a.pos); a.mesh.rotation.set(swim ? -0.12 : 0, a.yaw, 0);
         // paddling legs churn faster and shorter than a walk
         a.phase += dt * (swim ? 9 : spd * (a.kind === 'rabbit' ? 4.2 : 2.8));
@@ -844,7 +855,7 @@
   POIs.clear = () => {
     const W = Z.World;
     for (const p of POIs.list) { W && W.scene && W.scene.remove(p.group); Z.disposeObj && Z.disposeObj(p.group); }
-    for (const a of POIs.wildlife) { W && W.scene && W.scene.remove(a.mesh); Z.disposeObj && Z.disposeObj(a.mesh); }
+    for (const a of POIs.wildlife) { W && W.scene && W.scene.remove(a.mesh); Z.disposeObj && Z.disposeObj(a.mesh); } if (Z.Beasts) Z.Beasts.clear();
     POIs.list.length = 0; POIs.terminals.length = 0; POIs.vaults.length = 0; POIs.wildlife.length = 0;
   };
 })();
