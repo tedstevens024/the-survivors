@@ -12,7 +12,7 @@
   const grp = (parts) => { const g = new Z.S.Group(); for (const [geo, mat, x, y, z, rx = 0, ry = 0, rz = 0] of parts) { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); } return g; };
   let mats = null;
   WD.mats = () => mats || (mats = {
-    lily: W().std({ color: Z.lc(0x3a5226), roughness: 0.38, side: THREE.DoubleSide }), cat: W().std({ color: Z.lc(0x4a2f1b), roughness: 0.95 }), stem: W().std({ color: Z.lc(0x6f7a3c), roughness: 0.9 }),
+    moss: W().std({ color: Z.lc(0x46521f), roughness: 1, normalMap: Z.T.gMossN || null }), lily: W().std({ color: Z.lc(0x3a5226), roughness: 0.38, side: THREE.DoubleSide }), cat: W().std({ color: Z.lc(0x4a2f1b), roughness: 0.95 }), stem: W().std({ color: Z.lc(0x6f7a3c), roughness: 0.9 }),
     white: W().std({ color: Z.lc(0xc9c8c0), roughness: 0.45 }), bag: W().std({ color: Z.lc(0x15171a), roughness: 0.42 }), tarp: W().std({ color: Z.lc(0x2c4f78), roughness: 0.7 }), red: W().std({ color: Z.lc(0x8e2a1d), roughness: 0.75 }), bloom: W().std({ color: Z.lc(0xe6dfe0), roughness: 0.8 }),
   });
 
@@ -60,8 +60,8 @@
 
   // ---------------------------------------------------------------- fallen logs
   // lying along local x: a bark trunk that thins toward the top, cut or torn ends, snapped branches, moss on its back
-  WD.makeLog = (r, L, R) => {
-    const M = W().M, g = [], torn = r() < 0.55, seg = 4; let x = -L / 2, yaw = 0, z = 0;
+  WD.oldLog = (r, L, R) => {
+    const M = W().M, g = [], yaw0 = r(), torn = yaw0 < 0.55, seg = 4; let x = -L / 2, yaw = 0, z = 0;
     for (let k = 0; k < seg; k++) { const ra = R * (1 - k * 0.09), rb = R * (1 - (k + 1) * 0.09), l = L / seg, ge = C(rb, ra, l + 0.02, 11); g.push([ge, M.bark, x + l / 2, R * 0.93 - k * R * 0.045, z, 0, 0, -PI / 2]); x += l; }
     const end = R * (1 - seg * 0.09); g.push([C(end * 0.94, end * 0.94, 0.02, 11), M.wood, L / 2 + 0.005, R * 0.8, 0, 0, 0, -PI / 2]);
     if (torn) { // the root plate, torn out of the ground with it
@@ -70,7 +70,37 @@
     for (let k = 0, n = 3 + ((r() * 4) | 0); k < n; k++) { const a = (r() - 0.5) * 2.4, l = 0.25 + r() * 0.7, px = -L * 0.2 + r() * L * 0.62; g.push([C(0.018, 0.045, l, 6), M.bark, px + l * 0.12, R * 0.9 + Math.cos(a) * (R * 0.8 + l * 0.42), Math.sin(a) * (R * 0.8 + l * 0.42), a, 0, -0.3]); }
     if (M.moss) for (let k = 0; k < 5; k++) { const l = 0.35 + r() * 0.8, px = clamp((r() - 0.5) * (L - 0.6), -L / 2 + l / 2 + 0.05, L / 2 - l / 2 - 0.05), rr = R * (1 - (px / L + 0.5) * 0.3) + 0.02; g.push([Z.Geo.cylinder(rr, rr, l, 8, 1, true, PI / 2 - 0.75 - r() * 0.4, 1.3 + r() * 0.5), M.moss, px, R * (0.93 - (px / L + 0.5) * 0.15), 0, 0, 0, PI / 2]); }
     if (M.moss) for (let k = 0; k < 3; k++) if (r() < 0.6) { const px = (r() - 0.5) * L * 0.7; g.push([C(0.09, 0.06, 0.025, 9), WD.mats().cat, px, R * (0.7 + r() * 0.4), R * 0.9, 0.2, 0, 0]); } // bracket fungus
-    const G = grp(g); W().mergeGroupByMat(G); G.userData.halfLen = L / 2; G.userData.halfWid = R; G.userData.tiltLim = 0.4; G.userData.embed = R * 0.22; G.userData.cullRadius = L * 0.6; return G;
+    const G = grp(g); W().mergeGroupByMat(G); G.userData.halfLen = L / 2; G.userData.halfWid = R; G.userData.tiltLim = 0.4; G.userData.embed = R * 0.22; G.userData.cullRadius = L * 0.6; G.userData.torn = torn; G.userData.seed = (yaw0 * 1e6) | 0; return G;
+  };
+  WD.on = true;
+  // Polish 3: one trunk with its bends, lumps and flare, bark that runs along it, moss that has grown over its back in
+  // soft patches, a root plate with real roots and earth in it, and torn or sawn ends. Same length, same thickness.
+  WD.makeLog = (r, L, R) => {
+    const plain = WD.oldLog(r, L, R); if (!WD.on) return plain; // (it also takes the same number of random numbers)
+    const M = W().M, q = Z.rng((Math.round(L * 7919) ^ Math.round(R * 104729) ^ plain.userData.seed) | 0), torn = plain.userData.torn, g = [], p1 = q() * 6.28, p2 = q() * 6.28, bend = (q() - 0.5) * 0.22 * R + 0.0, tau = PI * 2;
+    const rad = (u, a) => R * (1 - u * 0.34) * (1 + 0.055 * Math.sin(2 * a + p1 + u * 3) + 0.03 * Math.sin(5 * a + p2 - u * 7) + 0.035 * Math.sin(u * 17 + p1) * Math.sin(a + p2) + (torn ? 0.42 * Math.pow(1 - smooth(0, 0.16, u), 2) : 0));
+    const mid = (u) => [(-0.5 + u) * L, R * 0.93 - u * R * 0.16 + Math.sin(u * PI) * bend * 0.5, Math.sin(u * PI * 1.5 + p2) * bend];
+    const skin = (u0, u1, a0, a1, nu, na, off) => { const pos = [], uv = [], idx = []; for (let i = 0; i <= nu; i++) for (let k = 0; k <= na; k++) { const fu = i / nu, fa = k / na, u = lerp(u0, u1, fu), a = lerp(a0, a1, fa), c = mid(u), d = rad(u, a) + off(fu, fa); pos.push(c[0], c[1] + Math.cos(a) * d, c[2] + Math.sin(a) * d); uv.push(a / tau * 2, u * L / 1.3); }
+      const w = na + 1; for (let i = 0; i < nu; i++) for (let k = 0; k < na; k++) { const a = i * w + k, b = a + 1, c = a + w, d = c + 1; idx.push(a, b, c, b, d, c); } const ge = new Z.S.BufferGeometry(); ge.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new Z.S.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals();
+      if (a1 - a0 > 6.28) { const n = ge.attributes.normal; for (let i = 0; i <= nu; i++) { const a = i * w, b = a + na, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } } return ge; };
+    g.push([skin(0, 1, 0, tau, 18, 18, () => 0), M.bark, 0, 0, 0]);
+    const cap = (u, sgn, rough) => { const c = mid(u), n = 18, pos = [c[0] + sgn * 0.004, c[1], c[2]], uv = [0.5, 0.5], idx = []; for (const f of [0.55, 1]) for (let k = 0; k < n; k++) { const a = k / n * tau, d = rad(u, a) * f * (f === 1 ? 1.002 : 1); pos.push(c[0] + sgn * (f === 1 ? 0 : 0.004) + sgn * rough * (q() - 0.25) * (f === 1 ? 0.6 : 1.6), c[1] + Math.cos(a) * d, c[2] + Math.sin(a) * d); uv.push(0.5 + Math.cos(a) * f * 0.22, 0.5 + Math.sin(a) * f * 0.22); }
+      const T = (a, b, d) => (sgn > 0 ? idx.push(a, b, d) : idx.push(a, d, b)); for (let k = 0; k < n; k++) { const k1 = (k + 1) % n; T(0, 1 + k, 1 + k1); T(1 + k, 1 + n + k, 1 + n + k1); T(1 + k, 1 + n + k1, 1 + k1); } const ge = new Z.S.BufferGeometry(); ge.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new Z.S.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals(); return ge; };
+    g.push([cap(1, 1, q() < 0.5 ? 0.09 : 0), M.wood, 0, 0, 0]); if (!torn) g.push([cap(0, -1, 0), M.wood, 0, 0, 0]);
+    const limb = (x0, y0, z0, dx, dy, dz, len, r0, r1, sag, mt) => { const n = 5, m = 7, pos = [], uv = [], idx = []; const D = new Z.M.Vector3(dx, dy, dz).normalize(), U = new Z.M.Vector3(0.3, 1, 0.2).cross(D).normalize(), V = new Z.M.Vector3().crossVectors(D, U), w1 = (q() - 0.5) * 0.3, w2 = (q() - 0.5) * 0.3;
+      for (let i = 0; i <= n; i++) { const t = i / n, l = t * len, cx = x0 + D.x * l + U.x * Math.sin(t * 3) * w1 * len, cy = y0 + D.y * l + U.y * Math.sin(t * 3) * w1 * len - sag * t * t * len, cz = z0 + D.z * l + V.z * Math.sin(t * 2.4) * w2 * len, d = lerp(r0, r1, Math.pow(t, 0.75)); for (let k = 0; k <= m; k++) { const a = k / m * tau; pos.push(cx + (U.x * Math.cos(a) + V.x * Math.sin(a)) * d, cy + (U.y * Math.cos(a) + V.y * Math.sin(a)) * d, cz + (U.z * Math.cos(a) + V.z * Math.sin(a)) * d); uv.push(k / m * 0.5, l / 1.3); } }
+      for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const a = i * (m + 1) + k, b = a + 1, c = a + m + 1, d = c + 1; idx.push(a, b, c, b, d, c); } const ge = new Z.S.BufferGeometry(); ge.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new Z.S.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals(); g.push([ge, mt, 0, 0, 0]); };
+    if (torn) { // the root plate: a ragged disc of earth on edge, roots through it, thick ones near the trunk
+      const c = mid(0), n = 20, pos = [], idx = [], rr = []; for (let k = 0; k < n; k++) rr.push(R * (1.55 + 0.35 * Math.sin(k * 0.94 + p1) + q() * 0.75)); const ring = (x, f, dx) => { for (let k = 0; k < n; k++) { const a = k / n * tau, d = rr[k] * f; pos.push(c[0] + x * R + (q() - 0.5) * dx, Math.max(-0.02, c[1] + R * 0.35 + Math.cos(a) * d), c[2] + Math.sin(a) * d); } };
+      ring(0.10, 0.5, 0.02); ring(-0.05, 0.92, 0.06); ring(-0.45, 1.0, 0.12); ring(-0.85, 0.72, 0.16); ring(-1.05, 0.3, 0.12); pos.push(c[0] - R * 1.05, c[1] + R * 0.35, c[2]); for (let i = 0; i < 4; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n; idx.push(a, a + n, b, b, a + n, b + n); } for (let k = 0; k < n; k++) idx.push(4 * n + k, 5 * n, 4 * n + (k + 1) % n);
+      const ge = new Z.S.BufferGeometry(); ge.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new Z.S.Float32BufferAttribute(pos.filter((_, i) => i % 3 !== 0), 2)); ge.setIndex(idx); ge.computeVertexNormals(); g.push([ge, M.soil, 0, 0, 0]);
+      for (let k = 0; k < 11; k++) { const a = k / 11 * tau + q() * 0.4, ca = Math.cos(a), sa = Math.sin(a), y0 = c[1] + R * 0.3 + ca * R * 0.7, big = q(); if (y0 < 0.02 && ca < 0) continue; limb(c[0] - R * (0.1 + q() * 0.3), y0, c[2] + sa * R * 0.7, -0.25 - q() * 0.5, ca, sa, R * (1.3 + big * 1.4), 0.03 + big * 0.045, 0.006, 0.12 * q(), M.bark); }
+    }
+    for (let k = 0, n = 3 + ((q() * 4) | 0); k < n; k++) { const u = 0.28 + q() * 0.62, a = (q() - 0.5) * 2.5, c = mid(u), d = rad(u, a) * 0.85, len = 0.16 + q() * q() * 0.9, r0 = 0.028 + q() * 0.03; limb(c[0], c[1] + Math.cos(a) * d, c[2] + Math.sin(a) * d, 0.55 + q() * 0.5, Math.cos(a), Math.sin(a), len, r0, len > 0.45 ? 0.008 : r0 * 0.62, 0.05, M.bark); }
+    // moss: thickest along the top, gone at its own edges (it dives under the bark there instead of ending in a step)
+    if (M.moss) for (let k = 0, n = 3 + ((q() * 3) | 0); k < n; k++) { const l = (0.22 + q() * 0.26), u0 = clamp(q() * (1 - l), 0.02, 0.97 - l), wd = 0.75 + q() * 0.55, a0 = (q() - 0.5) * 0.7, s1 = q() * 6.28, s2 = q() * 6.28; g.push([skin(u0, u0 + l, a0 - wd, a0 + wd, 12, 12, (fu, fa) => { const x = fu * 2 - 1, y = fa * 2 - 1, e = 1 - Math.pow(Math.abs(x), 2.4) - Math.pow(Math.abs(y), 2.4) + 0.22 * Math.sin(fu * 9 + s1) * Math.sin(fa * 7 + s2); return clamp(e, -0.6, 1) * 0.03 - 0.004; }), WD.mats().moss, 0, 0, 0]); }
+    for (let k = 0; k < 4; k++) if (q() < 0.7) { const u = 0.15 + q() * 0.6, sd = q() < 0.5 ? 1 : -1, a = sd * (1.25 + q() * 0.4), c = mid(u), d = rad(u, a); for (let v = 0; v < 2 + ((q() * 2) | 0); v++) { const w = 0.045 + q() * 0.05; g.push([Z.Geo.lathe([[0, 0.012], [w * 0.7, 0.010], [w, 0], [w * 0.8, -0.012], [0, -0.022]], 10), WD.mats().cat, c[0] + (v - 1) * 0.075, c[1] + Math.cos(a) * d + v * 0.028, c[2] + Math.sin(a) * d, 0.12 * sd, 0, 0]); } } // bracket fungus on its flank
+    const G = grp(g); W().mergeGroupByMat(G); Object.assign(G.userData, plain.userData); return G;
   };
   function log(c, x, z, r, L, R, floorY) {
     const g = WD.makeLog(r, L, R); g.rotation.y = r() * 6.28;
