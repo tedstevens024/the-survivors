@@ -1547,7 +1547,16 @@
       K.done({ near: [[mx, mz, 17]] });
     }
     function mergeOps(ops) { return ops.sort((a, b) => a.a - b.a).filter((o, i, arr) => i === 0 || o.a > arr[i - 1].b + 0.05); }
-    function lootAt(lx, lz, y, tier) { const [x, z] = toW(lx, lz); c.loot.push({ x, z, y: base + y, tier }); }
+    function lootAt(lx, lz, y, tier, on) { const [x, z] = toW(lx, lz), L = { x, z, y: base + y, tier }; c.loot.push(L); if (on) { const h = restOn(on, lx, lz, y + 0.12); if (h != null && h < y && h > y - 1.3) Object.defineProperty(L, 'rest', { value: base + h + 0.004 }); } } // `rest`: where a bag really lies, only for the eye
+    // the height of what is under a bag put down at (lx, lz): the belt beside the till, the shelf board, the seat
+    function restOn(obj, lx, lz, from) {
+      let best = null; const v = new Z.M.Vector3(), M4 = new Z.M.Matrix4(); obj.updateMatrix();
+      obj.traverse(o => { const G0 = o.isMesh && !o.isInstancedMesh && o.geometry, pa = G0 && G0.attributes.position; if (!pa) return; M4.identity(); for (let n = o; n; n = n.parent) { n.updateMatrix(); M4.premultiply(n.matrix); if (n === obj) break; }
+        const N = pa.count, X = new Float32Array(N), Y = new Float32Array(N), W3 = new Float32Array(N); for (let i = 0; i < N; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(M4); X[i] = v.x - lx; Y[i] = v.y; W3[i] = v.z - lz; }
+        const I = G0.index && G0.index.array, T = I ? I.length : N; for (let t = 0; t < T; t += 3) { const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, d = I ? I[t + 2] : t + 2; if (Math.min(X[a], X[b], X[d]) > 0.17 || Math.max(X[a], X[b], X[d]) < -0.17 || Math.min(W3[a], W3[b], W3[d]) > 0.17 || Math.max(W3[a], W3[b], W3[d]) < -0.17 || (best != null && Math.max(Y[a], Y[b], Y[d]) <= best)) continue;
+          const D = (W3[b] - W3[d]) * (X[a] - X[d]) + (X[d] - X[b]) * (W3[a] - W3[d]); if (Math.abs(D) < 1e-9) continue; for (const [px, pz] of [[0, 0], [0.15, 0.1], [-0.15, 0.1], [0.15, -0.1], [-0.15, -0.1]]) { const p = ((W3[b] - W3[d]) * (px - X[d]) + (X[d] - X[b]) * (pz - W3[d])) / D, q = ((W3[d] - W3[a]) * (px - X[d]) + (X[a] - X[d]) * (pz - W3[d])) / D; if (p < 0 || q < 0 || p + q > 1) continue; const h = p * Y[a] + q * Y[b] + (1 - p - q) * Y[d]; if (h <= from && (best == null || h > best)) best = h; } } });
+      return best;
+    }
     function lightAt(lx, lz, y, f) {
       const [x, z] = toW(lx, lz);
       const on = r() < 0.6; add(Z.Geo.sphere(0.08, 8, 6), on ? M.lampGlass : M.lampOff, lx, y, lz);
@@ -1583,7 +1592,7 @@
             if (fp.x0 < x0 + 0.005 || fp.x1 > x1 - 0.005 || fp.z0 < z0 + 0.005 || fp.z1 > z1 - 0.005) continue;
             if (room.props.some(o => over(o, fp, 0.02)) || keep.clear.some(o => over(o, fp))) continue;
             if (fp.h > 0.95 && keep.wins.some(o => over(o, fp))) continue;
-            fp.top = y + fp.h; fp.y = y; fp.tag = tag || ''; fp.tipped = !!tp;
+            fp.top = y + fp.h; fp.y = y; fp.tag = tag || ''; fp.tipped = !!tp; Object.defineProperty(fp, 'obj', { value: obj });
             room.props.push(fp);
             if (Wd.gen >= 16 && (tag === 'chair' || tag === 'stool')) { // round 15: a chair is a loose body: it slides, tips over and can be thrown about (physics.js)
               const [qx, qz] = toW((fp.x0 + fp.x1) / 2, (fp.z0 + fp.z1) / 2); c.dyn.push({ kind: tag, x: qx, z: qz, y: base + y + 0.01, rot: theta + pr, down: !!tp }); return fp;
@@ -1614,7 +1623,7 @@
         }
         return null;
       };
-      const lootOn = (fp, dy = 0) => { if (fp) lootAt((fp.x0 + fp.x1) / 2, (fp.z0 + fp.z1) / 2, fp.top + 0.02 + dy, fp.tier || 0); };
+      const lootOn = (fp, dy = 0) => { if (fp) lootAt((fp.x0 + fp.x1) / 2, (fp.z0 + fp.z1) / 2, fp.top + 0.02 + dy, fp.tier || 0, fp.obj); };
       const RX = IN && !force && (IN.has(kind) || (Wd.gen >= 14 && Z.Rural && Z.Rural.rooms[kind])) ? { ...IN.tools({ Wd, M, add, colBox, toW, base, c, rec, room, keep, over, g, r, f, FH, theta, inMat: fin ? fin.walls[0] : inMats[0], y }), Wd, M, r, rec, c, use, f, y, x0, x1, z0, z1, w, d, cx, cz, hw, hd, FH, hx1, frontDoorX, place, lootOn, lootAt, add, grp, fm: FM(), bx: (a, b, q) => Wd.boxGeo(a, b, q, 1), furn: { shelf, counter, chair, cabinet, desk, table, stool, booth, freezer, fridge, reel, locker, bench }, keep } : null;
       if (RX && Wd.gen >= 14 && Z.Rural && Z.Rural.rooms[kind]) { slide.on = true; Z.Rural.rooms[kind](RX); slide.on = false; } // round 11j: the corners that were missing
       if (RX && IN.has(kind)) {

@@ -362,12 +362,12 @@
         const broken = r() < 0.48;
         const ammoFrac = broken ? 0 : (r() < 0.45 ? 0 : 0.15 + r() * 0.30);
         const st = { id, kind: 'worldgun', def, broken, ammoFrac, pos: new Z.M.Vector3(L.x, y, L.z), r: 1.7 };
-        st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos);
+        st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest;
         add(st);
         yield;
       } else {
         const st = { id, kind: 'loot', pos: new Z.M.Vector3(L.x, y, L.z), tier: L.tier || 0, r: 1.6 };
-        st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); st.mesh.rotation.y = r() * 6;
+        st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; st.mesh.rotation.y = r() * 6;
         add(st);
       }
     }
@@ -392,8 +392,8 @@
     list.forEach((L, i) => {
       const id = c.key + ':' + tag + '_' + i, skip = r() < (surv ? 0.14 : 0.35), gun = surv && r() < 0.28, k = r(), broken = r() < 0.48, am = r();
       if (S.searched.has(id) || skip) return;
-      if (gun) { const def = Z.Guns.DEFS[(k * Z.Guns.DEFS.length) | 0], st = { id, kind: 'worldgun', def, broken, ammoFrac: broken || am < 0.45 ? 0 : 0.15 + am * 0.3, pos: new Z.M.Vector3(L.x, L.y, L.z), r: 1.7 }; st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos); add(st); }
-      else { const st = { id, kind: 'loot', pos: new Z.M.Vector3(L.x, L.y, L.z), tier: L.tier || 0, r: 1.6 }; st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); st.mesh.rotation.y = k * 6; add(st); }
+      if (gun) { const def = Z.Guns.DEFS[(k * Z.Guns.DEFS.length) | 0], st = { id, kind: 'worldgun', def, broken, ammoFrac: broken || am < 0.45 ? 0 : 0.15 + am * 0.3, pos: new Z.M.Vector3(L.x, L.y, L.z), r: 1.7 }; st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; add(st); }
+      else { const st = { id, kind: 'loot', pos: new Z.M.Vector3(L.x, L.y, L.z), tier: L.tier || 0, r: 1.6 }; st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; st.mesh.rotation.y = k * 6; add(st); }
     });
   };
   S.populateChunk = (c, r) => { const g = S.populateChunkGen(c, r); while (!g.next().done); };
