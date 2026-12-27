@@ -31,7 +31,7 @@
   let R = null; // the current run
   let renderer, scene, camera, composer, gradePass, vm, body, clock, T;
   const keys = {}, mouse = { l: false, r: false, dx: 0, dy: 0, lPressed: false };
-  let shakeAmt = 0, hitmarkT = 0, hitmarkKill = false, fireCd = 0, trigT = 0, burstLeft = 0, reloadT = 0, reloadPhase = null, cycleT = 0, swapT = 0, meleeT = 0, meleeCd = 0, holdT = 0, holdTarget = null, navT = 0, hudT = 0;
+  let shakeAmt = 0, hitmarkT = 0, hitmarkKill = false, fireCd = 0, trigT = 0, burstLeft = 0, reloadT = 0, reloadPhase = null, cycleT = 0, swapT = 0, meleeT = 0, meleeCd = 0, meleeBuf = 0, swingT = -1, swingD = 0.5, strike = null, throwT = 0, toss = null, holdT = 0, holdTarget = null, navT = 0, hudT = 0;
   const rockets = []; let pickNo = 0;
   G.rockets = rockets;
 
@@ -235,7 +235,7 @@
     P.pos.set(sx, sy, sz); P.vel.set(0, 0, 0); P.yaw = Math.random() * 6.28; P.pitch = 0;
     P.ladder = null; P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.limp = 0; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
     G.flashlight = false; G.comfort = false; if (Z.Structural) Z.Structural.showOverlay = false;
-    reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0;
+    reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0; swingT = -1; strike = null; meleeBuf = 0; throwT = 0; toss = null;
     G.state = 'play';
     G.preview = false;
     Z.Audio.init(); Z.Audio.setVolume(sv.settings.vol, sv.settings.music);
@@ -794,7 +794,7 @@
     const d = w.def, m = G.mods;
     if (w.broken) { Z.Audio.reload(d, 'empty'); fireCd = 0.35; G.msg(`${w.name} is BROKEN — repair in Pack [Tab] or at the Trader Outpost!`); return; }
     if (reloadT > 0) { if (d.reloadKind === 'shell' && w.mag > 0) reloadT = 0; else return; }
-    if (cycleT > 0 || swapT > 0 || meleeT > 0 || fireCd > 0 || P.vault || P.ladder) return;
+    if (cycleT > 0 || swapT > 0 || meleeT > 0 || throwT > THROW_D * 0.3 || fireCd > 0 || P.vault || P.ladder) return;
     if (P.sprinting || P.swimming || P.raiseT > 0) return; // no shooting while swimming, or before the gun is up after a sprint
     if (w.mag <= 0) { Z.Audio.reload(d, 'empty'); fireCd = 0.25; if (w.reserve > 0) G.reload(); return; }
     if (!(Math.random() < m.freeShot)) w.mag--;
@@ -858,13 +858,15 @@
       if (Math.random() < dt * 40) Z.FX.muzzleSmoke(r.pos, _v2.set(0, 0.2, 0));
     }
   }
+  const THROW_D = 0.62;
   G.melee = () => {
-    if (meleeCd > 0 || P.vault || P.ladder) return;
+    if (P.vault || P.ladder) return; if (meleeCd > 0) { if (meleeCd < 0.22) meleeBuf = 0.25; return; } // pressed a moment early still counts
     const tool = (Z.Guns.meleeById && Z.Guns.meleeById[G.meleeTool]) || { id: 'axe', name: 'Fire Axe', dmg: 165, harvest: 85, cd: 0.72, woodMul: 1.85, stoneMul: 1.0, metalMul: 0.9, sever: 0.52, reach: 2.45 };
-    meleeT = 0.48; meleeCd = tool.cd; reloadT = Math.min(reloadT, 0);
-    if (vm && vm.startMelee) vm.startMelee(tool.id, 0.48);
+    const dur = Z.Guns.meleeTime(tool); meleeT = Math.min(0.55, dur); meleeCd = tool.cd; meleeBuf = 0; reloadT = Math.min(reloadT, 0); swingT = 0; swingD = dur;
+    if (vm && vm.startMelee) vm.startMelee(tool.id, dur);
     Z.Audio && Z.Audio.thud && Z.Audio.thud(P.pos, 0.25);
-    setTimeout(() => {
+    // the damage is done when the blade gets there, in game time (a pause used to let it through)
+    strike = () => {
       if (!R || P.dead) return;
       const eye = camera.getWorldPosition(new Z.M.Vector3()), fwd = camera.getWorldDirection(new Z.M.Vector3());
       let best = null, kind = '', bs = 1e9; const reach = tool.reach || 2.4, fl = Math.hypot(fwd.x, fwd.z) || 1;
@@ -896,25 +898,39 @@
         G.damageZombie(best, tool.dmg * G.mods.meleeMul * armK(0.7), dir, 'melee', dir.clone().multiplyScalar(tool.id === 'sledge' ? 11 : 7.5), hitP);
         shakeAmt += tool.id === 'sledge' ? 0.32 : 0.22;
       } else if (Z.Destruct && Z.Destruct.harvestSwing(eye, fwd, tool.harvest * G.mods.meleeMul, tool)) {
-        if (vm && vm.triggerHitstop) vm.triggerHitstop(0.038);
+        if (vm && vm.triggerHitstop) { vm.triggerHitstop(0.038); vm.meleeBounce(); }
         shakeAmt += 0.14;
       } else {
         Z.Audio.thud(eye, 0.3);
       }
-    }, 150);
+    };
   };
+  function updateSwing(dt) {
+    if (throwT > 0) { throwT -= dt; if (toss && throwT <= THROW_D * (1 - Z.Guns.THROW_HIT)) { const f = toss; toss = null; if (R && !P.dead) f(); } }
+    if (meleeBuf > 0) { meleeBuf -= dt; if (meleeCd <= 0) G.melee(); }
+    if (swingT < 0) return; swingT += dt; if (strike && swingT >= swingD * Z.Guns.MELEE_HIT) { const f = strike; strike = null; f(); } if (swingT >= swingD) swingT = -1;
+  }
+  // the shoulders go with the blow: a little up and back on the way there, down and across with it, then easy again
+  const swingView = () => { if (swingT < 0) return 0; const k = clamp(swingT / swingD, 0, 1); return k < 0.2 ? Math.sin(k / 0.2 * Math.PI * 0.5) * 0.45 : k < 0.44 ? 0.45 - 1.45 * (0.5 - 0.5 * Math.cos((k - 0.2) / 0.24 * Math.PI)) : -Math.pow(1 - (k - 0.44) / 0.56, 2) * (1 + 2 * (k - 0.44) / 0.56); };
   G.throwGrenade = () => {
+    if (throwT > 0 || P.vault || P.ladder || P.dead) return;
     const fire = G.grenades <= 0 && G.fireGrens > 0;
     if (G.grenades <= 0 && !fire) { G.msg('No grenades. Craft a pipe bomb [Tab]'); return; }
     if (fire) G.fireGrens--; else G.grenades--;
+    throwT = THROW_D; reloadT = Math.min(reloadT, 0); if (vm && vm.startThrow) vm.startThrow(fire ? 'fire' : 'pipe', THROW_D);
+    // it leaves the hand when the arm comes over
+    toss = () => {
     const eye = camera.getWorldPosition(new Z.M.Vector3()), fwd = camera.getWorldDirection(new Z.M.Vector3());
     const vel = fwd.clone().multiplyScalar(15).add(_v.set(0, 3.5, 0)).add(P.vel);
     const m = G.mods;
-    Z.Physics.throw(eye.addScaledVector(fwd, 0.5), vel, fire ? 1.4 : 2.2, (p) => {
+    // from the hand, a little left of the eye, unless a wall is that close
+    const off = _v.set(-0.12, 0.03, 0).applyQuaternion(camera.quaternion), at = Z.World.ray(eye, fwd, 0.65) ? eye.clone().addScaledVector(fwd, 0.1) : eye.clone().addScaledVector(fwd, 0.5).add(off);
+    Z.Physics.throw(at, vel, fire ? 1.4 : 2.2, (p) => {
       if (fire) { for (const zb of Z.Zombies.list) if (zb.alive && zb.pos.distanceTo(p) < 5 * m.blastRadius) { zb.burn = 6; zb.state = 'chase'; } for (let i = 0; i < 25; i++) Z.FX.fireBurst(_v.set(p.x + (Math.random() - 0.5) * 4, p.y, p.z + (Math.random() - 0.5) * 4), 2); Z.Audio.boom(p, 2); Z.Physics.explode(p, 2.5, 40, { src: 'player' }); }
       else Z.Physics.explode(p, 6 * m.blastRadius, 320 * m.blastMul, { src: 'player' });
-    });
-    vm.kick -= 0.1; vm.kickRot -= 0.3;
+    }, { kind: fire ? 'fire' : 'pipe', breaks: fire });
+    if (vm) { vm.kickV -= 0.7; vm.kickRotV -= 1.6; }
+    };
   };
 
   // ---------------------------------------------------------------- movement
@@ -1169,7 +1185,8 @@
     G.armShake = damp(G.armShake || 0, P.arm && !P.dead ? 1 : 0, 3, dt);
     const tr = G.armShake * (0.005 + vm.ads * 0.005), tt = G.time || 0;
     const trP = tr * (Math.sin(tt * 7.3) * 0.6 + Math.sin(tt * 12.9 + 1.1) * 0.4), trY = tr * (Math.sin(tt * 5.1 + 2.3) * 0.6 + Math.sin(tt * 11.7) * 0.4);
-    camera.rotation.set(P.pitch + trP + (Math.random() - 0.5) * sh, P.yaw + trY + (Math.random() - 0.5) * sh, -P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + lm * 0.022 + G.killKick * 0.018);
+    const swv = swingView() * (G.opt && G.opt.reduceMotion ? 0.3 : 1);
+    camera.rotation.set(P.pitch + trP + swv * 0.016 + (Math.random() - 0.5) * sh, P.yaw + trY - swv * 0.010 + (Math.random() - 0.5) * sh, -swv * 0.020 - P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + lm * 0.022 + G.killKick * 0.018);
     G.strafeRoll = damp(G.strafeRoll || 0, ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)) * 0.012, 6, dt);
     // aim zoom
     const w = G.weapon();
@@ -1564,7 +1581,7 @@
       for (const k in R.power) R.power[k] = Math.max(0, R.power[k] - dt);
       R.rushT = Math.max(0, R.rushT - dt);
       G.noise = Math.max(0, G.noise - dt * 1.5);
-      fireCd -= dt; cycleT = Math.max(0, cycleT - dt); swapT = Math.max(0, swapT - dt); meleeT = Math.max(0, meleeT - dt); meleeCd = Math.max(0, meleeCd - dt);
+      fireCd -= dt; cycleT = Math.max(0, cycleT - dt); swapT = Math.max(0, swapT - dt); meleeT = Math.max(0, meleeT - dt); meleeCd = Math.max(0, meleeCd - dt); updateSwing(dt);
       const inHeli = !!(Z.Heli && Z.Heli.inCabin());
       const driving = !!(Z.Vehicles && Z.Vehicles.active);
       if (!driving && !inHeli) updatePlayer(dt);
@@ -1817,7 +1834,7 @@
   // Run state and helpers that game_save.js needs (it is split out of this file)
   G._in = {
     get R() { return R; }, set R(v) { R = v; },
-    resetWeaponTimers() { reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0; },
+    resetWeaponTimers() { reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0; swingT = -1; strike = null; meleeBuf = 0; throwT = 0; toss = null; },
     recomputeMods, applyGunMods, setupExfils, build,
     keys, mouse, get vm() { return vm; }, surfaceAt, tryJump,
   };

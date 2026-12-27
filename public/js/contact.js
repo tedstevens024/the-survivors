@@ -66,7 +66,7 @@
     return met;
   };
   // someone walks, or a car drives, through a body on the ground: it gives and is shoved along
-  C.nudge = (rd, x, z, y, vx, vz, r, k = 0.35, dt = 1 / 60) => { let any = false; for (const q of rd.pts) { const dx = q.p.x - x, dz = q.p.z - z, d = hypot(dx, dz); if (d > r || q.p.y - y > 0.7 || q.p.y - y < -0.4) continue; const s = hypot(vx, vz), f = (1 - d / r) * k; if (s < 0.4) continue; q.o.x -= (vx * f + (d > 0.01 ? dx / d : 0) * s * f * 0.4) * dt; q.o.z -= (vz * f + (d > 0.01 ? dz / d : 0) * s * f * 0.4) * dt; any = true; } if (any) rd.sleep = 0; return any; };
+  C.nudge = (rd, x, z, y, vx, vz, r, k = 0.35, dt = 1 / 60) => { let any = false; dt = rd.h || dt; for (const q of rd.pts) { const dx = q.p.x - x, dz = q.p.z - z, d = hypot(dx, dz); if (d > r || q.p.y - y > 0.7 || q.p.y - y < -0.4) continue; const s = hypot(vx, vz), f = (1 - d / r) * k; if (s < 0.4) continue; q.o.x -= (vx * f + (d > 0.01 ? dx / d : 0) * s * f * 0.4) * dt; q.o.z -= (vz * f + (d > 0.01 ? dz / d : 0) * s * f * 0.4) * dt; any = true; } if (any) rd.sleep = 0; return any; };
 
   // ---- cars. The way out of what was hit, seen from a point px, pz: unit vector and depth
   C.away = (col, px, pz, r) => {

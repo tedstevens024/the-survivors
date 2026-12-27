@@ -797,6 +797,21 @@
     let up = 0.1; for (const [bi, r] of REST) { const y = b[bi].matrixWorld.elements[13] - zb.mesh.position.y; if (r - y > up) up = r - y; }
     b[B.root].position.y = up;
   }
+  // Polish: four ways to come at you, each with a wind-up you can read, a blow that lands when it hurts (ATK_HIT of the
+  // way through) and a slower way back: a rake with either hand, both hands down, and a grab with the teeth behind it.
+  // k: how far through. Gives a (drawn back) and h (gone through), both 0 to 1, easing between them.
+  const ATK_DUR = 0.55, ATK_HIT = 0.45, ez = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+  const AK = { kind: 0, a: 0, h: 0 };
+  function attackPhase(zb) {
+    AK.a = AK.h = 0; if (!(zb.attackT > 0)) { zb.atkSeen = 0; return AK; }
+    if (!zb.atkSeen || zb.attackT > zb.atkSeen + 0.02) { // a new one: not the same as last time, and never with an arm that is gone
+      zb.atkDur = Math.max(ATK_DUR, zb.attackT); const s = zb.spec, w = zb.base.heavy ? [1, 1, 2.4, 0] : zb.type === 'runner' || zb.type === 'stalker' ? [1, 1, 0.3, 1.2] : [1, 1, 0.6, 0.9]; if (s.missingR) w[0] = w[2] = 0; if (s.missingL) w[1] = w[2] = 0; if (zb.atkKind != null) w[zb.atkKind] *= 0.35;
+      let q = Math.random() * (w[0] + w[1] + w[2] + w[3]), i = 0; while (i < 3 && (q -= w[i]) > 0) i++; zb.atkKind = s.missingL && s.missingR ? 3 : i;
+    }
+    zb.atkSeen = zb.attackT; const k = 1 - zb.attackT / zb.atkDur, top = 0.2; AK.kind = zb.atkKind;
+    if (k < top) AK.a = ez(k / top); else { AK.a = 1 - ez((k - top) / (ATK_HIT - top)); const u = clamp((k - top) / (ATK_HIT - top), 0, 1); AK.h = u < 1 ? u * u * (2.2 - 1.2 * u) : 1 - ez((k - ATK_HIT - 0.08) / (0.92 - ATK_HIT)); }
+    return AK;
+  }
   function animatePose(zb, dt, moveAmt, t) {
     const s = zb.spec, b = zb.bones, d = zb.dims, ik = zb.ik;
     // gait: one smooth value from shamble (0) to run (1), and a smoothed speed so starts and stops ease in
@@ -900,8 +915,10 @@
       b[B.root].position.y = 0.22 + Math.abs(sw) * 0.04;
       E(b[B.spine], -0.25, 0, sw * 0.14); E(b[B.chest], -0.2, 0, 0); E(b[B.neck], -0.6, 0, 0);
       E(b[B.head], -0.3 + s.headTilt * 0.3, zb.headYaw * 0.7, s.headTilt);
-      E(b[B.lUA], -2.2 + sw * 0.75 * m, 0, 0.35); E(b[B.lFA], -0.6 - Math.max(0, cw) * 0.85 * m, 0, 0);
-      E(b[B.rUA], -2.2 - sw * 0.75 * m, 0, -0.35); E(b[B.rFA], -0.6 - Math.max(0, -cw) * 0.85 * m, 0, 0);
+      const A = attackPhase(zb), rt = A.kind !== 1 ? 1 : 0, lt = 1 - rt; // on the ground: one arm swings up and claws down while the other props it up
+      E(b[B.lUA], -2.2 + sw * 0.75 * m - lt * (0.85 * A.a - 0.75 * A.h), 0, 0.35 + lt * 0.4 * A.a); E(b[B.lFA], -0.6 - Math.max(0, cw) * 0.85 * m - lt * 0.6 * A.a, 0, 0);
+      E(b[B.rUA], -2.2 - sw * 0.75 * m - rt * (0.85 * A.a - 0.75 * A.h), 0, -0.35 - rt * 0.4 * A.a); E(b[B.rFA], -0.6 - Math.max(0, -cw) * 0.85 * m - rt * 0.6 * A.a, 0, 0);
+      b[B.chest].rotation.x -= 0.32 * A.a - 0.1 * A.h; b[B.neck].rotation.x -= 0.15 * A.a;
       E(b[B.lTh], 0.2, 0, 0.2); E(b[B.rTh], 0.2, 0, -0.2);
     } else {
       // 1F. Active Ragdoll Balance + Terrain-Conforming 2-Bone Foot IK + Limb-Damage Limp + Momentum Stumble!
@@ -952,13 +969,26 @@
 
       // Arms: reaching on chase/lunge, spread wide on shriek/stumble balance, overhead heave on Juggernaut rubble hurl!
       const up = s.armsUp * (zb.state === 'chase' ? 1 : zb.state === 'investigate' ? 0.62 : 0.30) + 0.25 * run + lungeK * 0.85 + hurlK * 1.45;
-      const atk = zb.attackT > 0 ? Math.sin((1 - zb.attackT / 0.55) * Math.PI) : 0;
-      E(b[B.lUA], -up - sw * 0.25 * m * (1 - up * 0.5) - atk * 1.25 + s.armAsym * 0.3 + howlK * 0.45, 0.1, 0.12 + atk * 0.3 + howlK * 0.58 + stumbleK * 0.78 + lungeK * 0.22);
-      E(b[B.rUA], -up + sw * 0.25 * m * (1 - up * 0.5) - atk * 1.55 - s.armAsym * 0.3 + howlK * 0.45, -0.1, -0.12 - atk * 0.4 - howlK * 0.58 - stumbleK * 0.78 - lungeK * 0.22);
-      E(b[B.lFA], -0.25 - up * 0.2 + Math.sin(t * 3 + 1) * 0.08, 0, 0); E(b[B.rFA], -0.3 - up * 0.2 + Math.sin(t * 3.4) * 0.08, 0, 0);
+      const A = attackPhase(zb), a = A.a, h = A.h, q = 1 - Math.max(a, h), K = A.kind, R = K === 0 ? 1 : K === 1 ? -1 : 0; // R: the raking side, right 1, left -1
+      const free = s.armAsym * 0.3, wide = howlK * 0.58 + stumbleK * 0.78 + lungeK * 0.22;
+      let lx = -up - sw * 0.25 * m * (1 - up * 0.5) + free + howlK * 0.45, rx = -up + sw * 0.25 * m * (1 - up * 0.5) - free + howlK * 0.45, lz = 0.12 + wide, rz = -0.12 - wide, lf = -0.25 - up * 0.2 + Math.sin(t * 3 + 1) * 0.08, rf = -0.3 - up * 0.2 + Math.sin(t * 3.4) * 0.08, ly = 0.1, ry = -0.1;
+      if (a > 0 || h > 0) {
+        if (R) { // one arm goes up and out behind the shoulder, then rakes down across; the other reaches to hold on
+          const X = (x) => x * q - 2.15 * a - 1.50 * h, F = (f) => f * q - 1.25 * a - 0.35 * h;
+          if (R > 0) { rx = X(rx); rz = rz * q - 1.0 * a + 0.55 * h; rf = F(rf); lx = lx * q - 0.9 * a - 1.05 * h; lf = lf * q - 0.7 * a - 1.1 * h; } else { lx = X(lx); lz = lz * q + 1.0 * a - 0.55 * h; lf = F(lf); rx = rx * q - 0.9 * a - 1.05 * h; rf = rf * q - 0.7 * a - 1.1 * h; }
+        } else if (K === 2) { lx = lx * q - 2.75 * a - 1.42 * h; rx = rx * q - 2.85 * a - 1.36 * h; lz = lz * q + 0.30 * a - 0.12 * h; rz = rz * q - 0.30 * a + 0.12 * h; lf = lf * q - 0.95 * a - 0.18 * h; rf = rf * q - 0.95 * a - 0.18 * h; }
+        else { lx = lx * q - 1.25 * a - 1.5 * h; rx = rx * q - 1.25 * a - 1.5 * h; lz = lz * q + 0.75 * a + 0.05 * h; rz = rz * q - 0.75 * a - 0.05 * h; lf = lf * q - 0.5 * a - 1.0 * h; rf = rf * q - 0.5 * a - 1.0 * h; ly = 0.1 + 0.3 * h; ry = -ly; } // open arms, then they close and the face comes in
+        // the whole body does it: the shoulders wind up and unwind, the back arches and folds, the head drives in behind
+        const tw = R * (-0.34 * a + 0.42 * h), fold = K === 2 ? -0.32 * a + 0.46 * h : K === 3 ? -0.16 * a + 0.36 * h : -0.12 * a + 0.24 * h;
+        b[B.spine].rotation.x += fold * 0.55; b[B.spine].rotation.y += tw * 0.5; b[B.chest].rotation.x += fold * 0.45; b[B.chest].rotation.y += tw * 0.75; b[B.neck].rotation.x += -fold * 0.5 + (K === 3 ? -0.18 * a + 0.34 * h : 0); b[B.head].rotation.x += K === 3 ? -0.30 * a + 0.12 * h : -fold * 0.2; b[B.head].rotation.y -= tw * 0.8;
+        // and the weight goes onto the front foot
+        if (!(m > 0.35)) { const st = (R < 0 ? -1 : 1), g = 0.30 * h - 0.10 * a; b[st > 0 ? B.lTh : B.rTh].rotation.x -= g * 1.25; b[st > 0 ? B.lSh : B.rSh].rotation.x += g * 1.35; b[st > 0 ? B.rTh : B.lTh].rotation.x += g * 0.7; b[B.root].position.y -= 0.07 * h; }
+      }
+      E(b[B.lUA], lx, ly, lz); E(b[B.rUA], rx, ry, rz);
+      E(b[B.lFA], lf, 0, 0); E(b[B.rFA], rf, 0, 0);
       E(b[B.lH], 0.2, 0, 0); E(b[B.rH], 0.2, 0, 0);
     }
-    E(b[B.jaw], s.jawOpen + Math.max(0, Math.sin(t * 5 + zb.seed)) * 0.22 + (zb.attackT > 0 ? 0.52 : 0) + (zb.howlT > 0 ? 0.78 : 0) + (zb.spitT > 0 ? 0.65 : 0) + (zb.lungeT > 0 ? 0.45 : 0), 0, 0);
+    E(b[B.jaw], s.jawOpen + Math.max(0, Math.sin(t * 5 + zb.seed)) * 0.22 + 0.62 * (AK.kind === 3 ? AK.a + AK.h * 0.25 : Math.max(AK.a, AK.h)) * (zb.attackT > 0 ? 1 : 0) + (zb.howlT > 0 ? 0.78 : 0) + (zb.spitT > 0 ? 0.65 : 0) + (zb.lungeT > 0 ? 0.45 : 0), 0, 0);
   }
 
   // ---------------------------------------------------------------- per-frame update (All 4 ARC-Inspired Realistic Systems!)
@@ -1929,17 +1959,18 @@
     // feet/hands use the end of their bone
     const cons = RC.map(([a, b]) => [a, b, pts[a].p.distanceTo(pts[b].p)]);
     if (zb.rag) zb.rag.pts.forEach((q, i) => { pts[i].o.sub(q.p).add(q.o); }); // it was already falling: keep how it moved
+    const h0 = zb.rag ? zb.rag.h : 1 / 60; // speeds are kept as the way gone in one step of this length
     // initial velocity from the impulse, stronger near the hit
     for (const q of pts) {
       const near = hitPoint ? 1 / (1 + q.p.distanceTo(hitPoint) * 3) : 0.5;
-      q.o.addScaledVector(impulse, -(0.35 + near * 0.9) / 60);
-      q.o.addScaledVector(zb.vel, -1 / 60);
+      q.o.addScaledVector(impulse, -(0.35 + near * 0.9) * h0);
+      q.o.addScaledVector(zb.vel, -h0);
     }
     // Overhaul 14: limits that stop the body folding through itself (head into feet, legs crossing, arms collapsing)
     for (const [a, b, f] of RMIN) cons.push([a, b, pts[a].p.distanceTo(pts[b].p) * f, true]);
     // the pose at death, relative to the pelvis: held for a moment, then let go (no instant rag at the shot)
     const pose = pts.map(q => q.p.clone().sub(pts[0].p));
-    return { zb, pts, cons, pose, tone, t: 0, sleep: 0, mesh: zb.mesh, bones: zb.bones, rest: zb.rest, fade: 0 };
+    return { zb, pts, cons, pose, tone, h: h0, t: 0, sleep: 0, mesh: zb.mesh, bones: zb.bones, rest: zb.rest, fade: 0 };
   }
   // the ragdoll is over: work out which way it lies, and hand the body back to the animation in the same pose
   const _qi = new Z.M.Quaternion(), _pv = new Z.M.Vector3();
@@ -1975,7 +2006,7 @@
   }
   // what lay on a body that is gone, or sinking away, comes down
   function stirNear(c) { const p = c.pts[0].p; for (const o of ZM.corpses) if (o !== c && o.sleep > 0 && o.pts[0].p.distanceToSquared(p) < 5) o.sleep = 0; }
-  ZM.explodeCorpse = (rd, impulse) => { for (const q of rd.pts) { q.o.addScaledVector(impulse, -1 / 60 * (0.6 + Math.random())); } rd.sleep = 0; };
+  ZM.explodeCorpse = (rd, impulse) => { for (const q of rd.pts) { q.o.addScaledVector(impulse, -rd.h * (0.6 + Math.random())); } rd.sleep = 0; };
     const qW = new Z.M.Quaternion(), qP = new Z.M.Quaternion(), mBasis = new Z.M.Matrix4();
   const xA = new Z.M.Vector3(), yA = new Z.M.Vector3(), zA = new Z.M.Vector3();
   function setBoneWorld(bone, yDir, fwdHint) {
@@ -2000,15 +2031,27 @@
       stepRag(rd, dt); poseRag(rd);
     }
   };
-  function stepRag(rd, dt) {
-      const W = Z.World, g = -16 * dt * dt, sdt = Math.min(dt, 1 / 30);
+  // Polish: a body falls the same way whatever the frame rate (it used to float down at 144 frames a second)
+  function stepRag(rd, dt) { const n = Math.min(4, Math.max(1, Math.ceil(dt * 29))), h = Math.min(dt / n, 1 / 24); for (let i = 0; i < n; i++) ragStep(rd, h); }
+  // knees only bend back and elbows only bend forward
+  const HINGE = [[9, 10, 11, 1], [12, 13, 14, 1], [3, 4, 5, -1], [6, 7, 8, -1]];
+  function hinges(P) {
+    _v.subVectors(P[3].p, P[6].p); _v2.subVectors(P[1].p, P[0].p); _v3.crossVectors(_v, _v2); const l = _v3.length(); if (l < 1e-5) return; _v3.divideScalar(l);
+    for (const [a, b, c, s] of HINGE) {
+      const A = P[a].p, K = P[b].p, C = P[c].p, d = ((K.x - (A.x + C.x) / 2) * _v3.x + (K.y - (A.y + C.y) / 2) * _v3.y + (K.z - (A.z + C.z) / 2) * _v3.z) * s; if (d >= 0) continue;
+      const k = -d * 0.35 * s; for (const [q, w] of [[P[b], 1], [P[a], -0.5], [P[c], -0.5]]) { const x = _v3.x * k * w, y = _v3.y * k * w, z = _v3.z * k * w; q.p.x += x; q.p.y += y; q.p.z += z; q.o.x += x; q.o.y += y; q.o.z += z; }
+    }
+  }
+  function ragStep(rd, sdt) {
+      const W = Z.World, g = -16 * sdt * sdt, f60 = sdt * 60, keep = sdt / rd.h, dt = sdt; rd.h = sdt;
       if (rd.zb.rag === rd) rd.t += dt;
-      let motion = 0; const air = rd.motion < 6e-4 && rd.t > 1 ? 0.88 : 0.972; // nearly still: let it settle
+      let motion = 0; const air = Math.pow(rd.motion < 6e-4 && rd.t > 1 ? 0.88 : 0.972, f60) * keep, airY = Math.pow(0.978, f60) * keep; // nearly still: let it settle
       for (const q of rd.pts) {
-        const vx = (q.p.x - q.o.x) * air, vy = (q.p.y - q.o.y) * 0.978, vz = (q.p.z - q.o.z) * air;
-        q.o.copy(q.p); q.p.x += vx; q.p.y += vy + g * (sdt / dt) * (sdt / dt); q.p.z += vz;
+        const vx = (q.p.x - q.o.x) * air, vy = (q.p.y - q.o.y) * airY, vz = (q.p.z - q.o.z) * air;
+        q.o.copy(q.p); q.p.x += vx; q.p.y += vy + g; q.p.z += vz;
         motion += vx * vx + vy * vy + vz * vz;
       }
+      motion /= f60 * f60;
       // Round 9: bodies in the river float low (the chest and head a little higher than the legs), are slowed by
       // the water and drift downstream with the current until they catch on the bank
       if (W.waterAt) {
@@ -2028,14 +2071,16 @@
       }
       // muscle tone fading out over half a second: the body keeps its last pose and then goes limp
       if (rd.pose && rd.t < rd.tone) {
-        const w = (1 - rd.t / rd.tone) * (1 - rd.t / rd.tone) * 0.22, P0 = rd.pts[0].p;
+        const w = (1 - rd.t / rd.tone) * (1 - rd.t / rd.tone) * 0.22 * Math.min(2, f60), P0 = rd.pts[0].p;
         for (let i = 1; i < rd.pts.length; i++) {
           const q = rd.pts[i], tp = rd.pose[i];
           const ex = (P0.x + tp.x - q.p.x) * w, ey = (P0.y + tp.y - q.p.y) * w, ez = (P0.z + tp.z - q.p.z) * w;
           q.p.x += ex; q.p.y += ey; q.p.z += ez; q.o.x += ex; q.o.y += ey; q.o.z += ez;
         }
       }
-      for (let it = 0; it < 7; it++) {
+      const rub = Math.pow(0.42, Math.max(0.35, Math.min(2, f60)));
+      for (let it = 0, its = f60 < 0.7 ? 4 : 7; it < its; it++) {
+        if (it & 1) hinges(rd.pts);
         for (const [a, b, L, lim] of rd.cons) {
           const A = rd.pts[a].p, Bp = rd.pts[b].p, dx = Bp.x - A.x, dy = Bp.y - A.y, dz = Bp.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
           if (lim && d >= L) continue;
@@ -2048,8 +2093,8 @@
             const impactV = q.o.y - q.p.y;
             q.p.y = gy;
             const fx = q.p.x - q.o.x, fz = q.p.z - q.o.z;
-            q.o.x = q.p.x - fx * 0.42; q.o.z = q.p.z - fz * 0.42;
-            if (impactV > 0.08 && !rd._thudded) { rd._thudded = true; Z.Audio && Z.Audio.thud && Z.Audio.thud(q.p, 0.55); }
+            q.o.x = q.p.x - fx * rub; q.o.z = q.p.z - fz * rub;
+            if (impactV > 0.08 * f60 && !rd._thudded) { rd._thudded = true; Z.Audio && Z.Audio.thud && Z.Audio.thud(q.p, 0.55); }
           }
           W.pushOut(q.p, 0.08, q.p.y - 0.2, 0.4);
         }

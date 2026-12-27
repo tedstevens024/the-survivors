@@ -385,7 +385,24 @@
 
   // ---------------------------------------------------------------- thrown objects (grenades)
   PH.throwables = [];
-  PH.throw = (pos, vel, fuse, onBoom) => { const m = new Z.S.Mesh(Z.Geo.sphere(0.06, 10, 8), Z.World.M.iron); m.castShadow = true; Z.World.scene.add(m); PH.throwables.push({ pos: pos.clone(), vel: vel.clone(), fuse, onBoom, m }); };
+  PH.throw = (pos, vel, fuse, onBoom, o = {}) => {
+    const m = Z.Guns.thrownModel(o.kind || 'pipe'); Z.World.scene.add(m); m.position.copy(pos);
+    const sp = Math.hypot(vel.x, vel.z) || 1; // it tumbles end over end the way it was thrown
+    const t = { pos: pos.clone(), vel: vel.clone(), fuse, onBoom, m, breaks: o.breaks, w: new Z.M.Vector3(-vel.z / sp * -9, (Math.random() - 0.5) * 5, -vel.x / sp * 9), q: new Z.M.Quaternion(), still: 0 };
+    PH.throwables.push(t); return t;
+  };
+  const _dq = new Z.M.Quaternion(), _ax = new Z.M.Vector3();
+  // turning: free in the air; on the ground it takes the spin of rolling and falls flat on its side
+  function spinThrown(t, dt, onGround) {
+    if (onGround) {
+      const f = 1 - Math.exp(-14 * dt), R = 0.027; _ax.set(0, 1, 0).applyQuaternion(t.q);
+      t.w.x += (clamp(t.vel.z / R, -26, 26) - t.w.x) * f; t.w.z += (clamp(-t.vel.x / R, -26, 26) - t.w.z) * f; t.w.y *= 1 - f;
+      // a pipe rolls about its own length only: the rest of the spin turns it across the way it goes, and it lies down
+      const l = Math.hypot(_ax.x, _ax.z); if (l > 1e-3) { const hx = _ax.x / l, hz = _ax.z / l, along = t.w.x * hx + t.w.z * hz; t.w.x = along * hx; t.w.z = along * hz; const tip = _ax.y * 9; t.w.x += -hz * -tip; t.w.z += -hx * tip; }
+    }
+    const s = t.w.length(); if (s > 1e-3) { _dq.setFromAxisAngle(_ax.copy(t.w).divideScalar(s), s * dt); t.q.premultiply(_dq).normalize(); }
+    t.m.quaternion.copy(t.q);
+  }
   function updateThrown(dt) {
     const W = Z.World;
     for (let i = PH.throwables.length - 1; i >= 0; i--) {
@@ -402,7 +419,9 @@
           t.pos.addScaledVector(dir, hitDist);
           const vn = t.vel.dot(hit.normal);
           if (vn < -1 && hit.col && hit.col.body) PH.impulse(hit.col.body, _b.copy(hit.normal).multiplyScalar(vn * 0.6), t.pos);
+          if (t.breaks && vn < -3) t.fuse = 0; // a bottle doesn't bounce
           if (vn < 0) {
+            t.w.multiplyScalar(0.5).add(_ax.set((Math.random() - 0.5), (Math.random() - 0.5) * 0.5, (Math.random() - 0.5)).multiplyScalar(-vn * 1.6));
             const bounce = hit.normal.y > 0.65 ? 0.36 : 0.48;
             t.vel.addScaledVector(hit.normal, -(1 + bounce) * vn);
             if (hit.normal.y > 0.65) { t.vel.x *= 0.68; t.vel.z *= 0.68; }
@@ -423,13 +442,18 @@
       const gy = W.groundAt(t.pos.x, t.pos.z, t.pos.y + 0.15);
       if (t.pos.y < gy + 0.06) {
         t.pos.y = gy + 0.06;
-        if (t.vel.y < -1) Z.Audio && Z.Audio.thud(t.pos, 0.24);
-        t.vel.y = Math.abs(t.vel.y) * 0.34;
-        t.vel.x *= 0.62; t.vel.z *= 0.62;
-      }
+        if (t.breaks && t.vel.y < -3) t.fuse = 0;
+        const hard = t.vel.y < -0.8; if (hard) { Z.Audio && Z.Audio.thud(t.pos, 0.24); t.w.multiplyScalar(0.6).add(_ax.set((Math.random() - 0.5), (Math.random() - 0.5) * 0.5, (Math.random() - 0.5)).multiplyScalar(-t.vel.y * 1.6)); }
+        t.vel.y = hard ? Math.abs(t.vel.y) * 0.34 : 0;
+        if (hard) { t.vel.x *= 0.66; t.vel.z *= 0.66; } else { // rolling: it slows by itself and runs down a slope
+          const e = 0.25, sx = (W.groundAt(t.pos.x + e, t.pos.z, t.pos.y + 0.2) - W.groundAt(t.pos.x - e, t.pos.z, t.pos.y + 0.2)) / (2 * e), sz = (W.groundAt(t.pos.x, t.pos.z + e, t.pos.y + 0.2) - W.groundAt(t.pos.x, t.pos.z - e, t.pos.y + 0.2)) / (2 * e);
+          if (Math.abs(sx) < 1.2 && Math.abs(sz) < 1.2) { t.vel.x -= sx * 5 * dt; t.vel.z -= sz * 5 * dt; } const k = Math.exp(-2.6 * dt); t.vel.x *= k; t.vel.z *= k; if (Math.hypot(sx, sz) < 0.12 && Math.hypot(t.vel.x, t.vel.z) < 0.12) t.vel.x = t.vel.z = 0;
+        }
+        t.low = true;
+      } else if (t.pos.y > gy + 0.09) t.low = false;
       if (W.pushOut(t.pos, 0.06, t.pos.y - 0.06, 0.12, 0.0)) { t.vel.x *= -0.35; t.vel.z *= -0.35; }
-      t.m.position.copy(t.pos); t.m.rotation.x += dt * 9;
-      if (t.fuse <= 0) { W.scene.remove(t.m); t.m.geometry.dispose(); PH.throwables.splice(i, 1); t.onBoom(t.pos); }
+      t.m.position.copy(t.pos); if (t.low) t.m.position.y -= 0.03; spinThrown(t, dt, t.low);
+      if (t.fuse <= 0) { W.scene.remove(t.m); PH.throwables.splice(i, 1); t.onBoom(t.pos); }
     }
   }
 
@@ -457,5 +481,5 @@
   };
 
   PH.update = (dt, P) => { updateBodies(dt, P); updateShots(dt); updateThrown(dt); Z.Litter && Z.Litter.update(dt, P); };
-  PH.clear = () => { PH.shots.length = 0; for (const t of PH.throwables) { Z.World.scene.remove(t.m); t.m.geometry && t.m.geometry.dispose(); } PH.throwables.length = 0; };
+  PH.clear = () => { PH.shots.length = 0; for (const t of PH.throwables) Z.World.scene.remove(t.m); PH.throwables.length = 0; };
 })();

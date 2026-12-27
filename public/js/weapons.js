@@ -681,7 +681,7 @@
       const bitG = Z.Geo.extrude(bitP, { depth: 0.006, curveSegments: 12, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2 });
       bitG.rotateY(Math.PI / 2); bitG.translate(-0.003, 0.515, 0);
       add(bitG, chrome);
-      add(Z.Geo.cone(0.020, 0.115, 16), steel, 0, 0.525, 0.085, Math.PI / 2 + 0.12, 0, 0); // rear demolition pick
+      add(Z.Geo.cone(0.019, 0.088, 16), steel, 0, 0.515, -0.076, -Math.PI / 2 - 0.12, 0, 0); // the pick at the back of the head
     } else if (id === 'sledge') {
       // Ergonomic shock-damped fiberglass/hickory shaft + ribbed grip + heavy chamfered octagonal forged steel sledge head!
       const sLathe = Z.Geo.lathe([[0.019, -0.08], [0.023, 0.0], [0.018, 0.16], [0.017, 0.42], [0.022, 0.56]], 22);
@@ -758,6 +758,73 @@
     _px.crossVectors(_py, _pz); if (_px.lengthSq() < 1e-5) _px.set(1, 0, 0); _px.normalize(); _py.crossVectors(_pz, _px);
     _pm.makeBasis(_px, _py, _pz); arm.quaternion.setFromRotationMatrix(_pm);
   }
+  // the same for a hand closed round a handle: the fist's own axis runs along the handle
+  const _gd = new Z.M.Vector3(), _ge = new Z.M.Vector3();
+  function gripArm(arm, hand, dir, hx, hy, hz, square = 0.75) {
+    // the elbow hangs where the hint says, kept to the side of the handle so the wrist never folds
+    _ge.set(hx, hy, hz).normalize(); _ge.addScaledVector(dir, -square * _ge.dot(dir)).normalize(); _pz.copy(_ge); _py.copy(dir);
+    _px.crossVectors(_py, _pz); if (_px.lengthSq() < 1e-5) _px.set(1, 0, 0); _px.normalize(); _py.crossVectors(_pz, _px);
+    _pm.makeBasis(_px, _py, _pz); arm.position.copy(hand); arm.quaternion.setFromRotationMatrix(_pm);
+  }
+  // Polish: swings are posed, not spun. Each key: time (0 to 1), where the leading hand is, which way the handle points
+  // and which way the edge faces, in the view's own space. The blow lands at MELEE_HIT, when the damage is done.
+  // `slow` marks the top of the wind-up, where the weight hangs for a moment before it comes down.
+  const MELEE_HIT = 0.34;
+  const SWINGS = {
+    heavy: { two: true, grip: 0.17, low: -0.035, keys: [
+      { t: 0.00, p: [0.20, -0.74, -0.28], d: [0.16, 0.55, -0.80], e: [-0.2, -0.6, -0.7] },
+      { t: 0.20, p: [0.25, 0.015, -0.33], d: [0.50, 0.80, 0.18], e: [-0.45, 0.10, -0.90], slow: 1 },
+      { t: 0.34, p: [0.055, -0.135, -0.52], d: [-0.10, 0.42, -0.90], e: [-0.42, -0.86, -0.28] },
+      { t: 0.47, p: [-0.12, -0.27, -0.49], d: [-0.52, -0.42, -0.74], e: [-0.50, -0.62, 0.60] },
+      { t: 0.66, p: [-0.15, -0.42, -0.40], d: [-0.62, -0.34, -0.70], e: [-0.50, -0.62, 0.60], slow: 1 },
+      { t: 1.00, p: [-0.02, -1.05, -0.28], d: [-0.30, 0.10, -0.95], e: [-0.2, -0.8, -0.4] }],
+      back: [{ t: 0.50, p: [0.13, -0.075, -0.42], d: [0.14, 0.72, -0.68], e: [-0.35, -0.60, -0.72] }, { t: 0.70, p: [0.15, -0.20, -0.36], d: [0.14, 0.72, -0.68], e: [-0.35, -0.60, -0.72] }] },
+    slash: { grip: 0.03, keys: [
+      { t: 0.00, p: [0.22, -0.66, -0.28], d: [0.10, 0.60, -0.79], e: [-0.5, -0.6, -0.5] },
+      { t: 0.19, p: [0.31, 0.03, -0.34], d: [0.62, 0.74, 0.02], e: [-0.62, 0.40, -0.66], slow: 1 },
+      { t: 0.34, p: [0.075, -0.115, -0.50], d: [-0.12, 0.46, -0.88], e: [-0.80, -0.58, -0.16] },
+      { t: 0.46, p: [-0.15, -0.23, -0.45], d: [-0.80, -0.14, -0.58], e: [-0.52, -0.55, 0.65] },
+      { t: 0.62, p: [-0.19, -0.33, -0.36], d: [-0.90, -0.20, -0.36], e: [-0.40, -0.45, 0.80], slow: 1 },
+      { t: 1.00, p: [0.02, -0.98, -0.28], d: [-0.40, 0.10, -0.90], e: [-0.6, -0.6, -0.3] }],
+      back: [{ t: 0.50, p: [0.17, -0.06, -0.42], d: [0.30, 0.66, -0.69], e: [-0.60, -0.35, -0.70] }, { t: 0.70, p: [0.19, -0.20, -0.36], d: [0.30, 0.66, -0.69], e: [-0.60, -0.35, -0.70] }] },
+    stab: { grip: 0.035, keys: [
+      { t: 0.00, p: [0.20, -0.58, -0.28], d: [0.05, 0.40, -0.90], e: [-0.4, -0.8, -0.3] },
+      { t: 0.18, p: [0.27, -0.10, -0.27], d: [0.18, 0.42, -0.89], e: [-0.65, -0.65, -0.38], slow: 1 },
+      { t: 0.34, p: [0.06, -0.12, -0.56], d: [-0.24, 0.32, -0.92], e: [-0.80, -0.55, 0.05] },
+      { t: 0.45, p: [-0.06, -0.15, -0.55], d: [-0.52, 0.02, -0.85], e: [-0.72, -0.50, 0.45] },
+      { t: 0.60, p: [-0.09, -0.24, -0.42], d: [-0.62, 0.06, -0.78], e: [-0.66, -0.52, 0.50], slow: 1 },
+      { t: 1.00, p: [0.06, -0.82, -0.26], d: [-0.05, 0.45, -0.89], e: [-0.5, -0.7, -0.3] }],
+      back: [{ t: 0.50, p: [0.13, -0.11, -0.44], d: [0.06, 0.40, -0.91], e: [-0.70, -0.60, -0.3] }, { t: 0.70, p: [0.16, -0.22, -0.36], d: [0.06, 0.40, -0.91], e: [-0.70, -0.60, -0.3] }] },
+  };
+  const swingFor = (id) => id === 'axe' || id === 'sledge' ? SWINGS.heavy : id === 'knife' ? SWINGS.stab : SWINGS.slash;
+  // one smooth curve through the keys (it speeds up and slows down with them and never stops dead in between)
+  function swingAt(keys, f, k, out) {
+    let i = 0; while (i < keys.length - 2 && k > keys[i + 1].t) i++;
+    const A = keys[i], B = keys[i + 1], h = B.t - A.t, u = clamp((k - A.t) / h, 0, 1), u2 = u * u, u3 = u2 * u;
+    const tan = (j, c) => { const K = keys[j], a = keys[j - 1], b = keys[j + 1]; if (!a || !b || K.slow) return a && b ? 0.12 * (b[f][c] - a[f][c]) / (b.t - a.t) : 0; return (b[f][c] - a[f][c]) / (b.t - a.t); };
+    const at = (c) => A[f][c] * (2 * u3 - 3 * u2 + 1) + B[f][c] * (3 * u2 - 2 * u3) + h * (tan(i, c) * (u3 - 2 * u2 + u) + tan(i + 1, c) * (u3 - u2));
+    return out.set(at(0), at(1), at(2));
+  }
+  // Polish: what you throw is a thing you can see: a taped pipe bomb with a fuse, or a bottle with a rag in its neck
+  const thrownGeo = {}; let bottleMat = null;
+  GN.thrownModel = (kind) => {
+    const M = Z.World.M, L = thrownGeo[kind] || (thrownGeo[kind] = kind === 'fire' ? [
+      [Z.Geo.lathe([[0.0, -0.105], [0.034, -0.105], [0.037, -0.095], [0.037, 0.03], [0.030, 0.062], [0.0145, 0.085], [0.0135, 0.125], [0.017, 0.128], [0.017, 0.137], [0.011, 0.137]], 20), bottleMat || (bottleMat = new THREE.MeshStandardMaterial({ color: new Z.M.Color(0.055, 0.095, 0.04), roughness: 0.12, metalness: 0.1, envMapIntensity: 1.3 }))],
+      [Z.Geo.cylinder(0.012, 0.008, 0.05, 8), M.fabric], [Z.Geo.box(0.022, 0.055, 0.008), M.fabric]] : [
+      [Z.Geo.cylinder(0.021, 0.021, 0.15, 18), M.iron], [Z.Geo.cylinder(0.027, 0.027, 0.032, 8), M.iron], [Z.Geo.cylinder(0.027, 0.027, 0.032, 8), M.iron],
+      [Z.Geo.cylinder(0.0232, 0.0232, 0.05, 18, 1, true), M.fabricB || M.fabric], [Z.Geo.cylinder(0.003, 0.003, 0.05, 6), M.fabric]]);
+    const at = kind === 'fire' ? [[0, 0], [0, 0.145], [0.012, 0.172, 0.5]] : [[0, 0], [0, 0.076], [0, -0.076], [0, 0.005], [0.008, 0.112, 0.3]];
+    const g = new Z.S.Group(); L.forEach(([q, mt], i) => { q.userData.shared = true; const m = new Z.S.Mesh(q, mt); m.position.set(at[i][0], at[i][1], 0); m.rotation.z = -(at[i][2] || 0); m.castShadow = true; g.add(m); }); return g;
+  };
+  const THROW_HIT = 0.44, THROW = [ // the off hand: up behind the ear, over the top, let go, down across
+    { t: 0.00, p: [-0.24, -0.62, -0.28], d: [0.10, 0.80, -0.60] },
+    { t: 0.24, p: [-0.31, 0.035, -0.27], d: [-0.10, 0.80, 0.60], slow: 1 },
+    { t: 0.44, p: [-0.11, 0.035, -0.62], d: [0.02, 0.80, -0.60] },
+    { t: 0.60, p: [0.00, -0.23, -0.55], d: [0.20, 0.10, -0.97] },
+    { t: 1.00, p: [-0.14, -0.66, -0.30], d: [0.10, 0.40, -0.90] }];
+  GN.THROW_HIT = THROW_HIT;
+  GN.SWINGS = SWINGS; GN.swingAt = swingAt; GN.MELEE_HIT = MELEE_HIT;
+  GN.meleeTime = (tool) => clamp((tool.cd || 0.6) * 0.86, 0.38, 0.74);
   GN.Viewmodel = class {
     constructor(scene, camera) {
       this.scene = scene; this.camera = camera;
@@ -793,8 +860,11 @@
         this.meleeMesh = this.meleeCache[this.meleeId];
         this.meleeHolder.add(this.meleeMesh);
       }
-      this.meleeDur = dur; this.meleeT = dur; this.inspectT = 0;
+      this.meleeDur = dur; this.meleeT = dur; this.inspectT = 0; const S = swingFor(this.meleeId); this.swing = S; this.swingKeys = S.keys;
     }
+    startThrow(kind, dur) { this.throwT = this.throwDur = dur; this.throwKind = kind; this.inspectT = 0; this.reloadT = 0; const C = this.throwCache || (this.throwCache = {}); if (this.throwMesh) this.root.remove(this.throwMesh); this.throwMesh = C[kind]; if (!this.throwMesh) { this.throwMesh = C[kind] = GN.thrownModel(kind); this.throwMesh.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); } this.root.add(this.throwMesh); }
+    // the blow met something that does not give: the tool springs back instead of going through
+    meleeBounce() { if (this.meleeT > 0 && this.swing) { const K = this.swing.keys; this.swingKeys = [...K.slice(0, 3), ...this.swing.back, K[K.length - 1]]; } }
     triggerHitstop(dur = 0.045) { this.hitstopT = Math.max(this.hitstopT || 0, dur); }
     dropEmptyMag() {
       const m = new Z.S.Mesh(this.magDropGeo, darkMat());
@@ -980,28 +1050,20 @@
         const mk = 1 - clamp(this.meleeT / Math.max(0.1, this.meleeDur), 0, 1);
         const gunDip = Math.sin(Math.min(1, mk * 4) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - mk) * 3.5) * Math.PI * 0.5);
         pos.y -= 0.36 * gunDip; pos.x += 0.12 * gunDip; rx -= 0.75 * gunDip;
-        // Weighty wind-up (0..0.28) -> explosive diagonal chop/slash (0.28..0.62) -> recovery (0.62..1.0)
-        let mx = 0.24, my = -0.22, mz = -0.44, mrx = 0.2, mry = 0.15, mrz = -0.35;
-        if (mk < 0.28) {
-          const u = mk / 0.28;
-          mx = 0.24 + u * 0.16; my = -0.22 + u * 0.24; mz = -0.44 + u * 0.08;
-          mrx = 0.2 + u * 0.65; mrz = -0.35 - u * 0.85;
-        } else if (mk < 0.62) {
-          const u = (mk - 0.28) / 0.34, s = u * u * (3 - 2 * u);
-          mx = 0.40 - s * 0.62; my = 0.02 - s * 0.26; mz = -0.36 - Math.sin(s * Math.PI) * 0.22;
-          mrx = 0.85 - s * 2.15; mry = 0.15 + s * 0.65; mrz = -1.20 + s * 2.15;
-        } else {
-          const u = (mk - 0.62) / 0.38;
-          mx = -0.22 + u * 0.46; my = -0.24 - u * 0.22; mz = -0.36 + u * 0.12;
-          mrx = -1.30 + u * 1.1; mry = 0.80 * (1 - u); mrz = 0.95 * (1 - u);
-        }
+        const S = this.swing, D = this._md || (this._md = new Z.M.Vector3()), E = this._me || (this._me = new Z.M.Vector3()), H = this._mh || (this._mh = new Z.M.Vector3());
+        swingAt(this.swingKeys, 'p', mk, H); swingAt(this.swingKeys, 'd', mk, D).normalize(); swingAt(this.swingKeys, 'e', mk, E);
+        E.addScaledVector(D, -E.dot(D)).normalize(); if (this.meleeId === 'crowbar') E.multiplyScalar(-1); // its claw is on the other side
+        _px.crossVectors(D, E); _pm.makeBasis(_px, D, E);
         this.meleeHolder.visible = true;
-        this.meleeHolder.position.set(mx, my, mz);
-        this.meleeHolder.rotation.set(mrx, mry, mrz);
+        this.meleeHolder.quaternion.setFromRotationMatrix(_pm); this.meleeHolder.position.copy(H).addScaledVector(D, -S.grip);
       } else {
         this.meleeHolder.visible = false;
       }
 
+      // a throw: the gun drops aside in one hand while the other does the throwing
+      let thK = -1;
+      if (this.throwT > 0) { this.throwT = Math.max(0, this.throwT - dt); if (this.throwT > 0) { thK = 1 - this.throwT / this.throwDur; const e = seg(thK, 0, 0.2) * (1 - seg(thK, 0.62, 1)); pos.y -= 0.075 * e; pos.x += 0.05 * e; pos.z += 0.03 * e; rx -= 0.16 * e; rz -= 0.22 * e; ry += 0.10 * e; } }
+      if (this.throwMesh) this.throwMesh.visible = thK >= 0 && thK < THROW_HIT;
       // Pillar 2: Visible Left-Hand Fence/Window Vaulting Animation!
       const vk = st.vaultK || 0;
       if (vk > 0.001) {
@@ -1027,8 +1089,7 @@
       if (this.shellMesh) { this.shellMesh.visible = this.shellK > 0 && this.w.def.cls === 'pump'; this.shellMesh.position.set(hl.x + 0.006, hl.y + 0.028, hl.z - 0.034); this.shellMesh.rotation.set(-Math.PI / 2 + rx, 0, rz * 0.5); }
       // forearms run from the hand back to elbows held low at the sides, so they never cross the view
       if (meleeActive) {
-        this.armR.position.copy(this.meleeHolder.position).add(_t1.set(0.02, -0.02, 0.06));
-        this.armR.rotation.set(this.meleeHolder.rotation.x - 0.35, this.meleeHolder.rotation.y + 0.18, this.meleeHolder.rotation.z - 0.3);
+        gripArm(this.armR, this._mh, this._md, 0.30, -0.42, 0.62);
       } else {
         this.armR.position.copy(hr); poseArm(this.armR, hr, _t1.set(0.27 + sp * 0.05, -0.40 - sp * 0.04, 0.02 + this.kick), rx, ry, rz - 0.4);
       }
@@ -1037,7 +1098,12 @@
         this.armL.position.set(-0.22 + ve * 0.06, -0.14 + ve * 0.06 - vk * 0.10, -0.34 - ve * 0.18);
         this.armL.rotation.set(0.55 - vk * 0.85, -0.25, 0.35);
       } else {
-        const T = this.tilt; this.armL.position.copy(hl); poseArm(this.armL, hl, _t1.set(-0.25, -0.40, -0.03), rx, ry, rz + 0.5 + T * 0.3);
+        const T = this.tilt;
+        if (meleeActive && this.swing.two) gripArm(this.armL, _gd.copy(this._mh).addScaledVector(this._md, this.swing.low - this.swing.grip), this._md, -0.42, -0.50, 0.55);
+        else if (thK >= 0) {
+          const H = this._mh || (this._mh = new Z.M.Vector3()), D = this._md || (this._md = new Z.M.Vector3()); swingAt(THROW, 'p', thK, H); swingAt(THROW, 'd', thK, D).normalize();
+          gripArm(this.armL, H, D, -0.30, -0.80, 0.55, 0.35); this.throwMesh.position.copy(H).addScaledVector(D, 0.012); this.throwMesh.quaternion.setFromUnitVectors(_t1.set(0, 1, 0), D);
+        } else { this.armL.position.copy(hl); poseArm(this.armL, hl, _t1.set(-0.25, -0.40, -0.03), rx, ry, rz + 0.5 + T * 0.3); }
       }
       // muzzle flash (brighter punch illuminating gun slide & surroundings!)
       this.flashT = Math.max(0, (this.flashT || 0) - dt);
