@@ -87,7 +87,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   let tk = null;
   for (const b of small().filter(q => q.item && q.pos.y - W.heightAt(q.pos.x, q.pos.z) < 1.4).slice(0, 25)) {
     P.pos.set(b.pos.x + 1, W.groundAt(b.pos.x + 1, b.pos.z, b.pos.y + 0.5), b.pos.z); P.yaw = Math.PI / 2; await H.frames(2, undefined, keep);
-    if (PH.nearestPickup(P) === b && !/search|open/i.test(G.prompt || '')) { tk = b; break; }
+    if (PH.nearestPickup(P) === b && /hold f to take/i.test(G.prompt || '')) { tk = b; break; }
   }
   if (tk) {
     const dx = 1.0;
