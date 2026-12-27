@@ -47,8 +47,8 @@
     if (collar || stand) { // a collar is thin cloth standing free, so it is made apart and finer
       f.collar = (x, y, z) => {
         const ax = abs(x), zc = z + 0.010 * U, R = sqrt(x * x * 1.05 + zc * zc), n = 0.0012 * noise(x * 40, y * 40 + sd, z * 40);
-        if (collar) { const yt = Y0 + LT * 1.120 - max(0, zc) * 0.62, dn = max(0, yt - y), w = 0.0635 * U + dn * 0.60 * st(0.0, 0.02, dn), h = 0.050 * U + (zc > 0.02 ? 0.022 * st(0.060, 0.022, ax) : 0); let d = smax(abs(R - w) * 0.88 - 0.0042 - n, max(y - yt, yt - h - y), 0.004); d = min(d, max(abs(R - 0.0635 * U) - 0.0036, y - yt + 0.002, yt - 0.055 * U - y)); return zc > 0 ? smax(d, 0.0060 + dn * 0.46 - ax, 0.003) : d; }
-        const yt = Y0 + LT * 1.135 - max(0, zc) * 0.55, dn = max(0, yt - y), w = 0.0665 * U + dn * 0.32; const d = smax(abs(R - w) * 0.95 - 0.0052 - n, max(y - yt, yt - 0.068 * U - y), 0.005); return zc > 0 ? smax(d, 0.0085 + max(0, y - yt + 0.040 * U) * 0.5 - ax, 0.003) : d;
+        if (collar) { const yt = Y0 + LT * 1.120 - max(0, zc) * 0.62, dn = max(0, yt - y), w = 0.0635 * U + dn * 0.60 * st(0.0, 0.02, dn), h = 0.050 * U + (zc > 0.02 ? 0.022 * st(0.060, 0.022, ax) : 0); let d = smax(abs(R - w) * 0.88 - 0.0060 - n, max(y - yt, yt - h - y), 0.004); d = min(d, max(abs(R - 0.0635 * U) - 0.0036, y - yt + 0.002, yt - 0.055 * U - y)); return zc > 0 ? smax(d, 0.0060 + dn * 0.46 - ax, 0.003) : d; }
+        const yt = Y0 + LT * 1.135 - max(0, zc) * 0.55, dn = max(0, yt - y), w = 0.0665 * U + dn * 0.32; const d = smax(abs(R - w) * 0.95 - 0.0064 - n, max(y - yt, yt - 0.068 * U - y), 0.005); return zc > 0 ? smax(d, 0.0085 + max(0, y - yt + 0.040 * U) * 0.5 - ax, 0.003) : d;
       };
       f.collarBox = [-0.125 * U, Y0 + LT * 0.90, -0.125 * U, 0.125 * U, Y0 + LT * 1.17, 0.125 * U];
     }
@@ -244,7 +244,7 @@
     list.push({ group: 'skin', near: [{ m: below(yield* S.nets(fS, skinBox, 0.0150 * U, { keep: seen })) }], far: [{ m: below(yield* S.nets(fS, skinBox, hF, { keep: seen })) }], weigh, tint: flesh });
     // ---- cloth
     const clothTint = (c) => (x, y, z, nx, ny, nz, out) => { const T = o.T(y); let k = 1 + 0.05 * noise(x * 7 + sd, y * 7, z * 7); if (c === bot && T > 0.045 && T < 0.135) k *= 0.0; out[0] = out[1] = out[2] = k || 0.12; out[3] = bloodAt(x, y, z); out[4] = grimeAt(x, y, z); out[5] = c.wear || 0; if (!k) { out[1] = 0.09; out[2] = 0.06; } };
-    if (fT) { const kp = (x, y, z, R) => o.skin(x, y, z) > -R * 1.3 - 0.014; list.push({ group: 'top', near: [{ m: yield* S.nets(fT, fT.box, hC, { keep: kp, eps: 0.28 }) }], far: [{ m: yield* S.nets(fT, fT.box, hF, {}) }], weigh, tint: clothTint(top) }); if (fT.collar) list.push({ group: 'top', near: [{ m: yield* S.nets(fT.collar, fT.collarBox, 0.0078 * U, { eps: 0.3 }) }], far: [{ m: yield* S.nets(fT.collar, fT.collarBox, 0.0165 * U) }], weigh, tint: clothTint(top) }); }
+    if (fT) { const kp = (x, y, z, R) => o.skin(x, y, z) > -R * 1.3 - 0.014; list.push({ group: 'top', near: [{ m: yield* S.nets(fT, fT.box, hC, { keep: kp, eps: 0.28 }) }], far: [{ m: yield* S.nets(fT, fT.box, hF, {}) }], weigh, tint: clothTint(top) }); if (fT.collar) list.push({ group: 'top', near: [{ m: yield* S.nets(fT.collar, fT.collarBox, 0.0072 * U, { eps: 0.3 }) }], far: [{ m: yield* S.nets(fT.collar, fT.collarBox, 0.0165 * U) }], weigh, tint: clothTint(top) }); }
     if (fB) { const kp = (x, y, z, R) => o.skin(x, y, z) > -R * 1.3 - 0.014 && !(fT && o.T(y) > topC.hem + 0.1 && fT(x, y, z) < -R * 1.3 - 0.01); list.push({ group: 'bottom', near: [{ m: yield* S.nets(fB, fB.box, hC, { keep: kp, eps: 0.28 }) }], far: [{ m: yield* S.nets(fB, fB.box, hF, {}) }], weigh, tint: clothTint(bot) }); }
     // ---- hair, beard, headgear
     const hsBox = (b) => b, masked = s.wear.face && s.wear.face.kind === 'balaclava', hatOn = masked || (hw && (hw.kind === 'helmet' || hw.kind === 'beanie' || hw.kind === 'cap' || hw.kind === 'hard'));

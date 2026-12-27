@@ -12,7 +12,7 @@
   const grp = (parts) => { const g = new Z.S.Group(); for (const [geo, mat, x, y, z, rx = 0, ry = 0, rz = 0] of parts) { const m = new Z.S.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); } return g; };
   let mats = null;
   WD.mats = () => mats || (mats = {
-    lily: W().std({ color: Z.lc(0x4d6b2e), roughness: 0.45, side: THREE.DoubleSide }), cat: W().std({ color: Z.lc(0x4a2f1b), roughness: 0.95 }), stem: W().std({ color: Z.lc(0x6f7a3c), roughness: 0.9 }),
+    lily: W().std({ color: Z.lc(0x3a5226), roughness: 0.38, side: THREE.DoubleSide }), cat: W().std({ color: Z.lc(0x4a2f1b), roughness: 0.95 }), stem: W().std({ color: Z.lc(0x6f7a3c), roughness: 0.9 }),
     white: W().std({ color: Z.lc(0xc9c8c0), roughness: 0.45 }), bag: W().std({ color: Z.lc(0x15171a), roughness: 0.42 }), tarp: W().std({ color: Z.lc(0x2c4f78), roughness: 0.7 }), red: W().std({ color: Z.lc(0x8e2a1d), roughness: 0.75 }), bloom: W().std({ color: Z.lc(0xe6dfe0), roughness: 0.8 }),
   });
 

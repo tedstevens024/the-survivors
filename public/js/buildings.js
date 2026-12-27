@@ -133,7 +133,7 @@
       if (kind === 'gravel') {
         kit.gravel++;
         seg(-H, H, 0, 6.0, yo, M.gravel, 0.32);
-        for (const sd of [-1, 1]) seg(-H, H, sd * 1.0, 0.5, yo + 0.006, M.soil, 0.5);
+        for (const sd of [-1, 1]) seg(-H, H, sd * 1.0, 0.7, yo + 0.006, M.rut || M.soil, 0.5);
         c.cover.push(ew ? [ox - H, ox + H, oz - 3.2, oz + 3.2] : [ox - 3.2, ox + 3.2, oz - H, oz + H]);
         // grass down the crown between the ruts and on the shoulders
         for (let a = -H; a < H; a += 0.9 + r() * 1.4) { const [x, z] = A(a, (r() - 0.5) * 0.9); c.weeds.push([x, z, 0.28 + r() * 0.25]); }
@@ -371,6 +371,8 @@
       const m = new Z.S.Mesh(e, M.concrete); m.castShadow = true; g.add(m);
     } else {
       for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) {
+        const own = Z.Furn && Z.Furn.loose('sandbag', row * 5 + i * 3); // polish 3: a filled sack, not a boulder
+        if (own) { for (const [q, mt] of own) { const b = new Z.S.Mesh(q, mt); b.rotation.set(0, Math.PI / 2 + ((row * 7 + i * 5) % 5 - 2) * 0.05, 0); b.position.set(0, row * 0.265, -0.8 + i * 0.55 + row * 0.27); b.castShadow = true; g.add(b); } continue; }
         const b = new Z.S.Mesh(Z.Geo.sphere(0.28, 8, 6), M.rag); b.scale.set(1.25, 0.55, 0.8); b.position.set(0, 0.15 + row * 0.27, -0.8 + i * 0.55 + row * 0.27); b.castShadow = true; g.add(b);
       }
     }

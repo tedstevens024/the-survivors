@@ -41,7 +41,7 @@
   // ---------------------------------------------------------------- the roof: a lookout behind sandbags under a lean-to
   function roof(c, f, b, fac, sr, spots) {
     const M = W().M, I = IM(), y = b.roof.y - b.base, hw = b.hw, hd = b.hd, x = -hw + 1.75, z = -hd + 1.45;
-    const bag = (bx, by, bz, t) => { const m = f.add(Z.Geo.sphere(0.3, 8, 6), M.fabric, bx, by, bz, 0, t, 0); m.scale.set(1.05, 0.42, 0.62); }; // sandbags along the parapet, a gap to shoot through
+    const bag = (bx, by, bz, t) => { const own = Z.Furn && Z.Furn.loose('sandbag', Math.abs(Math.round(bx * 7 + by * 13 + bz * 3))); if (own) { for (const [q, mt] of own) f.add(q, mt, bx, by - 0.125, bz, 0, t, 0); return; } const m = f.add(Z.Geo.sphere(0.3, 8, 6), M.fabric, bx, by, bz, 0, t, 0); m.scale.set(1.05, 0.42, 0.62); }; // sandbags along the parapet, a gap to shoot through
     for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - (r === 2 ? 2 : 0); i++) { const q = -hw + 0.55 + i * 0.5 + (r % 2) * 0.22; if (r === 2 && (i === 2)) continue; bag(q, y + 0.85 + r * 0.2, -hd + 0.18, 0); } for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) bag(-hw + 0.18, y + 0.85 + r * 0.2, -hd + 0.7 + i * 0.5 + (r % 2) * 0.22, PI / 2);
     f.col(-hw, -hw + 3.1, -hd, -hd + 0.36, y + 0.8, y + 1.22, 'cloth'); f.col(-hw, -hw + 0.36, -hd, -hd + 2.6, y + 0.8, y + 1.1, 'cloth');
     for (const [a, q, h] of [[-hw + 0.4, -hd + 0.4, 2.45], [-hw + 3.1, -hd + 0.4, 2.45], [-hw + 0.4, -hd + 2.7, 2.1], [-hw + 3.1, -hd + 2.7, 2.1]]) { f.box(0.09, h, 0.09, M.wood, a, y + h / 2, q); f.col(a - 0.06, a + 0.06, q - 0.06, q + 0.06, y, y + h, 'wood'); } f.box(3.3, 0.04, 2.9, fac === 'survivors' ? M.fabricB : M.roof, -hw + 1.75, y + 2.32, -hd + 1.55, 0.15, 0, 0);

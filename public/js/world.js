@@ -214,7 +214,7 @@
   W.boxGeo = boxGeo;
   const std = o => new THREE.MeshStandardMaterial(o);
   W.std = std;
-  const merge = gs => Z.Geo.merge(gs);
+  const merge = gs => { const m = Z.Geo.merge(gs); if (m && gs[0].userData && gs[0].userData.painted) m.userData.painted = true; return m; }; // keeps its own colours when it is merged a second time
   W.merge = merge;
   function norm(g) {
     let n = g.index ? g.toNonIndexed() : g.clone();
@@ -303,7 +303,7 @@
   // (asphalt gave back 1.6% of the light, real asphalt about 9%; concrete 3%, really about 30%), so shadow sides went black
   // however bright the day. Each surface keeps its painted detail and is scaled so its average matches the real one.
   const REFLECT = {
-    ground: [0.105, 0.112, 0.056], barn: [0.17, 0.058, 0.038], wood: [0.22, 0.155, 0.10], siding: [0.46, 0.43, 0.36], sidingB: [0.27, 0.325, 0.34], ceiling: [0.52, 0.49, 0.42], crate: [0.25, 0.18, 0.11], bark: [0.115, 0.088, 0.062], rock: [0.225, 0.215, 0.195],
+    ground: [0.105, 0.112, 0.056], barn: [0.17, 0.058, 0.038], wood: [0.22, 0.155, 0.10], siding: [0.46, 0.43, 0.36], sidingB: [0.27, 0.325, 0.34], ceiling: [0.52, 0.49, 0.42], crate: [0.25, 0.18, 0.11], bark: [0.115, 0.088, 0.062], rock: [0.150, 0.143, 0.127],
     hay: [0.38, 0.28, 0.115], barrelA: [0.15, 0.062, 0.03], barrelB: [0.19, 0.075, 0.03], truck: [0.065, 0.095, 0.125], roof: [0.17, 0.105, 0.085], iron: [0.055, 0.058, 0.062], steel: [0.36, 0.37, 0.385], rubber: [0.022, 0.022, 0.022],
     soil: [0.09, 0.064, 0.042], rag: [0.15, 0.115, 0.08], hat: [0.09, 0.065, 0.045], lampOff: [0.05, 0.047, 0.036], asphalt: [0.085, 0.086, 0.089], sidewalk: [0.27, 0.26, 0.24], brick: [0.215, 0.098, 0.068], concrete: [0.30, 0.29, 0.27],
     plaster0: [0.46, 0.42, 0.32], plaster1: [0.34, 0.40, 0.35], plaster2: [0.46, 0.33, 0.28], cars0: [0.20, 0.022, 0.016], cars1: [0.52, 0.49, 0.44], cars2: [0.026, 0.028, 0.032], cars3: [0.066, 0.095, 0.042], cars4: [0.095, 0.05, 0.03],
@@ -354,7 +354,7 @@
     M.steel = std({ color: lc(0x6a6d70), roughness: 0.45, metalness: 0.85, envMapIntensity: 0.8 });
     M.rubber = std({ color: lc(0x141414), roughness: 0.85 });
     M.glass = std({ color: lc(0x0b1012), roughness: 0.08, metalness: 0.2, envMapIntensity: 1.2 });
-    M.soil = std({ color: lc(0x2a2018), roughness: 1 });
+    M.soil = std({ color: lc(0x4a3a2a), roughness: 1 }); M.soil._wear = 5; M.rut = std({ color: lc(0x5a4a38), roughness: 1 }); M.rut._wear = 6; // turned earth, and the wheel ruts in a gravel road (polish 3)
     M.rag = std({ map: T.rag, roughness: 1 });
     M.hat = std({ color: lc(0x2a2018), roughness: 1 });
     M.tubeGlass = new THREE.MeshBasicMaterial({ color: new Z.M.Color(2.6, 3.0, 3.3) }); M.tubeOff = std({ color: lc(0x9a9a92), roughness: 0.5 });
@@ -373,8 +373,8 @@
     M.floor = std({ map: T.floor || T.wood, normalMap: T.floorN || T.woodN, roughness: 0.62, color: lc(0xe8ddd0) });
     M.ceiling = std({ map: T.ceil || T.concrete, normalMap: T.ceilN || T.concreteN, roughness: 0.95 });
     M.paint = std({ color: lc(0xb8a040), roughness: 0.8 }); M.paint._wear = 3;
-    M.fabric = std({ map: T.rag, roughness: 1, color: lc(0x8a6a5a) });
-    M.fabricB = std({ map: T.rag, roughness: 1, color: lc(0x5a6a7a) });
+    M.fabric = std({ map: T.weave || T.rag, normalMap: T.weaveN || null, roughness: 1, color: lc(0x9a7460) }); // (the old cloth had blood on it wherever it hung: awnings, tents, curtains)
+    M.fabricB = std({ map: T.weave || T.rag, normalMap: T.weaveN || null, roughness: 1, color: lc(0x64788c) });
     M.burnt = std({ color: lc(0x141210), roughness: 1 });
     // round 11b: white road paint, gravel and dirt, standing water, rusted steel, utility pole wood
     M.paintW = std({ color: lc(0xc9c6bc), roughness: 0.78 }); M.road = std({ color: lc(0xc9c6bc), roughness: 0.8 }); M.road._wear = 3;
@@ -467,6 +467,7 @@
           vec3 R = reflect(-V, N); R.y = abs(R.y);
           vec3 L = normalize(uSunDir);
           vec3 refl = mix(uHorizonCol, uSkyCol, pow(clamp(R.y, 0.0, 1.0), 0.55));
+          refl = mix(mix(uHorizonCol, vec3(0.05, 0.075, 0.035) * (0.25 + dot(uSkyCol, vec3(0.5))), 0.72), refl, smoothstep(0.02, 0.16, R.y)); // the far bank and its trees
           float sdot = max(dot(R, L), 0.0);
           vec3 glint = uSunCol * (pow(sdot, 900.0) * 9.0 + pow(sdot, 90.0) * 0.6 + pow(sdot, 12.0) * 0.05);
           float amb = clamp(dot(uSkyCol, vec3(0.333)) * 1.7, 0.06, 1.3);
@@ -493,7 +494,7 @@
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }); W.waterMat.light = true;
     // round 15: a pond's water: the same surface with no current, less foam, a greener deep
-    W.pondMat = new THREE.ShaderMaterial({ uniforms: W.waterMat.uniforms, vertexShader: W.waterMat.vertexShader, fragmentShader: W.waterMat.fragmentShader.replace('float sp = 1.0 - vShore * 0.55;', 'float sp = 0.12;').replace('smoothstep(0.62, 0.96, vShore', 'smoothstep(0.93, 1.12, vShore').replace('* smoothstep(0.35, 0.8, vShore) * 0.6;', '* 0.0;').replace('deepCol = vec3(0.022, 0.07, 0.08), shallowCol = vec3(0.07, 0.15, 0.12)', 'deepCol = vec3(0.030, 0.052, 0.030), shallowCol = vec3(0.085, 0.115, 0.055)'), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    W.pondMat = new THREE.ShaderMaterial({ uniforms: W.waterMat.uniforms, vertexShader: W.waterMat.vertexShader, fragmentShader: W.waterMat.fragmentShader.replace('float sp = 1.0 - vShore * 0.55;', 'float sp = 0.12;').replace('-g.x * 0.16, 1.0, -g.y * 0.16', '-g.x * 0.045, 1.0, -g.y * 0.045').replace('smoothstep(0.02, 0.16, R.y)', 'smoothstep(0.05, 0.42, R.y + (vn(q * vec2(0.5, 0.18)) - 0.5) * 0.12)') /* still water: small ripples, and the trees round it standing in it */.replace('smoothstep(0.62, 0.96, vShore', 'smoothstep(0.93, 1.12, vShore').replace('* smoothstep(0.35, 0.8, vShore) * 0.6;', '* 0.0;').replace('deepCol = vec3(0.022, 0.07, 0.08), shallowCol = vec3(0.07, 0.15, 0.12)', 'deepCol = vec3(0.022, 0.034, 0.018), shallowCol = vec3(0.070, 0.082, 0.038)'), transparent: true, depthWrite: false, side: THREE.DoubleSide });
     W.pondMat.uniforms = W.waterMat.uniforms; W.pondMat.light = true;
     W.chunkSeg = quality.terrainSeg;
 
@@ -612,7 +613,9 @@ void main(){
         if (s < segs - 1) { const a0 = pt(t0, -1), b0 = pt(t0, 1), a1 = pt(t1, -1), b1 = pt(t1, 1); pushV(a0, t0, -1); pushV(b0, t0, 1); pushV(a1, t1, -1); pushV(b0, t0, 1); pushV(b1, t1, 1); pushV(a1, t1, -1); }
         else { const a0 = pt(t0, -1), b0 = pt(t0, 1), tip = pt(1, 0); pushV(a0, t0, -1); pushV(b0, t0, 1); pushV(tip, 1, 0); }
       }
-      if (seed) { const T = pt(0.88, 0), E = pt(1, 0); for (const q of [[pxv, pzv], [ca, sa]]) { const m = [(T[0] + E[0]) / 2, (T[1] + E[1]) / 2, (T[2] + E[2]) / 2]; const L = [m[0] - q[0] * 0.0055, m[1], m[2] - q[1] * 0.0055], R = [m[0] + q[0] * 0.0055, m[1], m[2] + q[1] * 0.0055]; for (const [A, B, C] of [[T, R, L], [L, R, [E[0], E[1] + 0.012, E[2]]]]) for (const v of [A, B, C]) pushV(v, 1, 0); } }
+      if (seed) { // polish 3: a loose head of small spikelets on both sides of the stalk (two flat diamonds before, like gold leaf up close)
+        for (let q = 0; q < 8; q++) { const t = 0.74 + q * 0.036, P = pt(Math.min(1, t), 0), sd = q % 2 ? 1 : -1, an = q * 2.4, ux = pxv * Math.cos(an) + ca * Math.sin(an), uz = pzv * Math.cos(an) + sa * Math.sin(an), L = 0.030 - q * 0.0018, o = L * 0.42 * sd;
+          const n0 = cs.length; pushV([P[0] - ux * 0.0004, P[1], P[2] - uz * 0.0004], 0.8, 0); pushV([P[0] + ux * (o * 0.55 + 0.0016), P[1] + L * 0.55, P[2] + uz * (o * 0.55 + 0.0016)], 0.8, 0); pushV([P[0] + ux * o, P[1] + L, P[2] + uz * o], 1, 0); for (let k = n0; k < cs.length; k++) cs[k] *= 0.72; } }
       g.setAttribute('position', new Z.S.BufferAttribute(new Float32Array(verts), 3));
       g.setAttribute('normal', new Z.S.BufferAttribute(new Float32Array(nrms), 3));
       g.setAttribute('color', new Z.S.BufferAttribute(new Float32Array(cs), 3));
@@ -664,7 +667,7 @@ void main(){
     const pv = [], pn = [], pcl = [];
     for (let k = 0; k < 6; k++) {
       const a = cr() * 6.28, rad = Math.sqrt(cr()) * 0.45, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-      const r0 = 0.025 + cr() * cr() * 0.08, hh = r0 * (0.45 + cr() * 0.35), g0 = 0.16 + cr() * 0.14;
+      const r0 = 0.025 + cr() * cr() * 0.08, hh = r0 * (0.45 + cr() * 0.35), g0 = 0.085 + cr() * 0.075;
       const cl = [g0 * (1.0 + cr() * 0.15), g0 * 0.96, g0 * (0.85 + cr() * 0.1)];
       const ring = []; for (let i = 0; i < 6; i++) { const t = (i / 6) * 6.28 + cr() * 0.4, rr = r0 * (0.75 + cr() * 0.5); ring.push([x + Math.cos(t) * rr, hh * 0.25, z + Math.sin(t) * rr]); }
       const T = [x + (cr() - 0.5) * r0 * 0.4, hh, z + (cr() - 0.5) * r0 * 0.4], B = [x, -hh * 0.4, z];

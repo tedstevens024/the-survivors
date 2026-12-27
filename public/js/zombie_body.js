@@ -20,7 +20,7 @@
   };
 
   // ---------------------------------------------------------------- the generator
-  const SKIN_TONES = [0xc89a7a, 0xa87858, 0x8a5a3e, 0x5e3a26, 0xd8b090, 0x9a7050, 0x6e4632];
+  const SKIN_TONES = [0xcba78d, 0xad8468, 0x8d6650, 0x604334, 0xdab99f, 0x9e7c62, 0x704f3f];
   const DECAY = [0x7a8a6a, 0x6a7a74, 0x8a8a7a, 0x5a6a5a, 0x7a6a5a];
   const HAIR = [0x1a1410, 0x3a2a1a, 0x6a5030, 0x8a8478, 0x2a2420, 0xa08050, 0x4a1a10];
   const TOPS = ['plaidR', 'plaidB', 'shirtW', 'tee', 'teeR', 'jacket', 'overall', 'rag', null, 'hoodie'];

@@ -41,7 +41,7 @@
         const qx = ax - ex, qy = y - 0.081, qz = z - 0.0705, er = sqrt(qx * qx + qy * qy + qz * qz);
         d = smax(d, -(ell(qx + 0.0005, qy - 0.0005, qz - 0.022, 0.021, 0.0145 + g * 0.0015, 0.0195 + g * 0.003)), 0.014);
         let lid = er - 0.0144; if (g > 0.4) lid += (g - 0.4) * 0.0012; d = smin(d, lid, 0.0055);
-        const cu = qy + qx * 0.10 + 0.0004, slit = max(abs(cu) - eh * (1 - (qx / 0.0142) * (qx / 0.0142)), abs(qx) - 0.0142); if (qz > 0) d = smax(d, -max(slit, 0.0104 - er), 0.0014);
+        const cu = qy + qx * 0.10 + 0.0004, open = eh * (1 - (qx / 0.0142) * (qx / 0.0142)), slit = max(P.dead ? abs(cu) - open : max(cu - open * 0.62, -cu - open * 0.86), abs(qx) - 0.0142) /* the upper lid of someone calm rests on the iris */; if (qz > 0) d = smax(d, -max(slit, 0.0104 - er), 0.0014);
         d = d + 0.0011 * exp(-Math.pow((qy - 0.0125) / 0.0016, 2)) * exp(-(qx * qx) / 0.00018); // fold above the lid
         d = d + (0.0008 + ag * 0.0012 + g * 0.0012) * exp(-Math.pow((qy + 0.0135 + abs(qx) * 0.15) / 0.0022, 2)) * exp(-(qx * qx) / 0.00022); // bag below
         // nose

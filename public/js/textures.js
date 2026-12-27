@@ -212,7 +212,7 @@
       const kx = (bf - 0.3 - id * 0.4) * W, ky = (((v * 2 + id2 * 3) % 1) - 0.5) * 1100, kd = Math.hypot(kx, ky * 0.62), knot = id > 0.62 ? smooth(13, 7, kd) : 0, halo = id > 0.62 ? smooth(40, 12, kd) : 0;
       const t = clamp(0.62 + (id - 0.5) * 0.4 + (gr - 0.5) * 0.7 + (ring - 0.5) * 0.22 + (fine - 0.5) * 0.16 - halo * 0.16, 0, 1.15); mix3(o, woodD, wood, t); mix3(o, o, [0.16, 0.11, 0.075], knot * 0.75);
       let h = 0.6 + (gr - 0.5) * 0.24 + (fine - 0.5) * 0.08 + (id2 - 0.5) * 0.1 - knot * 0.08;
-      if (paintCol != null) { const pm = fbm(u * 26 + id, v * 7, 4, N3, 26) * 0.65 + fbm(u * 5, v * 5, 3, N2, 5) * 0.35 + (gr - 0.5) * 0.12, on = smooth(peelAmt, peelAmt + 0.012, pm), lip = smooth(peelAmt + 0.05, peelAmt + 0.012, pm) * on, k = 0.82 + fbm(u * 7, v * 7, 4, N1, 7) * 0.4 + (id - 0.5) * 0.1; mix3(o, o, [pc0[0] * k, pc0[1] * k, pc0[2] * k], on * 0.97); o[0] += lip * 0.05; o[1] += lip * 0.05; o[2] += lip * 0.05; h += on * 0.14 + lip * 0.07; }
+      if (paintCol != null) { const pm = fbm(u * 60 + id * 3, v * 5, 4, N3, 60) * 0.58 + fbm(u * 150, v * 14, 2, N1, 150) * 0.18 + fbm(u * 4, v * 3, 3, N2, 4) * 0.20 + (id - 0.5) * 0.10 + 0.03 + (gr - 0.5) * 0.12, on = smooth(peelAmt, peelAmt + 0.012, pm), lip = smooth(peelAmt + 0.05, peelAmt + 0.012, pm) * on, k = 0.82 + fbm(u * 7, v * 7, 4, N1, 7) * 0.4 + (id - 0.5) * 0.1; mix3(o, o, [pc0[0] * k, pc0[1] * k, pc0[2] * k], on * 0.97); o[0] += lip * 0.05; o[1] += lip * 0.05; o[2] += lip * 0.05; h += on * 0.14 + lip * 0.07; }
       const ny = (v * (o2.ends ? 1 : 3)) % 1, nail = o2.ends ? smooth(3.6, 2.4, Math.hypot(Math.min(Math.abs(bf - 0.18), Math.abs(bf - 0.82)) * W, end - 16)) : smooth(3.8, 2.6, Math.hypot(Math.min(Math.abs(bf - 0.2), Math.abs(bf - 0.8)) * W, (ny - 0.5) * 733)); mix3(o, o, [0.17, 0.12, 0.1], nail * 0.85);
       const rust = o2.ends ? 0 : smooth(3, 1, Math.min(Math.abs(bf - 0.2), Math.abs(bf - 0.8)) * W) * smooth(0.5, 0.52, ny) * smooth(0.75, 0.52, ny); mix3(o, o, [0.3, 0.18, 0.11], rust * 0.35);
       const dirt = smooth(0.45, 0.8, fbm(u * 3, v * 3, 4, N1, 3)) * 0.28; o[0] *= 1 - dirt; o[1] *= 1 - dirt; o[2] *= 1 - dirt; const g = 0.2 + 0.8 * gap; o[0] *= g; o[1] *= g; o[2] *= g;
@@ -230,7 +230,7 @@
       o[4] = 0.25 + rf * 0.55 + on * 0.05 + lip * 0.03 + (gr - 0.5) * 0.05 - joint * 0.25;
     }, true);
   }
-  job('barn', () => { const p = boards(0x7a2a1e, 0.44, 11, 11); T.barn = tex(p.canvas); T.barnN = tex(normalFrom(p, 2.6), false); });
+  job('barn', () => { const p = boards(0x7a2a1e, 0.40, 11, 11); T.barn = tex(p.canvas); T.barnN = tex(normalFrom(p, 2.6), false); });
   job('wood', () => { const p = boards(null, 0, 14, 23); T.wood = tex(p.canvas); T.woodN = tex(normalFrom(p, 2.4), false); });
   job('floor', () => { const p = boards(null, 0, 18, 67, { ends: true, wood: [0.62, 0.45, 0.29], dark: [0.29, 0.185, 0.11] }); T.floor = tex(p.canvas); T.floorN = tex(normalFrom(p, 1.8), false); });
   job('clap', () => { const p = lapped(5); T.clap = tex(p.canvas); T.clapN = tex(normalFrom(p, 5.0), false); });

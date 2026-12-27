@@ -189,16 +189,16 @@
     const T = Z.T;
     let m;
     if (f === 'wood') m = new THREE.MeshStandardMaterial({ map: T.wood, normalMap: T.woodN, normalScale: new Z.M.Vector2(1.35, 1.35), color: lc(0x8e5c36), roughness: 0.44, metalness: 0.04, envMapIntensity: 0.9 });
-    else if (f === 'chrome') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.25, 1.25), color: new Z.M.Color(0.72, 0.76, 0.82), roughness: 0.20, metalness: 0.98, envMapIntensity: 1.55 });
-    else if (f === 'gunmetal') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.35, 1.35), color: new Z.M.Color(0.42, 0.46, 0.52), roughness: 0.47, metalness: 0.94, envMapIntensity: 1.35 });
+    else if (f === 'chrome') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.25, 1.25), color: new Z.M.Color(0.78, 0.765, 0.745), roughness: 0.20, metalness: 0.98, envMapIntensity: 1.55 });
+    else if (f === 'gunmetal') m = new THREE.MeshStandardMaterial({ map: T.gunmetal, normalMap: T.gunmetalN, normalScale: new Z.M.Vector2(1.35, 1.35), color: new Z.M.Color(0.47, 0.465, 0.46), roughness: 0.47, metalness: 0.94, envMapIntensity: 1.35 });
     else { const t = FINISH_TINT[f]; m = new THREE.MeshStandardMaterial({ map: T.polymer, normalMap: T.polymerN, normalScale: new Z.M.Vector2(0.95, 0.95), color: new Z.M.Color(t[0] * 1.95, t[1] * 1.95, t[2] * 1.95), roughness: 0.58, metalness: 0.14, envMapIntensity: 0.85 }); if (f === 'camo') m.map = T.camo || T.polymer; }
     if (TONE[f]) tone(m, TONE[f]);
     if (tier) { m.emissive = new Z.M.Color(0.28, 0.08, 0.55); m.emissiveIntensity = 0.16; m.color.lerp(new Z.M.Color(0.36, 0.25, 0.48), 0.28); }
     return (mats[key] = m);
   }
-  function metalMat() { if (!mats.metal) { mats.metal = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, normalScale: new Z.M.Vector2(1.3, 1.3), color: new Z.M.Color(0.38, 0.41, 0.46), roughness: 0.40, metalness: 0.96, envMapIntensity: 1.45 }); tone(mats.metal, [0.165, 0.163, 0.165]); } return mats.metal; }
+  function metalMat() { if (!mats.metal) { mats.metal = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, normalScale: new Z.M.Vector2(1.3, 1.3), color: new Z.M.Color(0.42, 0.415, 0.41), roughness: 0.40, metalness: 0.96, envMapIntensity: 1.45 }); tone(mats.metal, [0.165, 0.163, 0.165]); } return mats.metal; }
   function darkMat() { if (!mats.dark) { mats.dark = new THREE.MeshStandardMaterial({ map: Z.T.polymer, normalMap: Z.T.polymerN, normalScale: new Z.M.Vector2(1.1, 1.1), color: new Z.M.Color(0.14, 0.15, 0.17), roughness: 0.64, metalness: 0.20, envMapIntensity: 0.8 }); tone(mats.dark, [0.043, 0.044, 0.047]); } return mats.dark; }
-  function boltSteelMat() { if (!mats.boltSteel) mats.boltSteel = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, color: new Z.M.Color(0.86, 0.88, 0.92), roughness: 0.18, metalness: 0.99, envMapIntensity: 1.6 }); return mats.boltSteel; }
+  function boltSteelMat() { if (!mats.boltSteel) mats.boltSteel = new THREE.MeshStandardMaterial({ map: Z.T.gunmetal, normalMap: Z.T.gunmetalN, color: new Z.M.Color(0.90, 0.885, 0.865), roughness: 0.18, metalness: 0.99, envMapIntensity: 1.6 }); return mats.boltSteel; }
   function brassMat() { if (!mats.brass) mats.brass = new THREE.MeshStandardMaterial({ color: lc(0xc8a04a), roughness: 0.3, metalness: 1 }); return mats.brass; }
   function glassMat() { if (!mats.glass) mats.glass = new THREE.MeshStandardMaterial({ color: 0x428894, roughness: 0.02, metalness: 0.74, transparent: true, opacity: 0.18, depthWrite: false, envMapIntensity: 1.4 }); return mats.glass; }
   function glowMat(c) { const k = 'glow' + c; if (!mats[k]) mats[k] = new THREE.MeshBasicMaterial({ color: new Z.M.Color(c).multiplyScalar(4), toneMapped: false }); return mats[k]; }

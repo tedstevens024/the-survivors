@@ -740,6 +740,7 @@ void main() {
   if (uWear == 1) {
     float hz = abs(Ngeom0.x) > abs(Ngeom0.z) ? vWorldPos.z : vWorldPos.x, w1 = vNoise2(vec2(hz * 0.23 + 3.0, vWorldPos.y * 0.31)), w2 = vNoise2(vec2(hz * 1.1 - 7.0, vWorldPos.y * 0.9)), run = vNoise2(vec2(hz * 3.7, vWorldPos.y * 0.16 + 5.0)) * vNoise2(vec2(hz * 0.8 + 9.0, vWorldPos.y * 0.4));
     baseCol *= mix(0.80, 1.14, w1 * 0.7 + w2 * 0.3) * (1.0 - smoothstep(0.28, 0.62, run) * 0.3) * mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), w2);
+    if (Ngeom0.y > 0.35) { float mo = vNoise2(vWorldPos.xz * 1.3) * 0.6 + vNoise2(vWorldPos.xz * 9.0 + 4.0) * 0.4; baseCol = mix(baseCol, mix(vec3(0.050, 0.068, 0.022), vec3(0.090, 0.100, 0.035), vNoise2(vWorldPos.xz * 60.0)), smoothstep(0.50, 0.66, mo) * smoothstep(0.35, 0.75, Ngeom0.y) * 0.85); } // moss where rain sits
     vec2 fd = abs(vWorldPos.xz - uCameraPos.xz); if (uLayOn == 2 && max(fd.x, fd.y) < 44.0 && abs(Ngeom0.y) < 0.6) {
       float up = vWorldPos.y - texture(uField, (vWorldPos.xz + Ngeom0.xz * 0.6) / 96.0).r, sp = 1.0 - smoothstep(0.05, 0.55 + w2 * 0.9, up); // mud
       baseCol = mix(baseCol, vec3(0.105, 0.085, 0.060) * (0.7 + 0.6 * w2), sp * 0.62); baseCol = mix(baseCol, vec3(0.055, 0.075, 0.030), sp * smoothstep(0.55, 0.8, vNoise2(vec2(hz * 0.6, up * 2.0) + 31.0)) * 0.5);
@@ -768,6 +769,11 @@ void main() {
     vec2 w = vWorldPos.xz; float a1 = vNoise2(w * 0.17 + 3.0), a2 = vNoise2(w * 0.9), a3 = vNoise2(w * 4.3 + 1.0), a4 = vNoise2(w * 17.0); baseCol *= mix(0.62, 1.10, a1 * 0.5 + a2 * 0.3 + a3 * 0.2);
     float silt = smoothstep(0.52, 0.78, a1 * 0.45 + a2 * 0.35 + a3 * 0.20); baseCol = mix(baseCol, mix(vec3(0.085, 0.066, 0.045), vec3(0.160, 0.128, 0.088), a4), silt * 0.75); baseCol = mix(baseCol, vec3(0.050, 0.066, 0.022) * (0.6 + 0.8 * a4), smoothstep(0.55, 0.78, vNoise2(w * 0.4 + 23.0) * 0.6 + a3 * 0.4) * 0.6);
     float blot = smoothstep(0.74, 0.80, vNoise2(w * 2.3 + 60.0)); baseCol *= 1.0 - blot * 0.35;
+  }
+  if (uWear == 5 || uWear == 6) { // bare earth: clods, damp and dry patches, small stones; 6: a rut worn into gravel, broken up along its edges
+    vec2 w = vWorldPos.xz + vWorldPos.y * vec2(0.7, 0.4); float b1 = vNoise2(w * 0.6), b2 = vNoise2(w * 3.7 + 2.0), b3 = vNoise2(w * 14.0), b4 = vNoise2(w * 47.0);
+    float rutK = b1 * 0.35 + b2 * 0.30 + b3 * 0.20 + b4 * 0.15; if (uWear == 6) { float h9 = fract(sin(dot(floor(w * 90.0), vec2(12.9898, 78.233))) * 43758.5453); if (rutK + (h9 - 0.5) * 0.30 < 0.50) discard; baseCol = mix(vec3(0.27, 0.235, 0.185), baseCol, smoothstep(0.44, 0.62, rutK)); }
+    baseCol *= mix(0.55, 1.45, b1 * 0.35 + b2 * 0.3 + b3 * 0.2 + b4 * 0.15); baseCol = mix(baseCol, vec3(0.20, 0.175, 0.14) * (0.7 + 0.5 * b4), smoothstep(0.74, 0.80, b3 * 0.6 + b4 * 0.4) * 0.8); baseCol = mix(baseCol, vec3(0.050, 0.062, 0.022), smoothstep(0.62, 0.8, b1 * 0.6 + b2 * 0.4) * 0.5);
   }
   float bodyWet = 0.0, bodyMetal = 0.0, bodyGloss = 0.0, bodyRough = -1.0;
   if (uBody >= 7) { // cars (carbody.js): how likely rust is here, how much dirt lies here, and what it is made of
@@ -946,8 +952,8 @@ void main() {
       float sunVis = (1.0 - sh * mix(0.86, 1.0, slIn)) * (i == 0 ? cloudSh : 1.0);
       Lo += sunVis * evalLight(N, V, L, uDirCol[i], baseCol, rough, metal, F0) * msComp;
       if (uBody == 1 || uBody == 2) { // light that goes into skin comes out again redder and further round
-        float nl = dot(N, L), wr = max(0.0, (dot(Ngeom, L) + 0.45) / 1.45); Lo += uDirCol[i] * sunVis * baseCol * (uBody == 1 ? vec3(0.50, 0.15, 0.08) : vec3(0.24, 0.14, 0.10)) * max(0.0, wr * wr - max(nl, 0.0) * 0.75) * 0.6;
-      } else if (uBody == 4) { vec3 T = normalize(cross(N, cross(vec3(0.0, 1.0, 0.0), N)) + N * 0.12), Hh = normalize(L + V); float th = dot(T, Hh), sn = sqrt(max(0.0, 1.0 - th * th)); Lo += uDirCol[i] * sunVis * (vec3(0.05) * pow(sn, 60.0) + baseCol * 0.55 * pow(sn, 14.0)) * smoothstep(-0.2, 0.5, dot(N, L)); }
+        float nl = dot(N, L), wr = max(0.0, (dot(Ngeom, L) + 0.45) / 1.45); Lo += uDirCol[i] * sunVis * baseCol * (uBody == 1 ? vec3(0.34, 0.13, 0.08) : vec3(0.24, 0.14, 0.10)) * max(0.0, wr * wr - max(nl, 0.0) * 0.75) * 0.6;
+      } else if (uBody == 4) { vec3 T = normalize(cross(N, cross(vec3(0.0, 1.0, 0.0), N)) + N * 0.12), Hh = normalize(L + V); float th = dot(T, Hh), sn = sqrt(max(0.0, 1.0 - th * th)); Lo += uDirCol[i] * sunVis * (vec3(0.028) * pow(sn, 60.0) + baseCol * 0.30 * pow(sn, 14.0)) * smoothstep(-0.2, 0.5, dot(N, L)); }
       // Backlit foliage subsurface translucency & soft organic wrap (rich warm emerald-gold glow, never clips white!)
       if (i == 0 && (foliage || (rough > 0.84 && metal < 0.05))) {
         // Overhaul 9: leaves glow when the sun is behind them, most when it is low
@@ -1058,7 +1064,8 @@ void main() {
     float treelineH = 0.05 + 0.075 * vNoise2(vec2(az * 4.5, 1.3)) + 0.035 * vNoise2(vec2(az * 13.0, 4.7));
     float aboveTrees = smoothstep(treelineH - 0.05 - rough * 0.22, treelineH + 0.05 + rough * 0.22, R.y);
     vec3 horizonGlow = mix(uHemiSky * 1.55, uFogColor * 1.85 + vec3(0.12, 0.10, 0.08), 0.55) * skyScale;
-    vec3 zenithSky = uHemiSky * vec3(0.45, 0.62, 1.15) * skyScale;
+    // polish 3: a real sky is a softer blue than it was, with clouds in it (gun barrels and struts mirrored a bright blue)
+    vec3 zenithSky = uHemiSky * vec3(0.50, 0.62, 0.86) * skyScale; { vec2 cp = R.xz / (max(R.y, 0.0) + 0.35); zenithSky = mix(zenithSky, uHemiSky * vec3(0.92, 0.90, 0.88) * skyScale, smoothstep(0.42, 0.72, vNoise2(cp * 1.7 + 3.0) * 0.65 + vNoise2(cp * 5.1) * 0.35) * 0.7); }
     vec3 skyDome = mix(horizonGlow, zenithSky, pow(clamp(R.y, 0.0, 1.0), 0.55));
     // Dark silhouetted forest/building band right at the horizon creates crisp chrome/steel reflection streaks!
     vec3 darkBand = mix(uHemiGround * 0.42, vec3(0.03, 0.04, 0.05), 0.55) * skyScale;
