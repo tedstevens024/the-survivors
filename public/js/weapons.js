@@ -857,7 +857,7 @@
       if (!this.meleeCache[this.meleeId]) this.meleeCache[this.meleeId] = buildMeleeTool(this.meleeId);
       if (this.meleeMesh !== this.meleeCache[this.meleeId]) {
         if (this.meleeMesh) this.meleeHolder.remove(this.meleeMesh);
-        this.meleeMesh = this.meleeCache[this.meleeId];
+        this.meleeMesh = this.meleeCache[this.meleeId]; this.meleeMesh.traverse(o => { if (o.isMesh) o.userData.noFlash = true; });
         this.meleeHolder.add(this.meleeMesh);
       }
       this.meleeDur = dur; this.meleeT = dur; this.inspectT = 0; const S = swingFor(this.meleeId); this.swing = S; this.swingKeys = S.keys;
@@ -884,7 +884,7 @@
       this.holder.add(this.gun.group);
       this.gun.group.add(this.flash); this.flash.position.copy(this.gun.muzzle.position).add(new Z.M.Vector3(0, 0, -0.06));
       this.gun.muzzle.add(this.light);
-      this.gun.group.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+      this.gun.group.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.userData.noFlash = true; } }); // the light is on the gun: it throws no shadow in its own beam
       this.swap = 1;
       // hip and ADS placement: in ADS the sight line sits on the camera axis
       const pistol = w.def.look.hand === 'pistol';

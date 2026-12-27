@@ -314,7 +314,7 @@
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
       this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uUnder: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
       this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 }, uExp: { value: 1 }, uKnee: { value: 0.02 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr, uExp, uKnee; varying vec2 vUv;
-        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb *= uExp; c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + uKnee, l), c.a); }` });
+        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = all(lessThan(abs(c.rgb), vec3(6.0e4))) ? c.rgb * uExp : vec3(0.0); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + uKnee, l), c.a); }` });
       this.blurs = KERNELS.map(blurMat);
       const tU = {}; for (let i = 0; i < LEVELS; i++) tU['t' + i] = { value: null };
       this.combine = mat({
@@ -367,7 +367,8 @@
           // light is squeezed into 0..1 while frames are blended, so one very bright spark can't flicker across the frame
           vec3 sq(vec3 c){ if (uExp <= 0.0) return c; c = max(c, 0.0) * uExp; return c / (1.0 + max(c.r, max(c.g, c.b))); }
           vec3 unsq(vec3 c){ if (uExp <= 0.0) return c; return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.002) / uExp; }
-          vec3 toY(vec3 c){ c = sq(c); return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
+          vec3 toY(vec3 c){ c = sq(all(lessThan(abs(c), vec3(6.0e4))) ? c : vec3(0.0)); // a broken pixel must not spread through the kept frames
+            return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
           vec3 toRGB(vec3 c){ return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
           void main(){
             vec3 cur = toY(texture2D(tCur, vUv).rgb);

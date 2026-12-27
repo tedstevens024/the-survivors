@@ -1004,7 +1004,9 @@ void main() {
         float att = clamp(1.0 - fd / 54.0, 0.0, 1.0);
         att = att * att / (1.0 + 0.028 * fd * fd);
         vec3 ledCol = mix(vec3(3.6, 3.8, 4.4), vec3(5.6, 5.4, 4.9), hotspot);
-        Lo += evalLight(N, V, -df, ledCol * (beam * att * 0.5), baseCol, rough, metal, F0);
+        // polish: it reaches the far side of a road at midnight; the gun and hand that carry it stay out of its beam
+        att *= mix(0.10, 1.12, smoothstep(0.55, 1.6, fd));
+        Lo += evalLight(N, V, -df, ledCol * (beam * att), baseCol, rough, metal, F0);
       }
     }
 
@@ -1964,7 +1966,7 @@ ${ACES}void main() {
             if (!(ud && (ud.castFarOnly || ud.shadowOnly === 'far')) && (o.isInstancedMesh || o.frustumCulled === false || d2 < 25 * 25)) castersNear.push(o);
             // far cascade: small things past 30 m cast shadows too small to see there
             if (!o.isSkinnedMesh && !(ud && (ud.noFarShadow || ud.shadowOnly === 'near')) && (o.isInstancedMesh || (d2 < 86 * 86 && (d2 < 30 * 30 || this._worldRadius(o) > 0.75)))) castersFar.push(o);
-            if (doFlashSh && !(ud && (ud.castFarOnly || ud.shadowOnly === 'far')) && (d2 < 38 * 38 || (ud && ud.shadowOnly))) castersFlash.push(o);
+            if (doFlashSh && !(ud && (ud.castFarOnly || ud.noFlash || ud.shadowOnly === 'far')) && (d2 < 38 * 38 || (ud && ud.shadowOnly))) castersFlash.push(o);
           }
           if (skipMainDraw) return;
           if (!this._inFrustum(o)) { this.info.render.culled++; if (touch) this._touchGeo(o); return; }

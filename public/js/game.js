@@ -1028,7 +1028,7 @@
     if (Z.Wild) { const hk = P.pos.y - W.heightAt(P.pos.x, P.pos.z) < 1.2 ? Z.Wild.hedgeAt(P.pos.x, P.pos.z) : 0; P.inHedge = hk; if (hk > 0) speed *= 1 - 0.62 * hk; } // round 15: pushing through a hedge
     // stamina (Campfire Comfort accelerates stamina recovery by +55%)
     const stamRec = (P.exhausted ? 12 : 22) * (G.comfort ? 1.55 : 1) * (1 - 0.25 * load);
-    if (P.sprinting && !tireless) { P.stamina -= dt * 17 * (1 + 0.35 * load + 0.4 * limp) / m.staminaMul; if (P.stamina <= 0) { P.exhausted = true; } }
+    if (P.sprinting && !tireless) { P.stamina -= dt * 14 * (1 + 0.35 * load + 0.4 * limp) / m.staminaMul; if (P.stamina <= 0) { P.exhausted = true; } }
     else if (P.swimming && !tireless) { P.stamina -= dt * (kh('sprint', 'ShiftLeft') ? 14 : 3) / m.staminaMul; if (P.stamina <= 0) { P.stamina = 0; P.exhausted = true; } }
     else P.stamina = Math.min(100, P.stamina + dt * stamRec);
     if (P.exhausted && P.stamina > 35) P.exhausted = false;
