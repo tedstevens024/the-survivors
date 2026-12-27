@@ -330,6 +330,13 @@
     }
   }
 
+  // how the tyres hold where the car is: tar, dirt and grass, snow, all of it worse in the wet
+  const HOLD = { mu: 0.85, soft: false };
+  function tyres(v, game) {
+    const W = Z.World, wet = clamp((game && game.wetAcc) || 0, 0, 1), th = W.theme || {}; let tar = true;
+    if (W.chunkInfo && !(Z.Under && Z.Under.inside)) { const X = Math.round(v.pos.x / W.CH), Y = Math.round(v.pos.z / W.CH), i = v._ci && v._cx === X && v._cz === Y ? v._ci : (v._cx = X, v._cz = Y, v._ci = W.chunkInfo(X, Y)); const dx = Math.abs(v.pos.x - X * W.CH), dz = Math.abs(v.pos.z - Y * W.CH); tar = !!i && (i.zone === 'city' || i.zone === 'bigcity' || (i.roadEW && dz < 5 && i.ewKind !== 'gravel') || (i.roadNS && dx < 5 && i.nsKind !== 'gravel')); }
+    const own = v.kind === 'atv' || v.kind === 'humvee' ? 0.10 : 0; HOLD.soft = !tar; HOLD.mu = (tar ? 0.95 - wet * 0.22 : 0.72 - wet * 0.17 + own) * (th.snow > 0.5 ? 0.66 : 1); return HOLD;
+  }
   function alignToTerrain(v, k) {
     const W = Z.World;
     const cc = Math.cos(v.yaw), ss = Math.sin(v.yaw);
@@ -593,40 +600,38 @@
       }
 
       if (Z.Wild && Math.abs(v.speed) > 1) { const hk = Z.Wild.hedgeAt(v.pos.x, v.pos.z); if (hk > 0) v.speed *= Math.pow(0.35, dt * hk); } // round 15: ploughing through a hedge
+      const hold = tyres(v, game);
       // Engine force, braking, aerodynamic drag & rolling resistance
       v.braking = driven && ((throttle < 0 && v.speed > 0.5) || (throttle > 0 && v.speed < -0.5) || handbrake);
       if (throttle > 0) {
-        const effAccel = v.speed < 0 ? v.accel * 2.2 : v.accel * clamp(1 - v.speed / v.topSpeed, 0.12, 1);
+        const effAccel = v.speed < 0 ? Math.min(v.accel * 2.2, hold.mu * 11) : Math.min(v.accel, hold.mu * 11.5) * clamp(1.15 - v.speed / v.topSpeed, 0.12, 1);
         v.speed += effAccel * dt;
         v.fuel = Math.max(0, v.fuel - dt * 0.42);
       } else if (throttle < 0) {
-        if (v.speed > 0.4) v.speed -= v.accel * 2.1 * dt;
+        if (v.speed > 0.4) v.speed = Math.max(0, v.speed - Math.min(v.accel * 2.1, hold.mu * 11) * dt);
         else { v.speed = Math.max(-v.topSpeed * 0.36, v.speed - v.accel * 0.72 * dt); v.fuel = Math.max(0, v.fuel - dt * 0.32); }
-      } else {
-        v.speed = damp(v.speed, 0, v.onGround ? 1.8 : 0.25, dt);
+      } else { // rolling out of gear: the tyres and the engine drag, more on soft ground
+        v.speed = damp(v.speed, 0, v.onGround ? 0.34 : 0.05, dt); if (v.onGround) { const k = dt * (hold.soft ? 1.9 : 1.1); v.speed = Math.abs(v.speed) <= k ? 0 : v.speed - Math.sign(v.speed) * k; }
       }
-      if (handbrake && v.onGround) {
-        v.speed = damp(v.speed, 0, 2.8, dt);
-      }
+      if (handbrake && v.onGround) v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), hold.mu * 5.2 * dt);
 
-      // Ackermann speed-sensitive steering + handbrake drift oversteer
-      const maxSteer = lerp(0.58, 0.24, clamp(Math.abs(v.speed) / v.topSpeed, 0, 1));
-      v.steer = damp(v.steer, steerIn * maxSteer, 9, dt);
-      if (v.onGround && Math.abs(v.speed) > 0.15) {
-        const dirSign = v.speed >= 0 ? 1 : -1;
-        const turnRate = (v.steer * clamp(Math.abs(v.speed) / 4.2, 0.1, 1.55) * (handbrake ? 1.55 : 1.0)) * dirSign;
-        v.yaw += turnRate * dt;
-        // Lateral drift momentum kick on sharp turns / handbrake
-        const grip = handbrake ? 2.4 : 7.5;
-        v.latVel += (-turnRate * v.speed * (handbrake ? 0.48 : 0.16)) * dt;
-        v.latVel = damp(v.latVel, 0, grip, dt);
-        if (handbrake && Math.abs(v.speed) > 7 && Math.random() < dt * 14 && Z.FX && Z.FX.dirtBurst) {
+      // Steering. The front wheels set how fast it would turn, the tyres how fast it can: too much speed for the bend and it
+      // runs wide. Turning leaves the car moving the way it was going, and the tyres pull that sideways slide in, so with the
+      // handbrake on, in the wet or on dirt, the tail comes round
+      const pace = clamp(Math.abs(v.speed) / v.topSpeed, 0, 1), maxSteer = handbrake ? 0.5 : lerp(0.52, 0.15, pace);
+      v.steer = damp(v.steer, steerIn * maxSteer, steerIn ? 7 : 10, dt);
+      const y0 = v.yaw; let want = 0;
+      if (v.onGround && Math.abs(v.speed) > 0.05) { const most = hold.mu * 9.8 * (handbrake ? 2.7 : 1.08) / Math.max(1.5, Math.abs(v.speed)); want = clamp(v.speed * Math.tan(v.steer) / (v.halfLen * 1.32), -most, most); }
+      v.yawV = v.onGround ? damp(v.yawV || 0, want, handbrake ? 5 : 11, dt) : damp(v.yawV || 0, 0, 0.3, dt); if (Math.abs(v.yawV) < 1e-4) v.yawV = 0;
+      v.yaw += v.yawV * dt;
+      { const e = v.yaw - y0, ce = Math.cos(e), se = Math.sin(e), f = v.speed, l = v.latVel; v.speed = f * ce - l * se; v.latVel = f * se + l * ce; }
+      if (v.onGround) {
+        const pull = hold.mu * (handbrake ? 0.5 : 1) * 9.8 * dt, slide = Math.abs(v.latVel); v.latVel = slide <= pull ? 0 : v.latVel - Math.sign(v.latVel) * pull; v.slide = Math.max(0, slide - pull);
+        if (v.slide > 0.7 && driven && Math.random() < dt * 14 && Z.FX && Z.FX.dirtBurst) {
           const cc = Math.cos(v.yaw), ss = Math.sin(v.yaw);
           Z.FX.dirtBurst(_v.set(v.pos.x - cc * 1.5, v.pos.y + 0.1, v.pos.z + ss * 1.5), 0.35);
         }
-      } else {
-        v.latVel = damp(v.latVel, 0, 1.5, dt);
-      }
+      } else v.slide = 0;
 
       // what a blow off the centre set turning, until the tyres hold it
       if (v.spin) { v.yaw += v.spin * dt; v.spin = damp(v.spin, 0, v.onGround ? 3.2 : 0.4, dt); if (Math.abs(v.spin) < 0.01) v.spin = 0; }
@@ -776,7 +781,7 @@
       // 3. Suspension dynamics, animated wheels, live 1st-person cockpit steering/gauges/wipers & Humvee .50-cal roof turret!
       const accelKick = throttle * 0.045 - (v.braking ? 0.065 : 0);
       v.suspPitch = damp(v.suspPitch, accelKick, 8, dt);
-      v.suspRoll = damp(v.suspRoll, -v.steer * clamp(v.speed / 14, -1, 1) * 0.09, 8, dt);
+      v.suspRoll = damp(v.suspRoll, -clamp((v.yawV || 0) * v.speed / 9, -1, 1) * 0.075, 7, dt);
       v.chassis.rotation.set(v.suspRoll, 0, v.suspPitch);
       v.wheelRot -= (v.speed / v.wR) * dt;
       for (const w of v.wheels) {

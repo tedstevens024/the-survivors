@@ -169,8 +169,8 @@
     const rec = npc.recoil;
     b[B.spine].rotation.set(0.08 + c * 0.24 - rec * 0.08, -0.18 - sw * 0.10, 0);
     b[B.chest].rotation.set(0.06 + c * 0.12 - rec * 0.12, 0.14, 0);
-    b[B.neck].rotation.set(-0.08 - c * 0.16, 0.04, 0);
-    b[B.head].rotation.set(-0.04 - c * 0.10 + Math.sin(npc.phase * 0.4) * 0.02, 0.04, 0);
+    b[B.neck].rotation.set(-0.08 - c * 0.22, 0.04, 0);
+    b[B.head].rotation.set(-0.04 - c * 0.24 + Math.sin(npc.phase * 0.4) * 0.02, 0.04, 0);
     const aimLift = aiming ? 0.32 : 0.0;
     b[B.rUA].rotation.set(-0.82 - aimLift - rec * 0.22, -0.18, -0.22);
     b[B.rFA].rotation.set(-1.05 - aimLift * 0.3, 0, 0.28);
@@ -181,7 +181,7 @@
     if (npc.riflePivot) {
       const k = (npc.aimK = damp(npc.aimK === undefined ? (aiming ? 1 : 0) : npc.aimK, aiming ? 1 : 0, 10, dt)), pv = npc.riflePivot, br = Math.sin(npc.phase * 0.4) * 0.004;
       pv.position.set(lerp(-0.045, -0.105, k), d.chestL * lerp(0.42, 0.90, k) + br, lerp(0.315, 0.375, k) - rec * 0.05);
-      pv.rotation.set(lerp(0.52, -0.10, k) - rec * 0.10 - c * 0.10 * k, lerp(0.62, 0.04, k), lerp(0.10, 0, k));
+      pv.rotation.set(lerp(0.52 - c * 0.38, -0.10, k) - rec * 0.10 - c * 0.50 * k, lerp(0.62, 0.04, k), lerp(0.10, 0, k));
       if (npc.reloadT > 0) { const p = 1 - npc.reloadT / RELOAD, r = Math.sin(clamp(p * 1.1, 0, 1) * Math.PI); pv.rotation.z += r * 0.55; pv.rotation.x += r * 0.25; pv.position.y -= r * 0.03; b[B.head].rotation.x += r * 0.3; }
       holdRifle(npc, b, B, d);
     }
