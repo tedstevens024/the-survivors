@@ -318,7 +318,7 @@
   };
   W.meanOf = meanOf;
   W.trueColours = (M) => {
-    const fix = (name, m) => { const want = REFLECT[name]; if (!want || !m || !m.color) return; const a = meanOf(m.map), c = m.color; if (a[0] + a[1] + a[2] <= 0) return; m._gain = [0, 1, 2].map(k => clamp(want[k] / Math.max(1e-4, a[k] * [c.r, c.g, c.b][k]), 0.4, 14)); };
+    const fix = (name, m) => { const want = REFLECT[name]; if (!want || !m || !m.color) return; const a = meanOf(m.map), c = m.color; if (a[0] + a[1] + a[2] <= 0) return; if (name === 'barn' || name === 'roof' || name === 'barrelA' || name === 'barrelB') { const l = (q) => q[0] * 0.3 + q[1] * 0.6 + q[2] * 0.1, g = clamp(l(want) / Math.max(1e-4, l([a[0] * c.r, a[1] * c.g, a[2] * c.b])), 0.4, 14); m._gain = [g, g, g]; return; } m._gain = [0, 1, 2].map(k => clamp(want[k] / Math.max(1e-4, a[k] * [c.r, c.g, c.b][k]), 0.4, 14)); };
     // a texture used elsewhere with a tint of its own (painted brick, a cellar's concrete) is scaled the same way
     for (const k of ['asphalt', 'sidewalk', 'brick', 'concrete', 'wood', 'plaster0', 'plaster1', 'plaster2', 'tile', 'metro', 'terrazzo', 'carpet', 'rag', 'rock', 'barn', 'crate', 'hay']) { const t = W.T && W.T[k], a = meanOf(t); if (t && a[0] + a[1] + a[2] > 0) t._gain = REFLECT[k].map((v, i) => clamp(v / Math.max(1e-4, a[i]), 0.4, 14)); }
     for (const k of Object.keys(M)) if (Array.isArray(M[k])) M[k].forEach((m, i) => fix(k + i, m)); else fix(k, M[k]);
@@ -385,7 +385,7 @@
     M.ivy = std({ color: lc(0xc4d0b0), map: T.foliage || T.leaf, normalMap: T.foliageN || T.leafN, alphaTest: 0.4, roughness: 0.78, side: THREE.DoubleSide });
     M.moss = std({ map: T.gMoss, normalMap: T.gMossN, roughness: 1, color: lc(0xd8e4c0) });
     M.crack = std({ color: lc(0x16130f), roughness: 1 });
-    M.puddle = std({ color: lc(0x1c1a14), roughness: 0.05, metalness: 0.0, envMapIntensity: 1.7, transparent: true, opacity: 0.55, depthWrite: false }); // still water: the road shows through, the sky lies on top
+    M.puddle = std({ color: lc(0x1c1a14), roughness: 0.07, metalness: 0.0, envMapIntensity: 0.75, transparent: true, opacity: 0.55, depthWrite: false }); // still water: the road shows through, the sky lies on top
     M.rust = std({ color: lc(0x5a3220), roughness: 0.82, metalness: 0.35 });
     M.dumpster = std({ color: lc(0x2c4a34), roughness: 0.6, metalness: 0.55 });
     M.pole = std({ map: T.wood, normalMap: T.woodN, color: lc(0x6a5440), roughness: 0.95 });
@@ -1095,11 +1095,30 @@ void main(){
     g.userData.cullRadius = s; g.userData.cullDist = 66;
     return g;
   };
+  // bales as a baler leaves them: square ones bulge between two tight strings, round ones are wound in layers with worn edges
+  const baleGeo = {}; let twine = null;
+  function bale(round, k) {
+    const key = round + ':' + k; if (baleGeo[key]) return baleGeo[key]; const q = Z.rng(991 + k * 37 + (round ? 500 : 0)), h1 = q() * 50, nz = (a, b, c) => { const s = Math.sin(a * 5.3 + h1) * Math.sin(b * 6.1 + h1 * 1.7) * Math.sin(c * 5.7 + h1 * 0.6) + Math.sin(a * 13.1 - h1) * Math.sin(b * 11.7 + h1) * 0.5 + Math.sin(c * 17.3 + a * 9.1) * 0.3; return clamp(0.5 + s * 0.4, 0, 1); };
+    const pos = [], uv = [], idx = [], P = (x, y, z, u, v) => { pos.push(x, y, z); uv.push(u, v); return pos.length / 3 - 1; };
+    if (round) { // the axis lies along x, like the cylinder it stands in for
+      const N = 30, prof = []; for (let i = 0; i <= 9; i++) prof.push([0.06 + i * 0.068, -0.7 + (i % 2 ? 0.014 : 0.0), 0]); prof.push([0.70, -0.665, 1]); for (let i = 0; i <= 8; i++) prof.push([0.72 - (i % 2 ? 0.004 : 0.0), -0.61 + i * 0.1525, 1]); prof.push([0.70, 0.665, 1]); for (let i = 9; i >= 0; i--) prof.push([0.06 + i * 0.068, 0.7 - (i % 2 ? 0.014 : 0.0), 0]);
+      prof.forEach(([r, x, side], a) => { for (let i = 0; i <= N; i++) { const t = (i % N) / N * 6.2832, d = nz(x * 1.6, Math.cos(t) * 1.4, Math.sin(t) * 1.4), rr = r - (side ? d * 0.022 : 0), xx = x - Math.sign(x) * (side ? 0 : d * 0.02), sag = Math.sin(t) < -0.86 && side ? 0.006 : 0; P(xx, Math.sin(t) * (rr - sag), Math.cos(t) * rr, side ? x : i / N * r * 6.28, side ? i / N * 4.5 : r + (x > 0 ? 0.5 : 0)); } if (a) for (let i = 0; i < N; i++) { const p0 = (a - 1) * (N + 1) + i, p1 = p0 + N + 1; idx.push(p0, p1, p0 + 1, p0 + 1, p1, p1 + 1); } });
+      for (const s of [-1, 1]) { const c = P(s * 0.695, 0, 0, 0, 0), b = s < 0 ? 0 : (prof.length - 1) * (N + 1); for (let i = 0; i < N; i++) if (s < 0) idx.push(c, b + i, b + i + 1); else idx.push(c, b + i + 1, b + i); }
+    } else {
+      const H = [0.65, 0.275, 0.30], bulge = (x) => { const s = Math.min(Math.abs(x - 0.29), Math.abs(x + 0.29)); return clamp(1 - s / 0.10, 0, 1); };
+      for (const [ax, u, v, nu, nv] of [[0, 1, 2, 5, 5], [1, 2, 0, 5, 18], [2, 0, 1, 18, 5]]) for (const s of [-1, 1]) { const b = pos.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const c = [0, 0, 0]; c[ax] = s * H[ax]; c[u] = (i / nu * 2 - 1) * H[u]; c[v] = (j / nv * 2 - 1) * H[v]; const e = [0, 1, 2].map(k => H[k] - Math.abs(c[k])), R = 0.035, o = c.slice(); for (let k = 0; k < 3; k++) { const others = [0, 1, 2].filter(m => m !== k), near = Math.min(...others.map(m => e[m])); if (e[k] < 1e-6) o[k] -= Math.sign(c[k]) * (Math.max(0, R - near) * 0.55 + nz(c[0] * 1.7, c[1] * 2.2, c[2] * 2.2) * 0.016 + (k ? bulge(c[0]) * bulge(c[0]) * 0.016 : 0)); } P(o[0], o[1], o[2], ax === 0 ? c[2] : c[0], ax === 1 ? c[2] : c[1]); }
+        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = b + j * (nu + 1) + i, d = a + nu + 1; if (s > 0) idx.push(a, a + 1, d, a + 1, d + 1, d); else idx.push(a, d, a + 1, a + 1, d, d + 1); } }
+    }
+    const g = new Z.S.BufferGeometry(); g.setAttribute('position', new Z.S.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new Z.S.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    { const n = g.attributes.normal, seen = new Map(); for (let i = 0; i < n.count; i++) { const k = [0, 1, 2].map(m => pos[i * 3 + m].toFixed(4)).join(), a = seen.get(k); if (a) a.push(i); else seen.set(k, [i]); } for (const l of seen.values()) if (l.length > 1) { let x = 0, y = 0, z = 0; for (const i of l) { x += n.getX(i); y += n.getY(i); z += n.getZ(i); } const m = Math.hypot(x, y, z) || 1; for (const i of l) n.setXYZ(i, x / m, y / m, z / m); } }
+    return (baleGeo[key] = g);
+  }
   W.makeBale = (r) => {
     const g = new Z.S.Group(); g.userData.cullRadius = 1.4; g.userData.cullDist = 66;
-    if (r() < 0.5) { const m = new Z.S.Mesh(Z.Geo.cylinder(0.72, 0.72, 1.4, 22), W.M.hay); m.rotation.z = Math.PI / 2; m.position.y = 0.7; g.add(m); m.castShadow = true; g.userData.col = { w: 1.42, d: 1.42, r: 0.78, h: 1.4, mat: 'hay' }; return g; }
-    const m = new Z.S.Mesh(boxGeo(1.3, 0.55, 0.6, 1), W.M.hay); m.position.y = 0.28; g.add(m); m.castShadow = true;
-    if (r() < 0.5) { const m2 = m.clone(); m2.position.y = 0.83; m2.rotation.y = (r() - 0.5) * 0.4; g.add(m2); g.userData.col = { w: 1.32, d: 0.64, r: 0.75, h: 1.1, mat: 'hay' }; return g; }
+    const strings = (y, a) => { twine = twine || { g: Z.Geo.merge([-0.29, 0.29].map(x => boxGeo(0.007, 0.522, 0.572, 1).translate(x, 0, 0))), m: std({ color: lc(0xb8642c), roughness: 0.7 }) }; const s = new Z.S.Mesh(twine.g, twine.m); s.position.y = y; s.rotation.y = a; s.userData.decor = true; g.add(s); };
+    if (r() < 0.5) { const m = new Z.S.Mesh(bale(1, (g.id || 0) % 3), W.M.hay); m.position.y = 0.7; g.add(m); m.castShadow = true; g.userData.col = { w: 1.42, d: 1.42, r: 0.78, h: 1.4, mat: 'hay' }; return g; }
+    const m = new Z.S.Mesh(bale(0, (g.id || 0) % 4), W.M.hay); m.position.y = 0.28; g.add(m); m.castShadow = true; strings(0.28, 0);
+    if (r() < 0.5) { const m2 = new Z.S.Mesh(bale(0, ((g.id || 0) + 1) % 4), W.M.hay); m2.castShadow = true; m2.position.y = 0.83; m2.rotation.y = (r() - 0.5) * 0.4; g.add(m2); strings(0.83, m2.rotation.y); g.userData.col = { w: 1.32, d: 0.64, r: 0.75, h: 1.1, mat: 'hay' }; return g; }
     g.userData.col = { w: 1.32, d: 0.62, r: 0.75, h: 0.56, mat: 'hay' }; return g;
   };
   function mergeGroupByMat(g) {

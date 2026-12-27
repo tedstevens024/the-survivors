@@ -230,7 +230,7 @@
       o[4] = 0.25 + rf * 0.55 + on * 0.05 + lip * 0.03 + (gr - 0.5) * 0.05 - joint * 0.25;
     }, true);
   }
-  job('barn', () => { const p = boards(0x7a2a1e, 0.40, 11, 11); T.barn = tex(p.canvas); T.barnN = tex(normalFrom(p, 2.6), false); });
+  job('barn', () => { const p = boards(0x6e362a, 0.385, 11, 11); T.barn = tex(p.canvas); T.barnN = tex(normalFrom(p, 2.6), false); });
   job('wood', () => { const p = boards(null, 0, 14, 23); T.wood = tex(p.canvas); T.woodN = tex(normalFrom(p, 2.4), false); });
   job('floor', () => { const p = boards(null, 0, 18, 67, { ends: true, wood: [0.62, 0.45, 0.29], dark: [0.29, 0.185, 0.11] }); T.floor = tex(p.canvas); T.floorN = tex(normalFrom(p, 1.8), false); });
   job('clap', () => { const p = lapped(5); T.clap = tex(p.canvas); T.clapN = tex(normalFrom(p, 5.0), false); });
@@ -401,22 +401,22 @@
     for (const k in defs) { const m = metal(defs[k][0], defs[k][1], false, defs[k][2]); T[k] = tex(m.p.canvas); T[k + 'N'] = tex(normalFrom(m.p, 2.4), false); T[k + 'RM'] = tex(m.rm, false); }
   });
   job('roof', () => {
-    const m = metal(0x7d7a74, 0.46, false, 3);
+    const m = metal(0x7d7a74, 0.38, false, 3);
     // corrugation baked into the height
     const H = m.p.height; for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) H[y * 512 + x] += Math.sin(x / 512 * Math.PI * 2 * 12) * 1.6;
-    T.roof = tex(m.p.canvas, true, 3, 2); T.roofN = tex(normalFrom(m.p, 2.4), false, 3, 2); T.roofRM = tex(m.rm, false, 3, 2);
+    T.roof = tex(m.p.canvas, true, 1, 1); T.roofN = tex(normalFrom(m.p, 2.4), false, 1, 1); T.roofRM = tex(m.rm, false, 1, 1);
   });
 
   // ---------- hay & conifer pine needles ----------
   job('hay', () => {
-    const p = paint(256, 256, (u, v, x, y, o) => {
-      const s = N2(u * 256, v * 16, 256), s2 = N1(u * 128 + 7, v * 8, 128);
-      const c = 0.45 + s * 0.35 + s2 * 0.2;
-      o[0] = c * 0.78; o[1] = c * 0.62; o[2] = c * 0.28;
-      const dark = smooth(0.6, 0.85, fbm(u * 6, v * 6, 3, N3, 6)); o[0] *= 1 - dark * 0.4; o[1] *= 1 - dark * 0.45; o[2] *= 1 - dark * 0.4;
-      o[4] = s;
-    }, true);
-    T.hay = tex(p.canvas, true, 2, 2); T.hayN = tex(normalFrom(p, 4), false, 2, 2);
+    // cut straw, 50 cm to a tile: thousands of stalks laid one over another, most of them along u, some split, some still green
+    const S = 512, C = new Float32Array(S * S * 3), D = new Float32Array(S * S), q = rng(173); for (let k = 0; k < S * S; k++) { const n = N3((k % S) * 0.25, ((k / S) | 0) * 0.25, 128); C[k * 3] = 0.24 + n * 0.08; C[k * 3 + 1] = 0.175 + n * 0.06; C[k * 3 + 2] = 0.075 + n * 0.03; }
+    for (let n = 0; n < 7000; n++) {
+      const x0 = q() * S, y0 = q() * S, a = (q() + q() + q() - 1.5) * (q() < 0.2 ? 2.1 : 0.62), L = 26 + q() * 70, w = 1.0 + q() * 1.5, z = 0.25 + 0.75 * n / 7000, bend = (q() - 0.5) * 0.012, t = q(), br = 0.72 + q() * 0.42, col = t < 0.14 ? [0.50, 0.46, 0.20] : t < 0.34 ? [0.55, 0.385, 0.17] : t < 0.8 ? [0.74, 0.585, 0.30] : [0.86, 0.75, 0.48];
+      let px = x0, py = y0, an = a; for (let l = 0; l < L; l += 0.8) { px += Math.cos(an) * 0.8; py += Math.sin(an) * 0.8; an += bend; for (let e = -w; e <= w; e += 0.8) { const ix = ((px - Math.sin(an) * e | 0) % S + S) % S, iy = ((py + Math.cos(an) * e | 0) % S + S) % S, k = iy * S + ix, r = 1 - (e / (w + 0.3)) * (e / (w + 0.3)), sh = br * (0.62 + 0.38 * r); C[k * 3] = col[0] * sh; C[k * 3 + 1] = col[1] * sh; C[k * 3 + 2] = col[2] * sh; D[k] = z * 0.8 + r * 0.22; } }
+    }
+    const p = paint(S, S, (u, v, x, y, o) => { const k = y * S + x, big = 0.84 + fbm(u * 3, v * 3, 3, N1, 3) * 0.32; o[0] = C[k * 3] * big; o[1] = C[k * 3 + 1] * big; o[2] = C[k * 3 + 2] * big; o[4] = D[k]; }, true);
+    T.hay = tex(p.canvas, true, 2, 2); T.hayN = tex(normalFrom(p, 2.2), false, 2, 2);
     // HD 512px feathery alpha-tested conifer bough frond texture (realistic individual spruce/pine sprigs, zero blocky triangles!)
     const pc = canvasOf(512, 512), pctx = pc.getContext('2d'), pr = rng(71);
     const pH = new Float32Array(512 * 512);
