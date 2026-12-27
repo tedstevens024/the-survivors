@@ -21,6 +21,7 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   W.M.ceiling = null; // round 13 gave ceilings their own surface (buildings.js); without it they are one with the slab above, as when the hashes were made
   if (Z.Furn) Z.Furn.on = false; // furniture and room surfaces got new shapes in polish 1 (furniture.js); tests/furniture.cjs checks that nothing moved with them
   W.M.road = W.M.paintW; // polish 2 gave painted lines on roads a worn surface of their own
+  W.M.rut = null; // polish 3 gave the wheel ruts of gravel roads a surface of their own (they were turned earth)
   W.tubesLit = 0.5; W.M.tubeGlass = W.M.lampGlass; W.M.tubeOff = W.M.lampOff; // and fewer ceiling panels glow, on a surface of their own; which panel hangs where did not change
   const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
   const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id',
