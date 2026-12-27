@@ -23,31 +23,31 @@
       c: [[0, 0.985, 0.28, 0, 0.995, -0.42, 0.060, 0.065], [0, 0.965, 0.42, 0, 1.365, 0.685, 0.128, 0.064, 0.72], [0, 0.86, 0.50, 0, 1.30, 0.71, 0.080, 0.042, 0.8], [0, 1.385, 0.80, 0, 1.262, 0.975, 0.046, 0.0270, 0.88], [0, 1.335, 0.755, 0, 1.240, 0.955, 0.030, 0.0165, 0.8],
         [0.115, 0.80, -0.38, 0.120, 0.665, -0.285, 0.105, 0.056, 0.62], [0.105, 0.78, 0.37, 0.110, 0.63, 0.315, 0.070, 0.044, 0.62]],
       legR: { F: [0.040, 0.0225, 0.0175, 0.018], H: [0.050, 0.0235, 0.0185, 0.018], C: 0.0245, D: 0.0215 }, foot: 'hoof', hoofR: 0.024, earR: 0.026, tailR: [0.030, 0.036, 0.016],
-      eye: [0.0485, 1.402, 0.822, 0.0125], mouth: 0.0045, head: 1,
-      spine: 0.20, neckDown: 1.62, fur: 0.75, run: 7.4,
+      eye: [0.0485, 1.402, 0.822, 0.0120], mouth: 0.0018, head: 1,
+      spine: 0.20, neckDown: 2.55, fur: 0.75, run: 7.4,
     },
     wolf: {
       h: [0.0200, 0.0100, 0.0125], cutZ: 0.50, legY: 0.40, fuzz: 0.0085, L: 0.76,
-      J: { root: [0.71, -0.34], chest: [0.70, 0.12], neck1: [0.715, 0.32], neck2: [0.775, 0.44], head: [0.835, 0.555], jaw: [0.800, 0.590], nose: [0.755, 0.815], tail1: [0.735, -0.535], tail2: [0.59, -0.635], tailE: [0.35, -0.695], ear: [0.045, 0.905, 0.545], earE: [0.066, 0.990, 0.535] },
+      J: { root: [0.71, -0.34], chest: [0.70, 0.12], neck1: [0.715, 0.32], neck2: [0.775, 0.44], head: [0.835, 0.555], jaw: [0.800, 0.590], nose: [0.768, 0.785], tail1: [0.735, -0.535], tail2: [0.59, -0.635], tailE: [0.35, -0.695], ear: [0.044, 0.893, 0.560], earE: [0.064, 1.000, 0.552] },
       F: [[0.085, 0.63, 0.29], [0.092, 0.455, 0.205], [0.080, 0.190, 0.245], [0.080, 0.058, 0.250], [0.080, 0.0, 0.315]], H: [[0.078, 0.68, -0.36], [0.098, 0.485, -0.235], [0.082, 0.270, -0.470], [0.082, 0.055, -0.425], [0.082, 0.0, -0.355]],
       e: [[0, 0.605, 0.13, 0.118, 0.170, 0.26], [0, 0.615, -0.10, 0.100, 0.122, 0.27], [0, 0.665, -0.33, 0.102, 0.128, 0.19], [0, 0.755, 0.20, 0.058, 0.060, 0.17], [0, 0.565, 0.31, 0.078, 0.120, 0.095], [0.065, 0.640, 0.27, 0.060, 0.140, 0.100, 0.2], [0.060, 0.630, -0.345, 0.062, 0.135, 0.120, -0.2],
         [0, 0.835, 0.610, 0.069, 0.066, 0.090, 0.15], [0.042, 0.812, 0.580, 0.040, 0.048, 0.062], [0.030, 0.846, 0.648, 0.026, 0.020, 0.035, 0.2]],
-      c: [[0, 0.755, 0.20, 0, 0.745, -0.40, 0.056, 0.055], [0, 0.690, 0.30, 0, 0.815, 0.560, 0.140, 0.092, 0.80], [0, 0.605, 0.33, 0, 0.755, 0.550, 0.100, 0.062, 0.85], [0, 0.808, 0.660, 0, 0.768, 0.800, 0.044, 0.0275, 0.86], [0, 0.773, 0.620, 0, 0.735, 0.775, 0.031, 0.0165, 0.85],
+      c: [[0, 0.755, 0.20, 0, 0.745, -0.40, 0.056, 0.055], [0, 0.690, 0.30, 0, 0.815, 0.560, 0.140, 0.092, 0.80], [0, 0.605, 0.33, 0, 0.755, 0.550, 0.100, 0.062, 0.85], [0, 0.808, 0.655, 0, 0.779, 0.770, 0.047, 0.0290, 0.90], [0, 0.773, 0.620, 0, 0.746, 0.748, 0.032, 0.0175, 0.88],
         [0.085, 0.63, -0.315, 0.098, 0.500, -0.245, 0.080, 0.046, 0.66], [0.088, 0.60, 0.25, 0.092, 0.470, 0.210, 0.058, 0.040, 0.7]],
-      legR: { F: [0.036, 0.0245, 0.0220, 0.024], H: [0.042, 0.0225, 0.0200, 0.022], C: 0.0265, D: 0.0245 }, foot: 'paw', pawR: 0.033, earR: 0.026, tailR: [0.036, 0.056, 0.022],
+      legR: { F: [0.039, 0.0265, 0.0235, 0.025], H: [0.046, 0.0245, 0.0215, 0.023], C: 0.0265, D: 0.0245 }, foot: 'paw', pawR: 0.034, earR: 0.036, tailR: [0.036, 0.056, 0.022],
       eye: [0.0315, 0.845, 0.677, 0.0098], mouth: 0.0055, head: 1, fangs: 1,
       spine: 0.34, neckDown: 0.75, fur: 1, run: 6.4, mane: 1,
     },
     boar: {
       h: [0.0205, 0.0115, 0.0125], cutZ: 0.50, legY: 0.345, fuzz: 0.0065, L: 0.62,
-      J: { root: [0.62, -0.34], chest: [0.64, 0.14], neck1: [0.650, 0.34], neck2: [0.640, 0.43], head: [0.630, 0.525], jaw: [0.555, 0.590], nose: [0.395, 0.915], tail1: [0.67, -0.555], tail2: [0.58, -0.595], tailE: [0.44, -0.605], ear: [0.070, 0.745, 0.540], earE: [0.118, 0.845, 0.515] },
+      J: { root: [0.62, -0.34], chest: [0.64, 0.14], neck1: [0.650, 0.34], neck2: [0.640, 0.43], head: [0.630, 0.525], jaw: [0.555, 0.585], nose: [0.435, 0.865], tail1: [0.67, -0.555], tail2: [0.58, -0.595], tailE: [0.44, -0.605], ear: [0.070, 0.745, 0.540], earE: [0.122, 0.850, 0.530] },
       F: [[0.105, 0.52, 0.27], [0.110, 0.395, 0.205], [0.098, 0.205, 0.240], [0.096, 0.065, 0.235], [0.096, 0.0, 0.265]], H: [[0.100, 0.57, -0.36], [0.118, 0.420, -0.235], [0.100, 0.245, -0.430], [0.098, 0.065, -0.395], [0.098, 0.0, -0.365]],
       e: [[0, 0.565, 0.16, 0.172, 0.240, 0.33], [0, 0.535, -0.13, 0.165, 0.205, 0.33], [0, 0.590, -0.37, 0.142, 0.180, 0.21], [0, 0.770, 0.19, 0.055, 0.070, 0.24], [0.075, 0.535, 0.27, 0.095, 0.180, 0.125], [0.070, 0.535, -0.37, 0.085, 0.160, 0.135],
         [0, 0.625, 0.565, 0.104, 0.128, 0.150, 0.35], [0.050, 0.555, 0.640, 0.044, 0.060, 0.090, 0.5]],
-      c: [[0, 0.70, 0.20, 0, 0.680, -0.38, 0.090, 0.080], [0, 0.600, 0.30, 0, 0.620, 0.540, 0.200, 0.125, 0.82], [0, 0.620, 0.620, 0, 0.425, 0.885, 0.084, 0.0400, 0.80], [0, 0.500, 0.600, 0, 0.385, 0.830, 0.050, 0.0240, 0.85],
+      c: [[0, 0.70, 0.20, 0, 0.680, -0.38, 0.090, 0.080], [0, 0.600, 0.30, 0, 0.620, 0.540, 0.200, 0.125, 0.82], [0, 0.620, 0.610, 0, 0.462, 0.835, 0.088, 0.0400, 0.80], [0, 0.505, 0.595, 0, 0.422, 0.785, 0.050, 0.0250, 0.85],
         [0.095, 0.55, -0.33, 0.115, 0.430, -0.245, 0.090, 0.055, 0.7], [0.100, 0.50, 0.25, 0.108, 0.405, 0.212, 0.070, 0.050, 0.75]],
-      legR: { F: [0.045, 0.0265, 0.0215, 0.021], H: [0.050, 0.0265, 0.0215, 0.021], C: 0.028, D: 0.025 }, foot: 'hoof', hoofR: 0.026, earR: 0.034, tailR: [0.016, 0.011, 0.012],
-      eye: [0.0640, 0.632, 0.672, 0.0085], mouth: 0.0050, head: 1, tusks: 1, disc: 1,
+      legR: { F: [0.053, 0.0315, 0.0250, 0.024], H: [0.060, 0.0320, 0.0250, 0.024], C: 0.032, D: 0.028 }, foot: 'hoof', hoofR: 0.026, earR: 0.034, tailR: [0.016, 0.011, 0.012],
+      eye: [0.0640, 0.632, 0.672, 0.0085], mouth: 0.0050, head: 1, tusks: 1, disc: 1, 
       spine: 0.16, neckDown: 0.62, fur: 1, run: 6.4, mane: 1,
     },
     bear: {
@@ -64,11 +64,11 @@
     },
     rabbit: {
       h: [0.0100, 0.0062, 0.0062], cutZ: 0.108, legY: 0.075, fuzz: 0.0022, L: 0.17, scale: 1.25,
-      J: { root: [0.120, -0.085], chest: [0.118, 0.030], neck1: [0.135, 0.075], neck2: [0.155, 0.095], head: [0.178, 0.112], jaw: [0.165, 0.125], nose: [0.160, 0.205], tail1: [0.105, -0.165], tail2: [0.112, -0.180], tailE: [0.120, -0.195], ear: [0.016, 0.212, 0.112], earE: [0.030, 0.305, 0.080] },
+      J: { root: [0.120, -0.085], chest: [0.118, 0.030], neck1: [0.135, 0.075], neck2: [0.155, 0.095], head: [0.178, 0.112], jaw: [0.165, 0.125], nose: [0.160, 0.205], tail1: [0.105, -0.165], tail2: [0.112, -0.180], tailE: [0.120, -0.195], ear: [0.016, 0.212, 0.112], earE: [0.030, 0.300, 0.072] },
       F: [[0.030, 0.105, 0.070], [0.032, 0.076, 0.052], [0.028, 0.036, 0.072], [0.028, 0.012, 0.076], [0.028, 0.0, 0.096]], H: [[0.038, 0.115, -0.085], [0.052, 0.078, -0.020], [0.044, 0.045, -0.115], [0.044, 0.014, -0.075], [0.044, 0.0, -0.030]],
       e: [[0, 0.110, 0.030, 0.050, 0.055, 0.080], [0, 0.120, -0.075, 0.064, 0.074, 0.098], [0.034, 0.108, -0.080, 0.038, 0.062, 0.066], [0, 0.180, 0.140, 0.032, 0.035, 0.046, 0.15], [0.016, 0.166, 0.150, 0.018, 0.020, 0.028]],
       c: [[0, 0.130, 0.055, 0, 0.170, 0.115, 0.042, 0.030], [0, 0.172, 0.160, 0, 0.164, 0.192, 0.022, 0.0145, 0.9]],
-      legR: { F: [0.018, 0.0110, 0.0100, 0.0105], H: [0.026, 0.0130, 0.0115, 0.0120], C: 0.0125, D: 0.0115 }, foot: 'paw', pawR: 0.0130, earR: 0.0140, tailR: [0.018, 0.024, 0.020],
+      legR: { F: [0.018, 0.0110, 0.0100, 0.0105], H: [0.026, 0.0130, 0.0115, 0.0120], C: 0.0125, D: 0.0115 }, foot: 'paw', pawR: 0.0130, earR: 0.0165, tailR: [0.018, 0.024, 0.020],
       eye: [0.0275, 0.187, 0.152, 0.0075], mouth: 0, head: 1,
       spine: 0.45, neckDown: 0.45, fur: 0.55, run: 8.2, hop: 1,
     },
@@ -145,7 +145,7 @@
       const nd = hypot(y - ns[0], z - ns[1] - (k.disc ? 0 : 0.006 * u)); if (hd) { const nr = (k.disc ? 0.055 : base === 'rabbit' ? 0.030 : 0.034) * u; mix(o, k.disc ? [0.10, 0.055, 0.045] : base === 'rabbit' ? [0.30, 0.14, 0.12] : [0.012, 0.011, 0.011], st(nr * 1.12, nr * 0.88, nd)); const e = hypot(ax - ex[0], y - ex[1], z - ex[2]); mix(o, q.dark, st(ex[3] * 2.0, ex[3] * 1.35, e) * 0.85); }
       if (k.foot === 'hoof' && y < 0.045 * u) mix(o, [0.020, 0.017, 0.015], 0.95);
       const v = 0.86 + n2 * 0.16 + n1 * 0.08; o[0] *= v; o[1] *= v; o[2] *= v;
-      if (inf) { const p = fbm(x * 5 / u + 41.3, y * 5 / u, z * 5 / u) * 0.5 + 0.5; o[5] = st(0.44, 0.60, p) * (hd ? 0.75 : 1) * (y > k.legY * 0.6 ? 1 : 0.4); o[3] = 0.55 * st(0.36, 0.5, p) + (hd ? st(0.13 * u, 0.03 * u, hypot(y - ns[0], z - ns[1])) * 0.9 : 0); o[4] += 0.25; }
+      if (inf) { const p = fbm(x * 5 / u + 41.3, y * 5 / u, z * 5 / u) * 0.5 + 0.5; o[5] = st(0.52, 0.66, p) * (hd ? 0.6 : 1) * (y > k.legY * 0.6 ? 1 : 0.4); o[3] = 0.42 * st(0.44, 0.58, p) + (hd ? st(0.13 * u, 0.03 * u, hypot(y - ns[0], z - ns[1])) * 0.9 : 0); o[4] += 0.25; }
     };
   }
 
@@ -272,7 +272,7 @@
   let MT = null; const mats = () => {
     const T = Z.T || (W() && W().T) || {}; if (MT) return MT;
     const std = (body, o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, skinning: true, metalness: 0 }, o)); m._body = body; m._shared = true; return m; };
-    const fur = (body, r) => std(body, { map: T.w_fur || T.w_hair, normalMap: T.w_furN || T.w_hairN, normalScale: new Z.M.Vector2(1.5, 1.5), roughness: r, color: 0xffffff });
+    const fur = (body, r) => std(body, { map: T.w_fur || T.w_hair, normalMap: T.w_furN || T.w_hairN, normalScale: new Z.M.Vector2(1.5, 1.5), roughness: r, color: new Z.M.Color(1.75, 1.75, 1.75) }); // (the coat picture is a middle grey)
     return (MT = { hide: fur(3, 0.93), sick: fur(2, 0.88), hard: std(5, { color: 0xffffff, roughness: 0.30 }), glow: (() => { const m = new THREE.MeshBasicMaterial({ color: new Z.M.Color(1, 1, 1), vertexColors: true, skinning: true, toneMapped: false }); m._shared = true; return m; })() });
   };
 
@@ -288,10 +288,10 @@
   const ang2 = (y, z) => atan2(-z, -y);
 
   // one leg from where its shoulder is to where its foot stands
-  function leg(r, L, px, py, pz, fold, flat) { // (px, py, pz): the ankle in the space of the bone it hangs from, from the shoulder or hip
+  function leg(r, L, px, py, pz, fold, flat) { const m = r.m, J = m.jt, bp = r.bones[L.b].position, jp = J[m.par[L.b]], jb = J[L.b]; let gy = 0, gz = 0; // (px, py, pz): the ankle in the space of the bone it hangs from, from the shoulder or hip
     const b = r.bones, lat = atan2(px - L.dx, -py), Y = -hypot(px - L.dx, py), dAD = wrapA(ang2(Y, pz) - L.rAD), t3 = L.r3 + dAD * 0.85 + fold; let cy = Y + cos(t3) * L.l3, cz = pz + sin(t3) * L.l3; // up the cannon bone from the ankle
-    let a = hypot(cy, cz); const lo = abs(L.l1 - L.l2) + 0.004, hi = (L.l1 + L.l2) * 0.9985; const c = clamp(a, lo, hi); if (c !== a) { cy *= c / a; cz *= c / a; a = c; }
-    const tA = ang2(cy, cz), al = acos(clamp((L.l1 * L.l1 + a * a - L.l2 * L.l2) / (2 * L.l1 * a), -1, 1)), t1 = L.front ? tA + al : tA - al, by = -cos(t1) * L.l1, bz = -sin(t1) * L.l1, t2 = ang2(cy - by, cz - bz), t3b = c === a && a < hi && a > lo ? t3 : ang2(Y - cy, pz - cz);
+    let a = hypot(cy, cz); const lo = abs(L.l1 - L.l2) + 0.004, hi = (L.l1 + L.l2) * 0.9985; if (a > hi) { const g = min(a - hi, 0.17 * m.L) / a; gy = cy * g; gz = cz * g; cy -= gy; cz -= gz; a = hypot(cy, cz); } /* the shoulder blade slides to reach further */ bp.set(jb[0] - jp[0], jb[1] - jp[1] + gy, jb[2] - jp[2] + gz); const c = clamp(a, lo, hi); if (c !== a) { cy *= c / a; cz *= c / a; a = c; }
+    const tA = ang2(cy, cz), al = acos(clamp((L.l1 * L.l1 + a * a - L.l2 * L.l2) / (2 * L.l1 * a), -1, 1)), t1 = L.front ? tA + al : tA - al, by = -cos(t1) * L.l1, bz = -sin(t1) * L.l1, t2 = ang2(cy - by, cz - bz), t3b = c === a && a < hi && a > lo ? t3 : ang2(Y - gy - cy, pz - gz - cz);
     const w1 = wrapA(t1 - L.r1), w2 = wrapA(t2 - L.r2), w3 = wrapA(t3b - L.r3), hz = lat * 0.5, hx = w1 * 0.5, q = b[L.b].quaternion; q.set(cos(hz) * sin(hx), sin(hz) * sin(hx), sin(hz) * cos(hx), cos(hz) * cos(hx)); setX(b[L.b + 1], w2 - w1); setX(b[L.b + 2], w3 - w2); setX(b[L.b + 3], clamp(flat - w3, -1.3, 1.5));
   }
 
@@ -303,7 +303,7 @@
     const turn = r.yaw == null ? 0 : wrapA(yaw - r.yaw) / max(dt, 1e-3); r.yaw = yaw; r.turn = damp(r.turn, clamp(turn, -4, 4), 6, dt); r.v = damp(r.v, speed, 10, dt); const v = r.v;
     // gait
     const sq = sqrt(Lh), hop = m.k.hop, g = hop ? 'hop' : v < 1.75 * sq ? 'walk' : v < 3.7 * sq ? 'trot' : 'gallop', move = v > 0.10, gal = damp(r.gal || 0, g === 'gallop' || hop ? min(1, v / (hop ? 1.2 : 1)) : 0, 6, dt); r.gal = gal;
-    const SL = g === 'walk' ? 0.80 * Lh + 0.36 * v : g === 'trot' ? 1.15 * Lh + 0.34 * v : hop ? 1.6 * Lh + 0.24 * v : 1.55 * Lh + 0.29 * v, fr = swim ? 1.5 : move ? v / SL : 0, wantD = swim ? 0.3 : g === 'walk' ? 0.64 : g === 'trot' ? 0.46 : 0.30; r.duty = damp(r.duty, wantD, 6, dt); const duty = r.duty; r.ph = (r.ph + fr * dt) % 1;
+    const SL = g === 'walk' ? 0.80 * Lh + 0.36 * v : g === 'trot' ? 1.15 * Lh + 0.34 * v : hop ? 1.6 * Lh + 0.24 * v : 1.55 * Lh + 0.29 * v, fr = swim ? 1.5 : move ? v / SL : 0, wantD = swim ? 0.3 : min(g === 'walk' ? 0.64 : g === 'trot' ? 0.46 : 0.30, 0.95 * Lh / SL); /* no longer on the ground than a leg can reach */ r.duty = damp(r.duty, wantD, 6, dt); const duty = r.duty; r.ph = (r.ph + fr * dt) % 1;
     for (let i = 0; i < 4; i++) { let d = OFF[swim ? 'trot' : g][i] - r.off[i]; d -= Math.round(d); r.off[i] += d * (1 - Math.exp(-5 * dt)); }
     // the ground under front and back, and how it leans on it
     const zf = m.legs[0].z, zb = m.legs[2].z, gF = at(X + sy * zf, Zz + cy * zf), gB = at(X + sy * zb, Zz + cy * zb), base = swim ? a.pos.y : (gF * -zb + gB * zf) / (zf - zb), slope = swim ? 0.10 : clamp(atan2(gB - gF, zf - zb), -0.6, 0.6), gR = swim ? 0 : clamp(atan2(at(X + cy * 0.25 * Lh, Zz - sy * 0.25 * Lh) - at(X - cy * 0.25 * Lh, Zz + sy * 0.25 * Lh), 0.5 * Lh), -0.4, 0.4);
@@ -314,11 +314,11 @@
     G0.position.set(X, swim ? a.pos.y : base, Zz); G0.rotation.set(0, yaw, 0); r.base = base;
     // body
     const q0 = _q.setFromEuler(_e.set(pit - r.flex * 0.5, 0, r.roll)), root = bones[0]; _v.set(0, J[0][1] - hc, J[0][2] - zc).applyQuaternion(q0); root.position.set(_v.x, hc + _v.y + bob - r.drop * Lh, zc + _v.z + lunge * 0.10 * Lh); root.quaternion.copy(q0);
-    const bend = clamp(r.turn * 0.10, -0.28, 0.28), q1 = _q2.setFromEuler(_e.set(r.flex, bend, 0)); bones[1].quaternion.copy(q1);
+    const bend = clamp(r.turn * 0.10, -0.28, 0.28), q1 = _q2.setFromEuler(_e.set(r.flex + (m.base === 'deer' && o.graze ? r.neck * 0.14 : 0), bend, 0)); bones[1].quaternion.copy(q1);
     // neck, head, ears, jaw, tail
-    const nd = m.k.neckDown; let want = o.graze ? 1 : o.stalk ? 0.42 : swim ? -0.12 : v > 3.2 ? 0.30 : o.alert ? -0.10 : 0.06; r.neck = damp(r.neck, want, o.graze || want < r.neck ? 2.6 : 5, dt); const nk = r.neck * nd + lunge * 0.30 - (g === 'walk' && move ? 0.045 * sin(p2 * 2) : 0) - gal * 0.10 * cos(p2 - 0.55), chew = o.graze && r.neck > 0.8 ? 0.10 * max(0, sin(r.t * 7)) : 0;
+    const nd = m.k.neckDown; let want = o.graze ? 1 : o.stalk ? (m.base === 'deer' ? 0.2 : 0.42) : swim ? -0.12 : v > 3.2 ? (m.base === 'deer' ? 0.16 : 0.30) : o.alert ? -0.10 : 0.06; r.neck = damp(r.neck, want, o.graze || want < r.neck ? 2.6 : 5, dt); const nk = r.neck * nd + lunge * 0.30 - (g === 'walk' && move ? 0.045 * sin(p2 * 2) : 0) - gal * 0.10 * cos(p2 - 0.55), chew = o.graze && r.neck > 0.8 ? 0.10 * max(0, sin(r.t * 7)) : 0;
     r.look = damp(r.look, clamp(o.look || 0, -1.1, 1.1), 4, dt); const lk = r.look, sway = (move ? 0 : 0.10) * sin(r.t * 0.43) * (o.graze ? 0.4 : 1), hp = -slope * 0.5; const N = (i, x, y) => bones[i].quaternion.setFromEuler(_e.set(x, y, 0));
-    N(2, nk * 0.46 + hp * 0.4, (lk + sway) * 0.34 + bend * 0.5); N(3, nk * 0.34 + hp * 0.3, (lk + sway) * 0.33 + bend * 0.4); N(4, (o.graze ? nk * 0.10 : -nk * 0.55) + hp * 0.3 - lunge * 0.35, (lk + sway) * 0.33);
+    N(2, nk * 0.46 + hp * 0.4, (lk + sway) * 0.34 + bend * 0.5); N(3, nk * 0.34 + hp * 0.3, (lk + sway) * 0.33 + bend * 0.4); N(4, (m.base === 'deer' ? -nk * 0.50 : o.graze ? nk * 0.10 : -nk * 0.55) + hp * 0.3 - lunge * 0.35, (lk + sway) * 0.33);
     r.jaw = damp(r.jaw, lunge > 0 ? 0.62 : m.inf ? 0.22 + 0.08 * sin(r.t * 5) : (m.base === 'wolf' || m.base === 'bear') && v > 3 ? 0.17 + 0.05 * sin(r.t * 14) : 0, lunge > 0 ? 30 : 9, dt); setX(bones[5], r.jaw + chew);
     for (let i = 0; i < 2; i++) { const fl = noise(r.t * 1.3 + i * 9, i * 7.7, 1.5); let e = o.attack || v > 4 ? 0.75 : fl > 0.55 ? 0.5 : 0; r.ear[i] = damp(r.ear[i], e, 14, dt); bones[8 + i].quaternion.setFromEuler(_e.set(-r.ear[i] * 0.9, (i ? -1 : 1) * r.ear[i] * 0.35, 0)); }
     const tl = m.base === 'deer' && v > 3 ? -1.7 : m.base === 'boar' && v > 3 ? -1.4 : v > 3 ? -0.55 : 0; r.tail = damp(r.tail, tl, 7, dt); bones[6].quaternion.setFromEuler(_e.set(r.tail * 0.7 - pit * 0.6, 0.18 * sin(r.t * (move ? 5 : 1.6)), 0)); bones[7].quaternion.setFromEuler(_e.set(r.tail * 0.35 + 0.10 * sin(r.t * 2.1), 0.26 * sin(r.t * (move ? 5 : 1.6) - 0.8), 0));
@@ -330,7 +330,7 @@
       if (hypot(f.x - hx, f.z - hz) > 1.35 * Lh) { f.x = hx; f.z = hz; f.y = at(hx, hz); f.sw = -1; }
       if (swim) { const w = p2 + r.off[i] * 2 * PI, x = L.z + sin(w) * 0.26 * Lh; f.x = X + cy * L.x + sy * x; f.z = Zz - sy * L.x + cy * x; f.y = a.pos.y + 0.16 * Lh + max(0, cos(w)) * 0.16 * Lh; f.sw = -1; up = max(0, cos(w)); }
       else if (move) {
-        const ph = (r.ph + r.off[i]) % 1; if (ph < duty) { if (f.sw >= 0) { f.sw = -1; f.x = f.x1; f.z = f.z1; f.y = at(f.x, f.z); } }
+        const ph = (r.ph + r.off[i] + 4) % 1; if (ph < duty) { if (f.sw >= 0) { f.sw = -1; f.x = f.x1; f.z = f.z1; f.y = at(f.x, f.z); } }
         else { s = (ph - duty) / (1 - duty); if (f.sw < 0) { f.x0 = f.x; f.z0 = f.z; f.y0 = f.y; } f.sw = s; const ahead = v * (duty / (2 * fr) + (1 - s) * (1 - duty) / fr); f.x1 = hx + sy * ahead; f.z1 = hz + cy * ahead; if (((r.n = (r.n || 0) + 1) & 3) === 0 || !f.y1) f.y1 = at(f.x1, f.z1); }
       } else if (f.sw < 0) { if (busy < 1 && hypot(f.x - hx, f.z - hz) > 0.085 * Lh) { f.sw = 0; f.x0 = f.x; f.z0 = f.z; f.y0 = f.y; f.x1 = hx; f.z1 = hz; f.y1 = at(hx, hz); busy++; } }
       else { f.sw += dt / 0.34; s = f.sw; f.x1 = hx; f.z1 = hz; if (f.sw >= 1) { f.sw = -1; f.x = hx; f.z = hz; f.y = f.y1; } }
@@ -378,9 +378,9 @@
       G0.position.set(a.pos.x, f.y, a.pos.z); G0.rotation.set(0, r.yaw, 0); const b = r.bones, ro = -f.side * f.roll + sr * st(0.4, 1.2, f.roll), c = cos(f.roll), sR = sin(f.roll), hy = lerp(f.p0.y, H0 * 0.70, buck);
       b[0].position.set(f.side * sR * (hy - wd) * 0.55, wd * sR + hy * c * (1 - 0.15 * buck), f.p0.z); b[0].quaternion.setFromEuler(_e.set(sl * st(0.2, 1, f.roll) + 0.16 * buck * c, 0, ro));
       const q = f.rnd, g = st(0.05, 0.85, f.t), S0 = (i2, x, y, z) => { _q2.setFromEuler(_e.set(x, y, z || 0)); b[i2].quaternion.copy(f.start[i2]).slerp(_q2, g); };
-      S0(1, (q[0] - 0.5) * 0.25, (q[1] - 0.5) * 0.3); S0(2, 0.15 + q[2] * 0.25, -f.side * 0.0, -f.side * 0.16); S0(3, 0.10 + q[3] * 0.2, 0, -f.side * 0.12); S0(4, -0.15 + q[4] * 0.25, 0, -f.side * 0.10); S0(5, 0.28 + q[5] * 0.15, 0); S0(6, (q[6] - 0.5) * 0.5, 0, -f.side * 0.2); S0(7, 0.1, 0); S0(8, -0.3, 0); S0(9, -0.2, 0);
+      S0(1, (q[0] - 0.5) * 0.25, (q[1] - 0.5) * 0.3); S0(2, 0.15 + q[2] * 0.25, -f.side * 0.0, -f.side * 0.16); S0(3, 0.10 + q[3] * 0.2, 0, -f.side * 0.12); S0(4, -0.15 + q[4] * 0.25, 0, -f.side * 0.10); S0(5, 0.28 + q[5] * 0.15, 0); S0(6, (q[6] - 0.5) * 0.5, 0, f.side * 0.25); S0(7, 0.1, 0); S0(8, -0.3, 0); S0(9, -0.2, 0);
       const twitch = f.t > 0.7 && f.t < 2.6 ? 0.10 * sin(f.t * 23) * max(0, sin(f.t * 4.1)) * (2.6 - f.t) / 1.9 : 0;
-      m.legs.forEach((l, n) => { const top = (l.sx > 0) !== (f.side > 0), w = q[6 + n], sag = -f.side * (top ? 0.20 + 0.14 * w : -0.03); // the upper legs hang down to the ground
+      m.legs.forEach((l, n) => { const top = (l.sx > 0) !== (f.side > 0), w = q[6 + n], sag = f.side * (top ? 0.26 + 0.14 * w : 0.04); // the upper legs hang down to the ground
         _e.set((l.front ? -0.30 - w * 0.35 : 0.22 + w * 0.30) + twitch, 0, sag); b[l.b].quaternion.copy(f.start[l.b]).slerp(_q2.setFromEuler(_e), g); _e.set(l.front ? 0.35 + w * 0.5 : -0.10 - w * 0.3, 0, 0); b[l.b + 1].quaternion.copy(f.start[l.b + 1]).slerp(_q2.setFromEuler(_e), g); _e.set(l.front ? 0.15 + w * 0.4 : 0.10 + w * 0.3, 0, 0); b[l.b + 2].quaternion.copy(f.start[l.b + 2]).slerp(_q2.setFromEuler(_e), g); _e.set(0.35 + w * 0.3, 0, 0); b[l.b + 3].quaternion.copy(f.start[l.b + 3]).slerp(_q2.setFromEuler(_e), g); });
       if (f.t > 3 && hypot(f.vx, f.vz) < 0.02 && f.w === 0) { f.rest = !(wy != null && fl > gy); f.yR = f.y; }
     }
