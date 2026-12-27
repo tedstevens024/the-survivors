@@ -34,6 +34,63 @@
     plate: new THREE.MeshStandardMaterial({ color: Z.lc(0x20262b), roughness: 0.6 }), boxcar: new THREE.MeshStandardMaterial({ color: Z.lc(0x5e2e22), roughness: 0.8 }),
     screen: new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.05, 0.16, 0.12) }), mat: new THREE.MeshStandardMaterial({ color: Z.lc(0x2f5a4a), roughness: 0.95 }), blood: new THREE.MeshStandardMaterial({ color: Z.lc(0x3a0d0a), roughness: 0.35 }),
   });
+  // the metal edges of a glass case d deep, from y0 to y1, and the goods' shelf inside it
+  const caseFrame = (X, L, d, y0, y1) => { if (!X.fine) return []; const B = (a, b, c) => Z.Geo.bevelBox(a, b, c, 0.004, 1), S = X.M.steel, o = [], x = L / 2 - 0.012, z = d / 2 - 0.004; for (const sz of [-z, z]) { o.push([B(L, 0.022, 0.022), S, 0, y0 + 0.012, sz], [B(L, 0.022, 0.022), S, 0, y1, sz]); for (const sx of [-x, x]) o.push([B(0.022, y1 - y0, 0.022), S, sx, (y0 + y1) / 2, sz]); } for (const sx of [-x, x]) o.push([B(0.022, 0.022, d), S, sx, y1, 0]); o.push([B(L - 0.05, 0.008, d * 0.6), X.pane, 0, (y0 + y1) / 2, 0]); return o; };
+  // Polish 3: two big things that were a few plain boxes, in the same outline
+  // the vault: a stepped round door in a riveted frame, hinges as thick as an arm, locking bolts, a wheel and two dials
+  function vaultDoor(X, x, y, z) {
+    const M = X.M, L = Z.Geo.lathe, HP = Math.PI / 2, add = (g, m, px, py, pz, rx = 0, rz = 0) => { const o = X.add(g, m, x + px, y + py, z + pz); o.rotation.x = rx; o.rotation.z = rz; return o; }, bev = Z.Geo.bevelBox;
+    for (const s of [-1, 1]) { add(bev(0.26, 2.16, 0.12, 0.015, 1), M.steel, s * 1.02, 0, -0.05); add(bev(1.8, 0.2, 0.12, 0.015, 1), M.steel, 0, s * 0.98, -0.05); }
+    add(L([[0, 0], [0.90, 0], [0.90, 0.10], [0.86, 0.12], [0.86, 0.17], [0.80, 0.19], [0.80, 0.23], [0.66, 0.235], [0.65, 0.215], [0.30, 0.215], [0.29, 0.245], [0, 0.245]], 40), M.steel, 0, 0, 0, -HP);
+    for (let k = 0; k < 24; k++) { const a = k / 24 * 6.2832; add(Z.Geo.sphere(0.018, 8, 5), M.iron, Math.cos(a) * 0.73, Math.sin(a) * 0.73, -0.236); }
+    for (let k = 0; k < 10; k++) { const a = k / 10 * 6.2832 + 0.16; const o = add(Z.Geo.cylinder(0.028, 0.028, 0.32, 12), M.iron, Math.cos(a) * 0.46, Math.sin(a) * 0.46, -0.245, 0, a + HP); void o; add(bev(0.09, 0.07, 0.05, 0.008, 1), M.steel, Math.cos(a) * 0.55, Math.sin(a) * 0.55, -0.24, 0, a); }
+    add(L([[0, 0], [0.09, 0], [0.09, 0.03], [0.05, 0.05], [0.05, 0.12], [0, 0.13]], 20), M.iron, 0, 0, -0.245, -HP); add(Z.Geo.torus(0.27, 0.018, 10, 36), M.steel, 0, 0, -0.345);
+    for (let k = 0; k < 5; k++) { const a = k / 5 * 6.2832 + 0.3; add(Z.Geo.cylinder(0.013, 0.016, 0.24, 10), M.steel, Math.cos(a) * 0.15, Math.sin(a) * 0.15, -0.345, 0, a + HP); add(Z.Geo.sphere(0.03, 10, 8), M.iron, Math.cos(a) * 0.30, Math.sin(a) * 0.30, -0.345); }
+    for (const s of [-1, 1]) { add(L([[0, 0], [0.075, 0], [0.075, 0.015], [0.05, 0.02], [0.045, 0.045], [0, 0.047]], 20), M.iron, s * 0.13, 0.38, -0.236, -HP); add(X.bx(0.006, 0.03, 0.004), X.fm.white, s * 0.13, 0.405, -0.286);
+      add(Z.Geo.cylinder(0.075, 0.075, 0.42, 16), M.iron, -1.0, s * 0.55, -0.15); add(bev(0.42, 0.24, 0.07, 0.015, 1), M.steel, -0.80, s * 0.55, -0.19); for (const q of [-1, 1]) add(Z.Geo.cylinder(0.02, 0.02, 0.02, 6), M.iron, -0.68, s * 0.55 + q * 0.07, -0.232, HP); }
+  }
+  // the engine: a raked cab with doors and glass, roller shutters over the lockers, a pump panel, ladder, hose and beacons
+  function fireEngine(X, tx, y, tz, W2, L) {
+    const M = X.M, red = MM().red, white = X.fm.white, black = X.fm.black, HP = Math.PI / 2, H = W2 / 2, ch = M.steel, bev = (a, b, c, e = 0.012) => Z.Geo.bevelBox(a, b, c, e, 1);
+    const A = (g, m, px, py, pz, rx = 0, ry = 0, rz = 0) => { const o = X.add(g, m, tx + px, y + py, tz + pz); o.rotation.set(rx, ry, rz); return o; };
+    const lathe = (p, n = 16) => Z.Geo.lathe(p, n), z0 = -L / 2, zc = -L * 0.2, z1 = L / 2, R = 0.48, za = -L * 0.33, zb = L * 0.27;
+    // the side view, cut out round the wheels and pushed through to the other side
+    const prof = (pts, w, e = 0.02) => { const p = Z.Geo.path(); p.moveTo(-pts[0][0], pts[0][1]); for (const q of pts.slice(1)) p.lineTo(-q[0], q[1]); p.lineTo(-pts[0][0], pts[0][1]); const g = Z.Geo.extrude(p, { depth: w - e * 2, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelSegments: 2 }); g.translate(0, 0, -w / 2 + e); g.rotateY(HP); return g; };
+    const arc = (c, r, up = 0.48) => Array.from({ length: 11 }, (_, k) => { const a = Math.PI - k / 10 * Math.PI; return [c + Math.cos(a) * r, up + Math.sin(a) * r]; });
+    A(prof([[z0 + 0.03, 0.62], [z0 + 0.03, 1.32], [z0 + 0.10, 1.42], [zc, 1.42], [zc, 0.62], ...arc(za, R + 0.1, 0.5).reverse()], W2), red, 0, 0, 0);
+    A(prof([[z0 + 0.10, 1.42], [z0 + 0.32, 2.36], [z0 + 0.42, 2.44], [zc, 2.44], [zc, 1.42]], W2 * 0.965, 0.03), red, 0, 0, 0);
+    A(prof([[zc + 0.05, 0.62], [zc + 0.05, 2.32], [z1 - 0.04, 2.32], [z1 - 0.04, 0.62], ...arc(zb, R + 0.1, 0.5).reverse()], W2, 0.015), red, 0, 0, 0);
+    A(bev(W2 * 0.7, 0.3, L * 0.94), black, 0, 0.55, 0); // the frame underneath
+    // cab glass: the raked screen in two halves, a window in each door, the crew window behind
+    const rk = Math.atan2(0.22, 0.94); for (const s of [-1, 1]) A(bev(W2 * 0.43, 0.72, 0.02, 0.006), M.glass, s * W2 * 0.225, 1.90, z0 + 0.205, rk); A(bev(0.03, 0.78, 0.03, 0.006), black, 0, 1.90, z0 + 0.20, rk);
+    const cl = zc - z0; for (const s of [-1, 1]) {
+      const sx = s * (H * 0.965 + 0.002); A(bev(0.016, 0.62, cl * 0.30, 0.004), M.glass, sx, 1.88, z0 + cl * 0.42); A(bev(0.016, 0.62, cl * 0.24, 0.004), M.glass, sx, 1.88, z0 + cl * 0.80);
+      for (const q of [0.235, 0.605, 0.965]) A(bev(0.008, 1.62, 0.014, 0.003), black, s * (H + 0.001), 1.5, z0 + cl * q); for (const q of [0.55, 0.90]) { A(bev(0.03, 0.03, 0.16, 0.008), ch, s * (H + 0.02), 1.30, z0 + cl * q); }
+      A(Z.Geo.cylinder(0.012, 0.012, 0.75, 10), ch, s * (H + 0.045), 1.62, z0 + cl * 0.635); A(bev(0.30, 0.05, cl * 0.34, 0.01), ch, s * (H - 0.10), 0.46, z0 + cl * 0.86); // grab rail, step
+      A(bev(0.10, 0.36, 0.19, 0.03), black, s * (H + 0.15), 1.86, z0 + 0.28, 0, s * 0.25); A(bev(0.17, 0.30, 0.008, 0.002), ch, s * (H + 0.155), 1.86, z0 + 0.385, 0, s * 0.25); A(Z.Geo.cylinder(0.012, 0.012, 0.24, 8), black, s * (H + 0.05), 2.0, z0 + 0.28, 0, 0, HP);
+      // reflective stripe the whole way along
+      A(bev(0.008, 0.15, cl - 0.12, 0.002), white, s * (H + 0.002), 1.13, z0 + cl / 2 + 0.03); A(bev(0.008, 0.15, z1 - zc - 0.12, 0.002), white, s * (H + 0.002), 1.13, (zc + z1) / 2); A(bev(0.009, 0.03, cl - 0.12, 0.002), MM().yellow, s * (H + 0.003), 1.03, z0 + cl / 2 + 0.03); A(bev(0.009, 0.03, z1 - zc - 0.12, 0.002), MM().yellow, s * (H + 0.003), 1.03, (zc + z1) / 2);
+      // lockers behind roller shutters: slats, a lift bar, a frame
+      const n = 3, a0 = zc + 0.62, sp = (z1 - 0.14 - a0) / n; for (let k = 0; k < n; k++) { const m = a0 + sp * (k + 0.5), low = Math.abs(m - zb) < R + sp * 0.4 ? 1.24 : 0.74, hh = 2.18 - low, w = sp - 0.09; A(bev(0.012, hh + 0.07, w + 0.06, 0.004), ch, s * H, low + hh / 2, m); const q = Math.round(hh / 0.075); for (let i = 0; i < q; i++) A(bev(0.022, hh / q * 0.86, w, 0.008), ch, s * (H + 0.012), low + (i + 0.5) * hh / q, m); A(Z.Geo.cylinder(0.012, 0.012, w * 0.8, 8), black, s * (H + 0.04), low + 0.09, m, HP); }
+      // the pump panel between cab and lockers: dials, valves, capped outlets
+      const pz = zc + 0.33; A(bev(0.02, 1.30, 0.50, 0.006), black, s * (H + 0.002), 1.52, pz); for (let i = 0; i < 6; i++) { const u = (i % 3 - 1) * 0.15, v = 1.98 - ((i / 3) | 0) * 0.17; A(lathe([[0, 0], [0.062, 0], [0.062, 0.018], [0.052, 0.022], [0.052, 0.014], [0, 0.014]], 18), ch, s * (H + 0.012), v, pz + u, 0, 0, -s * HP); A(Z.Geo.cylinder(0.05, 0.05, 0.003, 16), white, s * (H + 0.028), v, pz + u, 0, 0, HP); A(X.bx(0.003, 0.04, 0.005), black, s * (H + 0.031), v + 0.012, pz + u, i * 0.8 - 1.6); }
+      for (let i = 0; i < 3; i++) { const u = (i - 1) * 0.15; A(bev(0.05, 0.10, 0.02, 0.006), i === 1 ? MM().yellow : red, s * (H + 0.035), 1.58, pz + u); A(Z.Geo.cylinder(0.008, 0.008, 0.06, 6), ch, s * (H + 0.02), 1.55, pz + u, 0, 0, HP); } for (const u of [-0.12, 0.12]) A(lathe([[0.05, 0], [0.05, 0.05], [0.066, 0.055], [0.066, 0.10], [0.03, 0.11], [0, 0.11]], 14), ch, s * (H + 0.01), 1.30, pz + u, 0, 0, -s * HP);
+      // wheels, arches, lamps along the side
+      for (const zq of [za, zb]) { const wg = Z.CarBody && Z.CarBody.wheel && M.carTrim ? Z.CarBody.wheel('pickup', false, false) : null; if (wg) { if (!wg.boundingBox) wg.computeBoundingBox(); const wr = wg.boundingBox.max.y || 0.36, o = A(wg, M.carTrim, s * (H - 0.10), R, zq, 0, s * HP); o.scale.setScalar(R / wr); } else A(Z.Geo.cylinder(R, R, 0.3, 24), M.rubber, s * (H - 0.12), R, zq, 0, 0, HP);
+        const lip = Z.Geo.torus(R + 0.10, 0.022, 8, 24, Math.PI); A(lip, ch, s * (H + 0.004), 0.5, zq, 0, HP); }
+      for (let k = 0; k < 4; k++) A(bev(0.02, 0.05, 0.09, 0.008), MM().orange, s * (H + 0.006), 0.70, z0 + L * (0.31 + k * 0.10));
+    }
+    // the face: grille, lamps, bumper with its siren and tow eyes
+    A(bev(W2 * 0.52, 0.42, 0.03, 0.01), black, 0, 1.03, z0 + 0.02); for (let k = 0; k < 5; k++) A(bev(W2 * 0.50, 0.03, 0.03, 0.008), ch, 0, 0.88 + k * 0.075, z0 + 0.006); for (const s of [-1, 1]) { A(bev(0.30, 0.34, 0.03, 0.012), ch, s * (H - 0.20), 1.03, z0 + 0.02); for (const q of [0.085, -0.075]) A(lathe([[0, 0.03], [0.045, 0.022], [0.066, 0], [0.072, -0.01]], 18), white, s * (H - 0.20), 1.03 + q, z0 + 0.0, -HP); A(bev(0.12, 0.05, 0.03, 0.01), MM().orange, s * (H - 0.09), 1.27, z0 + 0.03); }
+    A(bev(W2 + 0.02, 0.26, 0.20, 0.03), ch, 0, 0.60, z0 + 0.02); A(lathe([[0, 0.05], [0.07, 0.05], [0.10, 0.02], [0.105, 0]], 20), ch, -W2 * 0.22, 0.62, z0 - 0.08, -HP); for (const s of [-1, 1]) A(Z.Geo.torus(0.04, 0.012, 8, 16), black, s * W2 * 0.33, 0.55, z0 - 0.09); A(bev(0.34, 0.11, 0.006, 0.002), white, W2 * 0.12, 0.60, z0 - 0.084);
+    // roof: beacons, ladder on its gantry, hose flaked in its bed, the monitor
+    A(bev(W2 * 0.74, 0.05, 0.28, 0.012), ch, 0, 2.47, z0 + 0.62); for (const s of [-1, 1]) A(bev(W2 * 0.26, 0.10, 0.24, 0.03), MM().blue, s * W2 * 0.225, 2.53, z0 + 0.62); A(bev(W2 * 0.16, 0.10, 0.22, 0.03), white, 0, 2.53, z0 + 0.62);
+    const l0 = zc + 0.1, l1 = z1 - 0.1, lx = W2 * 0.24; for (const s of [-1, 1]) A(bev(0.035, 0.07, l1 - l0, 0.008), ch, lx + s * 0.2, 2.49, (l0 + l1) / 2); for (let k = 0, n = Math.round((l1 - l0) / 0.28); k <= n; k++) A(Z.Geo.cylinder(0.014, 0.014, 0.4, 8), ch, lx, 2.49, l0 + 0.06 + (l1 - l0 - 0.12) * k / n, 0, 0, HP); for (const q of [0.25, 0.75]) A(bev(0.5, 0.10, 0.05, 0.01), black, lx, 2.38, l0 + (l1 - l0) * q);
+    for (let k = 0; k < 7; k++) A(bev(0.075, 0.07 + (k % 3) * 0.012, (l1 - l0) * 0.62, 0.025), k % 2 ? M.fabricB : M.fabric, -W2 * 0.42 + k * 0.085, 2.36, (l0 + l1) / 2 + 0.35); A(lathe([[0.09, 0], [0.09, 0.03], [0.05, 0.05], [0.05, 0.12]], 16), ch, -W2 * 0.2, 2.32, l0 + 0.18); A(lathe([[0.05, 0], [0.045, 0.2], [0.032, 0.42], [0.04, 0.46]], 14), red, -W2 * 0.2, 2.46, l0 + 0.22, -1.2);
+    // the back: shutter, steps, lamps, a ladder up to the hose
+    A(bev(W2 * 0.62, 1.2, 0.02, 0.006), ch, 0, 1.55, z1 - 0.03); for (let i = 0; i < 15; i++) A(bev(W2 * 0.60, 0.066, 0.022, 0.008), ch, 0, 0.99 + i * 0.079, z1 - 0.02); A(bev(W2, 0.06, 0.30, 0.012), ch, 0, 0.52, z1 - 0.02); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) A(bev(0.14, 0.10, 0.03, 0.014), i === 1 ? MM().orange : i ? white : red, s * (H - 0.14), 0.82 + i * 0.13, z1 - 0.025);
+  }
+
   I.mats = MM;
 
   // ---------------------------------------------------------------- pieces
@@ -47,7 +104,7 @@
     monitor: (X) => X.grp([[X.bx(0.5, 0.9, 0.45), X.fm.white, 0, 0.5, 0], [X.bx(0.45, 0.34, 0.12), X.fm.black, 0, 1.2, 0], [X.bx(0.4, 0.28, 0.01), MM().screen, 0, 1.2, 0.066]]),
     crateStand: (X, mat) => X.grp([[X.bx(1.3, 0.6, 0.9), X.M.wood, 0, 0.3, 0], [X.bx(1.3, 0.1, 0.95), X.M.wood, 0, 0.72, 0, 0.28], ...Array.from({ length: 15 }, (_, i) => [Z.Geo.sphere(0.075, 6, 5), mat, -0.5 + (i % 5) * 0.25, 0.86 - ((i / 5) | 0) * 0.08 + 0.02, -0.28 + ((i / 5) | 0) * 0.28])]),
     clothesRail: (X, L, bagged) => X.grp([[X.bx(L, 0.035, 0.035), X.M.steel, 0, 1.75, 0], [X.bx(0.04, 1.75, 0.5), X.M.steel, -L / 2 + 0.02, 0.87, 0], [X.bx(0.04, 1.75, 0.5), X.M.steel, L / 2 - 0.02, 0.87, 0], ...Array.from({ length: Math.floor((L - 0.3) / 0.16) }, (_, i) => [X.bx(0.09, 0.8 + (i * 7 % 5) * 0.09, 0.46), bagged && i % 3 ? MM().bag : i % 2 ? X.M.fabric : X.M.fabricB, -L / 2 + 0.22 + i * 0.16, 1.7 - (0.8 + (i * 7 % 5) * 0.09) / 2, 0])]),
-    glassCase: (X, L) => X.grp([[X.bx(L, 0.55, 0.55), X.fm.white, 0, 0.28, 0], [X.bx(L, 0.45, 0.55), X.M.glass, 0, 0.78, 0], [X.bx(L + 0.02, 0.03, 0.58), X.M.steel, 0, 1.02, 0]]),
+    glassCase: (X, L) => X.grp([[X.bx(L, 0.55, 0.55), X.fm.white, 0, 0.28, 0], [X.bx(L, 0.45, 0.55), X.pane, 0, 0.78, 0], [X.bx(L + 0.02, 0.03, 0.58), X.fine ? X.pane : X.M.steel, 0, 1.02, 0], ...caseFrame(X, L, 0.55, 0.55, 1.02)]),
     carrel: (X) => X.grp([[X.bx(1.0, 0.04, 0.6), X.M.wood, 0, 0.74, 0], [X.bx(1.0, 1.2, 0.04), X.M.wood, 0, 0.6, -0.3], [X.bx(0.04, 1.2, 0.6), X.M.wood, -0.5, 0.6, 0], [X.bx(0.04, 1.2, 0.6), X.M.wood, 0.5, 0.6, 0]]),
     benchPress: (X) => X.grp([[X.bx(0.35, 0.1, 1.2), X.fm.black, 0, 0.45, 0.1], [X.bx(0.08, 0.42, 0.08), X.M.steel, 0, 0.21, 0.55], [X.bx(0.08, 0.42, 0.08), X.M.steel, 0, 0.21, -0.35], [X.bx(0.06, 1.1, 0.06), X.M.steel, -0.55, 0.55, -0.45], [X.bx(0.06, 1.1, 0.06), X.M.steel, 0.55, 0.55, -0.45], [Z.Geo.cylinder(0.015, 0.015, 1.7, 6), X.M.steel, 0, 1.08, -0.42, 0, 0, Math.PI / 2], [Z.Geo.cylinder(0.2, 0.2, 0.07, 14), X.fm.black, -0.75, 1.08, -0.42, 0, 0, Math.PI / 2], [Z.Geo.cylinder(0.2, 0.2, 0.07, 14), X.fm.black, 0.75, 1.08, -0.42, 0, 0, Math.PI / 2]]),
     dumbbells: (X) => X.grp([[X.bx(1.8, 0.05, 0.35), X.M.steel, 0, 0.45, 0], [X.bx(1.8, 0.05, 0.35), X.M.steel, 0, 0.85, -0.1], [X.bx(0.05, 0.9, 0.4), X.M.steel, -0.88, 0.45, 0], [X.bx(0.05, 0.9, 0.4), X.M.steel, 0.88, 0.45, 0], ...Array.from({ length: 12 }, (_, i) => [Z.Geo.cylinder(0.07 + (i % 6) * 0.008, 0.07 + (i % 6) * 0.008, 0.24, 10), X.fm.black, -0.7 + (i % 6) * 0.28, i < 6 ? 0.55 : 0.95, i < 6 ? 0 : -0.1, Math.PI / 2, 0, 0])]),
@@ -59,7 +116,7 @@
     atm: (X) => X.grp([[X.bx(0.7, 1.55, 0.6), MM().blue, 0, 0.78, 0], [X.bx(0.42, 0.3, 0.02), MM().screen, 0, 1.25, 0.305], [X.bx(0.5, 0.06, 0.18), X.M.steel, 0, 0.95, 0.35], [X.bx(0.3, 0.03, 0.02), X.fm.black, 0, 0.8, 0.305]]),
     safe: (X) => X.grp([[X.bx(0.8, 1.2, 0.7), X.M.iron, 0, 0.6, 0], [X.bx(0.66, 1.05, 0.04), X.M.steel, 0, 0.62, 0.36], [Z.Geo.cylinder(0.1, 0.1, 0.05, 12), X.fm.black, 0.12, 0.7, 0.4, Math.PI / 2, 0, 0]]),
     longTable: (X, L) => X.grp([[X.bx(L, 0.05, 0.75), X.fm.white, 0, 0.73, 0], [X.bx(0.08, 0.7, 0.5), X.M.steel, -L / 2 + 0.3, 0.36, 0], [X.bx(0.08, 0.7, 0.5), X.M.steel, L / 2 - 0.3, 0.36, 0], [X.bx(L, 0.05, 0.28), X.M.wood, 0, 0.44, 0.62], [X.bx(L, 0.05, 0.28), X.M.wood, 0, 0.44, -0.62], [X.bx(0.06, 0.42, 1.3), X.M.steel, -L / 2 + 0.3, 0.21, 0], [X.bx(0.06, 0.42, 1.3), X.M.steel, L / 2 - 0.3, 0.21, 0]]),
-    vending: (X) => X.grp([[X.bx(0.95, 1.85, 0.75), MM().red, 0, 0.93, 0], [X.bx(0.6, 1.3, 0.02), X.M.glass, -0.12, 1.1, 0.385], [X.bx(0.14, 0.4, 0.02), X.fm.black, 0.35, 1.15, 0.385]]),
+    vending: (X) => X.grp([[X.bx(0.95, 1.85, 0.75), MM().red, 0, 0.93, 0], [X.bx(0.6, 1.3, 0.02), X.M.glass, -0.12, 1.1, 0.385], [X.bx(0.14, 0.4, 0.02), X.fm.black, 0.35, 1.15, 0.385]], 'vending'),
   };
   I.P = P;
 
@@ -80,9 +137,9 @@
       // a grocery: produce stands in the front, aisles, a meat counter along the back, checkouts by the door
       const fr = [MM().red, MM().green, MM().orange, MM().yellow];
       for (let i = 0; i < 4; i++) { const px = x0 + 0.8 + (i % 2) * 1.5, pz = z0 + 1.2 + ((i / 2) | 0) * 1.15; place(P.crateStand(X, fr[i]), px, pz, 0, 'crate'); }
-      const L = Math.min(w - 1.4, 4.6), mc = place(X.grp([[X.bx(L, 0.8, 0.8), X.fm.white, 0, 0.4, 0], [X.bx(L, 0.4, 0.75), X.M.glass, 0, 1.0, 0], [X.bx(L, 0.04, 0.8), X.M.steel, 0, 1.22, 0], ...Array.from({ length: Math.floor(L / 0.45) }, (_, i) => [X.bx(0.3, 0.08, 0.4), MM().meat, -L / 2 + 0.3 + i * 0.45, 0.86, 0])]), x0 + 0.4 + L / 2, z1 - 1.35, Math.PI, 'counter'); if (mc) { mc.tier = 1; X.lootOn(mc); X.sign('MEAT', (mc.x0 + mc.x1) / 2, X.y + 2.2, z1 - 0.06, 1.6, 0.4, Math.PI, MM().red); }
+      const L = Math.min(w - 1.4, 4.6), mc = place(X.grp([[X.bx(L, 0.8, 0.8), X.fm.white, 0, 0.4, 0], [X.bx(L, 0.4, 0.75), X.pane, 0, 1.0, 0], [X.bx(L, 0.04, 0.8), X.M.steel, 0, 1.22, 0], ...caseFrame(X, L, 0.75, 0.8, 1.2), ...Array.from({ length: Math.floor(L / 0.45) }, (_, i) => [X.bx(0.3, 0.08, 0.4), MM().meat, -L / 2 + 0.3 + i * 0.45, 0.86, 0])]), x0 + 0.4 + L / 2, z1 - 1.35, Math.PI, 'counter'); if (mc) { mc.tier = 1; X.lootOn(mc); X.sign('MEAT', (mc.x0 + mc.x1) / 2, X.y + 2.2, z1 - 0.06, 1.6, 0.4, Math.PI, MM().red); }
       for (let i = 0; i < 4; i++) { const sx = x0 + 1.4 + i * 1.8; if (sx > x1 - 1.4) break; const sh = place(F.shelf(Math.min(3.6, d - 6.4)), sx, cz + 0.5, Math.PI / 2, 'shelf'); if (sh && i % 2 === 0) { sh.tier = 1; X.lootOn(sh, -0.75); } }
-      for (let i = 0; i < 2; i++) { const ck = place(X.grp([[X.bx(0.7, 0.9, 1.9), X.M.wood, 0, 0.45, 0], [X.bx(0.5, 0.02, 1.2), X.fm.black, 0, 0.91, -0.25], [X.bx(0.35, 0.3, 0.3), X.fm.black, 0, 1.05, 0.7]]), x1 - 1.7 - i * 1.55, z0 + 1.6, 0, 'counter'); if (ck && !i) X.lootOn(ck); }
+      for (let i = 0; i < 2; i++) { const ck = place(X.grp([[X.bx(0.7, 0.9, 1.9), X.M.wood, 0, 0.45, 0], [X.bx(0.5, 0.02, 1.2), X.fm.black, 0, 0.91, -0.25], [X.bx(0.35, 0.3, 0.3), X.fm.black, 0, 1.05, 0.7]], 'checkout'), x1 - 1.7 - i * 1.55, z0 + 1.6, 0, 'counter'); if (ck && !i) X.lootOn(ck); }
       place(F.freezer(), x1 - 0.8, z1 - 0.45, Math.PI, 'freezer');
       return true;
     },
@@ -91,10 +148,10 @@
       // a cash-machine lobby behind glass by the front, the teller line, the manager's glass office, the vault
       const lz = z0 + 2.1, lx = x0 + 2.4; X.part('x', lz, x0, lx, [], { mat: X.M.glass, cm: 'glass' }); X.part('z', lx, z0, lz, [[z0 + 0.7, z0 + 1.7]], { mat: X.M.glass, cm: 'glass' });
       for (let i = 0; i < 2; i++) { const a = place(P.atm(X), x0 + 0.65 + i * 1.0, lz - 0.38, Math.PI, 'cabinet'); if (a && !i) { a.tier = 1; X.lootOn(a); } }
-      const tl = Math.min(w - 2.0, 4.6), tz = z1 - 3.0, tc = place(X.grp([[X.bx(tl, 1.1, 0.6), X.M.wood, 0, 0.55, 0], [X.bx(tl, 0.9, 0.03), X.M.glass, 0, 1.55, 0], ...[0, 1, 2, 3].map(k => [X.bx(0.04, 0.9, 0.3), X.M.steel, -tl / 2 + k * tl / 3, 1.55, 0])]), x1 - 0.2 - tl / 2, tz, 0, 'counter'); if (tc) { tc.tier = 1; X.lootOn(tc); }
+      const tl = Math.min(w - 2.0, 4.6), tz = z1 - 3.0, tc = place(X.grp([[X.bx(tl, 1.1, 0.6), X.M.wood, 0, 0.55, 0], [X.bx(tl, 0.9, 0.03), X.pane, 0, 1.55, 0], ...[0, 1, 2, 3].map(k => [X.bx(0.04, 0.9, 0.3), X.M.steel, -tl / 2 + k * tl / 3, 1.55, 0])]), x1 - 0.2 - tl / 2, tz, 0, 'counter'); if (tc) { tc.tier = 1; X.lootOn(tc); }
       const ox = x0 + 2.7, oz = z1 - 2.7; X.part('x', oz, x0, ox, [[ox - 1.15, ox - 0.2]], { mat: X.M.glass, cm: 'glass' }); X.part('z', ox, oz, z1, [], { mat: X.M.glass, cm: 'glass' });
       const dk = place(F.desk(), x0 + 1.0, z1 - 1.4, Math.PI / 2, 'desk'); if (dk) { place(F.chair(), dk.x0 - 0.3 > x0 ? dk.x0 - 0.3 : dk.x1 + 0.35, z1 - 1.4, -Math.PI / 2, 'chair'); dk.tier = 1; X.lootOn(dk); } place(F.cabinet(), x0 + 0.35, z1 - 0.35, Math.PI, 'cabinet');
-      const vx = (ox + x1) / 2 + 0.3; X.add(Z.Geo.cylinder(0.9, 0.9, 0.25, 20), X.M.steel, vx, X.y + 1.1, z1 - 0.15).rotation.x = Math.PI / 2; X.add(Z.Geo.torus(0.32, 0.03, 8, 18), X.M.iron, vx, X.y + 1.1, z1 - 0.34); for (const a of [0, 1.05, 2.1]) X.add(X.bx(0.6, 0.04, 0.04), X.M.iron, vx, X.y + 1.1, z1 - 0.33).rotation.z = a;
+      const vx = (ox + x1) / 2 + 0.3; if (X.fine) vaultDoor(X, vx, X.y + 1.1, z1 - 0.03); else { X.add(Z.Geo.cylinder(0.9, 0.9, 0.25, 20), X.M.steel, vx, X.y + 1.1, z1 - 0.15).rotation.x = Math.PI / 2; X.add(Z.Geo.torus(0.32, 0.03, 8, 18), X.M.iron, vx, X.y + 1.1, z1 - 0.34); for (const a of [0, 1.05, 2.1]) X.add(X.bx(0.6, 0.04, 0.04), X.M.iron, vx, X.y + 1.1, z1 - 0.33).rotation.z = a; }
       X.lootAt(vx, z1 - 0.8, X.y + 0.03, 2);
       for (let i = 0; i < 4; i++) X.add(Z.Geo.cylinder(0.02, 0.02, 0.95, 6), X.M.steel, x1 - 0.9 - i * 0.9, X.y + 0.48, tz - 1.4); // the queue's posts
       return true;
@@ -124,7 +181,7 @@
       }
       const mats = []; for (let row = 0; row < 4; row++) for (let i = 0; i < 4; i++) { const px = x0 + 0.95 + i * 2.15, pz = z0 + (X.f ? 1.4 : 4.0) + row * 1.6; if (px > x1 - 1.5 || pz > z1 - 0.7) continue; const rl = place(P.clothesRail(X, 1.35), px, pz, 0, 'rack'); if (rl) mats.push(rl); }
       if (mats[1]) { mats[1].tier = 1; X.lootAt((mats[1].x0 + mats[1].x1) / 2, mats[1].z1 + 0.25, X.y + 0.02, 1); }
-      for (let k = 0; k < 3; k++) place(X.grp([[Z.Geo.cylinder(0.12, 0.15, 0.6, 8), X.fm.white, 0, 1.3, 0], [Z.Geo.sphere(0.12, 8, 6), X.fm.white, 0, 1.75, 0], [Z.Geo.cylinder(0.07, 0.06, 0.55, 6), k % 2 ? X.M.fabric : X.M.fabricB, 0, 0.75, 0], [Z.Geo.cylinder(0.03, 0.03, 1.0, 6), X.M.steel, 0, 0.5, 0], [Z.Geo.cylinder(0.2, 0.2, 0.03, 10), X.M.steel, 0, 0.02, 0]]), x1 - 0.6, z0 + 1.2 + k * 0.9, 0, 'plant');
+      for (let k = 0; k < 3; k++) place(X.grp([[Z.Geo.cylinder(0.12, 0.15, 0.6, 8), X.fm.white, 0, 1.3, 0], [Z.Geo.sphere(0.12, 8, 6), X.fm.white, 0, 1.75, 0], [Z.Geo.cylinder(0.07, 0.06, 0.55, 6), k % 2 ? X.M.fabric : X.M.fabricB, 0, 0.75, 0], [Z.Geo.cylinder(0.03, 0.03, 1.0, 6), X.M.steel, 0, 0.5, 0], [Z.Geo.cylinder(0.2, 0.2, 0.03, 10), X.M.steel, 0, 0.02, 0]], 'dummy'), x1 - 0.6, z0 + 1.2 + k * 0.9, 0, 'plant');
       const ct = place(F.counter(1.6), x1 - 0.6, z1 - 1.5, -Math.PI / 2, 'counter'); if (ct) X.lootOn(ct);
       void e; return true;
     },
@@ -230,9 +287,11 @@
       const { x0, x1, z0, z1, cz, d, place } = X, F = X.furn, M = X.M;
       // the engine is still in its bay
       const lx1 = Math.min(X.frontDoorX - 1.0, -X.hw + 4.3), tx = (x0 + 0.35 + lx1) / 2, L = Math.min(6.6, d - 2.6), W2 = Math.min(2.2, lx1 - x0 - 1.0), tz = z0 + 0.5 + L / 2, y = X.y, A = (a, b, c, m, px, py, pz) => X.add(X.bx(a, b, c), m, tx + px, y + py, tz + pz);
+      if (X.fine) fireEngine(X, tx, y, tz, W2, L); else {
       A(W2, 1.25, L * 0.3, MM().red, 0, 1.15, -L * 0.35); A(W2 * 0.96, 0.75, L * 0.24, M.glass, 0, 2.05, -L * 0.33); A(W2, 0.12, L * 0.28, MM().red, 0, 2.48, -L * 0.34); A(W2, 1.75, L * 0.66, MM().red, 0, 1.4, L * 0.15); A(W2 * 0.95, 0.5, L * 0.96, X.fm.black, 0, 0.45, 0);
       A(W2 + 0.02, 0.14, L * 0.66, X.fm.white, 0, 1.2, L * 0.15); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) A(0.03, 0.85, L * 0.17, M.steel, s * (W2 / 2 + 0.01), 1.75, -L * 0.1 + k * L * 0.21); A(0.5, 0.18, L * 0.8, M.steel, 0.3, 2.45, L * 0.1); for (let k = 0; k < 9; k++) A(0.5, 0.05, 0.05, M.iron, 0.3, 2.56, -L * 0.28 + k * L * 0.085);
       A(W2 * 0.7, 0.12, 0.3, MM().blue, 0, 2.6, -L * 0.36); for (const [s, q] of [[-1, -0.33], [1, -0.33], [-1, 0.27], [1, 0.27]]) X.add(Z.Geo.cylinder(0.48, 0.48, 0.3, 16), M.rubber, tx + s * (W2 / 2 - 0.12), y + 0.48, tz + q * L).rotation.z = Math.PI / 2;
+      }
       X.block(tx - W2 / 2, tx + W2 / 2, tz - L / 2, tz + L / 2, 2.6, 'metal'); X.lootAt(tx + W2 / 2 + 0.4, tz + L * 0.2, y + 0.02, 1);
       for (let i = 0; i < 3; i++) place(F.reel(), x1 - 0.35, z0 + 1.0 + i * 1.3, -Math.PI / 2, 'reel'); const rk = place(F.shelf(1.8), x1 - 0.3, z1 - 1.4, -Math.PI / 2, 'rack'); if (rk) { rk.tier = 1; X.lootOn(rk, -0.75); }
       for (let i = 0; i < 6; i++) { const lk = place(F.locker(), x0 + 0.3 + i * 0.52, z1 - 0.28, Math.PI, 'locker'); if (lk && i === 2) X.lootOn(lk); }
@@ -278,17 +337,19 @@
   };
   I.signMat = signMat;
   I.tools = (B) => {
-    const { Wd, M, add, colBox, toW, base, c, rec, room, keep, g, f, FH, theta, inMat, y } = B, H = FH - 0.14, T = 0.1, bx = (a, b, q) => Wd.boxGeo(a, b, q, 0.6);
+    const { Wd, M, add, colBox, toW, base, c, rec, room, keep, g, f, FH, theta, inMat, y } = B, H = FH - 0.14, T = 0.1, fine = !!(Z.Furn && Z.Furn.on && M.pane), pane = fine ? M.pane : M.glass, bx = (a, b, q) => Wd.boxGeo(a, b, q, 0.6);
     const mark = (x0, x1, z0, z1, h) => room.props.push({ x0, x1, z0, z1, h, top: y + h, y, tag: 'built', tipped: false });
     // a stretch of partition from a0 to a1, y0 to y1 above the floor
     const piece = (axis, k, a0, a1, h0, h1, mat, cm) => {
       if (a1 - a0 < 0.03 || h1 - h0 < 0.03) return;
       const L = a1 - a0, m = (a0 + a1) / 2, hh = h1 - h0;
-      const sk = (a, b, q) => { if (!mat._storey) return bx(a, b, q); const g2 = Wd.boxGeo(a, b, q, 1 / FH), uv = g2.attributes.uv; for (let i = 0; i < uv.count; i++) if (((i / 4) | 0) % 6 < 2 || ((i / 4) | 0) > 3) uv.setY(i, uv.getY(i) + h0 / FH); return g2; }, o = axis === 'x' ? add(sk(L, hh, T), mat, m, y + (h0 + h1) / 2, k) : add(sk(T, hh, L), mat, k, y + (h0 + h1) / 2, m); if (mat === M.glass) o.castShadow = false;
+      const sk = (a, b, q) => { if (!mat._storey) return bx(a, b, q); const g2 = Wd.boxGeo(a, b, q, 1 / FH), uv = g2.attributes.uv; for (let i = 0; i < uv.count; i++) if (((i / 4) | 0) % 6 < 2 || ((i / 4) | 0) > 3) uv.setY(i, uv.getY(i) + h0 / FH); return g2; }, fineGlass = fine && mat === M.glass, tk = fineGlass ? 0.024 : T, o = axis === 'x' ? add(sk(L, hh, tk), fineGlass ? pane : mat, m, y + (h0 + h1) / 2, k) : add(sk(tk, hh, L), fineGlass ? pane : mat, k, y + (h0 + h1) / 2, m); if (mat === M.glass) o.castShadow = false;
+      // polish 3: a glass wall is panes you can see through in a metal frame (it was a black slab)
+      if (fineGlass) { const rail = (a, h, w, t) => { const q = axis === 'x' ? add(Z.Geo.bevelBox(w, t, 0.06, 0.006, 1), M.steel, a, y + h, k) : add(Z.Geo.bevelBox(0.06, t, w, 0.006, 1), M.steel, k, y + h, a); q.castShadow = false; }; rail(m, h0 + 0.05, L, 0.1); rail(m, h1 - 0.035, L, 0.07); const n = Math.max(1, Math.round(L / 1.25)); for (let i = 0; i <= n; i++) rail(a0 + 0.025 + (L - 0.05) * i / n, (h0 + h1) / 2, 0.05, hh); if (hh > 1.8 && h0 < 0.1) rail(m, h0 + 1.0, L, 0.045); }
       if (h0 < 2.0) { if (axis === 'x') colBox(a0, a1, k - T / 2, k + T / 2, y + h0 - (h0 ? 0 : 0.05), y + h1, cm); else colBox(k - T / 2, k + T / 2, a0, a1, y + h0 - (h0 ? 0 : 0.05), y + h1, cm); }
     };
     return {
-      mark, sign: (text, sx, sy, sz, w, h, ry, back) => { const m = new Z.S.Mesh(Z.Geo.plane(w, h), signMat(text, w, h, back)); m.position.set(sx, sy, sz); m.rotation.y = ry; g.add(m); return m; },
+      fine, pane, mark, sign: (text, sx, sy, sz, w, h, ry, back) => { const m = new Z.S.Mesh(Z.Geo.plane(w, h), signMat(text, w, h, back)); m.position.set(sx, sy, sz); m.rotation.y = ry; g.add(m); return m; },
       col: colBox, block: (a, b, p, q, h, cm) => { colBox(a, b, p, q, y, y + h, cm); mark(a, b, p, q, h); }, addObj: (o) => g.add(o),
       stain: (sx, sz) => { const m = add(Z.Geo.cylinder(0.45, 0.45, 0.004, 14), I.mats().blood, sx, y + 0.006, sz); m.scale.set(1, 1, 0.7); m.castShadow = false; },
       part: (axis, k, a0, a1, gaps, o = {}) => {

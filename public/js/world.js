@@ -336,7 +336,7 @@
     M.sidingB = std({ map: T.clap || T.wood, normalMap: T.clapN || T.woodN, roughness: 0.86, color: lc(0xa9bcc2), _pom: 0.012, _wear: 1 });
     M.crate = std({ map: T.crate, normalMap: T.crateN, roughness: 0.9, _pom: 0.02 });
     M.bark = std({ map: T.bark, normalMap: T.barkN, normalScale: new Z.M.Vector2(1.3, 1.3), roughness: 0.94, _pom: 0.026 });
-    M.rock = std({ map: T.rock, normalMap: T.rockN, normalScale: new Z.M.Vector2(1.35, 1.35), roughness: 0.91, _pom: 0.028 }); M.rock._wear = 1;
+    M.rock = std({ map: T.rock, normalMap: T.rockN, normalScale: new Z.M.Vector2(1.35, 1.35), roughness: 0.91, _pom: 0.028 }); M.rock._wear = 7; // 7: weathered like 1, with moss where rain sits
     M.hay = std({ map: T.hay, normalMap: T.hayN, roughness: 1 });
     M.needles = std({ color: lc(0x9fb898), roughness: 0.82, map: T.pine || T.hay, normalMap: T.pineN || T.hayN, alphaTest: 0.34, side: THREE.DoubleSide, _canopyWind: true });
     M.leaves = std({ color: lc(0x9eb884), roughness: 0.80, map: T.leaf || T.pine, normalMap: T.leafN || T.pineN, alphaTest: 0.36, side: THREE.DoubleSide, _canopyWind: true });
@@ -351,6 +351,7 @@
     M.carGlass = std({ color: lc(0x141a1b), roughness: 0.07, metalness: 0.1, envMapIntensity: 1.5, transparent: true, opacity: 0.50, depthWrite: false });
     M.roof = metal(T.roof, T.roofN, T.roofRM); M.roof.side = THREE.DoubleSide;
     M.iron = std({ color: lc(0x1d1f22), roughness: 0.55, metalness: 0.9, envMapIntensity: 0.8 });
+    M.pane = std({ color: lc(0x8fa39c), roughness: 0.06, metalness: 0.0, envMapIntensity: 1.1, transparent: true, opacity: 0.20, depthWrite: false }); // dusty glass indoors (polish 3)
     M.steel = std({ color: lc(0x6a6d70), roughness: 0.45, metalness: 0.85, envMapIntensity: 0.8 });
     M.rubber = std({ color: lc(0x141414), roughness: 0.85 });
     M.glass = std({ color: lc(0x0b1012), roughness: 0.08, metalness: 0.2, envMapIntensity: 1.2 });

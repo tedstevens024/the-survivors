@@ -737,10 +737,10 @@ void main() {
     baseCol *= mix(vec3(0.82, 0.88, 0.80), vec3(1.12, 1.06, 0.86), tv) * (0.9 + tv2 * 0.2);
   }
 
-  if (uWear == 1) {
+  if (uWear == 1 || uWear == 7) {
     float hz = abs(Ngeom0.x) > abs(Ngeom0.z) ? vWorldPos.z : vWorldPos.x, w1 = vNoise2(vec2(hz * 0.23 + 3.0, vWorldPos.y * 0.31)), w2 = vNoise2(vec2(hz * 1.1 - 7.0, vWorldPos.y * 0.9)), run = vNoise2(vec2(hz * 3.7, vWorldPos.y * 0.16 + 5.0)) * vNoise2(vec2(hz * 0.8 + 9.0, vWorldPos.y * 0.4));
     baseCol *= mix(0.80, 1.14, w1 * 0.7 + w2 * 0.3) * (1.0 - smoothstep(0.28, 0.62, run) * 0.3) * mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), w2);
-    if (Ngeom0.y > 0.35) { float mo = vNoise2(vWorldPos.xz * 1.3) * 0.6 + vNoise2(vWorldPos.xz * 9.0 + 4.0) * 0.4; baseCol = mix(baseCol, mix(vec3(0.050, 0.068, 0.022), vec3(0.090, 0.100, 0.035), vNoise2(vWorldPos.xz * 60.0)), smoothstep(0.50, 0.66, mo) * smoothstep(0.35, 0.75, Ngeom0.y) * 0.85); } // moss where rain sits
+    if (uWear == 7 && Ngeom0.y > 0.35) { float mo = vNoise2(vWorldPos.xz * 1.3) * 0.6 + vNoise2(vWorldPos.xz * 9.0 + 4.0) * 0.4; baseCol = mix(baseCol, mix(vec3(0.050, 0.068, 0.022), vec3(0.090, 0.100, 0.035), vNoise2(vWorldPos.xz * 60.0)), smoothstep(0.50, 0.66, mo) * smoothstep(0.35, 0.75, Ngeom0.y) * 0.85); } // moss where rain sits
     vec2 fd = abs(vWorldPos.xz - uCameraPos.xz); if (uLayOn == 2 && max(fd.x, fd.y) < 44.0 && abs(Ngeom0.y) < 0.6) {
       float up = vWorldPos.y - texture(uField, (vWorldPos.xz + Ngeom0.xz * 0.6) / 96.0).r, sp = 1.0 - smoothstep(0.05, 0.55 + w2 * 0.9, up); // mud
       baseCol = mix(baseCol, vec3(0.105, 0.085, 0.060) * (0.7 + 0.6 * w2), sp * 0.62); baseCol = mix(baseCol, vec3(0.055, 0.075, 0.030), sp * smoothstep(0.55, 0.8, vNoise2(vec2(hz * 0.6, up * 2.0) + 31.0)) * 0.5);
