@@ -23,6 +23,7 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   W.M.road = W.M.paintW; // polish 2 gave painted lines on roads a worn surface of their own
   if (Z.StreetProps) Z.StreetProps.on = false; if (Z.Wild) Z.Wild.on = false; // so did street props and fallen logs; tests/props.cjs checks that nothing moved with them
   W.M.rut = null; // polish 3 gave the wheel ruts of gravel roads a surface of their own (they were turned earth)
+  W.plainBales = true; // straw bales got shapes of their own in polish 5, in the same places
   W.tubesLit = 0.5; W.M.tubeGlass = W.M.lampGlass; W.M.tubeOff = W.M.lampOff; // and fewer ceiling panels glow, on a surface of their own; which panel hangs where did not change
   const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
   const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id',
