@@ -83,6 +83,7 @@
         for (const [it, p] of sm.items) { if (x < p) { b.item = it; break; } x -= p; }
         if (d.down) { b.down = true; b.tilt = Math.PI / 2; b.yaw = d.rot; }
       }
+      if (d.none) continue; // nothing under it (after the draws above, so what the others hold stays the same)
       b.col = W.addCol({ t: 'c', x: d.x, z: d.z, r: b.r, y0: y, y1: y + b.h, mat: sm ? sm.mat : 'metal', body: b }, c.cols);
       mesh.position.copy(b.pos); mesh.rotation.y = b.yaw;
       if (b.down) { mesh.rotation.set(0, b.yaw, Math.PI / 2); mesh.position.y += b.r; }

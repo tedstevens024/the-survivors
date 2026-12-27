@@ -1549,12 +1549,21 @@
     function mergeOps(ops) { return ops.sort((a, b) => a.a - b.a).filter((o, i, arr) => i === 0 || o.a > arr[i - 1].b + 0.05); }
     function lootAt(lx, lz, y, tier, on) { const [x, z] = toW(lx, lz), L = { x, z, y: base + y, tier }; c.loot.push(L); if (on) { const h = restOn(on, lx, lz, y + 0.12); if (h != null && h < y && h > y - 1.3) Object.defineProperty(L, 'rest', { value: base + h + 0.004 }); } } // `rest`: where a bag really lies, only for the eye
     // the height of what is under a bag put down at (lx, lz): the belt beside the till, the shelf board, the seat
+    var restObj, restTri, restN; // (var: a cellar is furnished before this line is reached) the triangles of the piece asked about last, those that face up only
     function restOn(obj, lx, lz, from) {
-      let best = null; const v = new Z.M.Vector3(), M4 = new Z.M.Matrix4(); obj.updateMatrix();
-      obj.traverse(o => { const G0 = o.isMesh && !o.isInstancedMesh && o.geometry, pa = G0 && G0.attributes.position; if (!pa) return; M4.identity(); for (let n = o; n; n = n.parent) { n.updateMatrix(); M4.premultiply(n.matrix); if (n === obj) break; }
-        const N = pa.count, X = new Float32Array(N), Y = new Float32Array(N), W3 = new Float32Array(N); for (let i = 0; i < N; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(M4); X[i] = v.x - lx; Y[i] = v.y; W3[i] = v.z - lz; }
-        const I = G0.index && G0.index.array, T = I ? I.length : N; for (let t = 0; t < T; t += 3) { const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, d = I ? I[t + 2] : t + 2; if (Math.min(X[a], X[b], X[d]) > 0.17 || Math.max(X[a], X[b], X[d]) < -0.17 || Math.min(W3[a], W3[b], W3[d]) > 0.17 || Math.max(W3[a], W3[b], W3[d]) < -0.17 || (best != null && Math.max(Y[a], Y[b], Y[d]) <= best)) continue;
-          const D = (W3[b] - W3[d]) * (X[a] - X[d]) + (X[d] - X[b]) * (W3[a] - W3[d]); if (Math.abs(D) < 1e-9) continue; for (const [px, pz] of [[0, 0], [0.15, 0.1], [-0.15, 0.1], [0.15, -0.1], [-0.15, -0.1]]) { const p = ((W3[b] - W3[d]) * (px - X[d]) + (X[d] - X[b]) * (pz - W3[d])) / D, q = ((W3[d] - W3[a]) * (px - X[d]) + (X[a] - X[d]) * (pz - W3[d])) / D; if (p < 0 || q < 0 || p + q > 1) continue; const h = p * Y[a] + q * Y[b] + (1 - p - q) * Y[d]; if (h <= from && (best == null || h > best)) best = h; } } });
+      if (restObj !== obj) {
+        restObj = obj; restN = 0; const M4 = new Z.M.Matrix4(); obj.updateMatrix();
+        obj.traverse(o => { const G0 = o.isMesh && !o.isInstancedMesh && o.geometry, pa = G0 && G0.attributes.position; if (!pa) return; M4.identity(); for (let n = o; n; n = n.parent) { n.updateMatrix(); M4.premultiply(n.matrix); if (n === obj) break; }
+          const N = pa.count, S3 = pa.array, e = M4.elements, Q = new Float32Array(N * 3); for (let i = 0; i < N * 3; i += 3) { const a = S3[i], b = S3[i + 1], d = S3[i + 2]; Q[i] = e[0] * a + e[4] * b + e[8] * d + e[12]; Q[i + 1] = e[1] * a + e[5] * b + e[9] * d + e[13]; Q[i + 2] = e[2] * a + e[6] * b + e[10] * d + e[14]; }
+          const I = G0.index && G0.index.array, T = I ? I.length : N; for (let t = 0; t < T; t += 3) { const a = (I ? I[t] : t) * 3, b = (I ? I[t + 1] : t + 1) * 3, d = (I ? I[t + 2] : t + 2) * 3, D = (Q[b + 2] - Q[d + 2]) * (Q[a] - Q[d]) + (Q[d] - Q[b]) * (Q[a + 2] - Q[d + 2]); if (D < 1e-6 && D > -1e-6) continue; if (!restTri || restN + 10 > restTri.length) { const big = new Float32Array(restTri ? restTri.length * 2 : 40000); if (restTri) big.set(restTri); restTri = big; } const R = restTri; R[restN] = Q[a]; R[restN + 1] = Q[a + 1]; R[restN + 2] = Q[a + 2]; R[restN + 3] = Q[b]; R[restN + 4] = Q[b + 1]; R[restN + 5] = Q[b + 2]; R[restN + 6] = Q[d]; R[restN + 7] = Q[d + 1]; R[restN + 8] = Q[d + 2]; R[restN + 9] = D; restN += 10; } });
+      }
+      let best = null; const R = restTri;
+      for (let t = 0; t < restN; t += 10) {
+        const ax = R[t] - lx, az = R[t + 2] - lz, bx = R[t + 3] - lx, bz = R[t + 5] - lz, dx = R[t + 6] - lx, dz = R[t + 8] - lz;
+        if ((ax > 0.17 && bx > 0.17 && dx > 0.17) || (ax < -0.17 && bx < -0.17 && dx < -0.17) || (az > 0.17 && bz > 0.17 && dz > 0.17) || (az < -0.17 && bz < -0.17 && dz < -0.17)) continue;
+        if (best != null && R[t + 1] <= best && R[t + 4] <= best && R[t + 7] <= best) continue; const D = R[t + 9];
+        for (let k = 0; k < 5; k++) { const px = k ? (k & 1 ? 0.15 : -0.15) : 0, pz = k ? (k < 3 ? 0.1 : -0.1) : 0, p = ((bz - dz) * (px - dx) + (dx - bx) * (pz - dz)) / D, q = ((dz - az) * (px - dx) + (ax - dx) * (pz - dz)) / D; if (p < 0 || q < 0 || p + q > 1) continue; const h = p * R[t + 1] + q * R[t + 4] + (1 - p - q) * R[t + 7]; if (h <= from && (best == null || h > best)) best = h; }
+      }
       return best;
     }
     function lightAt(lx, lz, y, f) {
@@ -1897,7 +1906,7 @@
           deco(Wd.boxGeo(0.12, 0.1, 0.12, 1), fm.black, mx, fp.top + 0.05, mz);
           deco(Wd.boxGeo(0.42, 0.015, 0.14, 1), fm.black, mx, fp.top + 0.01, mz + 0.18);
         }
-        if (kind === 'office' && w > 2.6) { const fp = { x0: cx - 0.9, x1: cx + 0.9, z0: z1 - 0.4, z1: z1 }; if (!keep.wins.some(o => over(o, fp))) deco(Wd.boxGeo(1.6, 0.9, 0.02, 1), fm.white, cx, y + 1.45, z1 - 0.02); }
+        if (kind === 'office' && w > 2.6) { const fp = { x0: cx - 0.9, x1: cx + 0.9, z0: z1 - 0.4, z1: z1 }; const nice = Z.Furn && Z.Furn.on; if (!keep.wins.some(o => over(o, fp)) && !(nice && keep.clear.some(o => over(o, fp)))) { deco(Wd.boxGeo(1.6, 0.9, 0.02, 1), fm.white, cx, y + 1.45, z1 - 0.02); if (nice) { const al = M.steel, zf = z1 - 0.034; for (const s2 of [-1, 1]) { deco(Wd.boxGeo(1.66, 0.03, 0.028, 1), al, cx, y + 1.45 + s2 * 0.45, zf); deco(Wd.boxGeo(0.03, 0.9, 0.028, 1), al, cx + s2 * 0.815, y + 1.45, zf); } deco(Wd.boxGeo(0.7, 0.014, 0.07, 1), al, cx - 0.2, y + 0.995, z1 - 0.055); const S2 = (k) => ((Math.sin((cx + 7.3) * 12.9 + (z1 + y) * 78.2 + k * 37.7) * 43758.5) % 1 + 1) % 1; for (let k = 0; k < 6; k++) { const L2 = 0.25 + S2(k) * 0.75; if (S2(k + 20) < 0.8) deco(Wd.boxGeo(L2, 0.012, 0.004, 1), k % 3 === 2 ? fm.red || fm.black : fm.black, cx - 0.68 + L2 / 2, y + 1.76 - k * 0.105, z1 - 0.031); } } } }
       } else if (kind === 'shop') {
         place(freezer(), x0 + 0.5, z1 - 0.5, 0, 'freezer');
       }
@@ -1998,7 +2007,7 @@
             if (it === 'box' && fp.tag !== 'crate' && fp.tag !== 'shelf') continue;
             if (fp.x1 - fp.x0 < sz * 2 || fp.z1 - fp.z0 < sz * 2) continue;
             const lx = fp.x0 + sz + sr() * (fp.x1 - fp.x0 - sz * 2), lz = fp.z0 + sz + sr() * (fp.z1 - fp.z0 - sz * 2);
-            if (put(it, lx, lz, y + lv + 0.01, it !== 'box' && sr() < (ruin ? 0.35 : 0.08))) n++;
+            if (put(it, lx, lz, y + lv + 0.01, it !== 'box' && sr() < (ruin ? 0.35 : 0.08))) { n++; if (fp.obj && Z.Furn && Z.Furn.on) { const h = restOn(fp.obj, lx, lz, y + lv + 0.09); if (h == null || h < y + lv - 0.055) Object.defineProperty(c.dyn[c.dyn.length - 1], 'none', { value: true }); } } // beside a screen or a till there is nothing under it at that height: left out rather than hung in the air
           }
         }
       }
