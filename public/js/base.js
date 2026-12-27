@@ -383,6 +383,12 @@
     Z.Audio && Z.Audio.impact(_v.set(s.x, s.y + 1, s.z), matSnd);
     if (s.hp <= 0) BS.remove(s, true);
   };
+  // how far a point is from the face of a structure, and which way that face looks
+  const _gap = { d: 0, nx: 0, nz: 0 };
+  BS.gap = (p, s) => {
+    const dx = p.x - s.x, dz = p.z - s.z, c = Math.cos(s.yaw), n = Math.sin(s.yaw), a = dx * c - dz * n, b = dx * n + dz * c, qa = clamp(a, -s.def.w / 2, s.def.w / 2), qb = clamp(b, -s.def.d / 2, s.def.d / 2), ea = a - qa, eb = b - qb, d = Math.hypot(ea, eb);
+    _gap.d = d; const u = d > 1e-4 ? ea / d : 0, v = d > 1e-4 ? eb / d : (b < 0 ? -1 : 1); _gap.nx = u * c + v * n; _gap.nz = -u * n + v * c; return _gap;
+  };
   BS.near = (zb) => {
     let best = null, bd = 1e9;
     for (const s of BS.list) {

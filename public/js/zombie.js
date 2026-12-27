@@ -653,6 +653,36 @@
       for (let i = 0; i < 2; i++) { b[i ? B.rH : B.lH].getWorldPosition(_aH); zb.hand[i * 2] = _aH.x; zb.hand[i * 2 + 1] = _aH.z; }
     }
   }
+  // climbing: every limb holds on to a point of the wall and lets go only to reach for the next. All of it follows from
+  // how high the body is, so nothing slides however fast it goes
+  const RUNG = 0.40, CLIMB = 2.6, _cT = new Z.M.Vector3(), _cE = new Z.M.Vector3(), _cS = new Z.M.Vector3(), _cD = new Z.M.Vector3(), _cP = new Z.M.Vector3(), _cF = new Z.M.Vector3();
+  function limbTo(up, lo, L1, L2, T, pole) { // shoulder to hand or hip to foot, the joint between them turned towards `pole`
+    up.getWorldPosition(_cS); _cD.subVectors(T, _cS); let q = _cD.length() || 1e-4; const m = (L1 + L2) * 0.985; _cD.multiplyScalar(1 / q); if (q > m) q = m; q = Math.max(q, Math.abs(L1 - L2) + 0.05);
+    const al = clamp((L1 * L1 - L2 * L2 + q * q) / (2 * q), -L1, L1), sd = Math.sqrt(Math.max(0, L1 * L1 - al * al)); _cP.copy(pole).addScaledVector(_cD, -pole.dot(_cD)); if (_cP.lengthSq() < 1e-6) _cP.set(0, 1, 0).addScaledVector(_cD, -_cD.y); _cP.normalize();
+    _cE.copy(_cS).addScaledVector(_cD, al).addScaledVector(_cP, sd); T.copy(_cS).addScaledVector(_cD, q); _cP.copy(_cE); setBoneWorld(up, _cS.sub(_cE), _cF); setBoneWorld(lo, _cP.sub(T), _cF);
+  }
+  function climbPose(zb, dt, t) {
+    const b = zb.bones, d = zb.dims, s = zb.spec, c = zb.cl || (zb.cl = { y: zb.pos.y, top: zb.pos.y + 2, z: 0.36, over: 0 }), h = zb.pos.y - c.y, ph = h / RUNG, sn = Math.sin(ph * Math.PI);
+    const k = clamp(1 - (c.top - zb.pos.y) / 0.55, 0, 1), o = k * k * (3 - 2 * k); // 1: the lip is at the waist, the body folds over it
+    b[B.root].position.y = d.legLen * (0.80 - 0.10 * o); E(b[B.root], -0.06 + 0.50 * o, sn * 0.10 * (1 - o), sn * 0.09 * (1 - o));
+    E(b[B.spine], 0.10 + 0.28 * o, -sn * 0.10, -sn * 0.05); E(b[B.chest], 0.06 + 0.14 * o, -sn * 0.10, 0); E(b[B.neck], -0.38 - 0.30 * o, sn * 0.12, 0); E(b[B.head], -0.28 - 0.18 * o, sn * 0.10 + zb.headYaw * 0.3, s.headTilt * 0.4); E(b[B.jaw], 0.36 + 0.10 * Math.sin(t * 7 + zb.seed), 0, 0);
+    if ((zb.lodD || 0) > 42) { E(b[B.lUA], -2.3 + sn * 0.4, 0, 0.2); E(b[B.rUA], -2.3 - sn * 0.4, 0, -0.2); E(b[B.lFA], -0.6, 0, 0); E(b[B.rFA], -0.6, 0, 0); E(b[B.lTh], -0.9 - sn * 0.4, 0, 0.2); E(b[B.rTh], -0.9 + sn * 0.4, 0, -0.2); E(b[B.lSh], 1.3, 0, 0); E(b[B.rSh], 1.3, 0, 0); return; }
+    zb.mesh.updateMatrixWorld(true); const cy = Math.cos(zb.yaw), sy = Math.sin(zb.yaw), x0 = zb.mesh.position.x, y0 = zb.mesh.position.y, z0 = zb.mesh.position.z, lip = c.top - 0.08 - y0, sh = d.H * 0.80;
+    const at = (x, y, z) => _cT.set(x0 + x * cy + z * sy, y0 + y, z0 - x * sy + z * cy);
+    // where along its two rungs a limb is: held for three quarters of the way, then up to the next hold, off the wall
+    const hold = (n) => { const f = ((n % 2) + 2) % 2; if (f < 1.5) return [-f * RUNG, 0]; const u = (f - 1.5) / 0.5, e = u * u * (3 - 2 * u); return [(-1.5 + 1.5 * e) * RUNG, Math.sin(u * Math.PI)]; };
+    _cF.set(sy, 0, cy);
+    for (let i = 0; i < 2; i++) {
+      if (i ? s.missingR : s.missingL) { E(b[i ? B.rUA : B.lUA], -1.2 + sn * 0.3, 0, i ? -0.3 : 0.3); E(b[i ? B.rFA : B.lFA], -0.5, 0, 0); continue; }
+      const sd = i ? -1 : 1, [y, off] = hold(ph + i); let hy = sh + 0.36 + y, hz = c.z - off * 0.10; if (hy > lip) { hz += Math.min(0.14, (hy - lip) * 0.6) * (1 - off); hy = lip + off * 0.06; }
+      if (o > 0) hy = Math.max(hy + (lip - hy) * o, sh - 0.62); at(sd * (Math.abs(b[B.lUA].position.x) + 0.03), hy, hz + 0.10 * o); limbTo(b[i ? B.rUA : B.lUA], b[i ? B.rFA : B.lFA], d.uaL, d.faL, _cT, _cN.set(sd * cy * 0.8 - sy * 0.5, -0.6 + 1.1 * o, -sd * sy * 0.8 - cy * 0.5));
+    }
+    for (let i = 0; i < 2; i++) { // the foot opposite the hand
+      const sd = i ? -1 : 1, [y, off] = hold(ph + 1 - i + 0.25); let fy = 0.42 + y, fz = c.z - 0.06 - off * 0.10; if (o > 0 && i === 0) { fy += (Math.min(lip + 0.10, d.legLen * 0.72) - fy) * o; fz += 0.10 * o; } // one knee comes up onto the top
+      at(sd * (Math.abs(b[B.lTh].position.x) + 0.08), fy, fz); limbTo(b[i ? B.rTh : B.lTh], b[i ? B.rSh : B.lSh], d.thighL, d.shinL, _cT, _cN.set(sd * cy * 0.75 + sy, 0.35, -sd * sy * 0.75 + cy)); E(b[i ? B.rF : B.lF], 0.35 - 0.3 * off, 0, 0);
+    }
+  }
+  const _cN = new Z.M.Vector3();
   // remember the pose a body is in now, to blend out of it
   const _bq = new Z.M.Quaternion();
   function snapPose(zb) {
@@ -877,20 +907,8 @@
       return;
     }
 
-    // 1D. Climber 4-Limb Procedural Wall-Scaling IK Pose!
-    if (zb.climbing) {
-      const cp = t * 8.5 + zb.seed, cs = Math.sin(cp);
-      b[B.root].position.y = d.legLen * 0.72;
-      E(b[B.root], -0.18, 0, cs * 0.12);
-      E(b[B.spine], 0.22, -cs * 0.14, 0); E(b[B.chest], 0.14, cs * 0.12, 0);
-      E(b[B.neck], -0.55, 0, 0); E(b[B.head], -0.35, 0, 0);
-      E(b[B.lUA], -2.35 + cs * 0.65, 0, 0.32); E(b[B.rUA], -2.35 - cs * 0.65, 0, -0.32);
-      E(b[B.lFA], -0.75 - Math.max(0, cs) * 0.6, 0, 0); E(b[B.rFA], -0.75 - Math.max(0, -cs) * 0.6, 0, 0);
-      E(b[B.lTh], -0.85 - cs * 0.55, 0, 0.24); E(b[B.rTh], -0.85 + cs * 0.55, 0, -0.24);
-      E(b[B.lSh], 1.25 + Math.max(0, -cs) * 0.6, 0, 0); E(b[B.rSh], 1.25 + Math.max(0, cs) * 0.6, 0, 0);
-      E(b[B.jaw], 0.42, 0, 0);
-      return;
-    }
+    // 1D. up a wall you built: hands and feet take hold in turn, stay put while the body rises past them, then haul it over
+    if (zb.climbing) { climbPose(zb, dt, t); return; }
 
     // 1E. Dormant / Feeding Crouch Ambush Posture
     if (zb.state === 'dormant') {
@@ -1059,7 +1077,7 @@
       zb.stumbleT = Math.max(0, zb.stumbleT - dt);
       zb.wallBashCd = Math.max(0, zb.wallBashCd - dt);
       zb.lookT = Math.max(0, zb.lookT - dt);
-      zb.climbing = false;
+      zb.wasClimb = zb.climbing; zb.climbing = false;
 
       // Subtle grounded biological visual cues (blood-flush on scream/rage, sickly olive pulse on Spitter charge, fire glow)
       const screamFlush = zb.howlT > 0 ? 0.22 : 0;
@@ -1589,9 +1607,13 @@
       if (zb.state === 'chase' && zb.atkCd <= 0 && game && game.structNear && !(dist < reach && Math.abs(dy) < 1.1)) {
         const st = (zb.weakTarget && zb.weakTarget.hp > 0 && Math.hypot(zb.weakTarget.x - zb.pos.x, zb.weakTarget.z - zb.pos.z) < 2.1) ? zb.weakTarget : game.structNear(zb);
         if (st && (zb.type === 'climber' || zb.type === 'stalker')) {
-          zb.climbing = true;
-          zb.pos.y = Math.min(st.y + st.def.h + 0.1, zb.pos.y + dt * 6.5);
-          zb.vel.y = 0; zb.vy = 0;
+          // it walks up to the wall, takes hold and pulls itself up arm over arm
+          const g = Z.Base.gap(zb.pos, st), top = st.y + st.def.h + 0.1, up = zb.pos.y - st.y > 0.12;
+          if (g.d < 0.5 || (up && g.d < 0.9)) {
+            const c = zb.cl || (zb.cl = { y: 0, top: 0, z: 0.36 }); if (!zb.wasClimb) c.y = zb.pos.y; c.top = top; c.z = clamp(g.d, 0.26, 0.5); zb.climbing = true;
+            zb.pos.y = Math.min(top, zb.pos.y + dt * CLIMB * (1 + 0.45 * Math.cos((zb.pos.y - c.y) / RUNG * 2 * Math.PI))); zb.vel.y = 0; zb.vy = 0;
+            if (g.d > 0.05) zb.yaw += angDiff(zb.yaw, Math.atan2(-g.nx, -g.nz)) * Math.min(1, dt * 10);
+          }
         } else if (st && zb.type === 'demolisher' && !zb.fuseT) {
           zb.fuseT = 2.4;
           Z.Audio && Z.Audio.alarm && Z.Audio.alarm();
