@@ -224,8 +224,8 @@
     const R = 18, hs = (a) => { const q = Math.sin(a * 127.1 + seed) * 43758.5453; return q - Math.floor(q); };
     return paint(1024, 1024, (u, v, x, y, o) => {
       const ry = v * R, ri = Math.floor(ry) % R, rf = ry - Math.floor(ry), id = hs(ri + 1), jo = (u + id) % 1, joint = smooth(0.0016, 0.0006, Math.min(jo, 1 - jo)), gr = fbm(u * 6 + id * 5, v * 260, 3, N1, 260), fine = N3(u * 30, v * 620, 620);
-      const pm = fbm(u * 7, v * 40, 4, N2, 40) * 0.62 + fbm(u * 3 + 1, v * 3, 4, N3, 3) * 0.38 + (gr - 0.5) * 0.14 - smooth(0.82, 1, rf) * 0.05, on = smooth(0.4, 0.412, pm), lip = smooth(0.45, 0.412, pm) * on; // paint: thinnest along the drip edge
-      mix3(o, [0.3, 0.25, 0.2], [0.55, 0.49, 0.41], clamp(0.5 + (gr - 0.5) * 1.2 + (fine - 0.5) * 0.3, 0, 1)); const k = 0.83 + (id - 0.5) * 0.06 + (fbm(u * 9, v * 9, 4, N1, 9) - 0.5) * 0.16; mix3(o, o, [k, k * 0.985, k * 0.95], on * 0.97);
+      const pm = fbm(u * 7, v * 40, 4, N2, 40) * 0.62 + fbm(u * 3 + 1, v * 3, 4, N3, 3) * 0.38 + (gr - 0.5) * 0.14 - smooth(0.55, 1, rf) * 0.085 - (id - 0.5) * 0.05, on = smooth(0.335, 0.349, pm), lip = smooth(0.385, 0.349, pm) * on; // paint: thinnest along the drip edge
+      mix3(o, [0.40, 0.355, 0.30], [0.60, 0.55, 0.47], clamp(0.5 + (gr - 0.5) * 1.2 + (fine - 0.5) * 0.3, 0, 1)); const k = 0.83 + (id - 0.5) * 0.06 + (fbm(u * 9, v * 9, 4, N1, 9) - 0.5) * 0.16; mix3(o, o, [k, k * 0.985, k * 0.95], on * 0.97);
       const sh = smooth(0.0, 0.085, rf), drip = smooth(0.55, 0.85, fbm(u * 60, v * 1.5, 3, N3, 60)) * 0.16 + smooth(0.5, 0.85, fbm(u * 4, v * 4, 4, N3, 4)) * 0.18; const d = (0.42 + 0.58 * sh) * (1 - drip) * (1 - joint * 0.5); o[0] *= d; o[1] *= d; o[2] *= d * (1 - drip * 0.15);
       o[4] = 0.25 + rf * 0.55 + on * 0.05 + lip * 0.03 + (gr - 0.5) * 0.05 - joint * 0.25;
     }, true);
@@ -970,6 +970,11 @@
   };
   // Rebuild a worker's textures on the main thread: copy each bitmap onto a normal canvas so the
   // engine uploads it exactly as before (same flipY and alpha handling as a painted canvas).
+  let tiny = null;
+  const blank = (c) => {
+    if (!tiny) { const k = canvasOf(8, 8); tiny = k.getContext('2d', { willReadFrequently: true }); } if (!tiny || !tiny.getImageData) return false;
+    tiny.clearRect(0, 0, 8, 8); tiny.drawImage(c, 0, 0, 8, 8); const d = tiny.getImageData(0, 0, 8, 8).data; if (!d || d.length < 256) return false; for (let i = 0; i < 256; i++) if ((i & 3) !== 3 ? d[i] : (d[i] && d[i] !== 255)) return false; return true;
+  };
   function adopt(data) {
     const canv = data.bitmaps.map(b => {
       const c = canvasOf(b.width, b.height);
@@ -977,6 +982,8 @@
       if (b.close) b.close();
       return c;
     });
+    // now and then a graphics driver hands back an empty picture, and every boulder in the world is black: such a job is painted again here
+    for (const e of data.out) if (blank(canv[e.img])) { (Z.texRedo = Z.texRedo || []).push(data.job); throw new Error('came back empty: ' + e.key); }
     for (const e of data.out) {
       const t = tex(canv[e.img], e.srgb, e.rx, e.ry);
       t.wrapS = e.wrapS === 'clamp' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
