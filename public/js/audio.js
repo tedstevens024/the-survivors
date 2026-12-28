@@ -231,6 +231,10 @@
     else if (mat === 'glass') { env(osc('sine', 3600 + k * 900, 3500, t, 0.14), t, 0.001, 0.45, 0.13).connect(o); env(osc('sine', 5200, 5100, t + 0.01, 0.08), t + 0.01, 0.001, 0.2, 0.07).connect(o); }
     else env(osc('sine', 180 + k * 60, 90, t, 0.07), t, 0.001, 0.7, 0.06).connect(o);
   };
+  // animals: a growl before it goes for you, the snap of teeth, a yelp when it is hurt
+  A.growl = (pos, size = 0.5, sick) => { if (!allow()) return; const t = now(), o = out(pos, 0.95, 0.25), lo = size > 0.8 ? 46 : 78, L = size > 0.8 ? 0.95 : 0.62; for (const k of [1, 1.51]) { const s = osc('sawtooth', lo * k * (sick ? 0.86 : 1), lo * k * 1.25, t, L), am = ctx.createGain(), lf = ctx.createOscillator(), lg = ctx.createGain(); lf.frequency.value = sick ? 19 : 27; lg.gain.value = 0.5; am.gain.value = 0.5; lf.connect(lg); lg.connect(am.gain); lf.start(t); lf.stop(t + L); filt(s, 'lowpass', 620, 1.5).connect(am); env(am, t, 0.09, 0.55 / k, L * 0.8).connect(o); } env(filt(noise(L, t), 'bandpass', sick ? 900 : 640, 2), t, 0.1, 0.35, L * 0.7).connect(o); };
+  A.jaws = (pos, size = 0.5) => { if (!allow()) return; const t = now(), o = out(pos, 0.8, 0.1); env(filt(noise(0.07, t), 'bandpass', size > 0.8 ? 900 : 1900, 1.6), t, 0.002, 0.8, 0.05).connect(o); env(osc('triangle', 260, 90, t, 0.07), t, 0.002, 0.5, 0.06).connect(o); };
+  A.yelp = (pos, size = 0.5, sick) => { if (!allow()) return; const t = now(), o = out(pos, 0.9, 0.25), f = size > 0.8 ? 210 : sick ? 430 : 720; env(filt(osc(sick ? 'sawtooth' : 'triangle', f * 1.5, f * 0.7, t, 0.24), 'bandpass', f * 2.2, 1.2), t, 0.012, 0.9, 0.2).connect(o); };
   A.flesh = (pos, head) => {
     if (!allow()) return; const t = now(), o = out(pos, 0.95, 0.06);
     env(filt(noise(0.16, t, true), 'lowpass', head ? 1850 : 720), t, 0.002, 0.92, 0.11).connect(o);

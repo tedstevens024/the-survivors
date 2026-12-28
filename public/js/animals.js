@@ -297,6 +297,20 @@
 
   const OFF = { walk: [0.25, 0.75, 0, 0.5], trot: [0.5, 0, 0, 0.5], gallop: [0.52, 0.64, 0, 0.12], hop: [0.46, 0.54, 0, 0.03] }; // FL FR HL HR
   // Pose it: where it is (a.pos), which way it faces (yaw), how fast it goes. o: { swim, graze, stalk, attack, look, y }
+  // What an attack looks like (pois.js says when). crouch: weight back over the haunches, head low and still. leap: off the
+  // hind legs, forelegs reaching, down on them again. rear and maul: a bear up on its hind legs, then its paw comes
+  // down. scrape and rush: a boar rakes the ground, then goes head down. flinch: thrown sideways by a hit.
+  const ease = (x) => x * x * (3 - 2 * x), PLAY = { up: 0, fwd: 0, nose: 0, yaw: 0, roll: 0, head: 0, hx: 0, jaw: 0, fore: 0, hind: 0, tuck: 0, paw: 0 };
+  function play(r, dt, Lh, bear) {
+    const A = PLAY, c = r.act; for (const k in A) A[k] = 0; if (r.shake > 0) { r.shake -= dt; A.head += 0.42 * sin(r.shake * 52) * min(1, r.shake * 6); A.jaw = max(A.jaw, 0.12); } if (!c) return A; c.t += dt; const u = min(1, c.t / c.d);
+    if (c.k === 'crouch') { const e = ease(min(1, u * 1.9)), q = 0.012 * sin(c.t * 46) * e; A.up = -0.20 * Lh * e; A.fwd = -0.16 * Lh * e; A.nose = 0.10 * e; A.hx = 0.20 * e; A.head = q; A.roll = q; A.jaw = 0.20 * e; }
+    else if (c.k === 'leap') { const h = sin(PI * u), o2 = 1 - ease(min(1, u / 0.18)); A.up = 0.40 * Lh * h - 0.20 * Lh * o2; A.fwd = 0.10 * Lh * h - 0.16 * Lh * o2; A.nose = -0.42 * cos(PI * min(1, u * 1.05)) * min(1, u * 7) * 0.8; A.hx = 0.18 * (1 - u) + 0.10 * h; A.jaw = u < 0.70 ? 0.80 * ease(min(1, u / 0.35)) : u < 0.80 ? 0.02 : 0.10; A.fore = u < 0.86 ? sin(PI * min(1, u / 0.86)) : 0; A.hind = u < 0.9 ? h : 0; A.tuck = u; }
+    else if (c.k === 'rear' || c.k === 'maul') { const e = c.k === 'rear' ? ease(min(1, u * 1.5)) : 1 - ease(min(1, max(0, u - 0.12) / 0.38)); A.nose = -0.80 * e; A.up = 0.20 * Lh * e - (c.k === 'maul' && u > 0.45 ? 0.10 * Lh * sin(PI * min(1, (u - 0.45) / 0.55)) : 0); A.fwd = -0.22 * Lh * e + (c.k === 'maul' ? 0.16 * Lh * sin(PI * u) : 0); A.paw = e; A.hx = 0.45 * e; A.jaw = 0.55; }
+    else if (c.k === 'scrape') { const e = ease(min(1, u * 3)); A.hx = 0.42 * e; A.up = -0.05 * Lh * e; A.nose = 0.07 * e; A.paw = max(0, sin(c.t * 15)) * 0.32 * e; A.jaw = 0.15; }
+    else if (c.k === 'rush') { const e = sin(PI * u); A.hx = 0.50 - 0.75 * st(0.45, 0.62, u) * e; A.nose = 0.05; A.jaw = 0.2; }
+    else if (c.k === 'flinch') { const e = sin(PI * Math.pow(u, 0.55)), q = c.side || 1; A.yaw = 0.42 * e * q; A.roll = -0.30 * e * q; A.up = -0.14 * Lh * e; A.fwd = -0.10 * Lh * e; A.head = -0.62 * e * q; A.hx = -0.25 * e; A.jaw = 0.55 * e; }
+    if (c.t >= c.d) r.act = c.k === 'crouch' || c.k === 'rear' || c.k === 'scrape' ? (c.t > c.d + 0.12 ? null : c) : null; return A;
+  }
   BE.pose = (a, yaw, speed, dt, o = {}) => {
     const r = a.rig, m = r.m, W2 = W(), bones = r.bones, J = m.jt, Lh = m.L, at = o.ground || ((x, z) => W2.heightAt(x, z)); r.t += dt; if (dt > 0.1) dt = 0.1;
     const sy = sin(yaw), cy = cos(yaw), X = a.pos.x, Zz = a.pos.z, swim = !!o.swim;
@@ -308,18 +322,19 @@
     // the ground under front and back, and how it leans on it
     const zf = m.legs[0].z, zb = m.legs[2].z, gF = at(X + sy * zf, Zz + cy * zf), gB = at(X + sy * zb, Zz + cy * zb), base = swim ? a.pos.y : (gF * -zb + gB * zf) / (zf - zb), slope = swim ? 0.10 : clamp(atan2(gB - gF, zf - zb), -0.6, 0.6), gR = swim ? 0 : clamp(atan2(at(X + cy * 0.25 * Lh, Zz - sy * 0.25 * Lh) - at(X - cy * 0.25 * Lh, Zz + sy * 0.25 * Lh), 0.5 * Lh), -0.4, 0.4);
     const p2 = r.ph * 2 * PI, bob = !move || swim ? sin(r.t * 1.7) * 0.0035 * Lh : (1 - gal) * (g === 'trot' ? 0.022 : 0.010) * Lh * cos(p2 * 2 + 0.6) + gal * (hop ? 0.34 * min(1, v / 5) + 0.05 : 0.075) * Lh * sin(p2 - 0.9);
+    const A = play(r, dt, Lh, m.base === 'bear'), air = r.act && r.act.k === 'leap' && r.act.t < r.act.d * 0.9;
     const lunge = r.biteT < 0.45 ? sin(PI * clamp(r.biteT / 0.45, 0, 1)) : 0; r.biteT += dt;
     r.drop = damp(r.drop, o.stalk ? 0.13 : o.attack && move ? 0.04 : v > 3 ? 0.03 : 0, 5, dt); r.pitch = damp(r.pitch, slope, 9, dt); r.roll = damp(r.roll, clamp(-r.turn * 0.045 * min(1, v / 3), -0.16, 0.16) + gR * 0.35, 6, dt);
-    const pit = r.pitch - gal * (hop ? 0.24 * min(1, v / 5) : 0.095) * cos(p2 - 0.55) - lunge * 0.10, hc = (J[0][1] + J[1][1]) / 2, zc = (J[0][2] + J[1][2]) / 2, G0 = r.mesh.parent; r.flex = m.k.spine * gal * sin(p2 + 0.5);
-    G0.position.set(X, swim ? a.pos.y : base, Zz); G0.rotation.set(0, yaw, 0); r.base = base;
+    const pit = r.pitch - gal * (hop ? 0.24 * min(1, v / 5) : 0.095) * cos(p2 - 0.55) - lunge * 0.10 + A.nose, hc = (J[0][1] + J[1][1]) / 2, zc = (J[0][2] + J[1][2]) / 2, G0 = r.mesh.parent; r.flex = m.k.spine * gal * sin(p2 + 0.5);
+    G0.position.set(X, swim ? a.pos.y : base, Zz); G0.rotation.set(0, yaw + A.yaw, 0); r.base = base;
     // body
-    const q0 = _q.setFromEuler(_e.set(pit - r.flex * 0.5, 0, r.roll)), root = bones[0]; _v.set(0, J[0][1] - hc, J[0][2] - zc).applyQuaternion(q0); root.position.set(_v.x, hc + _v.y + bob - r.drop * Lh, zc + _v.z + lunge * 0.10 * Lh); root.quaternion.copy(q0);
+    const q0 = _q.setFromEuler(_e.set(pit - r.flex * 0.5, 0, r.roll + A.roll)), root = bones[0]; _v.set(0, J[0][1] - hc, J[0][2] - zc).applyQuaternion(q0); root.position.set(_v.x, hc + _v.y + (r.act && r.act.k !== 'rush' ? 0 : bob) - r.drop * Lh + A.up, zc + _v.z + lunge * 0.10 * Lh + A.fwd); root.quaternion.copy(q0);
     const bend = clamp(r.turn * 0.10, -0.28, 0.28), q1 = _q2.setFromEuler(_e.set(r.flex + (m.base === 'deer' && o.graze ? r.neck * 0.14 : 0), bend, 0)); bones[1].quaternion.copy(q1);
     // neck, head, ears, jaw, tail
-    const nd = m.k.neckDown; let want = o.graze ? 1 : o.stalk ? (m.base === 'deer' ? 0.2 : 0.42) : swim ? -0.12 : v > 3.2 ? (m.base === 'deer' ? 0.16 : 0.30) : o.alert ? -0.10 : 0.06; r.neck = damp(r.neck, want, o.graze || want < r.neck ? 2.6 : 5, dt); const nk = r.neck * nd + lunge * 0.30 - (g === 'walk' && move ? 0.045 * sin(p2 * 2) : 0) - gal * 0.10 * cos(p2 - 0.55), chew = o.graze && r.neck > 0.8 ? 0.10 * max(0, sin(r.t * 7)) : 0;
-    r.look = damp(r.look, clamp(o.look || 0, -1.1, 1.1), 4, dt); const lk = r.look, sway = (move ? 0 : 0.10) * sin(r.t * 0.43) * (o.graze ? 0.4 : 1), hp = -slope * 0.5; const N = (i, x, y) => bones[i].quaternion.setFromEuler(_e.set(x, y, 0));
-    N(2, nk * 0.46 + hp * 0.4, (lk + sway) * 0.34 + bend * 0.5); N(3, nk * 0.34 + hp * 0.3, (lk + sway) * 0.33 + bend * 0.4); N(4, (m.base === 'deer' ? -nk * 0.50 : o.graze ? nk * 0.10 : -nk * 0.55) + hp * 0.3 - lunge * 0.35, (lk + sway) * 0.33);
-    r.jaw = damp(r.jaw, lunge > 0 ? 0.62 : m.inf ? 0.22 + 0.08 * sin(r.t * 5) : (m.base === 'wolf' || m.base === 'bear') && v > 3 ? 0.17 + 0.05 * sin(r.t * 14) : 0, lunge > 0 ? 30 : 9, dt); setX(bones[5], r.jaw + chew);
+    const nd = m.k.neckDown; let want = o.graze ? 1 : o.stalk ? (m.base === 'deer' ? 0.2 : 0.42) : swim ? -0.12 : v > 3.2 ? (m.base === 'deer' ? 0.16 : 0.30) : o.alert ? -0.10 : 0.06; r.neck = damp(r.neck, want, o.graze || want < r.neck ? 2.6 : 5, dt); const nk = r.neck * nd + A.hx + lunge * (r.act && r.act.k === 'leap' ? 0.12 : 0.30) - (g === 'walk' && move ? 0.045 * sin(p2 * 2) : 0) - gal * 0.10 * cos(p2 - 0.55), chew = o.graze && r.neck > 0.8 ? 0.10 * max(0, sin(r.t * 7)) : 0;
+    r.look = damp(r.look, clamp(o.look || 0, -1.1, 1.1), 4, dt); const lk = r.look, sway = (move ? 0 : 0.10) * sin(r.t * 0.43) * (o.graze ? 0.4 : 1), hp = -slope * 0.5 - A.nose * 0.45, hd2 = A.head; const N = (i, x, y) => bones[i].quaternion.setFromEuler(_e.set(x, y, 0));
+    N(2, nk * 0.46 + hp * 0.4, (lk + sway + hd2) * 0.34 + bend * 0.5); N(3, nk * 0.34 + hp * 0.3, (lk + sway + hd2) * 0.33 + bend * 0.4); N(4, (m.base === 'deer' ? -nk * 0.50 : o.graze ? nk * 0.10 : -nk * 0.55) + hp * 0.3 - lunge * 0.35, (lk + sway + hd2) * 0.33);
+    r.jaw = damp(r.jaw, A.jaw > 0 ? A.jaw : lunge > 0 ? 0.62 : m.inf ? 0.22 + 0.08 * sin(r.t * 5) : (m.base === 'wolf' || m.base === 'bear') && v > 3 ? 0.17 + 0.05 * sin(r.t * 14) : 0, lunge > 0 || A.jaw > 0 ? 34 : 9, dt); setX(bones[5], r.jaw + chew);
     for (let i = 0; i < 2; i++) { const fl = noise(r.t * 1.3 + i * 9, i * 7.7, 1.5); let e = o.attack || v > 4 ? 0.75 : fl > 0.55 ? 0.5 : 0; r.ear[i] = damp(r.ear[i], e, 14, dt); bones[8 + i].quaternion.setFromEuler(_e.set(-r.ear[i] * 0.9, (i ? -1 : 1) * r.ear[i] * 0.35, 0)); }
     const tl = m.base === 'deer' && v > 3 ? -1.7 : m.base === 'boar' && v > 3 ? -1.4 : v > 3 ? -0.55 : 0; r.tail = damp(r.tail, tl, 7, dt); bones[6].quaternion.setFromEuler(_e.set(r.tail * 0.7 - pit * 0.6, 0.18 * sin(r.t * (move ? 5 : 1.6)), 0)); bones[7].quaternion.setFromEuler(_e.set(r.tail * 0.35 + 0.10 * sin(r.t * 2.1), 0.26 * sin(r.t * (move ? 5 : 1.6) - 0.8), 0));
     // feet: set down, stood on, picked up
@@ -328,7 +343,9 @@
     for (let i = 0; i < 4; i++) {
       const L = m.legs[i], f = r.feet[i], hx = X + cy * L.x + sy * L.z, hz = Zz - sy * L.x + cy * L.z; let up = 0, s = 0;
       if (hypot(f.x - hx, f.z - hz) > 1.35 * Lh) { f.x = hx; f.z = hz; f.y = at(hx, hz); f.sw = -1; }
-      if (swim) { const w = p2 + r.off[i] * 2 * PI, x = L.z + sin(w) * 0.26 * Lh; f.x = X + cy * L.x + sy * x; f.z = Zz - sy * L.x + cy * x; f.y = a.pos.y + 0.16 * Lh + max(0, cos(w)) * 0.16 * Lh; f.sw = -1; up = max(0, cos(w)); }
+      if (air && !swim) { // in the air: forelegs reach, hind legs push off and are drawn up under it
+        const w = L.front ? A.fore : A.hind, z = L.z + (L.front ? 0.52 * w : lerp(-0.62, 0.30, ease(A.tuck)) * w) * Lh, y = (L.front ? 0.30 + 0.10 * w : lerp(0.10, 0.34, A.tuck)) * Lh * w + A.up * 0.8; f.x = X + cy * L.x + sy * z; f.z = Zz - sy * L.x + cy * z; f.y = max(at(f.x, f.z), base + y); f.sw = -1; up = 0.55 * w; }
+      else if (swim) { const w = p2 + r.off[i] * 2 * PI, x = L.z + sin(w) * 0.26 * Lh; f.x = X + cy * L.x + sy * x; f.z = Zz - sy * L.x + cy * x; f.y = a.pos.y + 0.16 * Lh + max(0, cos(w)) * 0.16 * Lh; f.sw = -1; up = max(0, cos(w)); }
       else if (move) {
         const ph = (r.ph + r.off[i] + 4) % 1; if (ph < duty) { if (f.sw >= 0) { f.sw = -1; f.x = f.x1; f.z = f.z1; f.y = at(f.x, f.z); } }
         else { s = (ph - duty) / (1 - duty); if (f.sw < 0) { f.x0 = f.x; f.z0 = f.z; f.y0 = f.y; } f.sw = s; const ahead = v * (duty / (2 * fr) + (1 - s) * (1 - duty) / fr); f.x1 = hx + sy * ahead; f.z1 = hz + cy * ahead; if (((r.n = (r.n || 0) + 1) & 3) === 0 || !f.y1) f.y1 = at(f.x1, f.z1); }
@@ -336,7 +353,7 @@
       else { f.sw += dt / 0.34; s = f.sw; f.x1 = hx; f.z1 = hz; if (f.sw >= 1) { f.sw = -1; f.x = hx; f.z = hz; f.y = f.y1; } }
       if (f.sw >= 0) { s = f.sw; const e = s * s * (3 - 2 * s); f.x = lerp(f.x0, f.x1, e); f.z = lerp(f.z0, f.z1, e); up = sin(PI * Math.pow(s, 0.85)); f.y = lerp(f.y0, f.y1, e) + up * Lh * (move ? (g === 'walk' ? 0.10 : g === 'trot' ? 0.16 : 0.22) : 0.06); }
       // the ankle, seen from the hip or shoulder
-      const dx = f.x - X, dz = f.z - Zz, lx = dx * cy - dz * sy, lz = dx * sy + dz * cy, ly = f.y - G0.position.y + L.hD; let paw = 0; if (L.front && lunge > 0 && m.base === 'bear' && i === (r.pawI || 0)) paw = lunge;
+      const dx = f.x - X, dz = f.z - Zz, lx = dx * cy - dz * sy, lz = dx * sy + dz * cy, ly = f.y - G0.position.y + L.hD; let paw = 0; if (L.front && A.paw > 0) paw = r.act && r.act.k === 'scrape' ? (i === (r.pawI || 0) ? A.paw : 0) : A.paw * (i === (r.pawI || 0) ? 1.9 : 1.35);
       _v2.set(lx, ly + paw * 0.42 * Lh, lz + paw * 0.30 * Lh).sub(root.position); let ax, ay, az;
       if (L.front) { _v2.applyQuaternion(_q3b.copy(q0).invert()); _v2.sub(bones[1].position); _v2.applyQuaternion(_q3b.copy(q1).invert()); ax = J[L.b][0] - J[1][0]; ay = J[L.b][1] - J[1][1]; az = J[L.b][2] - J[1][2]; } else { _v2.applyQuaternion(_q3b.copy(q0).invert()); ax = J[L.b][0] - J[0][0]; ay = J[L.b][1] - J[0][1]; az = J[L.b][2] - J[0][2]; }
       const par = L.front ? pit + r.flex * 0.5 : pit - r.flex * 0.5; leg(r, L, _v2.x - ax, _v2.y - ay, _v2.z - az, up * (L.front ? 1.15 : -0.55) * (move || swim ? 1 : 0.6), -par + slope + up * (L.front ? 0.9 : 0.7) * (move ? 1 : 0.4));
@@ -351,7 +368,8 @@
   BE.hit = (a, o, d, maxD) => {
     const r = a.rig, C = r.m.caps; if (!C) return null; const cx = a.pos.x - o.x, cyy = a.pos.y + r.m.L * 0.8 - o.y, cz = a.pos.z - o.z, tc = cx * d.x + cyy * d.y + cz * d.z, R = r.m.L * 1.7; if (tc < -R || tc > maxD + R || cx * cx + cyy * cyy + cz * cz - tc * tc > R * R) return null;
     r.mesh.updateMatrixWorld(true); const J = r.m.jt; let best = null; const pt = (b, p, out) => out.set(p[0] - J[b][0], p[1] - J[b][1], p[2] - J[b][2]).applyMatrix4(r.bones[b].matrixWorld);
-    for (const [b0, p0, b1, p1, rad, region] of C) { pt(b0, p0, _a); pt(b1, p1, _b); const [dd, t] = Z.Zombies.raySeg(o, d, _a, _b, _v2); if (dd < rad && t < maxD && (!best || t < best.t)) best = { t: max(0.01, t - sqrt(rad * rad - dd * dd)), region }; }
+    const by = max(0, 1 - tc / 7) * 0.05; // point blank, a hand's breadth is not a miss
+    for (const [b0, p0, b1, p1, rad0, region] of C) { const rad = rad0 + by; pt(b0, p0, _a); pt(b1, p1, _b); const [dd, t] = Z.Zombies.raySeg(o, d, _a, _b, _v2); if (dd < rad && t < maxD && (!best || t < best.t)) best = { t: max(0.01, t - sqrt(rad * rad - dd * dd)), region }; }
     return best;
   };
 

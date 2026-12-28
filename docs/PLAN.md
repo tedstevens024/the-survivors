@@ -582,3 +582,10 @@ The polish rounds above come first.
 
 1. **Play it on a real graphics card.** Everything here was checked in headless tests and in pictures from a software renderer, so the frame rate at each quality setting, and how driving and crowds feel, still need a real play-through.
 2. **Keep splitting `game.js`** if it helps: extraction, interaction (hold F) and the weapons section are the biggest pieces left.
+
+## Requested 2026-12-27/28 (in this order)
+
+- [x] **D1 Dog attacks.** Cause: a hunting animal ran to your exact position and stayed inside you (mean 0.26 m), so you looked straight down and had to turn 825 deg/s, and it bit 43 times a minute. Now: crouch, leap, jaws, break away, circle (`MOVES`, `attack` in pois.js; `play` in animals.js). Bites can be dodged, a good hit throws it off, pack mates take turns, bodies never overlap. Bears rear up and swing, boars lower the head and rush, ravens swoop. Measured in tests/animals.cjs ("attacks").
+- [ ] **F1 Performance.** Easy 60+ fps at max graphics, 1080p, RTX 3060 Ti (8 GB) / Ryzen 9 16 core / 32 GB. The user sees it choppy and slow everywhere on that card. Copyable readout first (chip, resolution, scale, fps, slowest frames, CPU/GPU ms), then the worst costs first. Don't quietly turn effects down.
+- [ ] **L1 Levels.** Every creature and person has a level; attack power and base health rolled in a range set by the level; all levels mixed; the mix rises with the player's level. Must replace `G.growth`/`zombieDmgMul`/`hpMul`, not stack on them. Old saves and Arcade.
+- [ ] **H1 Hands.** Sculpted hands with a real finger skeleton for the player (first person and body) and everybody else, infected too; fingers closed round guns, tools, bombs, wheel, food; reloads, swings, throws. Check every weapon by picture. Then a short performance check again.

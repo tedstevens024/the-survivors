@@ -258,12 +258,12 @@
   const WILD_DEFS = {
     deer:           { name: 'Whitetail Deer',    hp: 75,  spd: 7.4, dmg: 0,  infected: false, role: 'prey',     rad: 0.68, h: 1.00, meat: 2, pelt: 1 },
     rabbit:         { name: 'Cottontail Rabbit', hp: 30,  spd: 8.2, dmg: 0,  infected: false, role: 'prey',     rad: 0.36, h: 0.32, meat: 1, pelt: 1 },
-    boar:           { name: 'Wild Boar',         hp: 115, spd: 6.4, dmg: 16, infected: false, role: 'defend',   rad: 0.56, h: 0.58, meat: 2, pelt: 1 },
-    wolf:           { name: 'Timber Wolf',       hp: 105, spd: 6.4, dmg: 15, infected: false, role: 'predator', rad: 0.54, h: 0.64, meat: 1, pelt: 1, infectsTo: 'infected_wolf' },
-    bear:           { name: 'Grizzly Bear',      hp: 260, spd: 5.5, dmg: 32, infected: false, role: 'predator', rad: 0.88, h: 1.15, meat: 3, pelt: 2, infectsTo: 'infected_bear' },
-    infected_wolf:  { name: 'Infected Wolf',     hp: 125, spd: 7.1, dmg: 20, infected: true,  role: 'infected', rad: 0.56, h: 0.64, meat: 0, pelt: 0 },
-    infected_bear:  { name: 'Infected Bear',     hp: 340, spd: 5.9, dmg: 42, infected: true,  role: 'infected', rad: 0.92, h: 1.20, meat: 0, pelt: 0 },
-    infected_raven: { name: 'Infected Raven',    hp: 45,  spd: 8.8, dmg: 11, infected: true,  role: 'flyer',    rad: 0.48, h: 0.35, meat: 0, pelt: 0 },
+    boar:           { name: 'Wild Boar',         hp: 115, spd: 6.4, dmg: 13, infected: false, role: 'defend',   rad: 0.56, h: 0.58, meat: 2, pelt: 1 },
+    wolf:           { name: 'Timber Wolf',       hp: 105, spd: 6.4, dmg: 10, infected: false, role: 'predator', rad: 0.54, h: 0.64, meat: 1, pelt: 1, infectsTo: 'infected_wolf' },
+    bear:           { name: 'Grizzly Bear',      hp: 260, spd: 5.5, dmg: 26, infected: false, role: 'predator', rad: 0.88, h: 1.15, meat: 3, pelt: 2, infectsTo: 'infected_bear' },
+    infected_wolf:  { name: 'Infected Wolf',     hp: 125, spd: 7.1, dmg: 13, infected: true,  role: 'infected', rad: 0.56, h: 0.64, meat: 0, pelt: 0 },
+    infected_bear:  { name: 'Infected Bear',     hp: 340, spd: 5.9, dmg: 32, infected: true,  role: 'infected', rad: 0.92, h: 1.20, meat: 0, pelt: 0 },
+    infected_raven: { name: 'Infected Raven',    hp: 45,  spd: 8.8, dmg: 7, infected: true,  role: 'flyer',    rad: 0.48, h: 0.35, meat: 0, pelt: 0 },
   };
   POIs.WILD_DEFS = WILD_DEFS;
 
@@ -461,21 +461,71 @@
   // round 10b: an animal's bite or charge on something other than you; true if it landed
   function wildHit(a, tg) {
     const dir = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw));
-    if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 1.4, dir, null, a.faction, a); return true; }
-    if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg, dir, 'melee'); return true; } return false; }
-    if (Z.NPCs && Z.NPCs.damageUnit && tg.faction) { Z.NPCs.damageUnit(tg, a.def.dmg, dir, { G: null, srcFaction: a.faction }); return true; }
+    if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 2, dir, null, a.faction, a); return true; }
+    if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg * 1.45, dir, 'melee'); return true; } return false; }
+    if (Z.NPCs && Z.NPCs.damageUnit && tg.faction) { Z.NPCs.damageUnit(tg, a.def.dmg * 1.2, dir, { G: null, srcFaction: a.faction }); return true; }
     return false;
   }
 
-  // A bite takes a moment: the lunge starts here, and the teeth close when the head is furthest out (the same quarter of a
-  // second a zombie's swing takes). Step back or jump up on something in that time and it bites air.
-  const JAWS = 0.22, inReach = (a, tg, d) => Math.hypot(tg.pos.x - a.pos.x, tg.pos.z - a.pos.z) < a.def.rad + d && Math.abs(tg.pos.y - a.pos.y) < (a.def.role === 'flyer' ? 3 : 1.1 + a.def.h * 0.5);
-  function lunge(a, tg, cd, learn) { a.atkCd = cd; if (a.rig) Z.Beasts.bite(a); a.jaws = { tg, t: JAWS, learn }; }
+  // An attack has parts you can see and answer. It runs in and stops short, gathers itself (a wolf crouches, a bear rears
+  // up, a boar scrapes the ground), then goes: a leap, a blow or a rush along a line it chose as it left, so a step aside
+  // makes it miss. The teeth close when the head is furthest out. Then it breaks away and circles before it comes again.
+  // A good hit while it gathers or leaps throws it off. It never stands inside you, and two never bite at the same moment.
+  const MOVES = {
+    wolf: { from: 2.75, wind: 0.42, go: 0.44, jaws: 0.33, reach: 1.15, act: 'leap', off: [1.1, 1.9], ring: 3.5, far: 3.3 },
+    bear: { from: 1.75, wind: 0.62, go: 0.42, jaws: 0.18, reach: 1.45, act: 'maul', off: [1.0, 1.6], ring: 3.0, far: 1.4 },
+    boar: { from: 4.2, wind: 0.5, go: 0.85, jaws: 0, reach: 0.8, act: 'rush', off: [1.3, 2.0], ring: 5.5, far: 7 },
+  };
+  const move = (a) => MOVES[a.kind.replace('infected_', '')] || MOVES.wolf, GAP = 0.8; // seconds between bites on you
+  const inReach = (a, tg, d) => Math.hypot(tg.pos.x - a.pos.x, tg.pos.z - a.pos.z) < a.def.rad + d && Math.abs(tg.pos.y - a.pos.y) < (a.def.role === 'flyer' ? 3 : 1.1 + a.def.h * 0.5);
+  const act = (a, k, d) => { if (a.rig) a.rig.act = { k, t: 0, d }; };
   function closeJaws(a, dt, P, G, inCar) {
-    const j = a.jaws; if (!j || (j.t -= dt) > 0) return; a.jaws = null; const tg = j.tg;
-    if (tg.dead || tg.alive === false || !inReach(a, tg, 1.6)) return;
+    const j = a.jaws; if (!j) return; if (j.t0 == null) j.t0 = j.t; j.t -= dt; const tg = j.tg; if (j.bite != null && j.t <= j.t0 - j.bite) { j.bite = null; if (a.rig) Z.Beasts.bite(a); } if (j.t > 0) return;
+    if (j.hold && (j.hold -= dt) > 0 && !(inReach(a, tg, 0.75))) return; // a rush hits whatever it reaches on the way
+    a.jaws = null; if (Z.Audio && Z.Audio.jaws) Z.Audio.jaws(a.pos, a.def.rad);
+    if (tg.dead || tg.alive === false || !inReach(a, tg, j.reach || 1.6)) return;
     if (tg === P) { if (inCar || !G || !G.hurtPlayer) return; G.hurtPlayer(a.def.dmg, a.pos, 'claw'); } else if (!wildHit(a, tg)) return;
-    Z.AI.learn.credit(a, j.learn);
+    if (a.rig) a.rig.shake = 0.38; Z.AI.learn.credit(a, j.learn);
+  }
+  // one frame of attacking `tg`; gives the speed it wants and turns it
+  POIs.struckAt = -9;
+  function attack(a, tg, dt, P, inCar, learn) {
+    const M = move(a), dx = tg.pos.x - a.pos.x, dz = tg.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 0.01, to = Math.atan2(dx, dz), now = Z.AI.now; let s = a.at; if (!s || s.tg !== tg) s = a.at = { m: 'in', t: 0, tg };
+    s.t += dt; a.state = 'attack'; const top = a.def.spd;
+    if (s.m === 'wind') {
+      a.yaw = to; if (s.t < M.wind) return 0; // chosen now: where it goes
+      s.m = 'go'; s.t = 0; s.yaw = to; s.v = clamp(d - (a.def.rad + 0.42), 0.25, M.far) / M.go; if (M.act === 'rush') s.v = Math.max(s.v, top * 1.15); act(a, M.act, M.go); a.jaws = { tg, t: M.jaws, bite: M.act === 'leap' ? M.jaws - 0.2 : 0, reach: M.reach, learn, hold: M.act === 'rush' ? M.go : 0 }; if (tg === P) POIs.struckAt = now;
+    }
+    if (s.m === 'go') {
+      if (s.t < M.go) { a.yaw = a.hd = s.yaw; a.v = s.v; return s.v; }
+      s.m = 'off'; s.t = 0; s.for = M.off[0] + Math.random() * (M.off[1] - M.off[0]); s.side = Math.random() < 0.5 ? 1 : -1; a.atkCd = 0.3; Z.AI.director.release(a); // the next one's turn
+    }
+    if (s.m === 'off') {
+      if (s.t > s.for) { s.m = 'in'; s.t = 0; } else { // round to one side at a distance, side on
+        const r = M.ring + a.def.rad * 0.3, an = Math.atan2(-dx, -dz) + s.side * (d < r - 0.5 ? 0.55 : 0.75), sx = tg.pos.x + Math.sin(an) * r - a.pos.x, sz = tg.pos.z + Math.cos(an) * r - a.pos.z; a.yaw = Math.atan2(sx, sz); return top * (d < r - 0.6 ? 0.62 : 0.4);
+      }
+    }
+    a.yaw = to; const wait = tg === P && (inCar || now - POIs.struckAt < GAP), level = Math.abs(tg.pos.y - a.pos.y) < 1.1 + a.def.h * 0.5;
+    if (d < a.def.rad + M.from) {
+      if (wait || !level || a.atkCd > 0) { s.m = 'off'; s.t = 0; s.for = 0.5; s.side = s.side || (a.aiId & 1 ? 1 : -1); return top * 0.4; }
+      if (tg === P) POIs.struckAt = now - GAP + M.wind + 0.15; // (nobody else starts while this one gathers itself)
+      s.m = 'wind'; s.t = 0; act(a, M.act === 'maul' ? 'rear' : M.act === 'rush' ? 'scrape' : 'crouch', M.wind); if (Z.Audio && Z.Audio.growl) Z.Audio.growl(a.pos, a.def.rad, a.infected); return 0;
+    }
+    return top;
+  }
+  // a hit that hurts throws it off its attack
+  function thrown(a, dmg, region) {
+    if (!a.rig || a.def.role === 'flyer') return; const big = dmg > a.maxHp * (region === 'head' ? 0.08 : 0.13); if (!big) return; const s = a.at;
+    if (s && (s.m === 'wind' || s.m === 'go') && (a.kind !== 'bear' && a.kind !== 'infected_bear' || dmg > a.maxHp * 0.2)) { a.jaws = null; s.m = 'off'; s.t = 0; s.for = 0.9 + Math.random() * 0.5; s.side = Math.random() < 0.5 ? 1 : -1; a.v = 0; }
+    if (!a.rig.act || a.rig.act.k !== 'flinch' || a.rig.act.t > 0.2) { act(a, 'flinch', 0.42); a.rig.act.side = Math.random() < 0.5 ? 1 : -1; if (Z.Audio && Z.Audio.yelp) Z.Audio.yelp(a.pos, a.def.rad, a.infected); }
+  }
+  // the raven comes down at you, strikes as it passes, climbs away and wheels round
+  function swoop(a, tg, dt, P, inCar) {
+    const dx = tg.pos.x - a.pos.x, dz = tg.pos.z - a.pos.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz), s = a.at && a.at.tg === tg ? a.at : (a.at = { m: 'in', t: 0, tg }); s.t += dt; a.state = 'attack';
+    if (s.m === 'off') { a.wAlt = 4.8; a.yaw = s.yaw; if (s.t > s.for) { s.m = 'in'; s.t = 0; } return a.def.spd; }
+    a.yaw = to; a.wAlt = clamp(1.3 + (d - 2) * 0.42, 1.3, 5);
+    if (d < 1.7 && a.atkCd <= 0) { s.m = 'off'; s.t = 0; s.for = 1.1 + Math.random() * 0.8; s.yaw = to + (Math.random() - 0.5) * 0.5; a.atkCd = 1; const can = !(tg === P && (inCar || Z.AI.now - POIs.struckAt < 0.5)); if (can) { if (tg === P) POIs.struckAt = Z.AI.now; if (a.rig) Z.Beasts.bite(a); a.jaws = { tg, t: 0.05, learn: 0.3, hold: 0 }; } }
+    return a.def.spd;
   }
 
   POIs.spawnWildlife = (kind, x, z) => {
@@ -577,6 +627,7 @@
     if (hit.region) dmg *= hit.region === 'head' ? 2 : hit.region === 'neck' ? 1.35 : hit.region === 'leg' ? 0.7 : 1; // where it was hit counts now
     obj.hp -= dmg;
     if (hit.kind === 'wildlife') {
+      if (obj.hp > 0) thrown(obj, dmg, hit.region);
       // round 10b: the animal remembers being hurt and by whom, and learns that whatever it was doing cost it
       if (Z.AI) {
         const by = src || (srcFaction === 'player' && Z.Game ? Z.Game.P : null);
@@ -709,9 +760,7 @@
           const by = AI.fact(a, 'hurtBy');
           if (by && by.pos) {
             a.state = 'attack'; spd = a.def.spd;
-            const dx = by.pos.x - a.pos.x, dz = by.pos.z - a.pos.z, d = Math.hypot(dx, dz);
-            a.yaw = Math.atan2(dx, dz);
-            if (a.atkCd <= 0 && inReach(a, by, 1.3) && !(by === P && inCar)) lunge(a, by, 1.4, 0.35);
+            spd = attack(a, by, dt, P, inCar, 0.35);
           }
         } else if (a.goal === 'home') {
           a.state = 'graze'; spd = a.def.spd * 0.35;
@@ -764,10 +813,11 @@
           const dx = tg.pos.x - a.pos.x, dz = tg.pos.z - a.pos.z, d = Math.hypot(dx, dz);
           a.yaw = Math.atan2(dx, dz);
           if (a.goal === 'stalk') { a.state = 'stalk'; spd = a.def.spd * 0.45; }
-          else if (AI.director.token(tg, a, tg === P ? 2 : 3)) {
+          else if ((a.at && a.at.tg === tg && a.at.m === 'off') || AI.director.token(tg, a, tg === P ? 2 : 3)) { // (while it breaks away its turn is somebody else's)
             a.state = 'attack'; spd = a.def.spd;
-            if (a.atkCd <= 0 && inReach(a, tg, 1.25) && !(tg === P && inCar)) lunge(a, tg, 1.25, 0.3);
+            spd = role === 'flyer' ? swoop(a, tg, dt, P, inCar) : attack(a, tg, dt, P, inCar, 0.3);
           } else {
+            a.at = null; a.wAlt = null;
             // others already have it: circle at a distance on its own side, waiting for an opening
             a.state = 'attack';
             const ang = AI.director.slot(tg, a, POIs.wildlife.filter(o => o.tgt === tg)), r = 5 + a.def.rad;
@@ -831,7 +881,7 @@
       if (role === 'flyer') {
         // Airborne Infected Raven: circles & swoops dynamically above terrain/targets!
         const groundY = W.heightAt(a.pos.x, a.pos.z);
-        const wantAlt = a.state === 'attack' ? Math.max(1.25, Math.min(4.8, distP * 0.45)) : 5.2 + Math.sin(t * 1.8 + a.phase) * 1.2;
+        const wantAlt = a.state === 'attack' ? (a.wAlt != null ? a.wAlt : 4.2) : 5.2 + Math.sin(t * 1.8 + a.phase) * 1.2;
         a.alt = damp(a.alt, wantAlt, 3.5, dt);
         a.pos.y = groundY + a.alt;
         if (a.rig) { Z.Beasts.fly(a, a.hd, a.v, dt, { attack: a.state === 'attack' }); continue; }
@@ -840,6 +890,10 @@
         const flap = Math.sin(a.phase) * 0.65;
         if (a.wings && a.wings.length >= 2) { a.wings[0].rotation.z = flap; a.wings[1].rotation.z = -flap; }
       } else {
+        { // bodies keep apart: an animal never stands in you, in what it attacks or in its own pack
+          const tg = a.tgt && a.tgt !== P && a.tgt.pos && a.state === 'attack' ? a.tgt : null; const apart = (o, min) => { const x = a.pos.x - o.x, z = a.pos.z - o.z, d2 = x * x + z * z; if (d2 >= min * min || Math.abs(o.y - a.pos.y) > 1.3) return; const d = Math.sqrt(d2), k = d > 0.01 ? (min - d) / d : 0; if (k) { a.pos.x += x * k; a.pos.z += z * k; } else a.pos.x += min; };
+          if (distP < 4 && !inCar && !P.dead) apart(P.pos, a.def.rad + (a.def.dmg ? 0.46 : 0.3)); if (tg) apart(tg.pos, a.def.rad + 0.35); if (distP < 30) for (const o of POIs.wildlife) if (o !== a && o.alive && o.def.role !== 'flyer') apart(o.pos, (a.def.rad + o.def.rad) * 0.62);
+        }
         W.pushOut(a.pos, a.def.rad * 0.8, a.pos.y, 1.0);
         const gy = W.heightAt(a.pos.x, a.pos.z), hh = a.def.h;
         const wet = Z.Water ? Z.Water.creature(a, gy, dt, { h: hh, swimAt: hh * 0.85, float: hh * 0.62, swimK: a.kind === 'rabbit' ? 0.3 : 0.42, wadeK: 0.5, size: a.def.rad, near: distP < 30, speed: spd }) : null;
