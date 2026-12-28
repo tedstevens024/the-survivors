@@ -1877,6 +1877,7 @@ ${ACES}void main() {
         this._activeProg = null;
       }
       gl.activeTexture(gl.TEXTURE17); gl.bindTexture(gl.TEXTURE_2D, this._boneTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0); // a picture sent earlier may have left this on: rows upside down give people each other's skeletons
       if (n) { const D = this._boneData; for (let i = 0; i < n; i++) { const b = S[i].boneMatrices; D.set(b.length > W * 4 ? b.subarray(0, W * 4) : b, i * W * 4); } gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, n, gl.RGBA, gl.FLOAT, D.subarray(0, n * W * 4)); }
       gl.activeTexture(gl.TEXTURE0);
     }
