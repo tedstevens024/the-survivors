@@ -47,11 +47,6 @@ const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + 
   const bz = G.baseZone();
   check(!!bz && bz.n >= 4, 'four pieces close together count as a base' + (bz ? ' (' + bz.n + ' pieces, radius ' + bz.r.toFixed(1) + ' m)' : ''));
   check(G.inQuietZone(), 'standing by it puts the player in its quiet zone');
-  { const was = G.isSurvival, at = (surv, t, per, top) => { G.isSurvival = () => surv; const v = G.growth(t, per, top); G.isSurvival = was; return v; };
-    check(Math.abs(at(true, 60, 700, 2.2) - at(false, 60, 700, 2.2)) < 0.01, 'the first minutes are as hard in Survival as in Arcade');
-    check(22 * at(true, 3600 * 5, 700, 2.2) < 50 && at(true, 3600, 700, 2.2) > 2, 'hours into Survival a walker still needs three hits to kill you');
-    check(at(true, 3600 * 5, 420, 3.5) <= 3.5 && at(true, 1200, 420, 3.5) > 2.5, 'and takes at most three and a half times the bullets');
-    check(at(false, 3600, 420, 3.5) > 9, 'Arcade keeps climbing'); }
   check(typeof G.onScreamerAlert(P.pos, P.pos) === 'number', 'a screamer call brings zombies in');
   await H.frames(30);
   check(H.errors.length === 0, 'no script errors (' + H.errors.length + ')' + (H.errors.length ? '\n' + H.errors.slice(0, 3).join('\n') : ''));

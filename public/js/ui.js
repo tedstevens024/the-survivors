@@ -159,7 +159,7 @@
         </div>
       </div>
       <div class="h-br"><div class="h-gname"></div><div class="h-atts"></div><div class="h-ammo"><span class="mag">0</span><span class="res">/ 0</span></div><div class="h-mode"></div><div class="h-gren"></div><div class="h-wt"></div></div>
-      <div class="h-cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><div class="dot"></div></div>
+      <div class="h-cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><div class="dot"></div><span class="lvl"></span></div>
       <div class="h-hit"><i></i><i></i><i></i><i></i></div>
       <div class="h-prompt"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" class="bg"/><circle cx="20" cy="20" r="16" class="fg"/></svg><span></span></div>
       <canvas class="h-arcs"></canvas>
@@ -175,7 +175,7 @@
     for (const k of ['timer', 'threat', 'clock', 'attn', 'region', 'limit', 'exfils', 'event', 'banner', 'feed', 'perks', 'points', 'level', 'gname', 'atts', 'ammo', 'mode', 'gren', 'wt', 'cross', 'hit', 'prompt', 'scope', 'build', 'destr', 'veh', 'boss', 'reload', 'perf', 'hint']) H[k] = $('.h-' + k, hud);
     H.status = $('.status', hud);
     // Pre-cache every HUD child element once (0 querySelector calls during 60Hz gameplay!)
-    H.crossT = $('.t', H.cross); H.crossB = $('.b', H.cross); H.crossL = $('.l', H.cross); H.crossR = $('.r', H.cross);
+    H.lvl = $('.lvl', H.cross); H.crossT = $('.t', H.cross); H.crossB = $('.b', H.cross); H.crossL = $('.l', H.cross); H.crossR = $('.r', H.cross);
     H.promptSpan = $('span', H.prompt); H.promptFg = $('.fg', H.prompt);
     H.attnS = $('s', H.attn);
     H.bossNm = $('.nm', H.boss); H.bossBar = $('i', H.boss);
@@ -284,6 +284,11 @@
       actx.beginPath(); const s = -rel - Math.PI / 2; actx.arc(cx, cy, r, s - 0.3, s + 0.3); actx.stroke();
     }
   }
+  // the level of what you are aiming at, white near your own, amber and red above it, grey well below
+  function aimTag() {
+    const o = !G.build.on && Z.Levels.aimed(G.camera), t = o ? 'LV ' + o.level : ''; if (H.lvl.textContent !== t) H.lvl.textContent = t; if (!o) return;
+    const d = o.level - G.run.tree.level, k = d >= 6 ? 'lvl deadly' : d >= 3 ? 'lvl strong' : d <= -4 ? 'lvl weak' : 'lvl'; if (H.lvl.className !== k) H.lvl.className = k;
+  }
   function updateHud(dt, full) {
     const P = G.P, R = G.run; if (!R) return;
     const w = G.weapon();
@@ -309,6 +314,7 @@
     banner(dt);
     drawArcs(dt);
     if (!full) return;
+    aimTag();
     drawCompass();
     const surv = G.isSurvival && G.isSurvival();
     H.timer.textContent = surv ? `DAY ${R.day}` : fmtT(R.t);

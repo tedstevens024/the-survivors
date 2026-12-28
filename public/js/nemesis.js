@@ -124,7 +124,7 @@
     const t1 = opts.trait1 || pick(COMBAT_TRAITS);
     const t2 = rank === 'warlord' ? pick(COMBAT_TRAITS.filter(x => x.id !== t1.id)) : null;
     const weak = opts.weakness || pick(WEAKNESSES);
-    const power = opts.power != null ? opts.power : (rank === 'warlord' ? 12 + ((Math.random() * 5) | 0) : 5 + ((Math.random() * 5) | 0));
+    const power = opts.power != null ? opts.power : (rank === 'warlord' ? 12 + ((Math.random() * 5) | 0) : 5 + ((Math.random() * 5) | 0)) + (opts.power != null ? 0 : Math.floor((Z.Levels.world() - 1) * 0.4)); // they grow with you
     const baseHp = (faction === 'militia' ? 195 : faction === 'survivors' ? 165 : 155) + power * 12 + (rank === 'warlord' ? 95 : 0);
     const hpMul = (t1.hpMul || 1) * ((t2 && t2.hpMul) || 1);
 
@@ -415,7 +415,7 @@
     zb.nemesisName = `☠ [INFECTED] ${prof.fullName}`;
     zb.nemesisFaction = prof.originalFaction || prof.faction;
     zb.maxHp = Math.round(Math.max(zb.maxHp, prof.maxHp * 1.45));
-    zb.hp = zb.maxHp;
+    zb.hp = zb.maxHp; zb.level = Math.max(zb.level, prof.power);
     // Transfer recognizable visual scars, helmet, gas mask, prosthetic & faction armor trim onto the undead body!
     NM.applyVisuals(zb, prof, true);
     prof.worldUnitId = 'ZB:' + prof.id;

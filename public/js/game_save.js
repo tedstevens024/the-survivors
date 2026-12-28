@@ -197,6 +197,7 @@
     if (Z.AI && snap.ai) Z.AI.restore(snap.ai);
     if (Z.Nemesis && snap.nemesis) Z.Nemesis.restore(snap.nemesis);
     if (Z.NPCs && snap.npcs) Z.NPCs.restore(snap.npcs);
+    Z.Levels.settle();
     if (Z.Map) Z.Map.restore(snap.waypoints || []);
     I.setupExfils();
 

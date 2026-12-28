@@ -49,13 +49,9 @@
     }
     return null;
   }
-  // How much stronger the dead are after t seconds. Arcade keeps climbing until you fall. Survival has no end, so there it
-  // starts out just as steep and levels off: their hits at a little over twice, their health at three and a half times.
-  // (Without that, an hour into a save every bite killed at full health and a walker took ten times the bullets.)
-  G.growth = (t, per, top) => (G.isSurvival() ? 1 + (top - 1) * (1 - Math.exp(-t / per / (top - 1))) : 1 + t / per);
+  // how strong each one is comes from its level (levels.js); time only brings more of them
   G.spawnZombie = (type, x, z, opts = {}) => {
-    const t = I.R ? I.R.t : 0;
-    const zb = Z.Zombies.spawn(type, x, z, { hpMul: G.growth(t, 420, 3.5) * (opts.hpMul || 1), spdMul: opts.spdMul || 1, wander: opts.wander, rise: opts.rise });
+    const zb = Z.Zombies.spawn(type, x, z, { hpMul: opts.hpMul || 1, level: opts.level, spdMul: opts.spdMul || 1, wander: opts.wander, rise: opts.rise });
     if (opts.dir != null) { zb.wanderDir = opts.dir; }
     return zb;
   };
@@ -192,7 +188,6 @@
     const e = I.R.event, bigEvent = e && (e.type === 'bloodmoon' || e.type === 'siege');
     G.threat = Math.min(10, 1 + Math.floor(te / 90));
     G.zombieSpeedMul = (1 + Math.min(0.35, te / 1500)) * (0.88 + night * 0.2) + (e && e.type === 'bloodmoon' ? 0.2 : 0);
-    G.zombieDmgMul = G.growth(te, 700, 2.2);
     const dayMul = lerp(0.62, 1.32, night); // fewer by day: with people further off nobody else thins them out for you
     const phase = I.R.pace.phase;
     // Core 80/15/5 World Balance: Zombies ALWAYS dominate the post-apocalyptic world from minute 1!

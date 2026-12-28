@@ -208,7 +208,7 @@ function makeHarness(opts = {}) {
   const H = {
     w, Z: w.Z, withRealClock, shaderLog, errors, consoleErrs, glIssues, glStats, live, audioStats, workerStats,
     get now() { return now; },
-    async boot() { try { w.eval(inline); } catch (e) { errors.push('inline: ' + e.stack); } for (let i = 0; i < 200 && !(w.Z.Game && w.Z.Game.state === 'title') ; i++) await H.frames(1); },
+    async boot() { try { w.eval(inline); } catch (e) { errors.push('inline: ' + e.stack); } for (let i = 0; i < 200 && !(w.Z.Game && w.Z.Game.state === 'title') ; i++) await H.frames(1); if (w.Z.Levels && opts.levels !== true) w.Z.Levels.pin = 1; },
     runTasks() { const n = tasks.length; for (let i = 0; i < n; i++) { const t = tasks.shift(); try { t(); } catch (e) { errors.push('task: ' + e.stack); } } for (const t of timers.slice()) if (t.at <= now) { if (t.every) t.at = now + t.every; else timers.splice(timers.indexOf(t), 1); try { t.cb(...(t.a || [])); } catch (e) { errors.push('timer: ' + e.stack); } } },
     frameTimes: [],
     async frames(n, dtMs = 1000 / 60, each) {

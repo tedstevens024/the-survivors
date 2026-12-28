@@ -461,9 +461,9 @@
   // round 10b: an animal's bite or charge on something other than you; true if it landed
   function wildHit(a, tg) {
     const dir = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw));
-    if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 2, dir, null, a.faction, a); return true; }
-    if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg * 1.45, dir, 'melee'); return true; } return false; }
-    if (Z.NPCs && Z.NPCs.damageUnit && tg.faction) { Z.NPCs.damageUnit(tg, a.def.dmg * 1.2, dir, { G: null, srcFaction: a.faction }); return true; }
+    if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 2 * a.atk, dir, null, a.faction, a); return true; }
+    if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg * 1.45 * a.atk, dir, 'melee'); return true; } return false; }
+    if (Z.NPCs && Z.NPCs.damageUnit && tg.faction) { Z.NPCs.damageUnit(tg, a.def.dmg * 1.2 * a.atk, dir, { G: null, srcFaction: a.faction }); return true; }
     return false;
   }
 
@@ -484,7 +484,7 @@
     if (j.hold && (j.hold -= dt) > 0 && !(inReach(a, tg, 0.75))) return; // a rush hits whatever it reaches on the way
     a.jaws = null; if (Z.Audio && Z.Audio.jaws) Z.Audio.jaws(a.pos, a.def.rad);
     if (tg.dead || tg.alive === false || !inReach(a, tg, j.reach || 1.6)) return;
-    if (tg === P) { if (inCar || !G || !G.hurtPlayer) return; G.hurtPlayer(a.def.dmg, a.pos, 'claw'); } else if (!wildHit(a, tg)) return;
+    if (tg === P) { if (inCar || !G || !G.hurtPlayer) return; G.hurtPlayer(Math.min(70, a.def.dmg * a.atk), a.pos, 'claw'); } else if (!wildHit(a, tg)) return;
     if (a.rig) a.rig.shake = 0.38; Z.AI.learn.credit(a, j.learn);
   }
   // one frame of attacking `tg`; gives the speed it wants and turns it
@@ -548,6 +548,7 @@
       phase: Math.random() * 6, timer: 2 + Math.random() * 4, atkCd: 0, alt: def.role === 'flyer' ? 5.2 : 0,
       homeX: x, homeZ: z, goal: null, // round 10b: where it lives, and what its brain chose
     };
+    Z.Levels.give(a, 'beast', def.hp);
     Z.AI && Z.AI.id(a);
     POIs.wildlife.push(a);
     return a;
@@ -579,7 +580,7 @@
     a.kind = nextKind; a.def = def; a.name = def.name;
     a.infected = true; a.faction = 'wildlife_infected';
     a.mesh = built.g; a.legs = built.legs; a.wings = built.wings; a.rig = built.rig || null;
-    a.hp = def.hp; a.maxHp = def.hp;
+    Z.Levels.give(a, 'beast', def.hp, a.level); // the level it had, in a new body
     a.turningT = 0; a.state = 'attack';
     a.goal = null; a.aiEp = null; a.tgt = null; a.pack = null; Z.AI && Z.AI.director.release(a); // a new animal, a new mind
     Z.FX && Z.FX.blood && Z.FX.blood(a.pos.clone().setY(a.pos.y + 0.6), _v.set(0, 1, 0), 2.0, true);

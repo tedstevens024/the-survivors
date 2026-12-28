@@ -513,7 +513,7 @@
     const bldg = W && W.buildingAt ? W.buildingAt(x, z) : null;
     const perched = type === 'stalker' && opts.y == null && (!!opts.perch || !!bldg) && !opts.rise;
     const dormant = perched || (!!opts.wander && !opts.rise && (type === 'walker' || type === 'stalker') && Math.random() < 0.28);
-    const maxHp = t.hp * (opts.hpMul || 1);
+    const lv = Z.Levels.give({}, 'dead', t.hp * (opts.hpMul || 1), opts.level || (type === 'boss' || type === 'apex' ? Math.max(Math.round(Z.Levels.world()), Z.Levels.roll()) : Z.Levels.roll())), maxHp = lv.maxHp;
     const legMax = maxHp * 0.34;
     const startY = perched && bldg ? W.groundAt(x, z, (bldg.y || W.heightAt(x, z)) + 0.5) + 2.55 : opts.y != null ? opts.y : W.heightAt(x, z);
     const weakpoints = (type === 'juggernaut' || type === 'apex') ? [
@@ -523,7 +523,7 @@
       { id: 'core',  bone: B.chest, off: [0, 0.24, 0.22], rad: 0.20, hp: maxHp * 0.24, broken: false },
     ] : null;
     const zb = {
-      type, role, ...z0, seed, alive: true, hp: maxHp, maxHp,
+      type, role, ...z0, seed, alive: true, ...lv,
       legHpL: legMax, legHpR: legMax, legMaxHp: legMax, weakpoints,
       speed: t.speed * (opts.spdMul || 1) * (0.86 + Math.random() * 0.28) * (role === 'flanker' ? 1.08 : 1), base: t,
       pos: new Z.M.Vector3(x, startY, z), vel: new Z.M.Vector3(), yaw: Math.random() * 6.28, prevYaw: 0, phase: Math.random() * 10,
@@ -1315,7 +1315,7 @@
       }
       if (zb.spitT > 0 && !zb.spitFired && zb.spitT < 0.25) {
         zb.spitFired = true;
-        spawnProjectile('bile', zb.pos.clone().setY(zb.pos.y + zb.dims.H * 0.82), zb.spitTarget, 16.5, 18, zb);
+        spawnProjectile('bile', zb.pos.clone().setY(zb.pos.y + zb.dims.H * 0.82), zb.spitTarget, 16.5, 18 * zb.atk, zb);
       }
 
       // 4C. JUGGERNAUT / APEX: Rips concrete rubble from ground & hurls it at cover (7..22m) OR Shockwave Slam (< 6.4m)!
@@ -1328,7 +1328,7 @@
         if (zb.charge) {
           const ch = zb.charge, was = ch.t; ch.t += dt; if (was < 0 && ch.t >= 0) { const l = Math.hypot(P.pos.x - zb.pos.x, P.pos.z - zb.pos.z) || 1; ch.x = (P.pos.x - zb.pos.x) / l; ch.z = (P.pos.z - zb.pos.z) / l; } // where you stand when the roar ends is where it goes
           if (ch.t >= 0) {
-            if (!ch.hit && !P.dead && dist < zb.base.reach * 0.85 && Math.abs(P.pos.y - zb.pos.y) < 2) { ch.hit = true; if (game && game.hurtPlayer) game.hurtPlayer(CH.dmg, zb.pos, 'melee'); P.vel.x += ch.x * 9; P.vel.z += ch.z * 9; P.vel.y = Math.max(P.vel.y, 3.5); if (game && game.shake) game.shake(0.8); }
+            if (!ch.hit && !P.dead && dist < zb.base.reach * 0.85 && Math.abs(P.pos.y - zb.pos.y) < 2) { ch.hit = true; if (game && game.hurtPlayer) game.hurtPlayer(Z.Levels.blow(zb, CH.dmg * zb.atk), zb.pos, 'melee'); P.vel.x += ch.x * 9; P.vel.z += ch.z * 9; P.vel.y = Math.max(P.vel.y, 3.5); if (game && game.shake) game.shake(0.8); }
             if (Z.NPCs) for (const u of Z.NPCs.units) if (u.alive && u.chargedBy !== ch && Math.hypot(u.pos.x - zb.pos.x, u.pos.z - zb.pos.z) < 1.5 && Math.abs(u.pos.y - zb.pos.y) < 2) { u.chargedBy = ch; Z.NPCs.damageUnit(u, CH.dmg * 1.5, new Z.M.Vector3(ch.x, 0.3, ch.z), { head: false, kind: 'melee', point: u.pos.clone().setY(u.pos.y + 1), G: game, srcFaction: 'zombies' }); }
             if (ch.t > CH.run) { zb.charge = null; }
           }
@@ -1338,7 +1338,7 @@
           for (const o of ZM.list) if (o !== zb && o.alive && !o.base.heavy && o.pos.distanceTo(zb.pos) < BP.rallyR) { o.frenzyT = 5 + (o.no % 4) * 0.6; o.frenzyCd = 20; }
         }
         if (zb.type === 'boss' && zb.state === 'chase' && zb.hasLos && zb.intent === 'hurl' && zb.hurlCd <= 0 && zb.hurlT <= 0) { zb.hurlT = 0.85; zb.hurlCd = 6 + Math.random() * 3; zb.hurlFired = false; Z.Audio && Z.Audio.juggernautRoar && Z.Audio.juggernautRoar(zb.pos); }
-        if (zb.type === 'boss' && zb.hurlT > 0 && !zb.hurlFired && zb.hurlT < 0.24) { zb.hurlFired = true; spawnProjectile('rubble', zb.pos.clone().setY(zb.pos.y + zb.dims.H * 0.85), tmp2.set(P.pos.x + _pVel.x * 0.4, P.pos.y + 0.7, P.pos.z + _pVel.z * 0.4), 18.5, 28, zb); }
+        if (zb.type === 'boss' && zb.hurlT > 0 && !zb.hurlFired && zb.hurlT < 0.24) { zb.hurlFired = true; spawnProjectile('rubble', zb.pos.clone().setY(zb.pos.y + zb.dims.H * 0.85), tmp2.set(P.pos.x + _pVel.x * 0.4, P.pos.y + 0.7, P.pos.z + _pVel.z * 0.4), 18.5, 28 * zb.atk, zb); }
       }
       if (zb.state === 'chase' && (zb.type === 'juggernaut' || zb.type === 'apex') && zb.hasLos) {
         if (zb.intent === 'slam' && dist < 6.4 && zb.slamCd <= 0) {
@@ -1355,7 +1355,7 @@
           zb.hurlFired = true;
           const leadT = clamp(dist / 18, 0.3, 1.2);
           const aimP = tmp2.set(P.pos.x + _pVel.x * leadT * 0.5, P.pos.y + 0.7, P.pos.z + _pVel.z * leadT * 0.5);
-          spawnProjectile('rubble', zb.pos.clone().setY(zb.pos.y + zb.dims.H * 0.85), aimP, 18.5, 28, zb);
+          spawnProjectile('rubble', zb.pos.clone().setY(zb.pos.y + zb.dims.H * 0.85), aimP, 18.5, 28 * zb.atk, zb);
         }
       }
 
@@ -1427,9 +1427,9 @@
         if (altTgt.dist < reachAlt && zb.atkCd <= 0) {
           zb.attackT = 0.55; zb.atkCd = 1.05 + Math.random() * 0.4;
           if (altTgt.kind === 'human' && Z.NPCs && Z.NPCs.damageUnit) {
-            Z.NPCs.damageUnit(altTgt.obj, zb.base.dmg * 0.72, steer.clone(), { G: game, srcFaction: 'zombies' });
+            Z.NPCs.damageUnit(altTgt.obj, zb.base.dmg * 0.72 * zb.atk, steer.clone(), { G: game, srcFaction: 'zombies' });
           } else if (altTgt.kind === 'wildlife' && Z.POIs && Z.POIs.damageTarget) {
-            Z.POIs.damageTarget({ kind: 'wildlife', target: altTgt.obj, point: altTgt.pos.clone() }, zb.base.dmg * 1.15, steer.clone(), game, 'zombies', zb);
+            Z.POIs.damageTarget({ kind: 'wildlife', target: altTgt.obj, point: altTgt.pos.clone() }, zb.base.dmg * 1.15 * zb.atk, steer.clone(), game, 'zombies', zb);
           }
         }
       } else if (zb.lungeT > 0) {
@@ -1588,11 +1588,11 @@
       const reach = zb.base.reach;
       if (zb.state === 'chase' && dist < reach && Math.abs(dy) < 1.1 && zb.atkCd <= 0 && !P.dead && !activeVeh) {
         zb.attackT = 0.55; zb.atkCd = 1.05 + Math.random() * 0.45;
-        zb.pendingAtk = { t: 0.25, kind: 'player', reach, dmg: zb.base.dmg * ((game && game.zombieDmgMul) || 1) };
+        zb.pendingAtk = { t: 0.25, kind: 'player', reach, dmg: Z.Levels.blow(zb, zb.base.dmg * zb.atk) };
       }
       if (zb.state === 'chase' && activeVeh && Math.abs(activeVeh.speed) < 5.5 && dist < 2.9 && zb.atkCd <= 0) {
         zb.attackT = 0.55; zb.atkCd = 1.1 + Math.random() * 0.4;
-        zb.pendingAtk = { t: 0.25, kind: 'veh', veh: activeVeh, dmg: zb.base.dmg * 0.9 };
+        zb.pendingAtk = { t: 0.25, kind: 'veh', veh: activeVeh, dmg: zb.base.dmg * 0.9 * zb.atk };
       }
       // Demolisher C4 Countdown
       if (zb.type === 'demolisher' && zb.fuseT > 0) {
@@ -1624,7 +1624,7 @@
         } else if (st && (zb.intent === 'siege_weak' || zb.role === 'breacher' || !zb.navOk || zb.detour > 0 || zb.stuckT > 0.7)) {
           zb.attackT = 0.55; zb.atkCd = 0.95 + Math.random() * 0.45; zb.yaw = Math.atan2(st.x - zb.pos.x, st.z - zb.pos.z);
           const breachMul = zb.base.heavy ? 2.8 : zb.role === 'breacher' ? 2.1 : 1.5;
-          zb.pendingAtk = { t: 0.25, kind: 'struct', st, dmg: zb.base.dmg * breachMul * ((game && game.zombieDmgMul) || 1) };
+          zb.pendingAtk = { t: 0.25, kind: 'struct', st, dmg: zb.base.dmg * breachMul * zb.atk };
         }
       }
       // Destructible World Walls / Doors / Windows Breaching
@@ -1636,7 +1636,7 @@
         if (wh && wh.col && wh.col.destruct && wh.col.destruct.alive && (wh.col.destruct.kind === 'wallWood' || wh.col.destruct.kind === 'wallInterior' || wh.col.destruct.kind === 'furniture' || wh.col.destruct.kind === 'crate' || zb.base.heavy)) {
           zb.attackT = 0.55; zb.atkCd = 1.0;
           const wd = wh.col.destruct;
-          const bDmg = zb.base.dmg * (zb.type === 'boss' || zb.type === 'apex' ? 4.5 : zb.base.heavy ? 3.2 : 1.4);
+          const bDmg = zb.atk * zb.base.dmg * (zb.type === 'boss' || zb.type === 'apex' ? 4.5 : zb.base.heavy ? 3.2 : 1.4);
           zb.pendingAtk = { t: 0.25, kind: 'wall', wd, dmg: bDmg, pt: zEye.clone().addScaledVector(rayDir, 1.0), dir: rayDir.clone() };
         }
       }

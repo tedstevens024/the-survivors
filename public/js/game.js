@@ -18,7 +18,7 @@
   // ---------------------------------------------------------------- state
   const P = (G.P = { pos: new Z.M.Vector3(), vel: new Z.M.Vector3(), yaw: 0, pitch: 0, onGround: true, crouch: 0, crouchWant: false, lean: 0, stamina: 100, hp: 100, maxHp: 100, dead: false, h: 1.75, bob: 0, bobPhase: 0, landDip: 0, hunger: 100, thirst: 100, temp: 37.0, infect: 0, slideT: 0, slideDir: new Z.M.Vector3(), bleed: 0, leg: false, arm: false, lastHurt: -99, vault: null, sprinting: false, radius: 0.32, recoilP: 0, recoilY: 0, exhausted: false });
   G.points = 0; G.perks = new Set(); G.perkSlots = 4; G.mods = null; G.grenades = 2; G.maxGrenades = 2; G.fireGrens = 0;
-  G.guns = [null, null, null]; G.slot = 0; G.meleeTool = 'axe'; G.noise = 0; G.zombieSpeedMul = 1; G.zombieDmgMul = 1; G.flashlight = false; G.comfort = false;
+  G.guns = [null, null, null]; G.slot = 0; G.meleeTool = 'axe'; G.noise = 0; G.zombieSpeedMul = 1; G.flashlight = false; G.comfort = false;
   G.activeRuleset = 'survival';
   // Landing grace: the first moments of a run stay calm so the player can get their bearings.
   // Survival: 2 minutes after touchdown; Arcade: 45 seconds. Both spawners (director and ecosystem hordes) respect it.
@@ -242,6 +242,7 @@
     sv.stats.runs++; Z.Prog.save();
     setupExfils();
     if (Z.Campaign) Z.Campaign.reset(surv);
+    Z.Levels.settle();
     if (Z.Map) Z.Map.clearWaypoints();
     if (surv) {
       // Morning helicopter insertion (06:30 dawn) so the Trader Outpost is open on Day 1!
@@ -332,7 +333,7 @@
     if (ups > 0) {
       R.pendingBoons += ups;
       Z.Audio.levelUp();
-      G.banner(`Level ${R.tree.level}`, `Skill point ready [K] · choose a boon`, 3);
+      G.banner(`Level ${R.tree.level}`, `Skill point ready [K] · choose a boon`, 3); Z.Levels.rise();
       G.onLevel && G.onLevel();
     }
   };

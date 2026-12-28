@@ -260,6 +260,7 @@
       aiState: 'PATROL',
       lastTargetKind: null,
     };
+    Z.Levels.give(u, 'human', isMil ? 210 : isSurv ? 240 : 135, u.recruited ? Math.max(1, Math.round(Z.Levels.world())) : undefined); if (opts.lv) Z.Levels.load(u, opts.lv); if (opts.hp) { u.maxHp = opts.lv ? u.maxHp : Math.max(u.maxHp, opts.hp); u.hp = Math.min(opts.hp, u.maxHp); }
     animateNPC(u, 0.016, 0, false, u.rescueTarget);
     if (u.nemesisId && Z.Nemesis) {
       const prof = Z.Nemesis.get(u.nemesisId);
@@ -268,6 +269,7 @@
         prof.lastPos = { x, z };
         u.name = prof.fullName;
         u.rank = prof.rank;
+        u.level = prof.power; u.atk = Z.Levels.atkAt('human', u.level) * u.luckAtk; // a named one's power is its level
         u.maxHp = prof.maxHp;
         u.hp = opts.hp || prof.maxHp;
         if (prof.weaponLoadout === 'shotgun') { u.gunName = 'CQB Breacher Shotgun'; u.dmg = Math.max(u.dmg, 19); }
@@ -833,7 +835,7 @@
           const antiZ = hasHordeSlayer ? 1.65 : 1.0;
           if (tgt.kind === 'zombie' && G && G.damageZombie) {
             const wasAlive = tgt.obj.alive;
-            G.damageZombie(tgt.obj, Math.round((u.recruited ? u.gunDmg : (u.faction === 'militia' ? 46 : 38)) * antiZ), aim, 'turret');
+            G.damageZombie(tgt.obj, Math.round((u.recruited ? u.gunDmg : (u.faction === 'militia' ? 46 : 38)) * antiZ * u.atk), aim, 'turret');
             if (wasAlive && !tgt.obj.alive) {
               u.hordeKills++;
               if (prof) prof.killsZombies++;
@@ -843,15 +845,15 @@
               }
             }
           } else if (tgt.kind === 'wildlife' && Z.POIs && Z.POIs.damageTarget) {
-            Z.POIs.damageTarget({ kind: 'wildlife', target: tgt.obj, point: tgt.obj.pos.clone() }, Math.round(36 * antiZ), aim, null, u.faction, u);
+            Z.POIs.damageTarget({ kind: 'wildlife', target: tgt.obj, point: tgt.obj.pos.clone() }, Math.round(36 * antiZ * u.atk), aim, null, u.faction, u);
           } else if (tgt.kind === 'human') {
-            NPCs.damageUnit(tgt.obj, u.faction === 'militia' ? 24 : (prof ? 24 : 18), aim, { G: null, srcFaction: u.faction });
+            NPCs.damageUnit(tgt.obj, (u.faction === 'militia' ? 24 : (prof ? 24 : 18)) * u.atk, aim, { G: null, srcFaction: u.faction });
           } else if (tgt.kind === 'player') {
             Z.Audio && Z.Audio.whiz && Z.Audio.whiz(P.pos);
             const hitChance = (u.crouchT > 0 ? 0.35 : 0.48) * (hasSharp ? 1.35 : 1.0);
             if (Math.random() < hitChance && G && G.hurtPlayer) {
               const pWasAlive = !P.dead;
-              G.hurtPlayer(u.dmg, eye, 'bullet');
+              G.hurtPlayer(u.dmg * u.atk, eye, 'bullet');
               // Nemesis Rule: If ANY human grunt downs/kills the player, promote them IMMEDIATELY!
               if (pWasAlive && P.dead && Z.Nemesis) {
                 Z.Nemesis.promoteGrunt(u, 'killed_player', { G, weapon: u.gunName });
@@ -883,7 +885,7 @@
   NPCs.serialize = () => ({
     raidersKilled: NPCs.raidersKilled, campDead: NPCs.campDead,
     allies: NPCs.allies.filter(a => a.alive && a.recruited).map(a => ({
-      id: a.id, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp,
+      id: a.id, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp, lv: Z.Levels.saved(a),
       order: a.order, guardX: a.guardX, guardZ: a.guardZ,
       gunName: a.gunName, gunDmg: a.gunDmg, fireRate: a.fireRate,
     })),
