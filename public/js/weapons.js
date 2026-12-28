@@ -648,7 +648,8 @@
     if (pistol) P.L = { at: [-0.016, -0.012, rB - 0.026], thumbSide: [0, 0.90, -0.42], fingers: [-0.30, -0.36, -0.88], left: true, over: true };
     else if (L.fgrip === 'vertical') P.L = { at: [-0.012, g.boreY - 0.084, g.foreZ + 0.006], thumbSide: [0, 1, -0.05], fingers: [-0.25, 0, -0.97], left: true };
     else if (g.cls === 'special' && !L.bow) P.L = { at: [0, g.boreY - 0.055, g.handL.z + 0.02], thumbSide: [-0.45, 0, -0.89], fingers: [0.89, 0.08, -0.45], left: true };
-    else P.L = { at: [-0.010, g.boreY - 0.050, g.handL.z + (L.pump ? 0.02 : g.cls === 'special' ? 0.0 : 0.075)], thumbSide: [-0.60, 0.35, -0.71], fingers: [0.62, -0.36, -0.70], left: true }; // from below and the left, the thumb along the side
+    else if (L.fgrip === 'angled' && !L.pump && Math.abs(g.foreZ - g.handL.z) < 0.09) P.L = { at: [-0.012, g.boreY - 0.066, g.foreZ + 0.01], thumbSide: [-0.60, 0.35, -0.71], fingers: [0.62, -0.36, -0.70], left: true }; // round the angled grip
+    else P.L = { at: [-0.010, g.boreY - 0.050, g.handL.z + (L.pump ? 0.02 : g.cls === 'special' ? 0.0 : L.fgrip === 'angled' ? 0.098 : 0.075)], thumbSide: [-0.60, 0.35, -0.71], fingers: [0.62, -0.36, -0.70], left: true }; // from below and the left, the thumb along the side
     if (g.magGrip) P.mag = L.mag === 'pistol' ? { at: [0, g.magGrip.y - 0.03, g.magGrip.z + 0.01], thumbSide: [-0.45, 0.10, -0.89], fingers: [0.89, 0.05, -0.45], left: true, only: 'mag' } : { at: [-0.012, g.magGrip.y + 0.012, g.magGrip.z + 0.012], thumbSide: [0.05, 0.98, -0.20], fingers: [-0.30, -0.18, -0.94], left: true, only: 'mag' };
     P.rack = { at: V(g.rackP), thumbSide: [0.15, -0.25, 0.95], fingers: [0.93, 0.30, -0.10], left: true, loose: HD.POSES.pinch, pinch: true };
     if (g.moving.bolt) P.bolt = { at: [0.075, g.boreY + 0.01, rB - 0.08], thumbSide: [0.20, 0.97, 0.10], fingers: [-0.35, 0.05, -0.93], loose: HD.POSES.pinch, pinch: true };
@@ -823,11 +824,36 @@
   // hands on the tools, the bombs and a window sill, worked out like the grips of guns
   const toolHolds = {};
   GN.toolHold = (id) => {
-    let H = toolHolds[id]; if (H) return H; const HD = Z.Hands, thrown = id === 'bomb' || id === 'fire', S = thrown ? null : swingFor(id), g = thrown ? GN.thrownModel(id) : buildMeleeTool(id), all = shapesOf(g); H = toolHolds[id] = {};
+    let H = toolHolds[id]; if (H) return H; const HD = Z.Hands, used = USES[id], thrown = id === 'bomb' || id === 'fire' || !!used, S = thrown ? null : swingFor(id), g = used ? GN.useModel(id) : thrown ? GN.thrownModel(id) : buildMeleeTool(id), all = shapesOf(g); H = toolHolds[id] = {};
     const way = id === 'crowbar' ? -1 : 1; // its claw is on the other side
     const solve = (at, left) => { const o = { at, thumbSide: [0, 1, 0], fingers: thrown ? [0, 0, -1] : [(left ? -0.25 : 0.25) * way, 0, 0.97 * way], left, tris: HD.triangles(all, new Z.M.Vector3(...at), 0.12) }; const h = asHold(HD.hold(o)); h.tris = o.tris; return h; };
-    if (thrown) H.L = solve([-0.018, -0.012, 0], true); else { H.R = solve([-0.016 * way, S.grip, 0], false); if (S.two) H.L = solve([0.016 * way, S.low, 0], true); } return H;
+    if (thrown) H.L = solve(used ? [-USE_R[used] * 0.7, -0.006, 0] : [-0.018, -0.012, 0], true); else { H.R = solve([-0.016 * way, S.grip, 0], false); if (S.two) H.L = solve([0.016 * way, S.low, 0], true); } return H;
   };
+  // hands on a steering wheel or a quad's handlebars (vehicles.js: forward is x, the driver's right z), in the wheel's own
+  // space: a hand either side just above the middle, palms from behind, fingers round the rim
+  GN.wheelHold = (kind, pivot) => {
+    let H = toolHolds['w' + kind]; if (H) return H; const HD = Z.Hands, all = shapesOf(pivot); H = toolHolds['w' + kind] = {};
+    for (const k of [1, -1]) {
+      let o; if (kind === 'atv') o = { at: [-0.010, 0.029, k * 0.355], thumbSide: [0, 0, -k], fingers: [0.93, 0.36, 0] };
+      else { const c = Math.cos(0.38), n = Math.sin(0.38), R = 0.175, q = [0, n, k * c]; o = { at: [-0.0096, R * n + 0.0128 * n, k * (R * c + 0.0128 * c)], thumbSide: [0, c, -k * n], fingers: [0.80, 0.6 * q[1], 0.6 * q[2]] }; }
+      o.left = k < 0; o.tris = HD.triangles(all, new Z.M.Vector3(...o.at), 0.13); const h = asHold(HD.hold(o)); h.tris = o.tris; H[k > 0 ? 'R' : 'L'] = h;
+    }
+    return H;
+  };
+  // what you eat, drink and patch yourself up with, in the hand for the moment it takes
+  const useGeo = {}; const USES = { water: 'bottle', dirtywater: 'bottle', soda: 'can', cans: 'tin', cookedmeat: 'tin', jerky: 'pack', rawmeat: 'pack', pills: 'tub', antib: 'tub', bandage: 'roll', medkit: 'roll', splint: 'roll', serum: 'shot' };
+  const useMat = (c, r = 0.5, m = 0) => new THREE.MeshStandardMaterial({ color: new Z.M.Color(c).convertSRGBToLinear ? new Z.M.Color(c).convertSRGBToLinear() : new Z.M.Color(c), roughness: r, metalness: m });
+  GN.useModel = (id) => {
+    const kind = USES[id]; if (!kind) return null; const Q = Z.Geo, col = Z.Prog && Z.Prog.ITEMS[id] ? Z.Prog.ITEMS[id].color : '#b0a890';
+    const L = useGeo[id] || (useGeo[id] = { bottle: () => [[Q.lathe([[0, -0.10], [0.030, -0.10], [0.033, -0.094], [0.033, -0.04], [0.0305, -0.03], [0.033, -0.02], [0.033, 0.045], [0.026, 0.068], [0.013, 0.085], [0.013, 0.098]], 24), useMat(col, 0.12)], [Q.cylinder(0.0105, 0.0105, 0.002, 18).translate(0, 0.098, 0), useMat('#1c2a30', 0.3)], [Q.cylinder(0.0336, 0.0336, 0.045, 24, 1, true).translate(0, 0.015, 0), useMat('#d8d4c4', 0.7)]],
+      can: () => [[Q.lathe([[0, -0.058], [0.026, -0.058], [0.0325, -0.050], [0.0325, 0.048], [0.027, 0.057], [0.026, 0.055], [0, 0.055]], 24), useMat(col, 0.28, 0.6)], [Q.cylinder(0.0255, 0.0255, 0.0016, 22).translate(0, 0.0555, 0), useMat('#c0c2c4', 0.3, 0.85)], [Q.cylinder(0.008, 0.008, 0.0012, 12).translate(0.011, 0.0565, 0), useMat('#101010', 0.8)]], tin: () => [[Q.lathe([[0, -0.052], [0.0365, -0.052], [0.0375, -0.050], [0.0365, -0.047], [0.0365, 0.047], [0.0375, 0.050], [0.036, 0.052], [0.035, 0.034], [0, 0.034]], 26), useMat('#a8a8a4', 0.3, 0.8)], [Q.cylinder(0.0352, 0.0352, 0.002, 24).translate(0, 0.036, 0), useMat('#6a3416', 0.35)], [Q.cylinder(0.0369, 0.0369, 0.078, 26, 1, true), useMat(col, 0.75)]],
+      pack: () => [[Q.bevelBox(0.028, 0.115, 0.075, 0.009, 2), useMat(col, 0.45)]], tub: () => [[Q.cylinder(0.0215, 0.0215, 0.058, 22), useMat('#d8862c', 0.25)], [Q.cylinder(0.0235, 0.0235, 0.017, 22).translate(0, 0.036, 0), useMat('#f0f0ee', 0.5)], [Q.cylinder(0.0219, 0.0219, 0.030, 22, 1, true).translate(0, -0.004, 0), useMat('#f4f2ea', 0.8)]],
+      roll: () => [[Q.cylinder(0.027, 0.027, 0.062, 24), useMat('#e6e0d0', 0.95)], [Q.cylinder(0.009, 0.009, 0.064, 12), useMat('#b8b0a0', 0.95)]], shot: () => [[Q.cylinder(0.011, 0.011, 0.085, 18), useMat(col, 0.15)], [Q.cylinder(0.0016, 0.0016, 0.035, 8).translate(0, 0.06, 0), useMat('#d0d4d8', 0.2, 0.9)], [Q.cylinder(0.013, 0.013, 0.006, 18).translate(0, -0.058, 0), useMat('#d0d4d8', 0.4)]] }[kind]());
+    const g = new Z.S.Group(); g.userData.kind = kind; for (const [q, m] of L) { q.userData.shared = true; const o = new Z.S.Mesh(q, m); o.frustumCulled = false; o.castShadow = false; o.userData.noFlash = true; g.add(o); } return g;
+  };
+  const USE_R = { bottle: 0.033, can: 0.0325, tin: 0.0369, pack: 0.014, tub: 0.022, roll: 0.027, shot: 0.011 };
+  const MOUTH = [{ t: 0.00, p: [-0.24, -0.62, -0.30], d: [0.05, 0.97, -0.10] }, { t: 0.28, p: [-0.080, -0.165, -0.36], d: [0.22, 0.88, 0.40] }, { t: 0.46, p: [-0.045, -0.125, -0.27], d: [0.14, -0.22, 0.96], slow: 1 }, { t: 0.70, p: [-0.045, -0.120, -0.265], d: [0.14, -0.34, 0.93], slow: 1 }, { t: 1.00, p: [-0.24, -0.64, -0.30], d: [0.05, 0.97, -0.10] }],
+    WRAP = [{ t: 0.00, p: [-0.24, -0.62, -0.30], d: [0.10, 0.95, -0.20] }, { t: 0.26, p: [0.030, -0.215, -0.40], d: [0.55, 0.30, 0.78], slow: 1 }, { t: 0.78, p: [0.055, -0.225, -0.37], d: [0.55, 0.30, 0.78], slow: 1 }, { t: 1.00, p: [-0.24, -0.64, -0.30], d: [0.10, 0.95, -0.20] }];
   // Polish: swings are posed, not spun. Each key: time (0 to 1), where the leading hand is, which way the handle points
   // and which way the edge faces, in the view's own space. The blow lands at MELEE_HIT, when the damage is done.
   // `slow` marks the top of the wind-up, where the weight hangs for a moment before it comes down.
@@ -925,6 +951,17 @@
       this.meleeDur = dur; this.meleeT = dur; this.inspectT = 0; const S = swingFor(this.meleeId); this.swing = S; this.swingKeys = S.keys;
     }
     startThrow(kind, dur) { this.throwT = this.throwDur = dur; this.throwKind = kind; this.inspectT = 0; this.reloadT = 0; const C = this.throwCache || (this.throwCache = {}); if (this.throwMesh) this.root.remove(this.throwMesh); this.throwMesh = C[kind]; if (!this.throwMesh) { this.throwMesh = C[kind] = GN.thrownModel(kind); this.throwMesh.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); } this.root.add(this.throwMesh); }
+    // something to eat, drink or bind a wound with: up to the mouth or over to the arm, and away again
+    startUse(id) { if (this.reloadT > 0 || this.throwT > 0 || this.meleeT > 0) return; const C = this.useCache || (this.useCache = {}), m = C[id] || (C[id] = GN.useModel(id)); if (!m) return; if (this.useMesh) this.root.remove(this.useMesh); this.useMesh = m; this.useId = id; this.root.add(m); this.useWrap = m.userData.kind === 'roll' || m.userData.kind === 'shot'; this.useT = this.useDur = this.useWrap ? 1.35 : 1.15; this.inspectT = 0; }
+    // at the wheel: no gun, both hands on the rim, and they go with it as far as wrists do
+    drive(dt, v) {
+      const W = v.wheelPivot; this.holder.visible = this.meleeHolder.visible = false; if (this.shellMesh) this.shellMesh.visible = false; if (this.throwMesh) this.throwMesh.visible = false; if (this.useMesh) this.useMesh.visible = false; this.useT = 0; this.flash.visible = false; this.light.intensity = 0; this.laserBeam.visible = this.laserDot.visible = false;
+      this.armR.visible = this.armL.visible = !!W; if (!W || !W.parent) return; const H = GN.wheelHold(v.kind === 'atv' ? 'atv' : 'car', W), atv = v.kind === 'atv'; W.parent.updateWorldMatrix(true, false); this.root.updateWorldMatrix(true, false);
+      const a = atv ? W.rotation.y : 1.15 * Math.tanh(W.rotation.x / 1.15), M = this._dm || (this._dm = new Z.M.Matrix4()), Q = this._dq || (this._dq = new Z.M.Quaternion()), O = this._do || (this._do = new Z.M.Vector3(1, 1, 1)), hq = this._dh || (this._dh = new Z.M.Quaternion()), hp = this._hp || (this._hp = new Z.M.Vector3());
+      _pe.set(atv ? W.rotation.x : a, atv ? a : W.rotation.y, W.rotation.z); Q.setFromEuler(_pe); M.compose(W.position, Q, O).premultiply(W.parent.matrixWorld).premultiply(_pm.copy(this.root.matrixWorld).invert()); Q.setFromRotationMatrix(M);
+      for (const [arm, h, k] of [[this.armR, H.R, 1], [this.armL, H.L, -1]]) { hp.copy(h.p).applyMatrix4(M); hq.copy(Q).multiply(h.q); Z.Hands.ease(arm.pose, h.pose, 1 - Math.exp(-dt * 20)); placeArm(arm, hp, hq, _t1.set(k * 0.36, -0.62, 0.02)); }
+      this.lh = null; this.lq = null;
+    }
     // the blow met something that does not give: the tool springs back instead of going through
     meleeBounce() { if (this.meleeT > 0 && this.swing) { const K = this.swing.keys; this.swingKeys = [...K.slice(0, 3), ...this.swing.back, K[K.length - 1]]; } }
     triggerHitstop(dur = 0.045) { this.hitstopT = Math.max(this.hitstopT || 0, dur); }
@@ -1130,6 +1167,8 @@
       let thK = -1;
       if (this.throwT > 0) { this.throwT = Math.max(0, this.throwT - dt); if (this.throwT > 0) { thK = 1 - this.throwT / this.throwDur; const e = seg(thK, 0, 0.2) * (1 - seg(thK, 0.62, 1)); pos.y -= 0.075 * e; pos.x += 0.05 * e; pos.z += 0.03 * e; rx -= 0.16 * e; rz -= 0.22 * e; ry += 0.10 * e; } }
       if (this.throwMesh) this.throwMesh.visible = thK >= 0 && thK < THROW_HIT;
+      let usK = -1; if (this.useT > 0) { this.useT = meleeActive || reloading || thK >= 0 || a > 0.5 ? 0 : Math.max(0, this.useT - dt); if (this.useT > 0) { usK = 1 - this.useT / this.useDur; const e = seg(usK, 0, 0.18) * (1 - seg(usK, 0.75, 1)); pos.y -= 0.05 * e; pos.x += 0.035 * e; rx -= 0.10 * e; rz -= (this.useWrap ? -0.35 : 0.16) * e; } }
+      if (this.useMesh) this.useMesh.visible = usK >= 0;
       // Pillar 2: Visible Left-Hand Fence/Window Vaulting Animation!
       const vk = st.vaultK || 0;
       if (vk > 0.001) {
@@ -1170,6 +1209,11 @@
         // the thing stands along D, turned so the fingers wrap over it from behind
         _pz.set(0, 0, 1).addScaledVector(D, -D.z); if (_pz.lengthSq() < 0.02) _pz.set(0, 1, 0).addScaledVector(D, -D.y); _pz.normalize(); _px.crossVectors(D, _pz); tm.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, D, _pz)); tm.position.copy(H).addScaledVector(D, 0.012);
         hl.copy(T.L.p).applyQuaternion(tm.quaternion).add(tm.position); lq2.copy(tm.quaternion).multiply(T.L.q); const go = seg(thK, THROW_HIT - 0.03, THROW_HIT + 0.05); HD.mix(this.armL.pose, T.L.pose, PS.open, go); placeArm(this.armL, hl, lq2, _t1.set(-0.30, -0.80, 0.55).multiplyScalar(0.3).add(hl));
+      } else if (usK >= 0) {
+        const H = this._mh || (this._mh = new Z.M.Vector3()), D = this._md || (this._md = new Z.M.Vector3()), um = this.useMesh, T = GN.toolHold(this.useId), K = this.useWrap ? WRAP : MOUTH; swingAt(K, 'p', usK, H); swingAt(K, 'd', usK, D).normalize();
+        if (this.useWrap) { const w = seg(usK, 0.24, 0.32) * (1 - seg(usK, 0.74, 0.82)), q = (usK - 0.26) * 34; H.x += Math.cos(q) * 0.035 * w; H.y += Math.sin(q) * 0.040 * w; } else if (usK > 0.46 && usK < 0.72) H.y += Math.sin((usK - 0.46) * 72) * 0.004; // swallowing
+        _pz.set(0, 0.35, 1).addScaledVector(D, -(D.z + D.y * 0.35)); if (_pz.lengthSq() < 0.02) _pz.set(0, 1, 0).addScaledVector(D, -D.y); _pz.normalize(); _px.crossVectors(D, _pz); um.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, D, _pz)); um.position.copy(H);
+        hl.copy(T.L.p).applyQuaternion(um.quaternion).add(H); lq2.copy(um.quaternion).multiply(T.L.q); _t1.set(-0.34, -0.62, 0.10); rollGrip(hl, lq2, H, D, _t1); HD.ease(this.armL.pose, T.L.pose, 1 - Math.exp(-dt * 30)); placeArm(this.armL, hl, lq2, _t1);
       } else placeArm(this.armL, hl, lq2, meleeActive && this.swing.two ? _t1.set(-0.42, -0.50, 0.55).multiplyScalar(0.30).add(hl) : _t1.set(-0.24, -0.52, -0.06));
       // muzzle flash (brighter punch illuminating gun slide & surroundings!)
       this.flashT = Math.max(0, (this.flashT || 0) - dt);
