@@ -434,14 +434,8 @@
       H.vehMeta.textContent = `${veh.name.toUpperCase()} · ${veh.lights ? 'LIGHTS ON' : 'LIGHTS OFF'} · ${Z.Vehicles.camMode ? 'CAB CAM' : 'CHASE CAM'}`;
     } else if (H.veh) H.veh.style.display = 'none';
     if (G.showPerf && H.perf) {
-      const r = G.renderer;
-      const calls = r && (r._sceneCalls != null ? r._sceneCalls : r.info && r.info.render && r.info.render.calls) || 0;
-      const culled = r && (r._sceneCulled != null ? r._sceneCulled : r.info && r.info.render && r.info.render.culled) || 0;
-      const ps = Z.Structural && Z.Structural.powerStats;
-      const zCnt = Z.Zombies ? Z.Zombies.list.length : 0;
-      const dCnt = Z.Destruct ? Z.Destruct.list.length : 0;
-      H.perf.style.display = 'block';
-      H.perf.textContent = `WEBGL2 PBR · ${Math.round(G.fps || 60)} FPS · ${calls} DRAWS (${culled} CULLED) · ${Z.Guns.DEFS.length} GUNS · ${zCnt} AI · ${dCnt} DESTR · ${Z.Base.list.length} BUILT${ps && ps.generators ? ` · ${ps.load}/${ps.capacity}W` : ''}`;
+      H.perf.style.display = 'block'; H.perf.style.whiteSpace = 'pre-line';
+      if ((H.perfT = (H.perfT || 0) - 1) <= 0) { H.perfT = 5; H.perf.textContent = Z.Perf.line(); }
     } else if (H.perf) H.perf.style.display = 'none';
     hintT -= 0.1; H.hint.style.opacity = hintT > 0 ? 1 : 0;
   }

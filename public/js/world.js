@@ -43,11 +43,11 @@
 
   // ---------------------------------------------------------------- deterministic chunk plan (cheap, cached)
   const SITE_TYPES = ['barn', 'graveyard', 'junkyard', 'orchard'];
-  const infoCache = new Map();
+  const infoCache = new Map(); let infoVer = 0;
   const imod = (a, m) => ((a % m) + m) % m;
   let planning = 0; // a block being planned never asks for its neighbours' ponds, so plans don't depend on the order they are made in
   function chunkInfo(cx, cz) {
-    const k = cx + ',' + cz;
+    const k = cx * 65536 + cz;
     let inf = infoCache.get(k);
     if (inf) return inf;
     planning++;
@@ -114,7 +114,7 @@
     // round 15 (world generator 16): a pond in some of the open blocks with no road (wild.js)
     if (W.gen >= 16 && Z.Wild && !town && !start && !forcedSite && !forcedPoi && !inf.site && !inf.rail && !inf.country && !roads) inf.pond = Z.Wild.pond(inf, hash(cx, cz, SEED ^ 0x16b0d), bigH);
     planning--;
-    if (infoCache.size > 6000) infoCache.clear();
+    if (infoCache.size > 6000) (infoCache.clear(), infoVer++);
     infoCache.set(k, inf);
     if (inf.rail) Z.Rail.dress(inf);
     return inf;
@@ -127,7 +127,7 @@
   const bigH = (x, z) => (fbm(x * 0.0075 + 100, z * 0.0075 - 50, 4, N3) - 0.5) * 11.5 + (Z.ridge(x * 0.0055 + 23, z * 0.0055 + 17, 3, N2) - 0.45) * 5.2;
   const detailH = (x, z) => (fbm(x * 0.028 + 40, z * 0.028 + 40, 4, N1) - 0.5) * 2.9 + (fbm(x * 0.095 + 12, z * 0.095 - 9, 2, N2) - 0.5) * 0.52 + Math.sin(x * 0.09 + 1) * 0.14 + Math.cos(z * 0.07) * 0.16;
   function rawH(x, z) { return bigH(x, z) + detailH(x, z); }
-  const rectDist = (x, z, cx, cz, h) => Math.hypot(Math.max(Math.abs(x - cx) - h, 0), Math.max(Math.abs(z - cz) - h, 0));
+  const rectDist = (x, z, cx, cz, h) => { const dx = Math.abs(x - cx) - h, dz = Math.abs(z - cz) - h; return dx <= 0 ? (dz <= 0 ? 0 : dz) : dz <= 0 ? dx : dx > 99 || dz > 99 ? 99 : Math.hypot(dx, dz); }; // (nothing asks beyond 12 m)
   W.flatH = bigH;
   // ---------------------------------------------------------------- procedural meandering river & water system
   // Flows ~22m East of spawn clearing (scenic & visible near start!) and meanders organically with the run seed further out
@@ -171,13 +171,23 @@
     return out;
   };
 
+  // the nine blocks round one, looked up once (a step asks for the ground some hundred times, always near the last place)
+  let nineX = NaN, nineZ = NaN, nineV = -1, nine = null; const NINES = new Map();
+  const nineOf = (ccx, ccz) => {
+    if (ccx === nineX && ccz === nineZ && nineV === infoVer) return nine; if (planning) return null;
+    if (nineV !== infoVer || NINES.size > 4000) { NINES.clear(); nineV = infoVer; nineX = NaN; }
+    const k = ccx * 65536 + ccz; let a = NINES.get(k);
+    if (!a) { a = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const f = chunkInfo(ccx + i, ccz + j); if (f.biome === 'town' || f.biome === 'city' || f.roadEW || f.roadNS || f.rail || f.site || (f.country && f.country.pad)) a.push([f, (ccx + i) * CH, (ccz + j) * CH]); } if (nineV !== infoVer || planning) return a; NINES.set(k, a); }
+    nineX = ccx; nineZ = ccz; nine = a; return a;
+  };
   function heightAt(x, z) {
     const big = bigH(x, z);
     let h = big + detailH(x, z);
     const ccx = Math.round(x / CH), ccz = Math.round(z / CH);
     let fw = 0, site = null, sd = 99, railW = 0, railY = 0;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const inf = chunkInfo(ccx + i, ccz + j), mx = (ccx + i) * CH, mz = (ccz + j) * CH;
+    const near = nineOf(ccx, ccz);
+    for (let q = 0, nq = near ? near.length : 9; q < nq; q++) {
+      const e = near && near[q], i = (q / 3 | 0) - 1, j = q % 3 - 1, inf = e ? e[0] : chunkInfo(ccx + i, ccz + j), mx = e ? e[1] : (ccx + i) * CH, mz = e ? e[2] : (ccz + j) * CH;
       if (inf.biome === 'town' || inf.biome === 'city') { const d = rectDist(x, z, mx, mz, CH / 2); if (d < 12) fw = Math.max(fw, smooth(12, 0, d)); }
       if (inf.roadEW && Math.abs(x - mx) <= CH / 2 + 0.01) fw = Math.max(fw, smooth(10, 4.5, Math.abs(z - mz)));
       if (inf.roadNS && Math.abs(z - mz) <= CH / 2 + 0.01) fw = Math.max(fw, smooth(10, 4.5, Math.abs(x - mx)));
@@ -192,7 +202,7 @@
     if (ds < 14) h = lerp(rawH(0, 0), h, smooth(4, 14, ds));
     const pd = W.gen >= 16 ? pondOf(x, z) : null; if (pd) { const d = Z.Wild.pondDist(pd, x, z); if (d < pd.hw + 9) h = lerp(h, pd.y + 0.45, smooth(pd.hw + 9, pd.hw + 4.5, d)); } // round 15: a level shelf round a pond
     // Smoothly carve winding riverbed everywhere outside immediate spawn pad
-    if (ds > 13.5) {
+    if (ds > 13.5 && (pd || Math.abs(x - W.riverCenterX(z)) < W.riverHalfW(z) + 5.0)) {
       const rv = W.riverInfo(x, z);
       if (rv.carve > 0.001) {
         const bankH = lerp(h, rv.waterY + 0.45, Math.min(1, rv.carve * 1.4));
@@ -228,26 +238,52 @@
     return n;
   }
   W.norm = norm;
+  // Many placed shapes as one, straight into its final arrays (what cloning, unindexing, moving and merging each one
+  // did, in a fraction of the time). parts: [{ g: shape, m: where it goes }]; swayH keeps each leaf's own height.
+  // A generator: it can pause every few thousand corners.
+  const _nm = new Z.M.Matrix3(), ID = new Z.M.Matrix4();
+  function* fuseGen(parts, sway) {
+    const g0 = parts[0].g, painted = !!(g0.userData && g0.userData.painted), hasC = painted && !!g0.attributes.color, hasB = painted && !!g0.attributes.aBody; let n = 0;
+    for (const q of parts) { if (!q.g.attributes.normal) q.g = norm(q.g); n += q.g.index ? q.g.index.count : q.g.attributes.position.count; }
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = hasC ? new Float32Array(n * 3).fill(1) : null, bod = hasB ? new Float32Array(n * 3) : null, sw = sway ? new Float32Array(n) : null; let v = 0, work = 0;
+    for (const q of parts) {
+      const g = q.g, P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv && g.attributes.uv.array, C = hasC && g.attributes.color ? g.attributes.color.array : null, B = hasB && g.attributes.aBody ? g.attributes.aBody.array : null, ix = g.index ? g.index.array : null, cnt = ix ? ix.length : g.attributes.position.count;
+      const e = q.m.elements, f = _nm.getNormalMatrix(q.m).elements, a0 = e[0], a1 = e[1], a2 = e[2], b0 = e[4], b1 = e[5], b2 = e[6], c0 = e[8], c1 = e[9], c2 = e[10], tx = e[12], ty = e[13], tz = e[14];
+      for (let i = 0; i < cnt; i++, v++) {
+        const k = ix ? ix[i] : i, s = k * 3, t = v * 3, x = P[s], y = P[s + 1], z = P[s + 2], nx = N[s], ny = N[s + 1], nz = N[s + 2];
+        pos[t] = a0 * x + b0 * y + c0 * z + tx; pos[t + 1] = a1 * x + b1 * y + c1 * z + ty; pos[t + 2] = a2 * x + b2 * y + c2 * z + tz;
+        const X = f[0] * nx + f[3] * ny + f[6] * nz, Y = f[1] * nx + f[4] * ny + f[7] * nz, Zz = f[2] * nx + f[5] * ny + f[8] * nz, l = 1 / (Math.sqrt(X * X + Y * Y + Zz * Zz) || 1); nor[t] = X * l; nor[t + 1] = Y * l; nor[t + 2] = Zz * l;
+        if (U) { uv[v * 2] = U[k * 2]; uv[v * 2 + 1] = U[k * 2 + 1]; }
+        if (C) { col[t] = C[s]; col[t + 1] = C[s + 1]; col[t + 2] = C[s + 2]; } if (B) { bod[t] = B[s]; bod[t + 1] = B[s + 1]; bod[t + 2] = B[s + 2]; }
+        if (sw) sw[v] = y;
+      }
+      work += cnt; if (work > 9000) { work = 0; yield; }
+    }
+    const G = new Z.S.BufferGeometry(); G.setAttribute('position', new Z.S.BufferAttribute(pos, 3)); G.setAttribute('normal', new Z.S.BufferAttribute(nor, 3)); G.setAttribute('uv', new Z.S.BufferAttribute(uv, 2));
+    if (hasC) G.setAttribute('color', new Z.S.BufferAttribute(col, 3)); if (hasB) G.setAttribute('aBody', new Z.S.BufferAttribute(bod, 3)); if (painted) G.userData.painted = true;
+    if (sw) G.setAttribute('swayH', new Z.S.BufferAttribute(sw, 1));
+    return G;
+  }
+  const fuse = (parts, sway) => { const it = fuseGen(parts, sway); let r = it.next(); while (!r.done) r = it.next(); return r.value; };
+  W.fuse = fuse;
   // Bake every static mesh under `root` into one merged mesh per material (big draw-call saver).
   const _m = new Z.M.Matrix4();
-  function bake(root, keepRoots, parentInv) {
+  function* bake(root, keepRoots, parentInv) {
     const buckets = new Map(), toDispose = new Set(), keepGeo = new Set(), keepSet = new Set(keepRoots);
     for (const k of keepRoots) k.traverse(o => { if (o.isMesh) keepGeo.add(o.geometry); });
     root.updateMatrixWorld(true);
     root.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh) return;
       for (let p = o; p; p = p.parent) if (keepSet.has(p)) return;
-      const g = norm(o.geometry);
-      _m.multiplyMatrices(parentInv, o.matrixWorld); g.applyMatrix4(_m);
       const key = o.material.uuid;
       if (!buckets.has(key)) buckets.set(key, { mat: o.material, gs: [], shadow: o.castShadow });
-      buckets.get(key).gs.push(g);
+      buckets.get(key).gs.push({ g: o.geometry, m: new Z.M.Matrix4().multiplyMatrices(parentInv, o.matrixWorld) });
       if (!keepGeo.has(o.geometry) && !o.geometry.userData.shared) toDispose.add(o.geometry);
     });
     const out = [];
     for (const { mat, gs, shadow } of buckets.values()) {
-      const m = new Z.S.Mesh(merge(gs), mat); m.castShadow = shadow !== false; m.receiveShadow = true;
-      gs.forEach(g => g.dispose()); out.push(m);
+      const m = new Z.S.Mesh(yield* fuseGen(gs), mat); m.castShadow = shadow !== false; m.receiveShadow = true;
+      out.push(m); yield;
     }
     toDispose.forEach(g => g.dispose());
     return out;
@@ -266,30 +302,26 @@
     if (obj.isMesh && (obj.isInstancedMesh || Array.isArray(obj.material))) ok = false;
     return ok;
   }
-  function bakeSleepers(list, parentInv) {
+  function* bakeSleepers(list, parentInv) {
     const buckets = new Map(), ranges = new Map();
     for (const s of list) {
       const rs = [];
       s.traverse(o => {
         if (!o.isMesh) return;
-        const g = norm(o.geometry), wind = !!o.material._canopyWind;
-        let sy = null;
-        if (wind) { const pa = g.attributes.position.array; sy = new Float32Array(pa.length / 3); for (let i = 0; i < sy.length; i++) sy[i] = pa[i * 3 + 1]; }
-        _m.multiplyMatrices(parentInv, o.matrixWorld); g.applyMatrix4(_m);
-        if (wind) g.setAttribute('swayH', new Z.S.BufferAttribute(sy, 1));
+        const wind = !!o.material._canopyWind, m = new Z.M.Matrix4().multiplyMatrices(parentInv, o.matrixWorld);
         const key = o.material.uuid + (wind ? ':w' : '');
-        if (!buckets.has(key)) buckets.set(key, { mat: o.material, gs: [], shadow: o.castShadow, n: 0, mesh: null });
-        const b = buckets.get(key), cnt = g.attributes.position.count;
+        if (!buckets.has(key)) buckets.set(key, { mat: o.material, gs: [], shadow: o.castShadow, n: 0, mesh: null, wind });
+        const b = buckets.get(key), cnt = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
         rs.push({ b, start: b.n, count: cnt });
-        b.gs.push(g); b.n += cnt;
+        b.gs.push({ g: o.geometry, m }); b.n += cnt;
       });
       ranges.set(s, rs);
     }
     const meshes = [];
     for (const b of buckets.values()) {
-      const m = new Z.S.Mesh(merge(b.gs), b.mat); m.castShadow = b.shadow !== false; m.receiveShadow = true;
+      const m = new Z.S.Mesh(yield* fuseGen(b.gs, b.wind), b.mat); m.castShadow = b.shadow !== false; m.receiveShadow = true;
       m.userData.shadowByBounds = true; // pick the shadow cascade by the nearest point of the batch, not its origin
-      b.gs.forEach(g => g.dispose()); b.gs = null; b.mesh = m; meshes.push(m);
+      b.gs = null; b.mesh = m; meshes.push(m); yield;
     }
     for (const rs of ranges.values()) for (const rg of rs) { rg.mesh = rg.b.mesh; delete rg.b; }
     return { meshes, ranges };
@@ -1130,17 +1162,14 @@ void main(){
     const buckets = new Map();
     for (const ch of g.children.slice()) {
       if (!ch.isMesh) continue;
-      const ng = norm(ch.geometry);
-      ng.applyMatrix4(ch.matrix);
       const key = ch.material.uuid;
       if (!buckets.has(key)) buckets.set(key, { mat: ch.material, gs: [] });
-      buckets.get(key).gs.push(ng);
+      buckets.get(key).gs.push({ g: ch.geometry, m: ch.matrix });
       g.remove(ch);
-      ch.geometry && !ch.geometry.userData.shared && ch.geometry.dispose();
     }
     for (const { mat, gs } of buckets.values()) {
-      const m = new Z.S.Mesh(merge(gs), mat); m.castShadow = true; m.receiveShadow = true;
-      gs.forEach(x => x.dispose()); g.add(m);
+      const m = new Z.S.Mesh(fuse(gs), mat); m.castShadow = true; m.receiveShadow = true; g.add(m);
+      for (const q of gs) if (!q.g.userData.shared) q.g.dispose();
     }
     return g;
   }
@@ -1358,7 +1387,7 @@ void main(){
   W.GEN = 18; W.gen = W.GEN; // 18 (polish 6): the special places in the country rebuilt; 17 (polish 2): queues of dead cars in the towns' streets; 16 (round 15): ponds, hedgerows, logs, farm gear, junk, ivy, churches, warehouses, loose chairs, worn rooms; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
-    SEED = seed; infoCache.clear(); W.gen = gen; if (Z.Camps) Z.Camps.forget();
+    SEED = seed; (infoCache.clear(), infoVer++); W.gen = gen; if (Z.Camps) Z.Camps.forget();
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
@@ -1432,6 +1461,7 @@ void main(){
           const wx = ox - CH * 0.5 + ix * step;
           heights[(iz + 1) * stride + (ix + 1)] = heightAt(wx, wz);
         }
+        if (iz % 12 === 11) yield;
       }
       // Populate fast immediate positions so collision/rendering is instant on frame 0
       for (let i = 0; i < pos.count; i++) {
@@ -1936,7 +1966,7 @@ void main(){
     statics.traverse(o => { if (o.userData.tree && !sleep.includes(o) && !keep.includes(o)) still.push(o); });
     for (const o of still) { const t = o.userData.tree, p = o.getWorldPosition(new Z.M.Vector3()); Z.Trees.place(o, p.x, p.z); (c.trees || (c.trees = [])).push(Z.Trees.addItem(Z.Trees.itemOf(o))); more(W.M.bark, t.layout[0]); more(t.coni ? W.M.needles : W.M.leaves, t.layout[1]); o.parent.remove(o); }
     statics.traverse(o => { if (o.userData.wreck && !keep.includes(o)) keep.push(o); }); // cars share their shells, so they are cheaper left whole
-    const baked = bake(statics, keep.concat(sleep), inv);
+    const baked = yield* bake(statics, keep.concat(sleep), inv);
     if (c.bushes) for (const b of c.bushes) { more(W.M.leaves || W.M.needles, b.n); (c.trees || (c.trees = [])).push(Z.Trees.addItem(b)); }
     for (const [mat, n] of extra) { // tests/layout.cjs still counts the corners these had when they were baked into the block
       let m = baked.find(q => q.material === mat); if (!m) { m = new Z.S.Mesh(new Z.S.BufferGeometry(), mat); m.visible = false; m.userData.layoutCount = n; baked.push(m); } else m.userData.layoutCount = n + m.geometry.attributes.position.count;
@@ -1951,7 +1981,7 @@ void main(){
     }
     if (grown.length) { const rest = sleep.filter(s => !s.userData.tree); sleep.length = 0; sleep.push(...rest); }
     if (sleep.length) {
-      const sb = bakeSleepers(sleep, inv);
+      const sb = yield* bakeSleepers(sleep, inv);
       for (const m of sb.meshes) { c.group.add(m); c.dispose.push(m.geometry); }
       for (const s of sleep) {
         const d = sleepD[s.userData.sleepIdx], rs = sb.ranges.get(s);
@@ -2139,7 +2169,8 @@ void main(){
       if (sliceMs == null || ring === 0) { finishJob(); built++; continue; }
       const slice = ring === 1 ? Math.max(sliceMs, 20) : want.length - next > 2 ? sliceMs * 1.5 : sliceMs;
       let done = false;
-      do { done = job.gen.next().done; } while (!done && nowMs() - t0 < slice);
+      const LOG = W.sliceLog; // (measuring only: how long each step between two pauses takes)
+      do { const a = LOG ? nowMs() : 0; done = job.gen.next().done; if (LOG) LOG.push([nowMs() - a, job.key, (job.n = (job.n || 0) + 1)]); } while (!done && nowMs() - t0 < slice);
       if (!done) break;
       job = null; built++;
       if (nowMs() - t0 >= slice) break;

@@ -109,7 +109,7 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
       const L = this.list; L.length = 0; const cx = this.org[0] + NX * CELL / 2, cz = this.org[2] + NX * CELL / 2;
       const walk = (o) => {
         if (!o.visible) return; const ud = o.userData, e = o.matrixWorld.elements;
-        if (ud) { if (ud.shadowOnly === 'near' || ud.noSky) return; if (ud.cullDist > 0 || ud.lodMax > 0 || ud.lodMin > 0) { const d = Math.hypot(e[12] - cx, e[14] - cz); if (ud.lodMax > 0 && d > Math.max(ud.lodMax, 20) || (ud.lodMin > 0 && d < ud.lodMin) || (ud.cullDist > 0 && d > Math.max(ud.cullDist, 60))) return; } }
+        if (ud) { if (ud.shadowOnly === 'near' || ud.noSky || ud.shelf || o._bk || (ud.batch && !ud.sky)) return; if (ud.cullDist > 0 || ud.lodMax > 0 || ud.lodMin > 0) { const d = Math.hypot(e[12] - cx, e[14] - cz); if (ud.lodMax > 0 && d > Math.max(ud.lodMax, 20) || (ud.lodMin > 0 && d < ud.lodMin) || (ud.cullDist > 0 && d > Math.max(ud.cullDist, 60))) return; } }
         if (o.isMesh && !o.isSkinnedMesh && o.geometry) {
           const m = Array.isArray(o.material) ? o.material[0] : o.material;
           if (m && o.castShadow && !m.transparent && !m._terrainSplat && !m.isShaderMaterial && !m.polygonOffset && m.blending !== 2) {

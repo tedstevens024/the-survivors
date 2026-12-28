@@ -299,6 +299,13 @@
         <div style="margin-top:12px;padding:10px 12px;background:rgba(82,232,168,0.08);border:1px solid rgba(82,232,168,0.28);font-size:14px;color:#bde8d6;">
           100% Procedural Web Audio DSP: Room-size Convolution Reverb (Outdoor / Indoor / Bio-Lab Bunker), closed Vehicle Cabin muffle, supersonic bullet cracks & material-tuned brass casing clinks.
         </div>`;
+    } else if (tab === 'perf') {
+      body = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:4px 0 10px;">
+          <span style="font-size:15px;color:#b8b4aa;">How fast the game has been running, and what the slowest frames were busy with. Play for a minute or two first, then copy it.</span>
+          <button data-act="perfcopy" style="flex:none;padding:8px 18px;background:rgba(82,232,168,0.18);border:1px solid rgba(82,232,168,0.6);color:#d6fff0;cursor:pointer;font:700 15px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">COPY REPORT</button>
+        </div>
+        <pre id="perf-text" style="margin:0;padding:12px;max-height:46vh;overflow:auto;background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.1);font:13px/1.45 Consolas,Menlo,monospace;color:#dfe6e2;white-space:pre-wrap;user-select:text;"></pre>`;
     } else {
       body = `
         ${sliderRow('sens', 'Mouse Sensitivity', 0.2, 3.0, 0.05, d.sens, v => v.toFixed(2) + 'x')}
@@ -333,6 +340,7 @@
           ${tabBtn('graphics', 'Graphics & Shaders')}
           ${tabBtn('audio', 'Procedural Audio')}
           ${tabBtn('controls', 'Controls & Keybinds')}
+          ${tabBtn('perf', 'Performance')}
         </div>
         <div>${body}</div>
       </div>`;
@@ -345,6 +353,8 @@
       const done = () => { b.textContent = 'COPIED'; setTimeout(() => { b.textContent = 'COPY CRASH LOG'; }, 1500); };
       try { navigator.clipboard.writeText(txt).then(done, () => { prompt('Crash log', txt); }); } catch (e) { prompt('Crash log', txt); }
     });
+    { const pt = S._el.querySelector('#perf-text'); if (pt && Z.Perf) pt.textContent = Z.Perf.text(); }
+    S._el.querySelectorAll('[data-act="perfcopy"]').forEach(b => b.onclick = () => Z.Perf.copy(ok => { b.textContent = ok ? 'COPIED' : 'SELECT THE TEXT AND PRESS CTRL+C'; setTimeout(() => { b.textContent = 'COPY REPORT'; }, 2500); }));
     S._el.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => S.applyPreset(b.getAttribute('data-preset')));
     S._el.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { S.data.shadows = b.getAttribute('data-sh'); S.save(); S.apply(); renderModal(); });
     S._el.querySelectorAll('[data-num]').forEach(inp => {

@@ -401,7 +401,7 @@
       this.copy = mat({ uniforms: { tIn: { value: null } }, fragmentShader: 'uniform sampler2D tIn; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tIn, vUv).rgb, 1.0); }' });
       // Overhaul 5: dynamic resolution. The 3D view drops in steps of 10% (to 60% at most) when frames run
       // slower than about 50 a second and climbs back when there is room; menus and the HUD stay sharp.
-      this.dyn = { on: false, scale: 1, min: 0.6, avg: 16.7, t: 0, lastDown: -1e9, clock: 0, steps: 0 };
+      this.dyn = { on: false, scale: 1, min: 0.6, avg: 16.7, t: 0, lastDown: -1e9, clock: 0, steps: 0, try: null, hold: 0 };
       this.sceneRT = rt(1, 1, true, true, this.hdr); this.brightRT = rt(1, 1, false, false, this.hdr); this.h = []; this.v = [];
       for (let i = 0; i < LEVELS; i++) { this.h.push(rt(1, 1, false, false, this.hdr)); this.v.push(rt(1, 1, false, false, this.hdr)); }
       this.ldrRT = this.hdr ? rt(1, 1) : null;
@@ -475,8 +475,14 @@
       if (!(ms > 0) || ms > 250) return false; // ignore pauses and tab switches
       d.avg += (ms - d.avg) * 0.06; d.t += ms; d.clock += ms;
       if (d.t < 1500) return false;
-      let next = d.scale;
-      if (d.avg > 19.6) { d.lastDown = d.clock; if (d.scale > d.min + 1e-6) next = Math.max(d.min, d.scale - 0.1); }
+      let next = d.scale; const g = Z.Perf && Z.Perf.gpuMs;
+      if (g > 0) { // the card's own time is known: a smaller picture only helps when the card is what holds things up
+        if (g > 15.4) { d.lastDown = d.clock; if (d.scale > d.min + 1e-6) next = Math.max(d.min, d.scale - 0.1); }
+        else if (d.scale < 1 && g * Math.pow((d.scale + 0.1) / d.scale, 2) < 13.4 && d.clock - d.lastDown > 6000) next = Math.min(1, d.scale + 0.1);
+      } else if (d.try && d.clock - d.try.at > 2800) { // it isn't: see whether the last step down bought anything, and take it back if not
+        if (d.avg > d.try.avg * 0.96) { next = d.try.from; d.hold = d.clock + 60000; } d.try = null;
+      } else if (d.try || d.clock < d.hold) { /* wait and see */ } else
+      if (d.avg > 19.6) { d.lastDown = d.clock; if (d.scale > d.min + 1e-6) { next = Math.max(d.min, d.scale - 0.1); d.try = { at: d.clock, avg: d.avg, from: d.scale }; } }
       else if (d.avg < 17.6 && d.scale < 1 && d.clock - d.lastDown > 8000) next = Math.min(1, d.scale + 0.1);
       d.t = 0;
       if (Math.abs(next - d.scale) < 1e-6) return false;

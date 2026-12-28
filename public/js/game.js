@@ -51,7 +51,7 @@
     document.body.prepend(renderer.domElement);
     // listen for size changes from the start: the desktop app maximizes its window while the game is still loading
     addEventListener('resize', onResize);
-    G.renderer = renderer;
+    G.renderer = renderer; Z.Perf.watch(renderer);
     if (Z.SkyLight) { renderer.skylight = new Z.SkyLight(renderer); renderer.skylight.on = G.qName !== 'low' && (!Z.Settings || Z.Settings.data.skyLight !== false); }
     G.primeLight = () => { const s = renderer.skylight; if (s && scene) { scene.updateMatrixWorld(false); const d = Z.World.lightDir; s.prime(scene, camera.position, d ? [d.x, d.y, d.z] : null); } };
     // log and recover if the browser drops the graphics context (the silent "backs out" crash)
@@ -1547,8 +1547,8 @@
     requestAnimationFrame(frame);
     if ((G._sizeChk = (G._sizeChk || 0) + 1) % 30 === 0) G.checkSize();
     const rawDt = clock.getDelta();
-    const dt = Math.min(rawDt, 1 / 20);
-    G.step(dt);
+    const dt = Math.min(rawDt, 1 / 20), PF = Z.Perf;
+    PF.begin(); G.step(dt); PF.end(rawDt * 1000, G.state === 'play');
     fpsAcc += rawDt; fpsN++; fpsT += rawDt;
     if (fpsT > 1) { G.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsT = 0; adapt(); }
   }
@@ -1558,8 +1558,8 @@
   G.shed = 0;
   const adapt = (G.adapt = () => {
     if (G.save.settings.quality !== 'auto' || G.state !== 'play') return;
-    G.scaleK = G.scaleK || Z.quality.scale;
-    if (G.fps < 24) {
+    G.scaleK = G.scaleK || Z.quality.scale; const card = Z.Perf.gpuMs;
+    if (G.fps < 24 && !(card > 0 && card < 18)) { // (when the card has time to spare, drawing less would only look worse)
       adaptT = 0; if (G.scaleK > 0.80) { G.scaleK = Math.max(0.80, G.scaleK - 0.05); G.setQualityScale(G.scaleK); lowT = 0; }
       else if (++lowT > 2 && G.shed < STEPS.length) { lowT = 0; setStep(G.shed++, true); }
     } else if (G.fps > 42) {
@@ -1599,8 +1599,8 @@
       if (!inHeli) updateSurvival(dt);
       G._in.director(dt);
       updateExtraction(dt);
-      W.stream(P.pos.x, P.pos.z, 1, 6); // build new ground in slices of about 6 ms a frame
-      if (Z.Turf) { // whoever stands in the grass near you presses it down
+      Z.Perf.t('player'); W.stream(P.pos.x, P.pos.z, 1, 6); // build new ground in slices of about 6 ms a frame
+      Z.Perf.t('new ground'); if (Z.Turf) { // whoever stands in the grass near you presses it down
         const mv = G._movers || (G._movers = []); mv.length = 0; mv.push([P.pos.x, P.pos.z, 0.62]); const v = Z.Vehicles && Z.Vehicles.active; if (v && v.pos) mv.push([v.pos.x, v.pos.z, 2.2]);
         if (Z.Zombies && Z.Zombies.list) for (const z of Z.Zombies.list) { if (mv.length >= 8) break; if (z.pos && Math.hypot(z.pos.x - P.pos.x, z.pos.z - P.pos.z) < 14) mv.push([z.pos.x, z.pos.z, 0.55]); }
         Z.Turf.update(P.pos.x, P.pos.z, camera, mv);
@@ -1608,26 +1608,26 @@
       Z.Trees && Z.Trees.update(P.pos.x, P.pos.z); // the woods, sorted by how much of each tree to draw
       Z.Batch && Z.Batch.look();
       Z.Farland && Z.Farland.update(P.pos.x, P.pos.z, 2.5); // distant land: rebuilt in 2.5 ms slices when you walk far
-      navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
-      Z.Heli && Z.Heli.update(dt, camera, P, G);
+      Z.Perf.t('grass, trees, far land'); navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
+      Z.Perf.t('paths'); Z.Heli && Z.Heli.update(dt, camera, P, G);
       Z.Vehicles && Z.Vehicles.update(dt, keys, G, t);
       if (Z.AI) { Z.AI.tick(dt); Z.AI.updateDebug(dt); } // round 10b: the shared brain's clock, director and F6 readout
-      Z.POIs && Z.POIs.update && Z.POIs.update(dt, P, G, t);
+      Z.Perf.t('vehicles'); Z.POIs && Z.POIs.update && Z.POIs.update(dt, P, G, t); Z.Perf.t('animals');
       Z.Campaign && Z.Campaign.update && Z.Campaign.update(dt, P, G, t);
       Z.NPCs && Z.NPCs.update && Z.NPCs.update(dt, P, G, t);
-      Z.Eco && Z.Eco.update && Z.Eco.update(dt, P, G, t);
+      Z.Perf.t('people'); Z.Eco && Z.Eco.update && Z.Eco.update(dt, P, G, t);
       Z.Nemesis && Z.Nemesis.update && Z.Nemesis.update(dt, P, G, t);
       // Real-time 3D Storm Sky Lightning Bolts illuminating the landscape + rolling thunder!
       if (R.wx && R.wx.storm > 0.3 && Math.random() < dt * 0.14 * R.wx.storm && Z.FX && Z.FX.lightningBolt) {
         const la = Math.random() * 6.28, ld = 38 + Math.random() * 55;
         Z.FX.lightningBolt(_v.set(P.pos.x + Math.cos(la) * ld, W.heightAt(P.pos.x + Math.cos(la) * ld, P.pos.z + Math.sin(la) * ld), P.pos.z + Math.sin(la) * ld));
       }
-      Z.Zombies.details(camera); Z.CarBody.update(camera.position); Z.Zombies.update(dt, P, t, G);
+      Z.Perf.t('hordes'); Z.Zombies.details(camera); Z.CarBody.update(camera.position); Z.Zombies.update(dt, P, t, G);
       Z.Contact.crowd(dt, P, Z.Zombies.list, Z.NPCs && Z.NPCs.units, { driving: !!(Z.Vehicles && Z.Vehicles.active) || inHeli });
-      Z.Physics.update(dt, P);
+      Z.Perf.t('zombies'); Z.Physics.update(dt, P);
       Z.Destruct && Z.Destruct.update(dt);
       updateRockets(dt);
-      Z.Stations.update(dt, G, t);
+      Z.Perf.t('physics'); Z.Stations.update(dt, G, t);
       Z.Base.update(dt, G, t);
       // Periodic 90s Survival Mode autosave (skipped while flying in insertion helicopter or dead)
       if (G.isSurvival() && !inHeli && !P.dead) {
@@ -1642,6 +1642,7 @@
     } else if (G.state === 'paused' || G.state === 'menu') {
       // world is frozen while a menu is open
     }
+    Z.Perf.t('base and things');
     if (R && G.state !== 'title') {
       updateCamera(dt, t);
       camera.updateMatrixWorld(true);
@@ -1660,11 +1661,11 @@
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);
       _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul * armK(1.3), hurt: G.armShake || 0, ads: mouse.r && !P.sprinting && !P.swimming && reloadT <= 0 && !build.on && live, sprint: P.sprinting || P.swimming, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
     }
-    render(dt, t);
+    Z.Perf.t('camera and hands'); render(dt, t); Z.Perf.t('drawing');
     hitmarkT = Math.max(0, hitmarkT - dt);
     G.hitmark = hitmarkT; G.hitmarkKill = hitmarkKill;
     G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - dt * 1.5);
-    if (live) { hudT -= dt; G.onHud && G.onHud(dt, hudT <= 0); if (hudT <= 0) hudT = 0.1; }
+    if (live) { hudT -= dt; G.onHud && G.onHud(dt, hudT <= 0); if (hudT <= 0) hudT = 0.1; Z.Perf.t('screen display'); }
   };
   function titleCam(dt, t) {
     const W = Z.World;
@@ -1825,7 +1826,7 @@
         gradePass.uniforms.uSunVis.value = 0;
       }
     }
-    if (!G._skipDraw) {
+    Z.Perf.t('sky, weather, sound'); if (!G._skipDraw) {
       // Overhaul 5: dynamic resolution steps on real frame time
       const nowMs = performance.now(); composer.updateDynRes(nowMs - (G._lastFrameMs || nowMs)); G._lastFrameMs = nowMs;
       renderScope(); composer.render();

@@ -15,8 +15,15 @@
   }
 
   // ---- box: six faces, each a grid, in the order +x, -x, +y, -y, +z, -z
+  let unit = null; // a plain box is the unit one, stretched (they are made by the thousand)
   Geo.box = (width = 1, height = 1, depth = 1, ws = 1, hs = 1, ds = 1) => {
     ws = Math.floor(ws); hs = Math.floor(hs); ds = Math.floor(ds);
+    const small = ws === 1 && hs === 1 && ds === 1 && width > 0 && height > 0 && depth > 0;
+    if (small && unit) {
+      const g = new Z.S.BufferGeometry(), P = unit.p, p = new Float32Array(72), x = width / 2, y = height / 2, z = depth / 2; for (let i = 0; i < 72; i += 3) { p[i] = P[i] * x; p[i + 1] = P[i + 1] * y; p[i + 2] = P[i + 2] * z; }
+      g.setIndex(new Z.S.BufferAttribute(unit.i.slice(), 1)); g.setAttribute('position', new Z.S.BufferAttribute(p, 3)); g.setAttribute('normal', new Z.S.BufferAttribute(unit.n.slice(), 3)); g.setAttribute('uv', new Z.S.BufferAttribute(unit.u.slice(), 2));
+      for (let f = 0; f < 6; f++) g.addGroup(f * 6, 6, f); return g;
+    }
     const idx = [], pos = [], nor = [], uv = [], groups = []; let nv = 0, gStart = 0;
     const AX = { x: 0, y: 1, z: 2 };
     function face(u, v, w, udir, vdir, W, H, D, gx, gy, mi) {
@@ -43,7 +50,9 @@
     face('x', 'z', 'y', 1, -1, width, depth, -height, ws, ds, 3);
     face('x', 'y', 'z', 1, -1, width, height, depth, ws, hs, 4);
     face('x', 'y', 'z', -1, -1, width, height, -depth, ws, hs, 5);
-    const g = make(pos, nor, uv, idx); for (const [s, c, m] of groups) g.addGroup(s, c, m); return g;
+    const g = make(pos, nor, uv, idx); for (const [s, c, m] of groups) g.addGroup(s, c, m);
+    if (small && !unit) { const A = g.attributes; unit = { p: Float32Array.from(A.position.array, (v) => Math.sign(v)), n: A.normal.array.slice(), u: A.uv.array.slice(), i: g.index.array.slice() }; }
+    return g;
   };
 
   // ---- plane in XY facing +z

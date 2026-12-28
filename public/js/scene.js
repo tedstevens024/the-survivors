@@ -212,8 +212,20 @@
       else if (this.itemSize === 3) for (let i = 0; i < this.count; i++) { _b3.fromBufferAttribute(this, i).applyMatrix3(m); this.setXYZ(i, _b3.x, _b3.y, _b3.z); }
       return this;
     }
-    applyMatrix4(m) { for (let i = 0; i < this.count; i++) { _b3.fromBufferAttribute(this, i).applyMatrix4(m); this.setXYZ(i, _b3.x, _b3.y, _b3.z); } return this; }
-    applyNormalMatrix(m) { for (let i = 0; i < this.count; i++) { _b3.fromBufferAttribute(this, i).applyNormalMatrix(m); this.setXYZ(i, _b3.x, _b3.y, _b3.z); } return this; }
+    applyMatrix4(m) {
+      if (this.itemSize === 3 && this.array instanceof Float32Array) { // the usual case, without a vector object per corner
+        const a = this.array, e = m.elements, e0 = e[0], e1 = e[1], e2 = e[2], e3 = e[3], e4 = e[4], e5 = e[5], e6 = e[6], e7 = e[7], e8 = e[8], e9 = e[9], e10 = e[10], e11 = e[11], e12 = e[12], e13 = e[13], e14 = e[14], e15 = e[15];
+        for (let i = 0, n = this.count * 3; i < n; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2], w = 1 / (e3 * x + e7 * y + e11 * z + e15); a[i] = (e0 * x + e4 * y + e8 * z + e12) * w; a[i + 1] = (e1 * x + e5 * y + e9 * z + e13) * w; a[i + 2] = (e2 * x + e6 * y + e10 * z + e14) * w; }
+        return this;
+      }
+      for (let i = 0; i < this.count; i++) { _b3.fromBufferAttribute(this, i).applyMatrix4(m); this.setXYZ(i, _b3.x, _b3.y, _b3.z); } return this; }
+    applyNormalMatrix(m) {
+      if (this.itemSize === 3 && this.array instanceof Float32Array) {
+        const a = this.array, e = m.elements, e0 = e[0], e1 = e[1], e2 = e[2], e3 = e[3], e4 = e[4], e5 = e[5], e6 = e[6], e7 = e[7], e8 = e[8];
+        for (let i = 0, n = this.count * 3; i < n; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2], X = e0 * x + e3 * y + e6 * z, Y = e1 * x + e4 * y + e7 * z, Q = e2 * x + e5 * y + e8 * z, l = 1 / (Math.sqrt(X * X + Y * Y + Q * Q) || 1); a[i] = X * l; a[i + 1] = Y * l; a[i + 2] = Q * l; }
+        return this;
+      }
+      for (let i = 0; i < this.count; i++) { _b3.fromBufferAttribute(this, i).applyNormalMatrix(m); this.setXYZ(i, _b3.x, _b3.y, _b3.z); } return this; }
     transformDirection(m) { for (let i = 0; i < this.count; i++) { _b3.fromBufferAttribute(this, i).transformDirection(m); this.setXYZ(i, _b3.x, _b3.y, _b3.z); } return this; }
     set(v, o = 0) { this.array.set(v, o); return this; }
     getX(i) { return this.array[i * this.itemSize]; } setX(i, x) { this.array[i * this.itemSize] = x; return this; }
@@ -239,6 +251,12 @@
 
   const arrayMax = (a) => { let m = -Infinity; for (let i = 0; i < a.length; i++) if (a[i] > m) m = a[i]; return a.length ? m : -Infinity; };
   const _gm = new Matrix4(), _gv = new Vector3(), _gbox = new Box3(), _gc = new Vector3();
+  const boxOf = (B, p) => {
+    if (p.itemSize !== 3 || !(p.array instanceof Float32Array)) return B.setFromBufferAttribute(p);
+    const a = p.array; let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0, n = p.count * 3; i < n; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2]; if (!(x >= x0)) x0 = x; if (!(x <= x1)) x1 = x; if (!(y >= y0)) y0 = y; if (!(y <= y1)) y1 = y; if (!(z >= z0)) z0 = z; if (!(z <= z1)) z1 = z; }
+    B.min.set(x0, y0, z0); B.max.set(x1, y1, z1); return B;
+  };
   class BufferGeometry extends EventDispatcher {
     constructor() {
       super();
@@ -275,7 +293,7 @@
       if (this.boundingBox === null) this.boundingBox = new Box3();
       const p = this.attributes.position, mp = this.morphAttributes.position;
       if (p === undefined) { this.boundingBox.set(new Vector3(-Infinity, -Infinity, -Infinity), new Vector3(Infinity, Infinity, Infinity)); return; }
-      this.boundingBox.setFromBufferAttribute(p);
+      boxOf(this.boundingBox, p);
       if (mp) for (const m of mp) {
         _gbox.setFromBufferAttribute(m);
         if (this.morphTargetsRelative) { _gv.addVectors(this.boundingBox.min, _gbox.min); this.boundingBox.expandByPoint(_gv); _gv.addVectors(this.boundingBox.max, _gbox.max); this.boundingBox.expandByPoint(_gv); }
@@ -287,8 +305,8 @@
       if (this.boundingSphere === null) this.boundingSphere = new Sphere();
       const p = this.attributes.position; if (!p) return;
       const c = this.boundingSphere.center;
-      _gbox.setFromBufferAttribute(p); _gbox.getCenter(c);
-      let mx = 0; for (let i = 0; i < p.count; i++) { _gv.fromBufferAttribute(p, i); mx = Math.max(mx, c.distanceToSquared(_gv)); }
+      if (!this.boundingBox) this.boundingBox = boxOf(new Box3(), p); boxOf(_gbox, p); _gbox.getCenter(c);
+      let mx = 0; if (p.itemSize === 3 && p.array instanceof Float32Array) { const a = p.array, x = c.x, y = c.y, z = c.z; for (let i = 0, n = p.count * 3; i < n; i += 3) { const dx = x - a[i], dy = y - a[i + 1], dz = z - a[i + 2], d = dx * dx + dy * dy + dz * dz; if (!(d <= mx)) mx = d; } } else for (let i = 0; i < p.count; i++) { _gv.fromBufferAttribute(p, i); mx = Math.max(mx, c.distanceToSquared(_gv)); }
       this.boundingSphere.radius = Math.sqrt(mx);
       if (isNaN(this.boundingSphere.radius)) console.error('Z.S.BufferGeometry.computeBoundingSphere: NaN in position data', this);
     }

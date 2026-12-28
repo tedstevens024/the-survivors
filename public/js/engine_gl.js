@@ -1419,7 +1419,7 @@ ${ACES}void main() {
 
     // world-space bounding radius of a mesh (geometry sphere times its largest scale)
     _worldRadius(obj) {
-      if (obj._fix && obj._at) return obj._at[3];
+      if (obj._fix && obj.geometry && !obj.isInstancedMesh) { if (!obj._at) Z.Batch.at(obj); if (obj._at) return obj._at[3]; }
       const geo = obj.geometry; if (!geo) return Infinity;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       const bs = geo.boundingSphere; if (!bs || !isFinite(bs.radius)) return Infinity;
@@ -1429,7 +1429,7 @@ ${ACES}void main() {
 
     _inFrustum(obj) {
       if (obj.frustumCulled === false || obj.isInstancedMesh) return true;
-      if (obj._fix && obj._at && !obj.isSkinnedMesh) { // it never moves: where it is was worked out once (batch.js)
+      if (obj._fix && !obj.isSkinnedMesh && (obj._at || (obj.geometry && obj.geometry.attributes.position && (Z.Batch.at(obj), obj._at)))) { // it never moves: where it is was worked out once (batch.js)
         const A = obj._at, x = A[0], y = A[1], z = A[2], r = A[3], q = this._planes, cp = this._camPos;
         if (this.smallCull > 0) { const dx = x - cp.x, dy = y - cp.y, dz = z - cp.z; if (r * r < this.smallCull * this.smallCull * (dx * dx + dy * dy + dz * dz)) return false; }
         for (let i = 0; i < 24; i += 4) if (q[i] * x + q[i + 1] * y + q[i + 2] * z + q[i + 3] < -r) return false;
@@ -1524,7 +1524,7 @@ ${ACES}void main() {
         fs = defs + fs;
       }
       const src = vs + '\u0000' + fs; prog = this._bySrc.get(src); // materials with the same shader share it: a new one never stops the game to compile
-      if (!prog) { prog = this._compile(vs, fs, mat.type || 'CustomShader'); this._bySrc.set(src, prog); }
+      if (!prog) { prog = this._compile(vs, fs, mat.type || 'CustomShader'); if (Z.Perf) Z.Perf.note('new shader'); this._bySrc.set(src, prog); }
       this._customProgs.set(mat, prog);
       return prog;
     }
@@ -2010,6 +2010,7 @@ ${ACES}void main() {
       this._bonesOut(opaque, transparent, castersNear, castersFlash);
 
       // 1. 2-CASCADE SHADOW MAP PASS (CSM: Razor-sharp Near 0-22m + Far 22-96m with texel snapping!)
+      const PF = Z.Perf; if (PF) { PF.t('draw: sorting out what is in view'); PF.gpu('shadows'); }
       let shadowDir = null;
       if (this.shadowMap.enabled && (castersNear.length > 0 || castersFar.length > 0) && dirLights.length > 0 && dirLights[0].castShadow) {
         shadowDir = dirLights[0];
@@ -2073,11 +2074,13 @@ ${ACES}void main() {
       }
 
       // Round 13: one more direction of the sky for the grid of open sky round the player (skylight.js)
+      if (PF) { PF.t('draw: shadows'); PF.gpu('sky light'); }
       if (this.skylight && this._skylightNow) {
         let sd = null; if (dirLights.length) { const a = dirLights[0].getWorldPosition(this._v3A), b = dirLights[0].target ? dirLights[0].target.getWorldPosition(this._v3B) : this._v3B.set(0, 0, 0), l = a.distanceTo(b) || 1; sd = [(a.x - b.x) / l, (a.y - b.y) / l, (a.z - b.z) / l]; }
         this.skylight.step(scene, camPos, sd);
       }
 
+      if (PF) { PF.t('draw: sky light'); PF.gpu('scene'); }
       // 2. MAIN PASS (Per-frame uniform setup + material-sorted opaque pass)
       this.setRenderTarget(this._target);
       if (this.autoClear) this.clear(true, true);
@@ -2244,8 +2247,8 @@ ${ACES}void main() {
         }
       };
 
-      drawList(opaque);
-      drawList(transparent);
+      drawList(opaque); if (PF) PF.gpu('glass, water, smoke');
+      drawList(transparent); if (PF) { PF.t('draw: scene'); PF.gpu('picture effects'); }
       gl.bindVertexArray(null);
     }
 

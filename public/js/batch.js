@@ -52,6 +52,7 @@
   };
   // where a still mesh is and how big, in the world
   const at = (k) => { const g = k.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const e = k.matrixWorld.elements, b = g.boundingSphere; if (!b) return; const x = b.center.x, y = b.center.y, z = b.center.z; k._at = [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14], b.radius * Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]))]; };
+  B.at = at; // (worked out the first time the renderer asks)
   const note = (T, k, o) => { const p = o.position, q = o.quaternion, s = o.scale; T[k] = p.x; T[k + 1] = p.y; T[k + 2] = p.z; T[k + 3] = q.x; T[k + 4] = q.y; T[k + 5] = q.z; T[k + 6] = q.w; T[k + 7] = s.x; T[k + 8] = s.y; T[k + 9] = s.z; };
   const same = (T, k, o) => { const p = o.position, q = o.quaternion, s = o.scale; return T[k] === p.x && T[k + 1] === p.y && T[k + 2] === p.z && T[k + 3] === q.x && T[k + 4] === q.y && T[k + 5] === q.z && T[k + 6] === q.w && T[k + 7] === s.x && T[k + 8] === s.y && T[k + 9] === s.z; };
 
@@ -61,14 +62,14 @@
     const put = (k, d, x, y, z, rad, cell) => {
       const mat0 = k.material, kd = kindOf(mat0), mat = kd || mat0, g = k.geometry, ud = k.userData, col = !!kd || !!(mat.vertexColors && g.attributes.color), small = k.castShadow && rad <= 0.75; while (rad >= cell * 0.9 && cell < 40) cell = cell < 20 ? 20 : 40;
       const h = cell === 40 ? 40 : 12, cx = Math.floor(x / cell + (cell === 40 ? 0.5 : 0)), cy = Math.floor(y / h), cz = Math.floor(z / cell + (cell === 40 ? 0.5 : 0));
-      const key = `${mat.id}|${col ? 1 : 0}${k.castShadow ? 1 : 0}${k.receiveShadow ? 1 : 0}${ud.noFarShadow || small ? 1 : 0}${ud.noFlash ? 1 : 0}|${d}|${cell}|${cx},${cy},${cz}`;
-      let q = buckets.get(key); if (!q) buckets.set(key, q = { mat, col, cast: k.castShadow, recv: k.receiveShadow, noFar: !!(ud.noFarShadow || small), noFlash: !!ud.noFlash, d, cell, at: [(cx + (cell === 40 ? 0 : 0.5)) * cell, (cy + 0.5) * h, (cz + (cell === 40 ? 0 : 0.5)) * cell], list: [], nv: 0, ni: 0, w: null });
+      const key = `${mat.id}|${col ? 1 : 0}${k.castShadow ? 1 : 0}${k.receiveShadow ? 1 : 0}${ud.noFarShadow || small ? 1 : 0}${ud.noFlash ? 1 : 0}${k.castShadow && rad > 4 ? 1 : 0}|${d}|${cell}|${cx},${cy},${cz}`;
+      let q = buckets.get(key); if (!q) buckets.set(key, q = { mat, col, cast: k.castShadow, recv: k.receiveShadow, noFar: !!(ud.noFarShadow || small), noFlash: !!ud.noFlash, sky: k.castShadow && rad > 4, d, cell, at: [(cx + (cell === 40 ? 0 : 0.5)) * cell, (cy + 0.5) * h, (cz + (cell === 40 ? 0 : 0.5)) * cell], list: [], nv: 0, ni: 0, w: null });
       q.list.push(k); q.w = [k, d, x, y, z, rad]; q.nv += g.attributes.position.count; q.ni += g.index ? g.index.count : g.attributes.position.count;
     };
-    const gather = (o, dist) => {
+    let seen = 0; const gather = function* (o, dist) {
       const kids = o.children;
       for (let i = 0; i < kids.length; i++) {
-        const k = kids[i], ud = k.userData; if (!k.visible || ud.live || ud.castFarOnly || ud.shadowOnly || ud.lodMin > 0 || roots.includes(k)) continue;
+        const k = kids[i], ud = k.userData; if (++seen % 160 === 0) yield; if (!k.visible || ud.live || ud.castFarOnly || ud.shadowOnly || ud.lodMin > 0 || roots.includes(k)) continue;
         const d = Math.min(dist, ud.cullDist > 0 ? ud.cullDist : 1e9, ud.lodMax > 0 ? ud.lodMax : 1e9);
         if (k.isMesh) {
           if (joins(k)) {
@@ -80,10 +81,10 @@
             }
           }
         }
-        if (k.children.length) { groups.push(k); gather(k, d); }
+        if (k.children.length) { groups.push(k); yield* gather(k, d); }
       }
     };
-    gather(root, 1e9); yield;
+    yield* gather(root, 1e9); yield;
     for (const step of [20, 40]) for (const [key, q] of [...buckets]) if (q.list.length === 1 && q.cell < step && q.d > step * 0.9) { buckets.delete(key); put(...q.w, step); } // one of its kind here: join it over a wider square
     for (const q of buckets.values()) {
       if (q.list.length < 2) continue;
@@ -105,7 +106,7 @@
       }
       const G = new Z.S.BufferGeometry(); G.setAttribute('position', new Z.S.BufferAttribute(pos, 3)); G.setAttribute('normal', new Z.S.BufferAttribute(nor, 3)); G.setAttribute('uv', new Z.S.BufferAttribute(uv, 2)); if (col) G.setAttribute('color', new Z.S.BufferAttribute(col, 3)); G.setIndex(new Z.S.BufferAttribute(idx, 1)); G.computeBoundingSphere(); G.computeBoundingBox();
       G.onlyGpu = true; // its corners live on the card alone once they are there (engine_gl.js)
-      const M = new Z.S.Mesh(G, q.mat); M.raycast = () => {}; M.position.set(ox, oy, oz); M.castShadow = q.cast; M.receiveShadow = q.recv; const ud = M.userData; ud.batch = true; ud.shadowByBounds = true; if (q.d < 1e8) ud.cullDist = q.d; if (q.noFar) ud.noFarShadow = true; if (q.noFlash) ud.noFlash = true;
+      const M = new Z.S.Mesh(G, q.mat); M.raycast = () => {}; M.position.set(ox, oy, oz); M.castShadow = q.cast; M.receiveShadow = q.recv; const ud = M.userData; ud.batch = true; ud.shadowByBounds = true; if (q.d < 1e8) ud.cullDist = q.d; if (q.noFar) ud.noFarShadow = true; if (q.noFlash) ud.noFlash = true; if (q.sky) ud.sky = true; // big enough to matter to the light of the sky (skylight.js)
       M.updateMatrix(); M.matrixAutoUpdate = false; for (const r of recs) r.mesh = M; out.push([M, recs]); B.stats.joined++;
       const R = Z.Game && Z.Game.renderer; if (R && R._getGeo) { R._now = R._now || performance.now(); R._getGeo(G); } // hand it to the card now, a piece at a time, not all in the frame it comes into view
       yield;
@@ -116,7 +117,7 @@
     for (const g of groups) if (g.isGroup) { J.recs.push({ o: g, mesh: null, i: 0 }); g._bk0 = true; }
     const still = (o) => { for (const k of o.children) {
       if (!k._bk && !k._bk0 && !k.userData.batch) J.recs.push({ o: k, mesh: null, alone: true, root, i: 0 });
-      k._fix = true; if (k.isMesh && k.geometry && !k.isInstancedMesh) at(k);
+      k._fix = true; k._at = null;
       if (k.children.length) still(k);
     } };
     still(root);
@@ -160,7 +161,7 @@
     const d = mesh.userData.cullDist > 0 ? mesh.userData.cullDist : 400; s.userData.cullDist = Math.max(s.userData.cullDist, d + 8);
     s.children.push(mesh); mesh.parent = s; mesh.updateMatrixWorld(true); fixed(mesh);
   };
-  const fixed = (o) => { o.traverse(k => { k._fix = true; k._at = null; if (k.isMesh && k.geometry && !k.isInstancedMesh && !k.isSkinnedMesh) at(k); }); };
+  const fixed = (o) => { o.traverse(k => { k._fix = true; k._at = null; }); };
   B.unfix = (o) => { o.traverse(k => { k._fix = false; }); };
   B.forget = (c) => { if (c.shelves) { for (const s of c.shelves.values()) if (s.parent) s.parent.remove(s); c.shelves = null; } B.chunks.delete(c); if (c.joined) { c.joined.recs.length = 0; c.joined = null; } };
   B.clear = () => { B.chunks.clear(); };

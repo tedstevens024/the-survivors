@@ -54,7 +54,7 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
-  win.loadURL('app://survivors/index.html');
+  win.loadURL('app://survivors/index.html?v=' + encodeURIComponent(app.getVersion())); // the performance report names the version
 
   // keys a game window needs: F11 full screen, Ctrl+Shift+I developer tools (to read errors)
   win.webContents.on('before-input-event', (e, input) => {

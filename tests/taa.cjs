@@ -43,19 +43,24 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
 
   console.log('\ndynamic resolution:');
   const fullW = P.w;
+  const PF = H.Z.Perf; PF.gpuMs = 22; // the card is what holds things up
   for (let i = 0; i < 120; i++) P.updateDynRes(30); // 3.6 s of slow frames
   ok(P.dyn.scale < 1 && P.dyn.scale >= 0.6, 'slow frames lower the resolution (scale ' + P.dyn.scale + ')');
   ok(P.w < fullW && P.taaRT[0].width === P.w, 'the scene and history buffers shrink with it');
   for (let i = 0; i < 1000; i++) P.updateDynRes(40);
   ok(Math.abs(P.dyn.scale - 0.6) < 1e-9, 'it never goes below 60%');
-  const low = P.dyn.scale;
+  const low = P.dyn.scale; PF.gpuMs = 5;
   for (let i = 0; i < 300; i++) P.updateDynRes(10); // 3 s of fast frames, too soon after a drop
   ok(P.dyn.scale === low, 'it waits a while after a drop before going back up');
   for (let i = 0; i < 3000; i++) P.updateDynRes(10);
   ok(P.dyn.scale === 1 && P.w === fullW, 'steady fast frames bring it back to full');
+  for (let i = 0; i < 600; i++) P.updateDynRes(40); ok(P.dyn.scale === 1, 'slow frames that are not the card\'s doing leave the picture sharp');
+  PF.gpuMs = -1; // a card whose time can't be measured: a step down that buys nothing is taken back
+  let least = 1; for (let i = 0; i < 400; i++) { P.updateDynRes(40); least = Math.min(least, P.dyn.scale); } ok(least < 1 && P.dyn.scale === 1, `without a clock on the card it tries a step (${least}) and takes it back when nothing got faster`);
+  P.dyn.hold = 0; for (let i = 0; i < 900; i++) P.updateDynRes(8 + 26 * P.dyn.scale * P.dyn.scale); ok(P.dyn.scale <= 0.7, `and keeps going when each step helps (${P.dyn.scale})`); for (let i = 0; i < 4000; i++) P.updateDynRes(10); ok(P.dyn.scale === 1, 'and comes back');
   for (let i = 0; i < 200; i++) P.updateDynRes(1000);
   ok(P.dyn.scale === 1, 'pauses and tab switches are ignored');
-  for (let i = 0; i < 120; i++) P.updateDynRes(30);
+  P.dyn.hold = 0; for (let i = 0; i < 120; i++) P.updateDynRes(30);
   S.data.dynRes = false; S.apply(); P.updateDynRes(16);
   ok(P.dyn.scale === 1 && P.w === fullW, 'turning it off restores full resolution');
   S.data.dynRes = true; S.apply();

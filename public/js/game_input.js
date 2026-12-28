@@ -32,7 +32,8 @@
         if (e.code === 'KeyN' && I.R && I.R.pendingBoons > 0) { G.onMenu && G.onMenu('boon'); return; }
         e.preventDefault(); if (Z.Map) Z.Map.toggle(true); return;
       }
-      if (e.code === 'F3') { e.preventDefault(); G.showPerf = !G.showPerf; return; }
+      if (e.code === 'F3') { e.preventDefault(); G.showPerf = Z.Perf.show = !G.showPerf; return; }
+      if (e.code === 'F8' && G.showPerf) { e.preventDefault(); Z.Perf.copy(ok => G.msg(ok ? 'Performance report copied: paste it anywhere' : 'Could not copy: open Settings, Performance')); return; }
       if (e.code === 'F4') { e.preventDefault(); Z.Eco && Z.Eco.toggleDebug && Z.Eco.toggleDebug(); return; }
       if (e.code === 'F6') { e.preventDefault(); Z.AI && Z.AI.toggleDebug && Z.AI.toggleDebug(); return; }
       // Helicopter insertion fast-drop with Space
