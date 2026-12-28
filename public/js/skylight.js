@@ -105,9 +105,10 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
 
 
     _want(cam) { const s = SNAP * CELL, h = NX * CELL / 2; return [Math.round(cam.x / s) * s - h, Math.round((cam.y - 0.4 * NY * CELL) / 1.5) * 1.5, Math.round(cam.z / s) * s - h]; }
-    _collect(scene) { this.scene = scene; // everything solid near the grid, whatever direction it is in
+    *_collecting(scene) { let left = 700; this.scene = scene; // everything solid near the grid, whatever direction it is in
       const L = this.list; L.length = 0; const cx = this.org[0] + NX * CELL / 2, cz = this.org[2] + NX * CELL / 2;
-      const walk = (o) => {
+      const walk = function* (o) {
+        if (--left < 0) { left = 700; yield; }
         if (!o.visible) return; const ud = o.userData, e = o.matrixWorld.elements;
         if (ud) { if (ud.shadowOnly === 'near' || ud.noSky || ud.shelf || o._bk || (ud.batch && !ud.sky)) return; if (ud.cullDist > 0 || ud.lodMax > 0 || ud.lodMin > 0) { const d = Math.hypot(e[12] - cx, e[14] - cz); if (ud.lodMax > 0 && d > Math.max(ud.lodMax, 20) || (ud.lodMin > 0 && d < ud.lodMin) || (ud.cullDist > 0 && d > Math.max(ud.cullDist, 60))) return; } }
         if (o.isMesh && !o.isSkinnedMesh && o.geometry) {
@@ -116,10 +117,12 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
             const g = o.geometry; if (o.isInstancedMesh) L.push(o); else { if (!g.boundingSphere) g.computeBoundingSphere(); const b = g.boundingSphere, x = e[12] + b.center.x, z = e[14] + b.center.z, r = b.radius; if (r > 4 && r < 200 && Math.hypot(x - cx, z - cz) < 48 + r * 0.7) L.push(o); }
           }
         }
-        const ch = o.children; for (let i = 0; i < ch.length; i++) walk(ch[i]);
+        const ch = o.children; for (let i = 0; i < ch.length; i++) if (ch[i].children.length || ch[i].isMesh) yield* walk(ch[i]);
       };
-      walk(scene); this._boxes(cx, cz);
+      yield* walk(scene); yield; this._boxes(cx, cz);
     }
+    // all at once when there is nothing to show yet, else a part each frame; true once the list is whole
+    _collect(scene, all) { const g = this._coll || (this._coll = this._collecting(scene)); let d; do d = g.next().done; while (!d && all); if (d) this._coll = null; return d; }
     _boxes(cx, cz) {
       const at = Z.World.colsAt, D = this.boxData, seen = (this._stamp = (this._stamp | 0) + 1); let n = 0;
       for (let i = -52; i <= 52; i += 4) for (let j = -52; j <= 52; j += 4) {
@@ -177,12 +180,13 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
       if (!this.ok || !this.on || !Z.World || !Z.World.heightAt) return;
       const gl = this.gl, want = this._want(cam), far = !this.pubOrg || Math.hypot(want[0] - this.pubOrg[0], want[2] - this.pubOrg[2]) > 24 || Math.abs(want[1] - this.pubOrg[1]) > 5;
       if (this.dir === 0 && this.n === 0) {
-        if (want[0] !== this.org[0] || want[1] !== this.org[1] || want[2] !== this.org[2]) { this.org = want; this.row = 0; this.rounds = 0; this._moving = true; }
-        if (this.row < NX) { this._rows(far ? NX : 16); if (this.row < NX) { this._done(); return; } }
-        else if (!this._moving && this.rounds >= 4 && !this.again && (this.tick++ % 90)) { this._ease(); this._done(); return; } // settled: one round now and then for doors and falling walls
+        if (!this._coll || far) if (want[0] !== this.org[0] || want[1] !== this.org[1] || want[2] !== this.org[2]) { this.org = want; this.row = 0; this.rounds = 0; this._moving = true; this._coll = null; }
+        if (this.row < NX) { this._rows(far ? NX : 8); if (this.row < NX) { this._done(); return; } }
+        else if (!this._coll && !this._moving && this.rounds >= 4 && !this.again && (this.tick++ % 90)) { this._ease(); this._done(); return; } // settled: one round now and then for doors and falling walls
         if (this.pubOrg && !this._same()) this.fade = 0; // the shown grid belongs to the old place until this round is in
+        if (!this._collect(scene, far)) { if (this._same()) this._ease(); this._done(); return; }
         if (this.again) { this.again = 0; this.dirty = 1; } // the world changed nearby: what was learned before no longer counts
-        const row = this.row; this._begin(); this.row = row; this._collect(scene); this._moving = false;
+        const row = this.row; this._begin(); this.row = row; this._moving = false;
       }
       if (far) k = Math.max(k, 6);
       if (this._idle && !far && (this._sk = (this._sk | 0) + 1) % 2) { if (this._same()) this._ease(); this._done(); return; }
@@ -194,8 +198,8 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
     _same() { const a = this.org, b = this.pubOrg; return !!b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]; }
     _done() { const gl = this.gl, s = this.r._glState; gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.disable(gl.BLEND); s.depthTest = 1; s.depthWrite = 1; s.blend = 0; s.cull = 1; }
     // everything at once, for the end of a loading screen
-    prime(scene, cam, sun) { if (!this.ok || !this.on) return; this.dir = this.n = 0; this.pubOrg = null; this.org = [1e9, 0, 0]; for (let i = 0; i < 40 && !this.pubOrg; i++) this.step(scene, cam, sun, 12); this.fade = 1; }
-    reset() { this.pubOrg = null; this.org = [1e9, 0, 0]; this.dir = this.n = 0; this.list.length = 0; }
+    prime(scene, cam, sun) { if (!this.ok || !this.on) return; this._coll = null; this.dir = this.n = 0; this.pubOrg = null; this.org = [1e9, 0, 0]; for (let i = 0; i < 40 && !this.pubOrg; i++) this.step(scene, cam, sun, 12); this.fade = 1; }
+    reset() { this._coll = null; this.pubOrg = null; this.org = [1e9, 0, 0]; this.dir = this.n = 0; this.list.length = 0; }
     bind(pr, unit) { // for the surface shader
       const gl = this.gl, on = this.active; gl.uniform1i(pr.u.uSlOn, on ? 1 : 0); gl.uniform1i(pr.u.uSlVis, unit); gl.uniform1i(pr.u.uSlSun, unit + 1); if (!on) return;
       gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.pub.t); gl.activeTexture(gl.TEXTURE0 + unit + 1); gl.bindTexture(gl.TEXTURE_2D, this.sun.t); const o = this.pubOrg; gl.uniform3f(pr.u.uSlOrg, o[0], o[1], o[2]); gl.uniform2f(pr.u.uSlK, this.least != null ? this.least : 0.05, this.strength != null ? this.strength : 1);

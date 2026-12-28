@@ -278,7 +278,7 @@
     const out = new Z.S.BufferGeometry(); for (const n in A) { const a = A[n], w = new Float32Array(keep.length * a.itemSize); keep.forEach((i, j) => { for (let c = 0; c < a.itemSize; c++) w[j * a.itemSize + c] = n === 'position' ? sum[j][c] / sum[j][3] : a.array[i * a.itemSize + c]; }); out.setAttribute(n, new Z.S.BufferAttribute(w, a.itemSize)); }
     out.setIndex(new Z.S.BufferAttribute(keep.length > 65000 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); out.computeBoundingSphere(); out.userData = Object.assign({}, g.userData, { shared: true }); return out;
   };
-  const LITE = new Map(), lite = (g, cell) => { let m = LITE.get(g); if (!m) LITE.set(g, (m = {})); return m[cell] || (m[cell] = CB.coarse(g, cell)); };
+  let made = 0; const LITE = new Map(), lite = (g, cell) => { let m = LITE.get(g); if (!m) LITE.set(g, (m = {})); return m[cell] || (made++, m[cell] = CB.coarse(g, cell)); };
   // How much of a car is drawn, by how far off it is: 0 all of it, 1 the plain shell (from 20 m), 2 a rough one (from 46 m).
   // Its shadow always comes from the rough one: nobody can count the spokes in a shadow.
   CB.live = new Set(); let tick = 0;
@@ -299,8 +299,9 @@
     for (const on of ['near', 'far']) { const m = new Z.S.Mesh(geo, mat || list[0][1].material); m.castShadow = true; m.receiveShadow = false; m.userData.shadowOnly = on; m.userData.caster = true; m.userData.decor = true; P.add(m); }
   };
   CB.update = (cam) => {
-    const all = tick++ % 6 === 0;
+    const all = tick++ % 6 === 0; made = 0;
     for (const g of CB.live) {
+      if (made) { tick = 0; break; } // a new shape took its time: the other cars get their turn next frame
       if (!all && g.userData.lod != null) continue; // a car just built is set right at once
       if (!g.parent) { g.userData.lost = (g.userData.lost || 0) + 1; if (g.userData.lost > 60) CB.live.delete(g); continue; } g.userData.lost = 0;
       const u = g.userData, e = g.matrixWorld.elements, d = hypot(e[12] - cam.x, e[14] - cam.z), was = u.far === false ? 0 : u.lod || 0, lv = CB.level(d, was); if (d < 95) casters(g); if (lv === was && u.lod != null) continue; // (far = false: someone has just put the full shell back on)

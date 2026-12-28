@@ -70,16 +70,16 @@
       for (let i = 0; i < S; i++) for (let j = 0; j < S; j++) { const cx = ox + i + 0.5, cz = oz + j + 0.5; if (!(cx > inBuilding.x0 && cx < inBuilding.x1 && cz > inBuilding.z0 && cz < inBuilding.z1)) blocked[i + j * S] = 1; }
     }
   }
+  const _q = new Int32Array(NAV.size * NAV.size), _di = [1, -1, 0, 0, 1, 1, -1, -1], _dj = [0, 0, 1, -1, 1, -1, 1, -1];
   function bfs(field, sources) {
     const S = NAV.size, dist = field.dist, blocked = field.blocked;
     dist.fill(1e9);
-    const q = new Int32Array(S * S); let h = 0, t = 0;
+    const q = _q; let h = 0, t = 0;
     for (const [i, j] of sources) { if (i < 0 || j < 0 || i >= S || j >= S) continue; const k = i + j * S; dist[k] = 0; q[t++] = k; blocked[k] = 0; }
-    const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [1, -1, 1.41], [-1, 1, 1.41], [-1, -1, 1.41]];
     while (h < t) {
       const k = q[h++], i = k % S, j = (k / S) | 0, d = dist[k];
-      for (const [di, dj, w] of nb) {
-        const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= S || nj >= S) continue;
+      for (let n = 0; n < 8; n++) {
+        const di = _di[n], dj = _dj[n], w = n < 4 ? 1 : 1.41, ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= S || nj >= S) continue;
         const nk = ni + nj * S; if (blocked[nk]) continue;
         if (w > 1 && (blocked[i + di + j * S] || blocked[i + (j + dj) * S])) continue; // no corner cutting
         const nd = d + w; if (nd < dist[nk]) { dist[nk] = nd; q[t++] = nk; }
@@ -87,14 +87,18 @@
     }
   }
   const mkField = () => ({ dist: new Float32Array(NAV.size * NAV.size), blocked: new Uint8Array(NAV.size * NAV.size), ox: 0, oz: 0, y: null, ok: false });
-  NAV.ground = mkField(); NAV.upperF = mkField();
-  ZM.updateNav = (P) => {
+  NAV.ground = mkField(); NAV.upperF = mkField(); let spare = mkField(), rest = null;
+  // The field is worked out over three frames when `later` is set (walls, then the way to you, then the floor you are on),
+  // and only shown to the dead once each part is whole.
+  ZM.navTick = () => { if (rest && rest.next().done) rest = null; };
+  ZM.updateNav = (P, later) => { rest = navWork(P); if (later) ZM.navTick(); else { while (!rest.next().done); rest = null; } };
+  function* navWork(P) {
     const W = Z.World, S = NAV.size;
     const ox = Math.floor(P.pos.x) - S / 2, oz = Math.floor(P.pos.z) - S / 2;
     const terrain = W.terrainAt(P.pos.x, P.pos.z, P.pos.y), below = Z.Under && Z.Under.entrance(P.pos), upstairs = !below && P.pos.y - terrain > 1.5;
     const b = upstairs ? W.buildingAt(P.pos.x, P.pos.z) : null;
     // ground layer: target the player, or the foot of the stairs of the building they climbed
-    const g = NAV.ground; g.ox = ox; g.oz = oz;
+    const g = spare; g.ox = ox; g.oz = oz;
     rasterize(g, ox, oz, null, null);
     let src = [[Math.floor(P.pos.x) - ox, Math.floor(P.pos.z) - oz]];
     if (below) src = [[Math.floor(below[0]) - ox, Math.floor(below[2]) - oz]]; // you are underground: make for the way down
@@ -102,15 +106,14 @@
     else if (upstairs) { // on a roof, truck or something: aim at the spot under the player
       src = [[Math.floor(P.pos.x) - ox, Math.floor(P.pos.z) - oz]];
     }
-    bfs(g, src); g.ok = true;
+    const px = P.pos.x, pz = P.pos.z, py = P.pos.y; yield;
+    bfs(g, src); g.ok = true; spare = NAV.ground; NAV.ground = g;
+    const u = NAV.upperF; if (!b) { u.ok = false; u.b = b; return; } yield;
     // upper layer: the player's own floor inside the building
-    const u = NAV.upperF; u.ok = false; u.b = b;
-    if (b) {
-      u.ox = ox; u.oz = oz; u.y = P.pos.y;
-      rasterize(u, ox, oz, P.pos.y, b);
-      bfs(u, [[Math.floor(P.pos.x) - ox, Math.floor(P.pos.z) - oz]]); u.ok = true;
-    }
-  };
+    u.b = b; u.ox = ox; u.oz = oz; u.y = py;
+    rasterize(u, ox, oz, py, b);
+    bfs(u, [[Math.floor(px) - ox, Math.floor(pz) - oz]]); u.ok = true;
+  }
   // steer direction from a field at (x,z): toward the lowest neighbouring distance
   function fieldDir(f, x, z, out) {
     const S = NAV.size, i = Math.floor(x) - f.ox, j = Math.floor(z) - f.oz;

@@ -2157,7 +2157,7 @@ void main(){
     const pcx = Math.round(px / CH), pcz = Math.round(pz / CH);
     if (sliceMs == null) finishJob();
     // a chunk whose build job is still filling it in stays until the job is done; it goes on a later call
-    for (const [k, c] of W.chunks) if ((Math.abs(c.cx - pcx) > LOAD_R + 1 || Math.abs(c.cz - pcz) > LOAD_R + 1) && !(job && job.key === k)) { unloadChunk(c); W.chunks.delete(k); }
+    for (const [k, c] of W.chunks) if ((Math.abs(c.cx - pcx) > LOAD_R + 1 || Math.abs(c.cz - pcz) > LOAD_R + 1) && !(job && job.key === k)) { unloadChunk(c); W.chunks.delete(k); if (sliceMs != null && !(Math.abs(c.cx - pcx) > LOAD_R + 3 || Math.abs(c.cz - pcz) > LOAD_R + 3)) break; } // (one a frame while you walk)
     const want = [];
     for (let i = -LOAD_R; i <= LOAD_R; i++) for (let j = -LOAD_R; j <= LOAD_R; j++) { const k = (pcx + i) + ',' + (pcz + j); if (!W.chunks.has(k) && !(job && job.key === k)) want.push([pcx + i, pcz + j, i * i + j * j]); }
     want.sort((a, b) => a[2] - b[2]);

@@ -1608,7 +1608,7 @@
       Z.Trees && Z.Trees.update(P.pos.x, P.pos.z); // the woods, sorted by how much of each tree to draw
       Z.Batch && Z.Batch.look();
       Z.Farland && Z.Farland.update(P.pos.x, P.pos.z, 2.5); // distant land: rebuilt in 2.5 ms slices when you walk far
-      Z.Perf.t('grass, trees, far land'); navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
+      Z.Perf.t('grass, trees, far land'); navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P, true); } else Z.Zombies.navTick();
       Z.Perf.t('paths'); Z.Heli && Z.Heli.update(dt, camera, P, G);
       Z.Vehicles && Z.Vehicles.update(dt, keys, G, t);
       if (Z.AI) { Z.AI.tick(dt); Z.AI.updateDebug(dt); } // round 10b: the shared brain's clock, director and F6 readout

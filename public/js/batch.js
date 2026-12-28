@@ -66,7 +66,7 @@
       let q = buckets.get(key); if (!q) buckets.set(key, q = { mat, col, cast: k.castShadow, recv: k.receiveShadow, noFar: !!(ud.noFarShadow || small), noFlash: !!ud.noFlash, sky: k.castShadow && rad > 4, d, cell, at: [(cx + (cell === 40 ? 0 : 0.5)) * cell, (cy + 0.5) * h, (cz + (cell === 40 ? 0 : 0.5)) * cell], list: [], nv: 0, ni: 0, w: null });
       q.list.push(k); q.w = [k, d, x, y, z, rad]; q.nv += g.attributes.position.count; q.ni += g.index ? g.index.count : g.attributes.position.count;
     };
-    let seen = 0; const gather = function* (o, dist) {
+    let seen = 0; const alone = []; const gather = function* (o, dist) {
       const kids = o.children;
       for (let i = 0; i < kids.length; i++) {
         const k = kids[i], ud = k.userData; if (++seen % 160 === 0) yield; if (!k.visible || ud.live || ud.castFarOnly || ud.shadowOnly || ud.lodMin > 0 || roots.includes(k)) continue;
@@ -117,7 +117,7 @@
     for (const g of groups) if (g.isGroup) { J.recs.push({ o: g, mesh: null, i: 0 }); g._bk0 = true; }
     const still = (o) => { for (const k of o.children) {
       if (!k._bk && !k._bk0 && !k.userData.batch) J.recs.push({ o: k, mesh: null, alone: true, root, i: 0 });
-      k._fix = true; k._at = null;
+      k._fix = true; k._at = null; if (k.isMesh && !k._bk && k.geometry && !k.isInstancedMesh && !k.isSkinnedMesh) alone.push(k);
       if (k.children.length) still(k);
     } };
     still(root);
@@ -126,6 +126,7 @@
       if (keep.length < o.children.length) o._walk = keep; return (o._walk || o.children).length > 0;
     };
     prune(root); root._bkRoot = true; root._fix = false; root._move = roots[0] === root ? roots.slice(1).filter(q => { for (let p = q.parent; p; p = p.parent) if (p === root) return true; return false; }) : []; root.updateMatrix(); root.matrixAutoUpdate = false; // a block itself stays where it is
+    { let n = 0; for (const k of alone) { if (k._fix && !k._at) { at(k); if (++n % 60 === 0) yield; } } }
   }
 
   // cuts one mesh's corners out of its joined mesh
