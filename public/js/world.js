@@ -1496,7 +1496,7 @@ void main(){
     const keep = [];
     const sleepD = [];
     const sleep = []; // destructible trees, rocks, crates and bales: baked with the rest, woken into a live object when first hit
-    c.keep = keep;
+    c.keep = keep; c.late = [];
     const addCol = (cl) => W.addCol(cl, c.cols);
     c.addCol = addCol;
     // fenced farm site
@@ -1663,11 +1663,12 @@ void main(){
     };
     c.addVehicle = addVehicle;
     yield;
-    if (inf.roadEW || inf.roadNS) Z.Town.roads(c, inf, urban);
+    if (inf.roadEW || inf.roadNS) yield* Z.Town.roads(c, inf, urban);
     yield;
     if (inf.rail) yield* Z.Rail.build(c, inf, urban); // round 11j
     if (urban) yield* Z.Town.buildBlockGen(c, inf);
     else if (W.gen >= 6 && inf.country && Z.Country) yield* Z.Country.buildGen(c, inf);
+    for (const f of c.late) { yield; f(); } c.late = null;
     if (W.gen >= 12 && inf.subway && Z.Under) yield* Z.Under.subway(c, inf);
     if (W.gen >= 11 && Z.StreetProps) yield* Z.StreetProps.build(c, inf, urban); // round 11g: street and yard props
     if (W.gen >= 16 && Z.Wild) yield* Z.Wild.build(c, inf, urban); // round 15

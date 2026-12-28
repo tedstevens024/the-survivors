@@ -113,14 +113,14 @@
     yield;
     // rows of pressed cars: along the back wall and by the road side; low ones beside high ones, so you can climb
     const put = (a, b, n) => { const f = Y.at(a, b, 2.0, 0.9); stack(f, 0, 0, n, r); f.done(4); Y.keep(a, b, 2.3); out.stacks++; };
-    const ns = [2, 4, 5, 3, 1]; for (let i = 0; i < 5; i++) put(-5.2 + i * 4.15 + (r() - 0.5) * 0.2, 5.6, Math.max(1, ns[(i + ((r() * 5) | 0)) % 5])); yield;
+    const ns = [2, 4, 5, 3, 1]; for (let i = 0; i < 5; i++) put(-5.2 + i * 4.15 + (r() - 0.5) * 0.2, 5.6, Math.max(1, ns[(i + ((r() * 5) | 0)) % 5])), yield;
     for (const [a, n] of [[-1.6, 3], [14.9, 4]]) put(a, -5.1, n + ((r() * 2) | 0) - 1); put(14.8, 2.7, 1); yield;
     { // the press: a frame with a ram, a car half flattened in it
       const f = Y.at(9.4, -4.4, 2.8, 1.3); f.footing(5.2, 2.4); solid(f, 5.2, 0.45, 2.4, M.iron, 0, 0, 0, 'metal'); for (const a of [-2.4, 2.4]) for (const b of [-1.05, 1.05]) f.box(0.28, 3.1, 0.28, IM().yellow, a, 1.75, b); f.box(5.3, 0.4, 2.5, IM().yellow, 0, 3.4, 0); f.box(4.5, 0.25, 2.0, M.iron, 0, 1.65, 0); for (const a of [-1.3, 1.3]) { f.add(C(0.2, 0.2, 1.0, 12), M.iron, a, 2.75, 0); f.add(C(0.11, 0.11, 1.1, 10), M.steel, a, 2.2, 0); }
       crushed(f, 0, 0.45, 0, r); f.box(3.4, 0.4, 1.5, M.cars[1], 0, 1.25, 0); f.colBox(-2.6, 2.6, -1.2, 1.2, 0.4, 3.6, 'metal'); solid(f, 0.6, 1.3, 0.45, IM().yellow, -3.2, 0, 0.6, 'metal'); for (let k = 0; k < 3; k++) f.add(C(0.035, 0.035, 0.05, 8), [IM().red, IM().green, M.iron][k], -3.36 + k * 0.16, 1.05, 0.84, PI / 2); f.done(5); Y.keep(9.4, -4.4, 3.4);
     }
-    { const f = Y.at(4.0, -4.3, 1.5, 1.8); out.ladders.push(crane(c, f, r)); f.done(14); Y.keep(4.0, -4.4, 2.6); out.crane = f.toW(0, 0); }
-    { const f = Y.at(9.0, 2.6, 1.9, 1.5); heap(f, 0, 0, 1.55, 1.7, r); f.done(4); Y.keep(9.0, 2.6, 2.0); } { const f = Y.at(-0.6, 2.9, 1.5, 1.2); heap(f, 0, 0, 1.25, 1.2, r, 24); f.done(4); Y.keep(-0.6, 2.9, 1.6); }
+    yield; { const f = Y.at(4.0, -4.3, 1.5, 1.8); out.ladders.push(crane(c, f, r)); f.done(14); Y.keep(4.0, -4.4, 2.6); out.crane = f.toW(0, 0); }
+    yield; { const f = Y.at(9.0, 2.6, 1.9, 1.5); heap(f, 0, 0, 1.55, 1.7, r); f.done(4); Y.keep(9.0, 2.6, 2.0); } { const f = Y.at(-0.6, 2.9, 1.5, 1.2); heap(f, 0, 0, 1.25, 1.2, r, 24); f.done(4); Y.keep(-0.6, 2.9, 1.6); }
     { const f = Y.at(-16.4, 0.9, 0.9, 1.4); for (let k = 0; k < 3; k++) for (let i = 0; i < 4 + (k % 2) * 2; i++) tyre(f, 0, 0.11 + i * 0.22, -0.9 + k * 0.8, (r() - 0.5) * 0.08); f.colBox(-0.4, 0.4, -1.3, 1.1, -0.2, 0.95, 'rubber'); f.done(3); Y.keep(-16.4, 0.9, 1.5); }
     { const f = Y.at(-3.5, -4.2, 0.8, 0.8); drum(f, -0.35, 0, M.rust); drum(f, 0.35, 0.1, IM().blue); f.done(2); Y.keep(-3.5, -4.2, 0.9); }
     for (const [a, b, t] of [[4.4, 2.7, 0.15], [-6.9, 2.5, 0.1]]) { const [x, z] = Y.toW(a, b); c.addVehicle(x, z, Y.theta + t, 'wreck'); Y.keep(a, b, 2.6); }

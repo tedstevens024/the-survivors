@@ -7,8 +7,8 @@
   const W = () => Z.World;
 
   // ---------------------------------------------------------------- streets
-  T.roads = (c, inf, urban) => {
-    if (W().gen >= 5) return roads5(c, inf, urban);
+  T.roads = function* (c, inf, urban) {
+    if (W().gen >= 5) { yield* roads5(c, inf, urban); return; }
     const Wd = W(), M = Wd.M, r = c.r, ox = c.ox, oz = c.oz, CH = Wd.CH, H = CH / 2;
     c.cover = c.cover || [];
     const strips = [];
@@ -112,7 +112,7 @@
     m.quaternion.setFromUnitVectors(_up(), d.multiplyScalar(1 / L)); g.add(m);
   }
 
-  function roads5(c, inf, urban) {
+  function* roads5(c, inf, urban) {
     const Wd = W(), M = Wd.M, r = c.r, ox = c.ox, oz = c.oz, CH = Wd.CH, H = CH / 2, zone = inf.zone || 'country';
     c.cover = c.cover || []; c.weeds = c.weeds || [];
     const strips = [];
@@ -124,6 +124,7 @@
     c.roadKit = { crossings: 0, zebras: 0, signals: 0, poles: 0, leaning: 0, down: 0, wires: 0, cracks: 0, puddles: 0, bays: 0, gravel: 0, doubleLine: 0 };
     const kit = c.roadKit;
     for (const s of strips) {
+      yield;
       const ew = s === 'ew', yo = ew ? 0.04 : 0.045;
       const kind = urban ? 'paved' : (ew ? inf.ewKind : inf.nsKind) || 'paved';
       const main = urban && (ew ? inf.mainEW : inf.mainNS);
@@ -175,6 +176,7 @@
           }
         }
       }
+      yield;
       if (urban) {
         for (const side of [-1, 1]) {
           const spans = both ? [[-H, -3.6], [3.6, H]] : [[-H, H]];
@@ -197,6 +199,7 @@
           }
         }
       }
+      yield;
       // cracks across the surface, with weeds coming up through them
       if (kind !== 'gravel') {
         const nCr = urban ? 5 + ((r() * 5) | 0) : 2 + ((r() * 3) | 0);
@@ -222,6 +225,7 @@
           drape(c, x, z, 0.6 + r() * 1.3, 0.4 + r() * 0.6, (ew ? 0 : Math.PI / 2) + (r() - 0.5) * 0.6, yo + 0.016, M.puddle); kit.puddles++;
         }
       }
+      yield;
       // wrecks and road junk
       const nCars = urban ? ((r() * 3) | 0) + (zone === 'bigcity' ? 1 : 0) : (r() < 0.4 ? 1 + ((r() * 2) | 0) : 0);
       for (let i = 0; i < nCars; i++) {
@@ -249,6 +253,7 @@
         }
       }
     }
+    yield;
     if (zone !== 'bigcity') for (const s of strips) utilityLine(c, s, inf, urban);
     if (both && urban && (zone === 'bigcity' || (inf.mainEW && inf.mainNS))) signals(c);
   }
@@ -1611,8 +1616,8 @@
             const fCol = colFurn(fp.x0 + 0.02, fp.x1 - 0.02, fp.z0 + 0.02, fp.z1 - 0.02, y, fp.h, info[1]);
             // Merge each furniture item into 1-2 draw calls + cull beyond 24m + skip outdoor sun shadow pass (huge FPS win while 100% destructible!)
             if (Z.Destruct && c.keep) {
-              if (!(Z.Furn && Z.Furn.dress(obj, bx + px, bz + pz, kind))) Wd.mergeGroupByMat(obj);
-              obj.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+              const dress = () => { if (!(Z.Furn && Z.Furn.dress(obj, bx + px, bz + pz, kind))) Wd.mergeGroupByMat(obj); obj.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } }); };
+              if (c.late) c.late.push(dress); else dress(); // (the finished model comes once the whole block stands, a piece at a time)
               obj.userData.cullRadius = Math.max(fp.x1 - fp.x0, fp.z1 - fp.z0, fp.h) * 0.85;
               obj.userData.cullDist = 24;
               g.add(obj);

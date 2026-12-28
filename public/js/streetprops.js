@@ -140,7 +140,7 @@
           if (!clear(x, z, rad) || (k === 'bench' && !(clear(...A(a - 0.75, side * b), 0.35) && clear(...A(a + 0.75, side * b), 0.35)))) continue;
           put(k, x, z, faceRoad + (k === 'bench' || k === 'newsbox' || k === 'mailbox' ? 0 : r() * 6.28));
           if (k === 'newsbox' && r() < 0.6) { const [x2, z2] = A(a + 0.6, side * b); if (clear(x2, z2, 0.32)) put('newsbox', x2, z2, faceRoad); }
-          if (k === 'hydrant') hydrant = true;
+          if (k === 'hydrant') hydrant = true; yield;
           kit.street++;
         }
       }

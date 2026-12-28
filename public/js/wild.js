@@ -251,13 +251,13 @@
     const Wd = W(), L = c.landmark;
     if (L) for (const p of L.parts) {
       if (!p) continue;
-      if (p.kind === 'tower') { for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (r() < 0.7) WD.ivyRound(c, p.x + sx * 2.52, p.z + sz * 2.52, 0.24, Wd.heightAt(p.x + sx * 2.6, p.z + sz * 2.6) - 0.1, 1.6 + r() * 2.4, r, 2.2); }
-      if (p.kind === 'elevator' && p.bins) for (const [x, z, R] of p.bins) if (r() < 0.75) WD.ivyRound(c, x, z, R + 0.02, Wd.heightAt(x, z) - 0.1, 5 + r() * 6, r, 1.0, 1.6 + r() * 2);
+      if (p.kind === 'tower') { for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (r() < 0.7) { yield; WD.ivyRound(c, p.x + sx * 2.52, p.z + sz * 2.52, 0.24, Wd.heightAt(p.x + sx * 2.6, p.z + sz * 2.6) - 0.1, 1.6 + r() * 2.4, r, 2.2); } }
+      if (p.kind === 'elevator' && p.bins) for (const [x, z, R] of p.bins) if (r() < 0.75) { yield; WD.ivyRound(c, x, z, R + 0.02, Wd.heightAt(x, z) - 0.1, 5 + r() * 6, r, 1.0, 1.6 + r() * 2); }
       yield;
     }
     const T = c.tower && c.tower.rec; if (T && T.hw && T.toW) { const f = { toW: T.toW, base: Math.min(...[[-1, -1], [1, 1], [-1, 1], [1, -1]].map(([a, b]) => { const [x, z] = T.toW(a * T.hw, b * T.hd); return Wd.heightAt(x, z); })) }, near = (side, k, u0) => (u, v) => v < 3.2 && (T.doors || []).some(d => { const [x, z] = side === 'x' ? T.toW(u0 + u, k) : T.toW(k, u0 + u); return Math.hypot(d.x - x, d.z - z) < 2.6; });
       for (const [side, k, a, out] of [['x', T.hd, T.hw, 1], ['z', T.hw, T.hd, 1], ['z', -T.hw, T.hd, -1]]) if (r() < 0.75) { const s = -a + r() * a * 0.8, e = Math.min(a, s + 3 + r() * 5); WD.ivyFrame(c, f, side, k + out * 0.13, s, e, out, -0.1, 8 + r() * 9, r, 1, near(side, k, s)); yield; } }
-    if (c.country && c.country.tower && c.country.tower.legs) for (const [x, z] of c.country.tower.legs) if (r() < 0.6) WD.ivyRound(c, x, z, 0.16, Wd.heightAt(x, z) - 0.1, 1.5 + r() * 2.2, r, 2.4);
+    if (c.country && c.country.tower && c.country.tower.legs) for (const [x, z] of c.country.tower.legs) if (r() < 0.6) { yield; WD.ivyRound(c, x, z, 0.16, Wd.heightAt(x, z) - 0.1, 1.5 + r() * 2.2, r, 2.4); }
     if (c.country && c.country.silos) for (const s of c.country.silos) if (s && s.x != null && s.r) WD.ivyRound(c, s.x, s.z, s.r + 0.03, Wd.heightAt(s.x, s.z) - 0.1, 3 + r() * 3.5, r, 1.1, 2 + r() * 2.5);
   }
 
@@ -269,7 +269,7 @@
     // logs: along the edge, and now and then one deep in the woods
     for (let k = 0, n = nb.length ? 1 + ((r() * 3) | 0) : r() < 0.6 ? 1 : 0; k < n; k++) for (let t = 0; t < 14; t++) {
       const e = nb.length ? nb[(r() * nb.length) | 0] : null, d = wood ? 6 + r() * 10 : 14 + r() * 4, s = (r() - 0.5) * 32, x = e ? c.ox + (e[0] ? e[0] * d : s) : c.ox + (r() - 0.5) * 32, z = e ? c.oz + (e[1] ? e[1] * d : s) : c.oz + (r() - 0.5) * 32, L = 3 + r() * 3.4;
-      if (!fits(x, z, L * 0.42)) continue; log(c, x, z, r, L, 0.17 + r() * 0.17); break;
+      if (!fits(x, z, L * 0.42)) continue; log(c, x, z, r, L, 0.17 + r() * 0.17); yield; break;
     }
     yield;
     // undergrowth: thickest right at the edge

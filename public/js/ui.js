@@ -1047,6 +1047,7 @@
     UI.loading('Deploying', 0.5); $('#loading').classList.remove('gone');
     setTimeout(() => {
       Z.playerLook = sv().look; G.rebuildBody && G.rebuildBody();
+      Z.Guns.warm();
       G.startRun({ seed: zoneSeed, scav });
       zoneSeed = 0;
       hud.style.display = 'block'; hintT = 30;
@@ -1059,6 +1060,7 @@
     UI.loading(`Loading Survival Slot ${slotIdx + 1}`, 0.5); $('#loading').classList.remove('gone');
     setTimeout(() => {
       Z.playerLook = sv().look; G.rebuildBody && G.rebuildBody();
+      Z.Guns.warm();
       const ok = G.loadSurvival(slotIdx);
       if (!ok) {
         UI.loading('Ready', 1);

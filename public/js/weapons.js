@@ -628,6 +628,8 @@
     return copyBuilt(t);
   };
   GN.buildFresh = buildFresh;
+  // while a game loads: every gun you can find on the ground is made once, so none is modelled in the middle of a step
+  GN.warm = () => { for (const d of DEFS) if (!buildCache.has(buildKey(d, 0))) GN.build(d, 0); };
   GN.buildCacheSize = () => buildCache.size;
 
   // ---------------------------------------------------------------- your own arms: sculpted once (dress.js), dressed in what you wear
