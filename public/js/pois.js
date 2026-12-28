@@ -41,6 +41,7 @@
   POIs.populateChunk = (c) => {
     const W = Z.World, M = W.M;
     if (!c || c.site || (c.cx === 0 && c.cz === 0) || c.biome === 'town' || c.biome === 'city') return;
+    if (W.gen >= 18 && Z.Landmarks) { Z.Landmarks.register(c, POIs, LORE_FILES); return; } // polish 6: built with the block (landmarks.js)
     // Project HELIOS Finale Landmark: Extraction Radio Tower Alpha guaranteed at (0, -3) -> (0, -120)!
     if (c.cx === 0 && c.cz === -3 && Z.Campaign && Z.Campaign.buildRadioTower) {
       Z.Campaign.buildRadioTower(c);

@@ -106,6 +106,8 @@
     }
     // round 11c (world generator 6): open country may hold a farmstead, a cabin, an abandoned homestead or a gas station
     if (W.gen >= 6 && !town && !start && !forcedSite && !forcedPoi && !inf.site && !inf.rail && Z.Country) inf.country = Z.Country.pick(inf, hash(cx, cz, SEED ^ 0x11c6), inf.biome === 'forest');
+    // polish 6 (world generator 18): or one of the special places, with the ground levelled for it (landmarks.js)
+    if (W.gen >= 18 && Z.Landmarks && !town && !start && !forcedSite && !inf.site && !inf.rail && !inf.country) inf.country = Z.Landmarks.pick(inf, hash(cx, cz, 918273), forcedPoi);
     // round 11h (world generator 12): the subway runs under this block's street, perhaps with a station
     if (W.gen >= 12 && Z.Under && (inf.zone === 'bigcity' || inf.zone === 'city')) { inf.subway = Z.Under.plan(inf); if (inf.subway === 'station') inf.camp = null; }
     if (inf.rail) { if (inf.subway === 'station') inf.subway = 'tunnel'; inf.camp = null; }
@@ -1065,7 +1067,8 @@ void main(){
       [0.395, 0.78], [0.422, 0.81], [0.395, 0.84],
       [0.395, 1.16], [0.418, 1.20], [0.395, 1.22], [0.37, 1.19], [0.01, 1.19],
     ];
-    const body = new Z.S.Mesh(Z.Geo.lathe(drumPts, 28), r() < 0.5 ? W.M.barrelA : W.M.barrelB);
+    const drum = Z.Geo.lathe(drumPts, 28); { const p = drum.attributes.position, u = drum.attributes.uv; for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i) - 1.19) < 0.002) u.setXY(i, 0.5 + p.getX(i) * 0.5, 0.5 + p.getZ(i) * 0.5); } // the lid is cut from flat sheet, not drawn to a point
+    const body = new Z.S.Mesh(drum, r() < 0.5 ? W.M.barrelA : W.M.barrelB);
     g.add(body);
     const b1 = new Z.S.Mesh(Z.Geo.cylinder(0.042, 0.045, 0.036, 14), W.M.iron); b1.position.set(0.16, 1.21, 0.04); g.add(b1);
     const b2 = new Z.S.Mesh(Z.Geo.cylinder(0.026, 0.028, 0.032, 12), W.M.iron); b2.position.set(-0.14, 1.21, -0.08); g.add(b2);
@@ -1352,7 +1355,7 @@ void main(){
   // World generator version. Saves remember the version their world was made with, so a save made before a change
   // to where things are placed still loads into the same world. 1: before round 10. 2: round 10 placement (props
   // rest on the slope they stand on, trees in groves, rocks in clusters, crates and cars by roads and yards).
-  W.GEN = 17; W.gen = W.GEN; // 17 (polish 2): queues of dead cars in the towns' streets; 16 (round 15): ponds, hedgerows, logs, farm gear, junk, ivy, churches, warehouses, loose chairs, worn rooms; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
+  W.GEN = 18; W.gen = W.GEN; // 18 (polish 6): the special places in the country rebuilt; 17 (polish 2): queues of dead cars in the towns' streets; 16 (round 15): ponds, hedgerows, logs, farm gear, junk, ivy, churches, warehouses, loose chairs, worn rooms; // 3 (round 11a): building uses, lived-in rooms, loose things; 4 (round 10b): faction camps; 5 (round 11b): zones and roads; 6 (round 11c): the country; 7 (round 11c step 2): more of it, covered bridges; 8 (round 11d): the small town; 9 (round 11e): the medium city; 10 (round 11f): the big city; 11 (round 11g): street and yard props; 12 (round 11h): underground
   W.reset = (seed, gen = W.GEN) => {
     finishJob();
     SEED = seed; infoCache.clear(); W.gen = gen; if (Z.Camps) Z.Camps.forget();

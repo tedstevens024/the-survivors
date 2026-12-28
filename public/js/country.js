@@ -537,6 +537,7 @@
     };
     const part = (k) => c.country.parts.push(k), M14 = () => (r() < 0.5 ? Wd.M.siding : Wd.M.barn);
     const drive = (along, a0, a1, w = 3) => { const [x0, z0] = P(along, a0), [x1, z1] = P(along, a1); c.statics.add(Wd.ribbon(x0, z0, x1, z1, w, 0.035, Wd.M.gravel, ox, oz, 0.3)); c.cover.push([Math.min(x0, x1) - w / 2, Math.max(x0, x1) + w / 2, Math.min(z0, z1) - w / 2, Math.max(z0, z1) + w / 2]); for (let k = 0; k < 6; k++) { const t = r(); c.weeds.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0.3 + r() * 0.25]); } };
+    if (plan.poi) { yield* Z.Landmarks.build(c, inf, { P, kit, faceTheta, part }); yield; return; } // polish 6
     const off = plan.road ? 0 : -6; // off the road, the yard sits nearer the middle of the block
     if (Wd.gen >= 14 && plan.pad) { // round 11j: the places in rural.js, laid out in the yard's own coordinates
       const U = Z.Rural, [yx, yz] = P(0, plan.ac), Y = U.yard(c, yx, yz, faceTheta(s)); let o;

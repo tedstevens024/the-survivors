@@ -277,6 +277,9 @@
     if (CM.act === 5 && !CM.gunshipMesh) spawnRescueGunship();
   };
 
+  // polish 6: the tower as landmarks.js builds it (world generator 18), on a deck that stands clear of the river
+  CM.setTower = (t) => { CM.tower = t; if (CM.act === 5 && !CM.gunshipMesh) spawnRescueGunship(); };
+
   function spawnRescueGunship() {
     const W = Z.World;
     if (!W || !W.scene || CM.gunshipMesh) return;
@@ -354,7 +357,7 @@
 
     const tx = CM.tower ? CM.tower.padPos.x : 0;
     const tz = CM.tower ? CM.tower.padPos.z : -115.8;
-    const ty = W.heightAt(tx, tz) + 0.25;
+    const ty = CM.tower && CM.tower.deck ? CM.tower.padPos.y - 0.07 : W.heightAt(tx, tz) + 0.25;
     CM.gunshipY = 34;
     g.position.set(tx, ty + CM.gunshipY, tz);
     W.scene.add(g);
@@ -485,7 +488,7 @@
       CM.gunshipY = damp(CM.gunshipY, targetY, CM.act === 5 ? 1.15 : 0.45, dt);
       const tx = CM.tower ? CM.tower.padPos.x : 0;
       const tz = CM.tower ? CM.tower.padPos.z : -115.8;
-      const baseH = Z.World.heightAt(tx, tz) + 0.28;
+      const baseH = CM.tower && CM.tower.deck ? CM.tower.padPos.y - 0.07 : Z.World.heightAt(tx, tz) + 0.28;
       g.position.set(tx, baseH + CM.gunshipY + Math.sin(t * 2.5) * (CM.gunshipY > 1 ? 0.35 : 0.02), tz);
       if (CM.act === 5 && Math.random() < dt * 8 && Z.FX && Z.FX.sparkle) {
         Z.FX.sparkle(new Z.M.Vector3(tx + 2.8, baseH + 0.4, tz + 2.4), new Z.M.Color(0.3, 4.0, 1.0), 3);
