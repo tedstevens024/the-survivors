@@ -590,7 +590,7 @@
     }
     const rackP = handgun ? new Z.M.Vector3(0, 0.06 + rh * 0.8, recB - 0.04) : new Z.M.Vector3(rw * 0.5, 0.06 + rh * 0.75, recB - 0.05);
     const loadP = L.mag === 'cylinder' ? new Z.M.Vector3(-0.03, boreY - 0.02, recF * 0.25) : new Z.M.Vector3(0, 0.06 - rh * 0.5 - 0.02, recF * 0.35);
-    return { magGrip, rackP, loadP, group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
+    return { holds: {}, look: L, cls: def.cls, magGrip, rackP, loadP, group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
   };
 
   // Building a gun's shape takes up to about 30 ms, and the same gun is built again for every wall-buy, world gun,
@@ -632,11 +632,51 @@
   GN.warm = () => { for (const d of DEFS) if (!buildCache.has(buildKey(d, 0))) GN.build(d, 0); };
   GN.buildCacheSize = () => buildCache.size;
 
+  // ---------------------------------------------------------------- how a gun is held
+  // Every hold is worked out from the gun's own shape (hands.js): the palm is laid on it and each finger closes until it
+  // touches. Kept with the gun's shape, so each gun is worked out once, a few thousandths of a second per picture.
+  const shapesOf = (root, only) => { // meshes under root with where they are in root's space
+    const out = [], I = new Z.M.Matrix4(); (function go(o, m, skip) { for (const c of o.children) { if (c.userData.laser || c.isSprite || (only && !only(c))) continue; c.updateMatrix(); const q = new Z.M.Matrix4().multiplyMatrices(m, c.matrix); if (c.isMesh && c.geometry && c.geometry.attributes.position) out.push({ geometry: c.geometry, m: q }); go(c, q); } })(root, I); return out;
+  };
+  GN.shapesOf = shapesOf;
+  const HK = 'R L mag rack bolt shell'.split(' ');
+  // the frame each hand takes on a gun: where, which way the fingers and the thumb's side point
+  function gripPlan(g) {
+    const HD = Z.Hands, L = g.look, rB = g.recB, V = (a) => [a.x, a.y, a.z], P = {}, stocky = L.grip !== 'pistol' && L.grip !== 'revolver', pistol = L.hand === 'pistol';
+    P.R = stocky ? { at: [0.021, 0.050, rB + 0.030], thumbSide: [0, 0.50, -0.86], fingers: [0.10, -0.80, -0.55] } : { at: [0.0145, 0.004, rB - 0.014], thumbSide: [0, 0.969, L.grip === 'revolver' ? -0.30 : -0.247], fingers: [0.34, -0.10, -0.94] };
+    P.R.trigger = [0.001, 0.0375, rB - 0.0865];
+    if (pistol) P.L = { at: [-0.016, -0.012, rB - 0.026], thumbSide: [0, 0.90, -0.42], fingers: [-0.30, -0.36, -0.88], left: true, over: true };
+    else if (L.fgrip === 'vertical') P.L = { at: [-0.011, g.boreY - 0.062, g.handL.z + 0.004], thumbSide: [0, 1, -0.05], fingers: [-0.25, 0, -0.97], left: true };
+    else P.L = { at: [0, g.boreY - 0.055, g.handL.z + 0.02], thumbSide: [-0.45, 0, -0.89], fingers: [0.89, 0.08, -0.45], left: true };
+    if (g.magGrip) P.mag = L.mag === 'pistol' ? { at: [0, g.magGrip.y - 0.03, g.magGrip.z + 0.01], thumbSide: [-0.45, 0.10, -0.89], fingers: [0.89, 0.05, -0.45], left: true, only: 'mag' } : { at: [-0.012, g.magGrip.y + 0.012, g.magGrip.z + 0.012], thumbSide: [0.05, 0.98, -0.20], fingers: [-0.30, -0.18, -0.94], left: true, only: 'mag' };
+    P.rack = { at: V(g.rackP), thumbSide: [0.15, -0.25, 0.95], fingers: [0.93, 0.30, -0.10], left: true, loose: HD.POSES.pinch, pinch: true };
+    if (g.moving.bolt) P.bolt = { at: [0.075, g.boreY + 0.01, rB - 0.08], thumbSide: [0.20, 0.97, 0.10], fingers: [-0.35, 0.05, -0.93], loose: HD.POSES.pinch, pinch: true };
+    P.shell = { at: V(g.loadP), thumbSide: [-0.75, 0.25, -0.60], fingers: [0.60, 0.45, -0.66], left: true, loose: HD.POSES.pinch, pinch: true };
+    return P;
+  }
+  const asHold = (h, plan) => { h.off = h.p.clone().sub(h.at); return h; };
+  // hands that are ready at once: a plain closed hand in the right place, until the worked-out one takes over
+  GN.holdsOf = (g) => {
+    const H = g.holds; if (H.plan) return H; const HD = Z.Hands, P = gripPlan(g); H.plan = P;
+    for (const k of HK) if (P[k]) { const o = Object.assign({ tris: new Float64Array(0) }, P[k]); if (o.pinch) o.palm = HD.pinchPoint(o.loose); else o.lift = 0.02; o.loose = o.loose || HD.POSES.grip; H[k] = asHold(HD.hold(o)); }
+    H.job = (function* () {
+      const all = shapesOf(g.group), at = new Z.M.Vector3();
+      for (const k of ['R', 'L', 'mag']) {
+        const o = P[k]; if (!o) continue; let list = all; if (o.only) list = shapesOf(g.group, (c) => { for (let q = c; q; q = q.parent) if (q === g.moving.mag) return true; return false; });
+        at.fromArray(o.at); if (o.over && H.R) { const m = S0().run(HD.mesh(0.0062)), b = HD.bake(m, H.R.pose), q = new Z.S.BufferGeometry(), sc = H.R.sc, ps = new Float32Array(b.pos.length); for (let i = 0; i < ps.length; i++) ps[i] = b.pos[i] * sc; q.setAttribute('position', new Z.S.BufferAttribute(ps, 3)); q.setIndex(new Z.S.BufferAttribute(new Uint32Array(m.idx), 1)); list = list.concat([{ geometry: q, m: H.R.m }]); yield; }
+        const tris = HD.triangles(list, at, 0.13); yield; const h = yield* HD.holding(Object.assign({ tris }, o)); h.tris = tris; H[k] = asHold(h); H.v = (H.v || 0) + 1;
+      }
+    })(); return H;
+  };
+  const S0 = () => Z.Sculpt;
+  // goes on with it for a few thousandths of a second; true when done
+  GN.workHolds = (g, ms = 2.5) => { const H = GN.holdsOf(g); if (!H.job) return true; const t = performance.now(); do { if (H.job.next().done) { H.job = null; return true; } } while (performance.now() - t < ms); return false; };
+
   // ---------------------------------------------------------------- your own arms: sculpted once (dress.js), dressed in what you wear
-  let armMats = null; const armShapes = {};
+  let armMats = null; const armShapes = {}, handShapes = {};
   function buildArm(side) {
     const sh = armShapes[side] || (armShapes[side] = Z.Human.ownArm(side)), M = armMats || (armMats = Z.Zombies.ownCloth()), arm = new Z.S.Group();
-    for (const k of ['sleeve', 'skin', 'glove']) { sh[k].userData.shared = true; const m = new Z.S.Mesh(sh[k], M[k]); m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; m.userData.part = k; arm.add(m); }
+    for (const k of ['sleeve', 'skin']) { sh[k].userData.shared = true; const m = new Z.S.Mesh(sh[k], M[k]); m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; m.userData.part = k; arm.add(m); }
     if (side < 0) { // a watch on the left wrist
       const add = (g, m) => { g.translate(-0.0265, 0.003, 0.008); const q = new Z.S.Mesh(g, m); q.castShadow = false; q.frustumCulled = false; arm.add(q); return q; };
       const band = Z.Geo.cylinder(0.0292, 0.0292, 0.019, 28, 2, true); band.rotateX(Math.PI / 2); band.translate(0, -0.004, 0.047); add(band, darkMat());
@@ -644,6 +684,10 @@
       const bezel = Z.Geo.torus(0.0142, 0.0019, 10, 28); bezel.rotateX(Math.PI / 2); bezel.translate(0, 0.0322, 0.047); add(bezel, darkMat());
       const face = Z.Geo.circle(0.0126, 24); face.rotateX(-Math.PI / 2); face.translate(0, 0.0324, 0.047); add(face, new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.18, metalness: 0.1, emissive: 0x0c2a1c, emissiveIntensity: 0.35 }));
     }
+    // the hand: glove, bare fingers and nails, all on one skeleton of forearm, hand and fifteen finger joints
+    const HD = Z.Hands, hs = handShapes[side] || (handShapes[side] = HD.ownHand(side)), hand = new Z.S.Bone(); arm.add(hand); arm.side = side; arm.hand = hand; arm.pose = Float32Array.from(HD.POSES.rest);
+    const sk = new Z.S.Skeleton([arm, hand], [HD.handToArm(side), new Z.M.Matrix4()]); sk.fingers = Object.assign({ base: 2, hands: [Object.assign({ bone: 1, pose: arm.pose }, HD.frame(new Z.M.Matrix4().elements, HD.OWN, side < 0))] }); sk.init();
+    for (const [k, m] of [['glove', M.glove], ['skin', M.skin], ['nail', M.nail]]) { const q = new Z.S.SkinnedMesh(hs[k], m); q.bind(sk, new Z.M.Matrix4()); q.castShadow = q.receiveShadow = false; q.frustumCulled = false; q.userData.part = k === 'skin' ? 'fingers' : k; arm.add(q); }
     return arm;
   }
   // new clothes: the arms change with them
@@ -754,21 +798,26 @@
 
   // ---------------------------------------------------------------- viewmodel controller
   const _t1 = new Z.M.Vector3(), _px = new Z.M.Vector3(), _py = new Z.M.Vector3(), _pz = new Z.M.Vector3(), _pm = new Z.M.Matrix4(), _pe = new Z.M.Euler(), _pq = new Z.M.Quaternion();
-  // point an arm (modelled along +z, hand at the origin) from the hand to the elbow, the palm turned with the gun
-  function poseArm(arm, hand, elbow, rx, ry, rz) {
-    _pz.subVectors(elbow, hand).normalize();
-    _pe.set(rx, ry, rz); _pq.setFromEuler(_pe); _py.set(0, 1, 0).applyQuaternion(_pq);
-    _px.crossVectors(_py, _pz); if (_px.lengthSq() < 1e-5) _px.set(1, 0, 0); _px.normalize(); _py.crossVectors(_pz, _px);
-    _pm.makeBasis(_px, _py, _pz); arm.quaternion.setFromRotationMatrix(_pm);
+  // Puts an arm in place: the hand exactly where its hold says (wrist p, turned q), the forearm from the wrist toward the
+  // elbow, rolled with the hand. A wrist only bends so far; past that the elbow swings out instead.
+  const lerpN = (a, b, t) => a + (b - a) * t;
+  const _ge = new Z.M.Vector3(), _hy = new Z.M.Vector3(), _hx = new Z.M.Vector3(), _hz = new Z.M.Vector3(), BEND = 1.0;
+  function placeArm(arm, p, q, elbow) {
+    const s = arm.side; _pz.subVectors(elbow, p).normalize(); _hy.set(0, 1, 0).applyQuaternion(q);
+    const c = clamp(_pz.dot(_hy), -1, 1), a = Math.acos(c); if (a > BEND) { _ge.copy(_pz).addScaledVector(_hy, -c); if (_ge.lengthSq() < 1e-6) _ge.set(0, -1, 0).addScaledVector(_hy, _hy.y); _ge.normalize(); _pz.copy(_hy).multiplyScalar(Math.cos(BEND)).addScaledVector(_ge, Math.sin(BEND)); }
+    _hx.set(s, 0, 0).applyQuaternion(q); _hz.set(0, 0, s).applyQuaternion(q); // thumb side, and the side the arm's own x points to
+    _py.crossVectors(_pz, _hz).add(_hx.addScaledVector(_pz, -_hx.dot(_pz))); _py.addScaledVector(_pz, -_py.dot(_pz)); if (_py.lengthSq() < 1e-6) _py.set(0, 1, 0); _py.normalize(); _px.crossVectors(_py, _pz);
+    _pm.makeBasis(_px, _py, _pz); arm.quaternion.setFromRotationMatrix(_pm); arm.position.copy(p).sub(_ge.set(s * 0.0275, 0.002, 0.052).applyQuaternion(arm.quaternion));
+    arm.hand.quaternion.copy(arm.quaternion).conjugate().multiply(q); arm.hand.position.set(s * 0.0275, 0.002, 0.052);
   }
-  // the same for a hand closed round a handle: the fist's own axis runs along the handle
-  const _gd = new Z.M.Vector3(), _ge = new Z.M.Vector3();
-  function gripArm(arm, hand, dir, hx, hy, hz, square = 0.75) {
-    // the elbow hangs where the hint says, kept to the side of the handle so the wrist never folds
-    _ge.set(hx, hy, hz).normalize(); _ge.addScaledVector(dir, -square * _ge.dot(dir)).normalize(); _pz.copy(_ge); _py.copy(dir);
-    _px.crossVectors(_py, _pz); if (_px.lengthSq() < 1e-5) _px.set(1, 0, 0); _px.normalize(); _py.crossVectors(_pz, _px);
-    _pm.makeBasis(_px, _py, _pz); arm.position.copy(hand); arm.quaternion.setFromRotationMatrix(_pm);
-  }
+  GN.placeArm = placeArm;
+  // hands on the tools, the bombs and a window sill, worked out like the grips of guns
+  const toolHolds = {};
+  GN.toolHold = (id) => {
+    let H = toolHolds[id]; if (H) return H; const HD = Z.Hands, thrown = id === 'bomb' || id === 'fire', S = thrown ? null : swingFor(id), g = thrown ? GN.thrownModel(id) : buildMeleeTool(id), all = shapesOf(g); H = toolHolds[id] = {};
+    const solve = (at, left) => { const o = { at, thumbSide: [0, 1, 0], fingers: thrown ? [0, 0, -1] : [left ? -0.25 : 0.25, 0, 0.97], left, tris: HD.triangles(all, new Z.M.Vector3(...at), 0.12) }; return asHold(HD.hold(o)); };
+    if (thrown) H.L = solve([-0.018, -0.012, 0], true); else { H.R = solve([-0.016, S.grip, 0], false); if (S.two) H.L = solve([0.016, S.low, 0], true); } return H;
+  };
   // Polish: swings are posed, not spun. Each key: time (0 to 1), where the leading hand is, which way the handle points
   // and which way the edge faces, in the view's own space. The blow lands at MELEE_HIT, when the damage is done.
   // `slow` marks the top of the wind-up, where the weight hangs for a moment before it comes down.
@@ -836,7 +885,7 @@
       this.meleeHolder = new Z.S.Group(); this.meleeHolder.visible = false; this.root.add(this.meleeHolder);
       this.meleeCache = {}; this.meleeId = 'axe'; this.meleeT = 0; this.meleeDur = 0.48; this.hitstopT = 0;
       this.armR = buildArm(1); this.armL = buildArm(-1);
-      this.root.add(this.armR, this.armL);
+      this.root.add(this.armR, this.armL); this.lq = null; this.lo = new Z.M.Vector3(); this.pullT = 0;
       this.kick = 0; this.kickRot = 0; this.side = 0; this.ads = 0; this.swayX = 0; this.swayY = 0; this.reloadT = 0; this.reloadDur = 1; this.magDropped = false; this.cycleT = 0; this.swap = 0; this.sprint = 0; this.inspectT = 0; this.heat = 0; this.wallPull = 0;
       this.kickV = 0; this.kickRotV = 0; this.sideV = 0; this.roll = 0; this.rollV = 0; this.swayXV = 0; this.swayYV = 0;
       this.flash = new Z.S.Sprite(new THREE.SpriteMaterial({ map: Z.T.flash, color: 0xffd8a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
@@ -892,7 +941,7 @@
       // hip and ADS placement: in ADS the sight line sits on the camera axis
       const pistol = w.def.look.hand === 'pistol';
       this.hip = new Z.M.Vector3(pistol ? 0.13 : 0.135, pistol ? -0.15 : -0.195, pistol ? -0.35 : -0.20 - this.gun.recB);
-      this.hipYaw = pistol ? 0.03 : 0.045; this.lh = null; this.reload = null;
+      this.hipYaw = pistol ? 0.03 : 0.045; this.lh = null; this.reload = null; GN.holdsOf(this.gun);
       // ADS: the gun's sight line on the camera axis, the eye at the sight's own eye relief
       this.adsPos = new Z.M.Vector3(0, -this.gun.sightY, -this.gun.adsZ);
       if (this.gun.scope) this.gun.scope.ocular.material = scopeLensMat();
@@ -908,7 +957,7 @@
       this.flash.material.rotation = Math.random() * 6.28;
       const s = (d.suppressed ? 0.12 : 0.22) * (0.8 + Math.random() * 0.5) * (d.cls === 'pump' || d.cls === 'breach' || d.cls === 'sniper' ? 1.6 : 1);
       this.flash.scale.set(s, s, s);
-      this.inspectT = 0;
+      this.inspectT = 0; this.pullT = 0.11;
       this.heat = Math.min(1, (this.heat || 0) + 0.16);
       if (this.gun.moving.slide) this.slideT = 0.07;
       if (this.gun.moving.carrier) this.carrierT = 0.065;
@@ -982,8 +1031,8 @@
       // it home, then works the slide or charging handle if the gun ran dry. The magazine rides in the hand, so hand
       // and gun never part except when they should. All in the gun's own space; the way there and back is eased.
       let rackK = 0, magOut = 0, magShow = true;
-      const LH = this._lt || (this._lt = new Z.M.Vector3()), grip = g.magGrip || g.loadP, seg = (k, k0, k1) => { const u = clamp((k - k0) / (k1 - k0), 0, 1); return u * u * (3 - 2 * u); };
-      LH.copy(g.handL); let tight = 0;
+      const LH = this._lt || (this._lt = new Z.M.Vector3()), Hd = GN.holdsOf(g), PS = Z.Hands.POSES, grip = Hd.mag ? Hd.mag.at : g.loadP, seg = (k, k0, k1) => { const u = clamp((k - k0) / (k1 - k0), 0, 1); return u * u * (3 - 2 * u); };
+      GN.workHolds(g); LH.copy(Hd.L.at); let tight = 0, hA = Hd.L, hB = Hd.L, hk = 0; // the off hand is between hold A and hold B
       const reloading = this.reloadT > 0;
       this.tilt = damp(this.tilt || 0, reloading && this.reloadT > 0.22 ? 1 : 0, reloading ? 9 : 8, dt);
       if (reloading) {
@@ -995,16 +1044,16 @@
         const below = this._be || (this._be = new Z.M.Vector3()); below.set(grip.x - 0.02, grip.y - 0.17, grip.z + 0.03);
         if (this.w.def.reloadKind === 'shell') { // one shell a time: from the vest to the port, thumbed in
           if (k < 0.5) bez(seg(k, 0, 0.5), pouch, below, g.loadP); else if (k < 0.64) { LH.copy(g.loadP); LH.z -= 0.03 * seg(k, 0.5, 0.64); } else bez(seg(k, 0.64, 1), g.loadP, below, pouch);
-          this.shellK = k < 0.55 ? 1 : 0; tight = 0.5;
+          this.shellK = k < 0.62 ? 1 : 0; tight = 0.5; hA = hB = Hd.shell;
         } else {
-          const S = g.handL, rack = this.reloadEmpty && g.rackP;
+          const S = Hd.L.at, rack = this.reloadEmpty && g.rackP, M = Hd.mag || Hd.shell;
           const kI = 0.655; // the game plays the click of the magazine seating here
-          if (k < 0.1) LH.copy(S).lerp(grip, seg(k, 0, 0.1));
-          else if (k < 0.36) bez(seg(k, 0.1, 0.36), grip, below, pouch);
-          else if (k < kI) bez(seg(k, 0.4, kI), pouch, below, grip);
-          else if (rack && k < 0.69) LH.copy(grip);
-          else if (rack) { rackK = Math.sin(Math.PI * clamp((k - 0.81) / 0.08, 0, 1)); LH.copy(k < 0.81 ? grip : S).lerp(g.rackP, k < 0.81 ? seg(k, 0.69, 0.81) : 1 - seg(k, 0.88, 1.0)); LH.x -= 0.02; LH.y += 0.015; LH.z += rackK * 0.045; }
-          else LH.copy(grip).lerp(S, seg(k, 0.72, 0.95));
+          if (k < 0.1) { LH.copy(S).lerp(grip, seg(k, 0, 0.1)); hB = M; hk = seg(k, 0, 0.1); }
+          else if (k < 0.36) hA = hB = M, bez(seg(k, 0.1, 0.36), grip, below, pouch);
+          else if (k < kI) hA = hB = M, bez(seg(k, 0.4, kI), pouch, below, grip);
+          else if (rack && k < 0.69) hA = hB = M, LH.copy(grip);
+          else if (rack) { hA = k < 0.81 ? M : Hd.rack; hB = k < 0.81 ? Hd.rack : Hd.L; hk = k < 0.81 ? seg(k, 0.69, 0.80) : seg(k, 0.89, 1.0); rackK = Math.sin(Math.PI * clamp((k - 0.81) / 0.08, 0, 1)); LH.copy(k < 0.81 ? grip : S).lerp(g.rackP, k < 0.81 ? seg(k, 0.69, 0.81) : 1 - seg(k, 0.88, 1.0)); LH.z += rackK * 0.045; }
+          else { LH.copy(grip).lerp(S, seg(k, 0.72, 0.95)); hA = M; hk = seg(k, 0.72, 0.95); }
           tight = k > 0.09 && k < 0.72 ? 1 : 0.4;
           if (g.magGrip) {
             if (k >= 0.1 && k < kI) magOut = 1;
@@ -1024,6 +1073,10 @@
       }
       // the hand has weight: it follows its path closely when it holds the magazine and trails a little otherwise
       if (!this.lh) this.lh = LH.clone(); else { const f = 1 - Math.exp(-dt * (reloading ? 22 + tight * 60 : 16)); this.lh.lerp(LH, f); }
+      { // which way it is turned and how its fingers are closed go the same way; between two holds it opens
+        const f = this.lq ? 1 - Math.exp(-dt * (reloading ? 30 : 16)) : 1, fp = this.lq ? 1 - Math.exp(-dt * 26) : 1; if (!this.lq) this.lq = new Z.M.Quaternion(); _pq.copy(hA.q).slerp(hB.q, hk); this.lq.slerp(_pq, f); this.lo.lerp(_t1.copy(hA.off).lerp(hB.off, hk), f);
+        const P = this._lp || (this._lp = new Float32Array(20)), gap = 4 * hk * (1 - hk) * 0.75; Z.Hands.mix(P, hA.pose, hB.pose, hk); if (gap > 0.01) Z.Hands.mix(P, P, PS.open, gap); Z.Hands.ease(this.armL.pose, P, fp);
+      }
       const mg = g.moving.mag;
       if (magOut) { mg.position.set(this.lh.x - grip.x, this.lh.y - grip.y, this.lh.z - grip.z); mg.rotation.x = clamp(-mg.position.y * 1.6, 0, 0.5) * 0.6; } else { mg.position.set(0, 0, 0); mg.rotation.x = 0; }
       mg.visible = magShow;
@@ -1078,36 +1131,36 @@
       this.holder.visible = true; this.armR.visible = this.armL.visible = true;
       // arms follow the hand anchors (or melee tool handle / vaulting hand!)
       this.holder.updateMatrixWorld(true);
-      const hr = this._hr || (this._hr = new Z.M.Vector3()), hl = this._hl || (this._hl = new Z.M.Vector3());
-      hr.copy(g.handR); hl.copy(this.lh);
+      const hr = this._hr || (this._hr = new Z.M.Vector3()), hl = this._hl || (this._hl = new Z.M.Vector3()), hq = this._hq || (this._hq = this.holder.quaternion.clone()), rq = this._rq || (this._rq = new Z.M.Quaternion()), lq2 = this._lq2 || (this._lq2 = new Z.M.Quaternion()), RP = this._rp || (this._rp = new Float32Array(20)), HD = Z.Hands;
+      hq.setFromEuler(this.holder.rotation); hr.copy(Hd.R.p); rq.copy(Hd.R.q); RP.set(Hd.R.pose); hl.copy(this.lh).add(this.lo);
+      { // the first finger: on the trigger, pulls as the gun fires, and lies along the frame when you run or load
+        this.pullT = Math.max(0, (this.pullT || 0) - dt); const off = this.offT = damp(this.offT || 0, sp > 0.3 || reloading || this.inspectT > 0 || this.cycleT > 0.12 ? 1 : 0, 14, dt), pull = this.pullT > 0 ? 1 : 0; this.pull = damp(this.pull || 0, pull, 40, dt);
+        RP[1] += this.pull * 0.05 * (1 - off); RP[2] += this.pull * 0.13 * (1 - off); RP[3] += this.pull * 0.08; if (off > 0.01) { RP[0] = lerpN(RP[0], RP[0] + 0.05, off); RP[1] = lerpN(RP[1], Math.max(-0.05, RP[1] - 0.45), off); RP[2] = lerpN(RP[2], 0.16, off); RP[3] = lerpN(RP[3], 0.10, off); }
+      }
       if (this.cycleT > 0) { // the hand that works the action stays on it
         const ck = 1 - clamp(this.cycleT / this.cycleDur, 0, 1), on = seg(ck, 0, 0.18) * (1 - seg(ck, 0.82, 1));
         if (g.moving.pump) hl.z += g.moving.pump.position.z;
-        if (g.moving.bolt) { const bp = g.moving.bolt.position, th = g.moving.bolt.rotation.z, kx = 0.075, ky = g.boreY + 0.01; _t1.set(kx * Math.cos(th) - ky * Math.sin(th) + bp.x + 0.012, kx * Math.sin(th) + ky * Math.cos(th) + bp.y, g.recB - 0.08 + bp.z + 0.02); hr.lerp(_t1, on); }
+        if (g.moving.bolt) { const bp = g.moving.bolt.position, th = g.moving.bolt.rotation.z, kx = 0.075, ky = g.boreY + 0.01, B = Hd.bolt; _t1.set(kx * Math.cos(th) - ky * Math.sin(th) + bp.x, kx * Math.sin(th) + ky * Math.cos(th) + bp.y, g.recB - 0.08 + bp.z).add(B.off); hr.lerp(_t1, on); rq.slerp(B.q, on); HD.mix(RP, RP, B.pose, on); }
         if (g.moving.lever) { const la = g.moving.lever.rotation.x; hr.y -= la * 0.035; hr.z -= la * 0.05; }
       }
-      this.holder.localToWorld(hr); this.root.worldToLocal(hr); this.holder.localToWorld(hl); this.root.worldToLocal(hl);
+      this.holder.localToWorld(hr); this.root.worldToLocal(hr); this.holder.localToWorld(hl); this.root.worldToLocal(hl); rq.premultiply(hq); lq2.copy(hq).multiply(this.lq);
       // a shell in the off hand
       if (this.shellK > 0 && !this.shellMesh) { const sg = Z.Geo.cylinder(0.0085, 0.0085, 0.05, 12); this.shellMesh = new Z.S.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x8a1c14, roughness: 0.55 })); const bs = new Z.S.Mesh(Z.Geo.cylinder(0.0092, 0.0092, 0.014, 12).translate(0, -0.024, 0), GN.mats.brassMat()); this.shellMesh.add(bs); this.shellMesh.frustumCulled = bs.frustumCulled = false; this.root.add(this.shellMesh); }
-      if (this.shellMesh) { this.shellMesh.visible = this.shellK > 0 && this.w.def.cls === 'pump'; this.shellMesh.position.set(hl.x + 0.006, hl.y + 0.028, hl.z - 0.034); this.shellMesh.rotation.set(-Math.PI / 2 + rx, 0, rz * 0.5); }
+      if (this.shellMesh) { this.shellMesh.visible = this.shellK > 0 && this.w.def.cls === 'pump'; this.shellMesh.position.copy(this.lh); this.holder.localToWorld(this.shellMesh.position); this.root.worldToLocal(this.shellMesh.position); this.shellMesh.rotation.set(-Math.PI / 2 + rx, 0, rz * 0.5); }
       // forearms run from the hand back to elbows held low at the sides, so they never cross the view
       if (meleeActive) {
-        gripArm(this.armR, this._mh, this._md, 0.30, -0.42, 0.62);
-      } else {
-        this.armR.position.copy(hr); poseArm(this.armR, hr, _t1.set(0.27 + sp * 0.05, -0.40 - sp * 0.04, 0.02 + this.kick), rx, ry, rz - 0.4);
-      }
-      if (vk > 0.001) {
-        const ve = Math.sin(vk * Math.PI);
-        this.armL.position.set(-0.22 + ve * 0.06, -0.14 + ve * 0.06 - vk * 0.10, -0.34 - ve * 0.18);
-        this.armL.rotation.set(0.55 - vk * 0.85, -0.25, 0.35);
-      } else {
-        const T = this.tilt;
-        if (meleeActive && this.swing.two) gripArm(this.armL, _gd.copy(this._mh).addScaledVector(this._md, this.swing.low - this.swing.grip), this._md, -0.42, -0.50, 0.55);
-        else if (thK >= 0) {
-          const H = this._mh || (this._mh = new Z.M.Vector3()), D = this._md || (this._md = new Z.M.Vector3()); swingAt(THROW, 'p', thK, H); swingAt(THROW, 'd', thK, D).normalize();
-          gripArm(this.armL, H, D, -0.30, -0.80, 0.55, 0.35); this.throwMesh.position.copy(H).addScaledVector(D, 0.012); this.throwMesh.quaternion.setFromUnitVectors(_t1.set(0, 1, 0), D);
-        } else { this.armL.position.copy(hl); poseArm(this.armL, hl, _t1.set(-0.25, -0.40, -0.03), rx, ry, rz + 0.5 + T * 0.3); }
-      }
+        const T = GN.toolHold(this.meleeId), mh = this.meleeHolder; hr.copy(T.R.p).applyQuaternion(mh.quaternion).add(mh.position); rq.copy(mh.quaternion).multiply(T.R.q); RP.set(T.R.pose); placeArm(this.armR, hr, rq, _t1.set(0.30, -0.42, 0.62).multiplyScalar(0.30).add(hr));
+        HD.ease(this.armR.pose, RP, 1);
+        if (this.swing.two) { hl.copy(T.L.p).applyQuaternion(mh.quaternion).add(mh.position); lq2.copy(mh.quaternion).multiply(T.L.q); this.armL.pose.set(T.L.pose); }
+      } else { HD.ease(this.armR.pose, RP, 1 - Math.exp(-dt * 40)); placeArm(this.armR, hr, rq, _t1.set(0.27 + sp * 0.05, -0.40 - sp * 0.04, 0.02 + this.kick)); }
+      if (vk > 0.001) { // the flat of the hand on the sill
+        const ve = Math.sin(vk * Math.PI); hl.set(-0.20 + ve * 0.06, -0.10 + ve * 0.05 - vk * 0.10, -0.27 - ve * 0.18); lq2.setFromRotationMatrix(_pm.makeBasis(_px.set(-0.97, 0, 0.24), _py.set(0.24, 0.10, 0.96).normalize(), _pz.crossVectors(_px, _py).normalize())); HD.ease(this.armL.pose, PS.flat, 1 - Math.exp(-dt * 30)); placeArm(this.armL, hl, lq2, _t1.set(-0.30, -0.45, 0.05));
+      } else if (thK >= 0) {
+        const H = this._mh || (this._mh = new Z.M.Vector3()), D = this._md || (this._md = new Z.M.Vector3()), tm = this.throwMesh, T = GN.toolHold(this.throwKind === 'fire' ? 'fire' : 'bomb'); swingAt(THROW, 'p', thK, H); swingAt(THROW, 'd', thK, D).normalize();
+        // the thing stands along D, turned so the fingers wrap over it from behind
+        _pz.set(0, 0, 1).addScaledVector(D, -D.z); if (_pz.lengthSq() < 0.02) _pz.set(0, 1, 0).addScaledVector(D, -D.y); _pz.normalize(); _px.crossVectors(D, _pz); tm.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, D, _pz)); tm.position.copy(H).addScaledVector(D, 0.012);
+        hl.copy(T.L.p).applyQuaternion(tm.quaternion).add(tm.position); lq2.copy(tm.quaternion).multiply(T.L.q); const go = seg(thK, THROW_HIT - 0.03, THROW_HIT + 0.05); HD.mix(this.armL.pose, T.L.pose, PS.open, go); placeArm(this.armL, hl, lq2, _t1.set(-0.30, -0.80, 0.55).multiplyScalar(0.3).add(hl));
+      } else placeArm(this.armL, hl, lq2, meleeActive && this.swing.two ? _t1.set(-0.42, -0.50, 0.55).multiplyScalar(0.30).add(hl) : _t1.set(-0.25, -0.40, -0.03));
       // muzzle flash (brighter punch illuminating gun slide & surroundings!)
       this.flashT = Math.max(0, (this.flashT || 0) - dt);
       this.flash.visible = this.flashT > 0; this.light.intensity = this.flashT > 0 ? (this.w.def.suppressed ? 1.0 : 6.2) : 0;

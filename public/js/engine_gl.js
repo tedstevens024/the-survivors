@@ -1867,7 +1867,7 @@ ${ACES}void main() {
 
     // the skeletons of everybody drawn or casting this time, all in one picture sent once
     _bonesOut(...lists) {
-      const gl = this.gl, W = 28 * 4, pass = (this._bonePass = (this._bonePass || 0) + 1); let n = 0; const S = this._skels || (this._skels = []); S.length = 0;
+      const gl = this.gl, W = 48 * 4, pass = (this._bonePass = (this._bonePass || 0) + 1); let n = 0; const S = this._skels || (this._skels = []); S.length = 0;
       for (const L of lists) for (let i = 0; i < L.length; i++) { const o = L[i]; if (!o.isSkinnedMesh || !o.skeleton) continue; const k = o.skeleton; if (k._pass === pass) continue; k._pass = pass; k._row = n++; k.update(); S.push(k); }
       if (!this._boneTex || n > this._boneRows) {
         const rows = Math.max(64, n + 32); if (!this._boneTex) this._boneTex = gl.createTexture(); this._boneRows = rows; this._boneData = new Float32Array(W * 4 * rows);

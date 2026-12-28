@@ -197,7 +197,7 @@
   }
   // the whole figure in the sculpting pose, before it is given bones and cloth
   function* figure(type, seed) { const q = plan(type, seed); q.s.extra = extras(q.s, type); q.P = yield* HU.pieces(q.s, q.D, B, q.r); return q; }
-  ZM.figure = figure; ZM.sculpted = (type, seed) => { const q = Z.Sculpt.run(figure(type, seed)); return { near: HU.gather(q.P, 'near', NB), far: HU.gather(q.P, 'far', NB) }; };
+  ZM.figure = figure; ZM.sculpted = (type, seed) => { const q = Z.Sculpt.run(figure(type, seed)); return { near: HU.gather(q.P, 'near', NB + 30), far: HU.gather(q.P, 'far', NB) }; };
   // made: the finished shapes when a worker already sculpted them
   function making(type, seed, made) {
     made = made || ZM.sculpted(type, seed); const { s, D, legLen } = plan(type, seed), T = ZM.T, { H, thighL, shinL, uaL, faL, spineL, chestL, hs } = D;
@@ -218,17 +218,17 @@
     const hairMat = std({ _body: 4, map: T.w_hair, normalMap: T.w_hairN, color: s.hair ? s.hair.clone() : lc(0x2a2018), roughness: 0.55 }), gearMat = std({ _body: 6, map: T.w_canvas, normalMap: T.w_canvasN, color: 0xffffff, roughness: 0.85 });
     const matFor = { skin: skinMat, top: topMat, bottom: botMat, eyes: eyesLit, hair: hairMat, gear: gearMat, glow: eyeMat }, mats = near.userData.groups.map(k => matFor[k]);
     if (far.userData.groups.length !== near.userData.groups.length) { const g = near.userData.groups, f = far.groups.map((q, i) => [far.userData.groups[i], q]); far.groups = []; g.forEach((n, i) => { const q = f.find(e => e[0] === n); far.addGroup(q ? q[1].start : 0, q ? q[1].count : 0, i); }); }
-    const mesh = new Z.S.SkinnedMesh(near, mats), skeleton = new Z.S.Skeleton(bones, inv); mesh.add(bones[B.root]); mesh.bind(skeleton, new Z.M.Matrix4());
+    const mesh = new Z.S.SkinnedMesh(near, mats), skeleton = Z.Hands.give(new Z.S.Skeleton(bones, inv), s, D, B.lH, B.rH, s.handPose); mesh.add(bones[B.root]); mesh.bind(skeleton, new Z.M.Matrix4());
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.near = near; mesh.userData.far = far;
     return { mesh, bones, skeleton, spec: s, dims: { legLen, thighL, shinL, uaL, faL, spineL, chestL, H, hs }, rest: bones.map(b => b.quaternion.clone()), mats: [skinMat, topMat, botMat] };
   }
   const buildZombie = (type, seed) => making(type, seed);
   // the cloth of your own sleeves and your skin, for the arms you see (weapons.js)
   ZM.ownCloth = () => { const s = plan('player', 4242).s, w = s.wear.top, F = FABRIC[w.fabric], T = ZM.T, m = (o, k) => { const q = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, metalness: 0 }, o)); q._body = k; return q; };
-    return { sleeve: m({ map: T[F.map], normalMap: T[F.map + 'N'], color: w.color.clone(), roughness: F.rough || 0.9 }, 3), glove: m({ map: T.w_canvas, normalMap: T.w_canvasN, color: 0xffffff, roughness: 0.82 }, 6), skin: m({ map: T.w_skin, normalMap: T.w_skinN, color: s.skin.clone(), roughness: 0.5 }, 1) }; };
+    return { sleeve: m({ map: T[F.map], normalMap: T[F.map + 'N'], color: w.color.clone(), roughness: F.rough || 0.9 }, 3), glove: m({ map: T.w_canvas, normalMap: T.w_canvasN, color: 0xffffff, roughness: 0.82 }, 6), skin: m({ map: T.w_skin, normalMap: T.w_skinN, color: s.skin.clone(), roughness: 0.5 }, 1), nail: new THREE.MeshStandardMaterial({ vertexColors: true, color: s.skin.clone().lerp(new Z.M.Color(0.72, 0.46, 0.38), 0.45), roughness: 0.27, metalness: 0 }) }; };
   ZM.build = buildZombie; ZM.genSpec = genSpec; ZM.person = person;
   // far away a body is drawn with a tenth of the points
-  ZM.detail = (mesh, d) => { const u = mesh.userData; if (!u.far) return; const g = mesh.geometry === u.near ? (d > 17 ? u.far : u.near) : (d < 15 ? u.near : u.far); if (g !== mesh.geometry) mesh.geometry = g; };
+  ZM.detail = (mesh, d) => { const u = mesh.userData; if (!u.far) return; const g = mesh.geometry === u.near ? (d > 17 ? u.far : u.near) : (d < 15 ? u.near : u.far); if (g !== mesh.geometry) mesh.geometry = g; if (mesh.skeleton.fingers) mesh.skeleton.fingers.near = g === u.near; };
 
   ZM.details = (cam) => {
     const p = cam.position, go = (o, q) => { if (o && o.userData.far) ZM.detail(o, Math.hypot(q.x - p.x, q.y + 1 - p.y, q.z - p.z) * (cam.fov ? Math.min(1, cam.fov / 70) : 1) * soon); }, soon = Z.quality && Z.quality.grass < 0.6 ? 2.2 : Z.quality && Z.quality.grass < 0.9 ? 1.25 : 1;
@@ -259,12 +259,12 @@
     const mats = Array.isArray(p.mesh.material) ? p.mesh.material.map(cl) : cl(p.mesh.material);
     const mesh = new Z.S.SkinnedMesh(p.mesh.userData.near, mats);
     mesh.add(bones[B.root]);
-    const skeleton = new Z.S.Skeleton(bones, p.skeleton.boneInverses.map(m => m.clone()));
+    const skeleton = new Z.S.Skeleton(bones, p.skeleton.boneInverses.map(m => m.clone())); Z.Hands.giveAgain(skeleton, p.skeleton.fingers);
     mesh.bind(skeleton, p.mesh.bindMatrix);
     // culled against a widened bind-pose sphere (see engine_gl _inFrustum), so zombies behind you aren't drawn
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = true;
     mesh.userData.sharedGeo = true; mesh.userData.near = p.mesh.userData.near; mesh.userData.far = p.mesh.userData.far;
-    return { mesh, bones, skeleton, spec: Object.assign({}, p.spec), dims: p.dims, rest: p.rest.map(q => q.clone()), mats: p.mats.map(cl), variant: p };
+    return { mesh, bones, skeleton, fingers: skeleton.fingers, spec: Object.assign({}, p.spec), dims: p.dims, rest: p.rest.map(q => q.clone()), mats: p.mats.map(cl), variant: p };
   }
   ZM.instance = (type, seed) => instanceOf(protoFor(type, ((seed >>> 0) % VARIANTS)));
   const WARM = ['walker', 'runner', 'raider', 'ally', 'militia', 'crawler', 'brute', 'screamer', 'spitter', 'stalker', 'bloater', 'climber', 'juggernaut', 'demolisher', 'boss', 'apex'];
