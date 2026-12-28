@@ -73,10 +73,16 @@
     const G = grp(g); W().mergeGroupByMat(G); G.userData.halfLen = L / 2; G.userData.halfWid = R; G.userData.tiltLim = 0.4; G.userData.embed = R * 0.22; G.userData.cullRadius = L * 0.6; G.userData.torn = torn; G.userData.seed = (yaw0 * 1e6) | 0; return G;
   };
   WD.on = true;
+  // the same number of random numbers as oldLog takes, without building it: what stands where must not change
+  const dryLog = (r, L, R) => {
+    const yaw0 = r(), torn = yaw0 < 0.55; if (torn) for (let k = 0; k < 16; k++) r(); for (let k = 0, n = 3 + ((r() * 4) | 0); k < n; k++) { r(); r(); r(); }
+    if (W().M.moss) { for (let k = 0; k < 20; k++) r(); for (let k = 0; k < 3; k++) if (r() < 0.6) { r(); r(); } }
+    return { userData: { halfLen: L / 2, halfWid: R, tiltLim: 0.4, embed: R * 0.22, cullRadius: L * 0.6, torn, seed: (yaw0 * 1e6) | 0 } };
+  };
   // Polish 3: one trunk with its bends, lumps and flare, bark that runs along it, moss that has grown over its back in
   // soft patches, a root plate with real roots and earth in it, and torn or sawn ends. Same length, same thickness.
   WD.makeLog = (r, L, R) => {
-    const plain = WD.oldLog(r, L, R); if (!WD.on) return plain; // (it also takes the same number of random numbers)
+    if (!WD.on) return WD.oldLog(r, L, R); const plain = dryLog(r, L, R);
     const M = W().M, q = Z.rng((Math.round(L * 7919) ^ Math.round(R * 104729) ^ plain.userData.seed) | 0), torn = plain.userData.torn, g = [], p1 = q() * 6.28, p2 = q() * 6.28, bend = (q() - 0.5) * 0.22 * R + 0.0, tau = PI * 2;
     const rad = (u, a) => R * (1 - u * 0.34) * (1 + 0.055 * Math.sin(2 * a + p1 + u * 3) + 0.03 * Math.sin(5 * a + p2 - u * 7) + 0.035 * Math.sin(u * 17 + p1) * Math.sin(a + p2) + (torn ? 0.42 * Math.pow(1 - smooth(0, 0.16, u), 2) : 0));
     const mid = (u) => [(-0.5 + u) * L, R * 0.93 - u * R * 0.16 + Math.sin(u * PI) * bend * 0.5, Math.sin(u * PI * 1.5 + p2) * bend];

@@ -53,6 +53,18 @@
     addEventListener('resize', onResize);
     G.renderer = renderer; Z.Perf.watch(renderer);
     if (Z.SkyLight) { renderer.skylight = new Z.SkyLight(renderer); renderer.skylight.on = G.qName !== 'low' && (!Z.Settings || Z.Settings.data.skyLight !== false); }
+    // while the loading screen is still up: send every picture to the card and draw the place once in every direction, so
+    // no shader is made and nothing large is sent for the first time in the middle of play
+    G.warmUp = () => {
+      if (!renderer || !renderer.gl || !scene) return; try {
+        const W = Z.World; for (const o of [W.T, Z.Zombies && Z.Zombies.T]) for (const k in o || {}) { const t = o[k]; if (t && t.isTexture && t.image && !t._isRT) renderer._getTex(t); }
+        scene.traverse(o => { const m = o.material; if (!m || Array.isArray(m)) return; if (m.isShaderMaterial) renderer._getCustomProg(m); else for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (m[k] && m[k].image) renderer._getTex(m[k]); });
+        const q = camera.quaternion.clone(), p = camera.position.clone(), gl = renderer.gl; if (P) camera.position.set(P.pos.x, P.pos.y + 1.7, P.pos.z);
+        for (let i = 0; i < 8; i++) { camera.rotation.set(0, i * Math.PI / 4, 0, 'YXZ'); camera.updateMatrixWorld(true); if (composer) composer.render(1 / 60); else renderer.render(scene, camera); }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); camera.quaternion.copy(q); camera.position.copy(p); camera.updateMatrixWorld(true); // (reading a dot back waits until all of it is done)
+      } catch (e) { console.warn('warm up:', e.message); }
+      Z.Perf.reset();
+    };
     G.primeLight = () => { const s = renderer.skylight; if (s && scene) { scene.updateMatrixWorld(false); const d = Z.World.lightDir; s.prime(scene, camera.position, d ? [d.x, d.y, d.z] : null); } };
     // log and recover if the browser drops the graphics context (the silent "backs out" crash)
     if (Z.Diag) Z.Diag.watchCanvas(renderer.domElement);
@@ -1600,7 +1612,8 @@
       if (!inHeli) updateSurvival(dt);
       G._in.director(dt);
       updateExtraction(dt);
-      Z.Perf.t('player'); W.stream(P.pos.x, P.pos.z, 1, 6); // build new ground in slices of about 6 ms a frame
+      Z.Perf.t('player'); { // build new ground in the time this frame has to spare: what a 60th of a second leaves after everything else
+        const spare = 14 - (Z.Perf.restMs || 6), v = Z.Vehicles && Z.Vehicles.active, vx = v ? Math.cos(v.yaw) * v.speed : P.vel.x, vz = v ? -Math.sin(v.yaw) * v.speed : P.vel.z; W.stream(P.pos.x, P.pos.z, 1, clamp(spare, 3, 9), vx * 1.6, vz * 1.6); }
       Z.Perf.t('new ground'); if (Z.Turf) { // whoever stands in the grass near you presses it down
         const mv = G._movers || (G._movers = []); mv.length = 0; mv.push([P.pos.x, P.pos.z, 0.62]); const v = Z.Vehicles && Z.Vehicles.active; if (v && v.pos) mv.push([v.pos.x, v.pos.z, 2.2]);
         if (Z.Zombies && Z.Zombies.list) for (const z of Z.Zombies.list) { if (mv.length >= 8) break; if (z.pos && Math.hypot(z.pos.x - P.pos.x, z.pos.z - P.pos.z) < 14) mv.push([z.pos.x, z.pos.z, 0.55]); }

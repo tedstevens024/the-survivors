@@ -298,6 +298,7 @@ layout(location = 8) in vec4 iCol2;
 layout(location = 9) in vec4 iCol3;
 layout(location = 10) in vec3 iColor;
 layout(location = 12) in vec3 aBody; // round 13 (dress.js): blood, dirt and a third number for each point of a body
+layout(location = 13) in vec4 aPar; // a block's joined corners (batch.js) bring their own roughness, metal, shine and grain
 layout(location = 11) in float swayH; // canopy sway height for leaves baked into a chunk mesh; -10000 when absent
 
 uniform mat4 uModel;
@@ -328,7 +329,11 @@ uniform highp sampler2D uField; // round 13 (turf.js): the ground round you: hei
 uniform vec4 uPush[8];
 uniform vec3 uTurfCol;
 uniform int uBody;        // what a body part is made of: 1 living skin, 2 dead skin, 3 cloth, 4 hair, 5 eyes and teeth, 6 kit
+uniform int uSlab;        // 1: a joined block with paint numbers in its corners, 2: a joined block of one paint, 0: anything else
+uniform float uRoughness, uMetalness, uEnvInt;
 
+flat out vec4 vPar;
+invariant gl_Position;
 out vec3 vTree;           // how much of this copy shows (see the fragment shader), and its heading (cos, sin)
 out vec3 vWorldPos;
 out vec3 vNormal;
@@ -429,7 +434,8 @@ void main() {
   }
   vWorldPos = wp.xyz;
   vNormal = normalize(mat3(modelMat) * nrm);
-  vColor = uGrassWind >= 4 ? turfCol : uHasColor == 1 ? color : vec3(1.0);
+  vColor = uGrassWind >= 4 ? turfCol : uHasColor == 1 ? (uSlab > 0 ? color * 4.0 : color) : vec3(1.0);
+  vPar = uSlab == 1 ? vec4(aPar.x, aPar.y, aPar.z * 4.0, aPar.w * 8.0 - 4.0) : vec4(uRoughness, uMetalness, uEnvInt, 1.0);
   if (uInstanced == 1 && uHasInstColor == 1) {
     if (uTreeMode > 0) { vTree.x = iColor.z; float warm = fract(iColor.y * 0.5) * 2.0; vColor *= iColor.x; if (uTreeMode != 2) vColor *= mix(vec3(0.95, 1.0, 0.92), vec3(1.42, 1.06, 0.62), warm); }
     else vColor *= iColor;
@@ -490,12 +496,11 @@ uniform int uUseFlashShadow;
 uniform vec3 uColor;
 uniform float uOpacity;
 uniform float uAlphaTest;
-uniform float uRoughness;
-uniform float uMetalness;
+uniform int uSlab;
+flat in vec4 vPar; // roughness, metal, shine of the surroundings, depth of the grain
 uniform vec2 uNormalScale;
 uniform vec3 uEmissive;
 uniform float uEmissiveInt;
-uniform float uEnvInt;
 uniform float uExposure;
 uniform vec4 uStabilityOverlay;
 
@@ -857,7 +862,7 @@ void main() {
         vec3 nmG2 = texture(uNormalMap, uvFar).xyz * 2.0 - 1.0;
         vec3 nmR = texture(uRockNormal, mix(rUvTop, rUv, smoothstep(0.08, 0.35, slope))).xyz * 2.0 - 1.0;
         vec3 nm = normalize(mix(normalize(nmG * 0.72 + nmG2 * 0.38), nmR * vec3(1.25, 1.25, 1.0), rockBlend));
-        nm.xy *= uNormalScale;
+        nm.xy *= uSlab == 1 ? vec2(vPar.w) : uNormalScale;
         N = normalize(cotangentFrame(Ngeom, vWorldPos, uv) * nm);
       }
       }
@@ -865,15 +870,15 @@ void main() {
       vec3 on = texture(uNormalMap, uv).xyz * 2.0 - 1.0; Ngeom = N = normalize(vec3(vTree.y * on.x + vTree.z * on.z, on.y, -vTree.z * on.x + vTree.y * on.z));
     } else if (uUseNormalMap == 1) {
       vec3 nm = texture(uNormalMap, uv).xyz * 2.0 - 1.0;
-      nm.xy *= uNormalScale;
+      nm.xy *= uSlab == 1 ? vec2(vPar.w) : uNormalScale;
       N = normalize(cotangentFrame(Ngeom, vWorldPos, uv) * nm);
     }
 
     // a blade or leaf seen from behind its own bent normal would shine like metal: turn the normal just toward you
     if (foliage) { vec3 Vf = normalize(uCameraPos - vWorldPos); float nv = dot(N, Vf); if (nv < 0.2) N = normalize(N + Vf * (0.2 - nv)); }
 
-    float rough = uRoughness;
-    float metal = uMetalness;
+    float rough = vPar.x;
+    float metal = vPar.y;
     if (uUseRoughMap == 1) rough *= texture(uRoughMap, uv).g;
     if (uUseMetalMap == 1) metal *= texture(uMetalMap, uv).b;
     if (uBody > 0) { rough = mix(rough, 0.24, bodyWet); rough = mix(rough, 0.10, bodyGloss); metal = bodyMetal; if (bodyRough >= 0.0) rough = bodyRough; }
@@ -1096,7 +1101,7 @@ void main() {
     vec3 blurred = skyIrr * mix(1.0, 0.82, rough);
     vec2 ab; { vec4 q = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a4 = min(q.x * q.x, exp2(-9.28 * NdotV)) * q.x + q.y; ab = vec2(-1.04, 1.04) * a4 + q.zw; }
     vec3 envF = F0 * ab.x + vec3(ab.y);
-    vec3 specIBL = mix(blurred, studioRefl, pow(1.0 - rough, 1.2)) * envF * msComp * uEnvInt * cavityAO;
+    vec3 specIBL = mix(blurred, studioRefl, pow(1.0 - rough, 1.2)) * envF * msComp * vPar.z * cavityAO;
     if (foliage) specIBL *= 0.35;
     // Physically grounded grazing rim: crisp metallic gleam, ZERO pale halo on foliage/grass!
     float smoothK = foliage ? 0.0 : pow(1.0 - rough, 2.2);
@@ -1200,6 +1205,15 @@ void main() {
 }
 `;
 
+  // the joined blocks' depth alone, before anything is painted: what a near wall hides is then never painted at all
+  const PRE_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+uniform mat4 uModel;
+uniform mat4 uViewProj;
+invariant gl_Position;
+void main() { vec4 wp = uModel * vec4(position, 1.0); gl_Position = uViewProj * wp; }
+`;
   const SHADOW_FS = `#version 300 es
 precision highp float;
 void main() {}
@@ -1261,6 +1275,7 @@ ${ACES}void main() {
   const f2 = (gl, l, a, b) => { if (l && (l.v0 !== a || l.v1 !== b)) { l.v0 = a; l.v1 = b; gl.uniform2f(l, a, b); } };
   const f3 = (gl, l, a, b, c) => { if (l && (l.v0 !== a || l.v1 !== b || l.v2 !== c)) { l.v0 = a; l.v1 = b; l.v2 = c; gl.uniform3f(l, a, b, c); } };
   const f4 = (gl, l, a, b, c, d) => { if (l && (l.v0 !== a || l.v1 !== b || l.v2 !== c || l.v3 !== d)) { l.v0 = a; l.v1 = b; l.v2 = c; l.v3 = d; gl.uniform4f(l, a, b, c, d); } };
+  const ONE = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   class WebGLRenderer {
     constructor(opts = {}) {
       this.domElement = opts.canvas || document.createElement('canvas');
@@ -1298,6 +1313,7 @@ ${ACES}void main() {
       this._pbrProg = this._compile(PBR_VS, PBR_FS.replace('//@ATMO', atmoGLSL).replace('//@SKYLIGHT', (Z.SkyLight && Z.SkyLight.GLSL) || 'uniform int uSlOn;'), 'PBR');
       this._shProg = this._compile(SHADOW_VS, SHADOW_FS, 'Shadow');
       this._shCut = this._compile(SHADOW_CUT_VS, SHADOW_CUT_FS, 'ShadowCut');
+      this._preProg = this._compile(PRE_VS, SHADOW_FS, 'Depth'); this.prePass = true; this._multi = gl.getExtension('WEBGL_multi_draw'); if (this._multi && !this._multi.multiDrawElementsWEBGL) this._multi = null; this._msC = new Int32Array(4096); this._msO = new Int32Array(4096); this._msN = 0; this._slabMain = []; this._sgen = 0;
       this._sprProg = this._compile(SPRITE_VS, SPRITE_FS, 'Sprite');
       this._customProgs = new WeakMap(); this._bySrc = new Map();
       this._geoCache = new WeakMap();
@@ -1669,6 +1685,13 @@ ${ACES}void main() {
     }
     gpuStats() { return { geometries: this._geoLive.size, freed: this.gpuFreed }; }
 
+    // sends a big shape to the card a list at a time, one step each time it is called on
+    *upload(geo) {
+      this._now = this._now || performance.now(); const A = geo.attributes, names = Object.keys(A), whole = {}; for (const n of names) whole[n] = A[n];
+      const gl = this.gl; for (const n of names) { for (const k of names) if (k !== n) delete A[k]; A[n] = whole[n]; const ix = geo.index, og = geo.onlyGpu; geo.index = null; geo.onlyGpu = false; this._getGeo(geo); geo.index = ix; geo.onlyGpu = og; for (const k of names) A[k] = whole[k]; yield; }
+      gl.bindVertexArray(null); this._getGeo(geo);
+    }
+
     _getGeo(geo) {
       const gl = this.gl;
       let rec = this._geoCache.get(geo);
@@ -1703,7 +1726,7 @@ ${ACES}void main() {
         let buf = rec.bufs[name];
         if (!buf) { buf = gl.createBuffer(); rec.bufs[name] = buf; rec.ver[name] = -1; dirty = true; }
         if (rec.ver[name] !== attr.version) {
-          rec.ver[name] = attr.version;
+          rec.ver[name] = attr.version; const T = attr.array; (rec.fmt || (rec.fmt = {}))[name] = [T instanceof Int16Array ? gl.SHORT : T instanceof Uint16Array ? gl.UNSIGNED_SHORT : T instanceof Uint8Array ? gl.UNSIGNED_BYTE : gl.FLOAT, attr.itemSize, !!attr.normalized];
           gl.bindBuffer(gl.ARRAY_BUFFER, buf);
           gl.bufferData(gl.ARRAY_BUFFER, attr.array, attr.usage === DynamicDrawUsage ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
         }
@@ -1737,14 +1760,14 @@ ${ACES}void main() {
         if (rec.bufs[name]) {
           gl.bindBuffer(gl.ARRAY_BUFFER, rec.bufs[name]);
           gl.enableVertexAttribArray(loc);
-          gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+          const f = rec.fmt && rec.fmt[name]; if (f && f[0] !== gl.FLOAT) gl.vertexAttribPointer(loc, f[1], f[0], f[2], 0, 0); else gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
         } else {
           gl.disableVertexAttribArray(loc);
           if (def === 3) gl.vertexAttrib3f(loc, 0, 1, 0);
           else if (def === 2) gl.vertexAttrib2f(loc, 0, 0);
         }
       };
-      setA(0, 'position', 3, 0);
+      setA(0, 'position', 3, 0); if (rec.bufs.aPar) setA(13, 'aPar', 4, 0);
       setA(1, 'normal', 3, 3);
       setA(2, 'uv', 2, 2);
       setA(3, 'color', 3, 0);
@@ -1898,9 +1921,9 @@ ${ACES}void main() {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       let sp = this._shProg; gl.useProgram(sp.p);
       gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements);
-      let cutMat = null, both = false;
+      let cutMat = null, both = false, slabs = 0;
       for (let i = 0; i < list.length; i++) {
-        const obj = list[i], geo = obj.geometry;
+        const obj = list[i], geo = obj.geometry; if (obj._slab) { slabs++; continue; }
         if (!geo || !geo.attributes.position) continue;
         const rec = this._getGeo(geo), mt = obj.material, cut = mt && mt.alphaTest > 0 && mt.map && !obj.isSkinnedMesh ? mt : null;
         if (cut !== cutMat) {
@@ -1932,9 +1955,67 @@ ${ACES}void main() {
         }
       }
       if (both) gl.enable(gl.CULL_FACE);
+      if (slabs) this._depthSlabs(list, mat4, bothSides);
+    }
+
+    // --- joined blocks (batch.js): a slab holds all the still corners of a block, and each stand-in in the scene is a run
+    // of it. Runs that share a paint and a slab go to the card in one call.
+    _run(start, count, sz) { const n = this._msN, C = this._msC, O = this._msO; if (n && O[n - 1] + C[n - 1] * sz === start * sz) { C[n - 1] += count; return; } C[n] = count; O[n] = start * sz; this._msN = n + 1; }
+    _runs(type) {
+      const n = this._msN, gl = this.gl; if (!n) return; this._msN = 0;
+      if (this._multi && n > 1) this._multi.multiDrawElementsWEBGL(gl.TRIANGLES, this._msC, 0, type, this._msO, 0, n); else for (let i = 0; i < n; i++) gl.drawElements(gl.TRIANGLES, this._msC[i], type, this._msO[i]);
+      this.info.render.calls += this._multi ? 1 : n; this.info.render.runs = (this.info.render.runs || 0) + n;
+    }
+    // the slabs that have something in this list, each with its runs in order
+    _bySlab(list, pick) {
+      const g = ++this._sgen, out = []; for (let i = 0; i < list.length; i++) { const o = list[i], S = o._slab; if (!S || (pick && !pick(o))) continue; if (S._g !== g) { S._g = g; S._l ? (S._l.length = 0) : (S._l = []); out.push(S); } S._l.push(o); } return out;
+    }
+    _slabRec(S) { const rec = this._getGeo(S.geo); this.gl.bindVertexArray(rec.vao); return rec; }
+    _depthSlabs(list, mat4, bothSides) {
+      const gl = this.gl; let any = false;
+      for (const cut of [false, true]) {
+        const L = this._bySlab(list, (o) => { const c = o._cut; if (c) any = true; return c === cut; }); if (!L.length) { if (!any) return; continue; }
+        const sp = cut ? this._shCut : this._shProg; gl.useProgram(sp.p); gl.uniformMatrix4fv(sp.u.uLightSpace, false, mat4.elements); i1(gl, sp.u.uInstanced, 0); i1(gl, sp.u.uSkinned, 0); gl.uniformMatrix4fv(sp.u.uModel, false, ONE); let both = false;
+        for (const S of L) {
+          const rec = this._slabRec(S), sz = rec.idxType === gl.UNSIGNED_INT ? 4 : 2; let was = null;
+          for (const o of S._l) {
+            if (cut && o.material !== was) { this._runs(rec.idxType); was = o.material; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this._getTex(was.map)); gl.uniform1i(sp.u.uMap, 0); gl.uniform1f(sp.u.uCut, was.alphaTest); gl.uniform2f(sp.u.uUvRepeat, was.map.repeat ? was.map.repeat.x : 1, was.map.repeat ? was.map.repeat.y : 1); const ds = was.side === DoubleSide; if (ds !== both && !bothSides) { both = ds; if (ds) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); } }
+            this._run(o._s0, o._n, sz);
+          }
+          this._runs(rec.idxType);
+        }
+        if (both) gl.enable(gl.CULL_FACE);
+      }
+    }
+    _slabDepthFirst(list, camPos) {
+      const gl = this.gl, pr = this._preProg, st = this._glState, L = this._bySlab(list, (o) => o._pre > 0); if (!L.length) return;
+      for (const S of L) { const e = S.root.matrixWorld.elements; S._d = (e[12] - camPos.x) ** 2 + (e[14] - camPos.z) ** 2; } L.sort((a, b) => a._d - b._d);
+      gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uViewProj, false, this._vp.elements); gl.uniformMatrix4fv(pr.u.uModel, false, ONE); gl.colorMask(false, false, false, false); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0.5, 2); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); let ds = false;
+      for (const S of L) {
+        const rec = this._slabRec(S), sz = rec.idxType === gl.UNSIGNED_INT ? 4 : 2;
+        for (const side of [1, 2]) for (const o of S._l) if (o._pre === side) { if ((side === 2) !== ds) { this._runs(rec.idxType); ds = side === 2; if (ds) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); } this._run(o._s0, o._n, sz); }
+        this._runs(rec.idxType);
+      }
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true); st.depthTest = 1; st.depthWrite = 1; st.blend = 0; st.poly = 0; st.cull = -1; this._activeProg = null;
+    }
+    _slabPaint(list, scene, shadowDir) {
+      if (!list.length) return; const gl = this.gl, pr = this._pbrProg; list.sort((a, b) => a._key - b._key || a._s0 - b._s0);
+      gl.useProgram(pr.p); this._activeProg = pr.p; this._activeMatId = -1; i1(gl, pr.u.uInstanced, 0); i1(gl, pr.u.uSkinned, 0); i1(gl, pr.u.uHasColor, 1); i1(gl, pr.u.uHasInstColor, 0); f4(gl, pr.u.uStabilityOverlay, 0, 0, 0, 0); gl.uniformMatrix4fv(pr.u.uModel, false, ONE);
+      let S = null, rec = null, sz = 2, key = -1;
+      for (let i = 0; i < list.length; i++) {
+        const o = list[i], m = o.material;
+        if (o._key !== key || o._slab !== S) {
+          if (rec) this._runs(rec.idxType); key = o._key;
+          if (m.id !== this._activeMatId) { this._paint(m, pr, scene); i1(gl, pr.u.uSlab, m._par ? 1 : 2); } i1(gl, pr.u.uUseShadows, shadowDir && o.receiveShadow && this._shadowTex ? 1 : 0);
+          if (o._slab !== S) { S = o._slab; rec = this._slabRec(S); sz = rec.idxType === gl.UNSIGNED_INT ? 4 : 2; }
+        }
+        this._run(o._s0, o._n, sz);
+      }
+      this._runs(rec.idxType); i1(gl, pr.u.uSlab, 0); gl.bindVertexArray(null);
     }
 
     render(scene, camera) {
+      if (Z.Batch && Z.Batch.pool && this === (Z.Game && Z.Game.renderer) && camera === Z.Game.camera) Z.Batch.pool(camera.position);
       const gl = this.gl;
       this._now = performance.now();
       if (this._now - this._gcAt > 5000) { this._gcAt = this._now; this._sweepGeo(); }
@@ -1948,7 +2029,7 @@ ${ACES}void main() {
       this.info.render.calls = 0;
       this.info.render.culled = 0;
 
-      const opaque = this._opaque, transparent = this._transparent;
+      const opaque = this._opaque, transparent = this._transparent, slabMain = this._slabMain; slabMain.length = 0; this.info.render.runs = 0;
       const castersNear = this._castersNear, castersFar = this._castersFar, castersFlash = this._castersFlash;
       const dirLights = this._dirLights, ptLights = this._ptLights;
       opaque.length = transparent.length = castersNear.length = castersFar.length = castersFlash.length = dirLights.length = ptLights.length = 0;
@@ -1961,7 +2042,7 @@ ${ACES}void main() {
       if (touch) this._touchAt = this._now;
       const joined = !Z.Batch || Z.Batch.active();
       const walk = (o) => {
-        if (!o.visible) return;
+        if (!o.visible || o._hid) return;
         const ud = o.userData;
         if (joined ? o._bk : ud.batch) { if (joined) { const ch = o._walk || o.children; for (let i = 0; i < ch.length; i++) walk(ch[i]); } return; }
         let skipMainDraw = !!(ud && ud.shadowOnly); // a build that only casts: 'near' or 'far' cascade
@@ -2019,7 +2100,7 @@ ${ACES}void main() {
           }
           if (skipMainDraw) return;
           if (!this._inFrustum(o)) { this.info.render.culled++; if (touch) this._touchGeo(o); return; }
-          if (isTrans) transparent.push(o); else opaque.push(o);
+          if (o._slab) slabMain.push(o); else if (isTrans) transparent.push(o); else opaque.push(o);
         }
         const ch = joined && o._walk ? o._walk : o.children;
         for (let i = 0; i < ch.length; i++) walk(ch[i]);
@@ -2138,6 +2219,7 @@ ${ACES}void main() {
         this._ptColBuf[i * 4] = pl.color.r * pl.intensity; this._ptColBuf[i * 4 + 1] = pl.color.g * pl.intensity; this._ptColBuf[i * 4 + 2] = pl.color.b * pl.intensity; this._ptColBuf[i * 4 + 3] = pl.decay || 2;
       }
 
+      if (this.prePass && slabMain.length) this._slabDepthFirst(slabMain, camPos);
       // Upload global PBR uniforms ONCE per frame!
       const pr = this._pbrProg;
       gl.useProgram(pr.p);
@@ -2265,7 +2347,7 @@ ${ACES}void main() {
         }
       };
 
-      drawList(opaque); if (PF) PF.gpu('glass, water, smoke');
+      drawList(opaque); this._slabPaint(slabMain, scene, shadowDir); if (PF) PF.gpu('glass, water, smoke');
       drawList(transparent); if (PF) { PF.t('draw: scene'); PF.gpu('picture effects'); }
       gl.bindVertexArray(null);
     }
@@ -2298,6 +2380,56 @@ ${ACES}void main() {
       gl.bindVertexArray(rec.vao);
       gl.drawElements(gl.TRIANGLES, rec.idxCount, rec.idxType, 0);
       this.info.render.calls++;
+    }
+
+    _paint(mat, pr, scene) {
+        const gl = this.gl;
+        this._activeMatId = mat.id;
+        this._applyState(mat);
+        i1(gl, pr.u.uUnlit, mat.isMeshBasicMaterial ? 1 : 0);
+        i1(gl, pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
+        i1(gl, pr.u.uTreeMode, mat._treeMode || 0);
+        const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
+        i1(gl, pr.u.uTerrainSplat, useSplat ? 1 : 0); i1(gl, pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); i1(gl, pr.u.uWear, mat._wear ? +mat._wear : 0); i1(gl, pr.u.uBody, mat._body || 0);
+        if (useSplat) {
+          gl.activeTexture(gl.TEXTURE6);
+          gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockMap));
+          gl.activeTexture(gl.TEXTURE7);
+          gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockNormal));
+        }
+        const rep = (mat.map && mat.map.repeat) || (mat.normalMap && mat.normalMap.repeat);
+        const off = (mat.map && mat.map.offset) || (mat.normalMap && mat.normalMap.offset);
+        f2(gl, pr.u.uUvRepeat, rep ? rep.x : 1, rep ? rep.y : 1);
+        f2(gl, pr.u.uUvOffset, off ? off.x : 0, off ? off.y : 0);
+        { const gn = mat._terrainSplat && this._layOk ? null : mat._gain || (mat.map && mat.map._gain); /* each kind of ground has its own brightness */ if (gn) f3(gl, pr.u.uColor, mat.color.r * gn[0], mat.color.g * gn[1], mat.color.b * gn[2]); else f3(gl, pr.u.uColor, mat.color.r, mat.color.g, mat.color.b); }
+        f1(gl, pr.u.uOpacity, mat.opacity !== undefined ? mat.opacity : 1);
+        f1(gl, pr.u.uAlphaTest, mat.alphaTest || 0);
+        f1(gl, pr.u.uRoughness, mat.roughness !== undefined ? mat.roughness : 0.85);
+        f1(gl, pr.u.uMetalness, mat.metalness !== undefined ? mat.metalness : 0.0);
+        f2(gl, pr.u.uNormalScale, mat.normalScale ? mat.normalScale.x : 1, mat.normalScale ? mat.normalScale.y : 1);
+        f1(gl, pr.u.uPomScale, this._pomEnabled !== false ? (mat._pom || 0) : 0);
+        f3(gl, pr.u.uEmissive, mat.emissive ? mat.emissive.r : 0, mat.emissive ? mat.emissive.g : 0, mat.emissive ? mat.emissive.b : 0);
+        f1(gl, pr.u.uEmissiveInt, mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1);
+        f1(gl, pr.u.uEnvInt, mat.envMapIntensity !== undefined ? mat.envMapIntensity : 0.85);
+        i1(gl, pr.u.uToneMapped, !this._hdrOut && mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
+        i1(gl, pr.u.uUseFog, scene.fog && mat.fog !== false ? 1 : 0);
+        const fh = mat._farHole;
+        f4(gl, pr.u.uFarHole, fh ? fh[0] : 0, fh ? fh[1] : 0, fh ? fh[2] : 0, fh && fh[3] ? 1 : 0);
+        i1(gl, pr.u.uFarMask, fh ? (fh[4] | 0) : 0);
+
+        const bindT = (unit, texObj, flagU) => {
+          if (texObj) {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, this._getTex(texObj));
+            i1(gl, pr.u[flagU], 1);
+          } else i1(gl, pr.u[flagU], 0);
+        };
+        bindT(0, mat.map, 'uUseMap');
+        i1(gl, pr.u.uMapSRGB, (mat.map && mat.map.encoding === sRGBEncoding) ? 1 : 0);
+        bindT(1, mat.normalMap, 'uUseNormalMap');
+        bindT(2, mat.roughnessMap, 'uUseRoughMap');
+        bindT(3, mat.metalnessMap, 'uUseMetalMap');
+        bindT(4, mat.emissiveMap, 'uUseEmissiveMap');
     }
 
     _drawMesh(obj, mat, camera, scene, camPos, shadowDir, gStart, gCount) {
@@ -2373,54 +2505,7 @@ ${ACES}void main() {
       }
 
       // Bind material uniforms & textures ONLY when material changes!
-      if (this._activeMatId !== mat.id) {
-        this._activeMatId = mat.id;
-        this._applyState(mat);
-        i1(gl, pr.u.uUnlit, mat.isMeshBasicMaterial ? 1 : 0);
-        i1(gl, pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
-        i1(gl, pr.u.uTreeMode, mat._treeMode || 0);
-        const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
-        i1(gl, pr.u.uTerrainSplat, useSplat ? 1 : 0); i1(gl, pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); i1(gl, pr.u.uWear, mat._wear ? +mat._wear : 0); i1(gl, pr.u.uBody, mat._body || 0);
-        if (useSplat) {
-          gl.activeTexture(gl.TEXTURE6);
-          gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockMap));
-          gl.activeTexture(gl.TEXTURE7);
-          gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockNormal));
-        }
-        const rep = (mat.map && mat.map.repeat) || (mat.normalMap && mat.normalMap.repeat);
-        const off = (mat.map && mat.map.offset) || (mat.normalMap && mat.normalMap.offset);
-        f2(gl, pr.u.uUvRepeat, rep ? rep.x : 1, rep ? rep.y : 1);
-        f2(gl, pr.u.uUvOffset, off ? off.x : 0, off ? off.y : 0);
-        { const gn = mat._terrainSplat && this._layOk ? null : mat._gain || (mat.map && mat.map._gain); /* each kind of ground has its own brightness */ if (gn) f3(gl, pr.u.uColor, mat.color.r * gn[0], mat.color.g * gn[1], mat.color.b * gn[2]); else f3(gl, pr.u.uColor, mat.color.r, mat.color.g, mat.color.b); }
-        f1(gl, pr.u.uOpacity, mat.opacity !== undefined ? mat.opacity : 1);
-        f1(gl, pr.u.uAlphaTest, mat.alphaTest || 0);
-        f1(gl, pr.u.uRoughness, mat.roughness !== undefined ? mat.roughness : 0.85);
-        f1(gl, pr.u.uMetalness, mat.metalness !== undefined ? mat.metalness : 0.0);
-        f2(gl, pr.u.uNormalScale, mat.normalScale ? mat.normalScale.x : 1, mat.normalScale ? mat.normalScale.y : 1);
-        f1(gl, pr.u.uPomScale, this._pomEnabled !== false ? (mat._pom || 0) : 0);
-        f3(gl, pr.u.uEmissive, mat.emissive ? mat.emissive.r : 0, mat.emissive ? mat.emissive.g : 0, mat.emissive ? mat.emissive.b : 0);
-        f1(gl, pr.u.uEmissiveInt, mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1);
-        f1(gl, pr.u.uEnvInt, mat.envMapIntensity !== undefined ? mat.envMapIntensity : 0.85);
-        i1(gl, pr.u.uToneMapped, !this._hdrOut && mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
-        i1(gl, pr.u.uUseFog, scene.fog && mat.fog !== false ? 1 : 0);
-        const fh = mat._farHole;
-        f4(gl, pr.u.uFarHole, fh ? fh[0] : 0, fh ? fh[1] : 0, fh ? fh[2] : 0, fh && fh[3] ? 1 : 0);
-        i1(gl, pr.u.uFarMask, fh ? (fh[4] | 0) : 0);
-
-        const bindT = (unit, texObj, flagU) => {
-          if (texObj) {
-            gl.activeTexture(gl.TEXTURE0 + unit);
-            gl.bindTexture(gl.TEXTURE_2D, this._getTex(texObj));
-            i1(gl, pr.u[flagU], 1);
-          } else i1(gl, pr.u[flagU], 0);
-        };
-        bindT(0, mat.map, 'uUseMap');
-        i1(gl, pr.u.uMapSRGB, (mat.map && mat.map.encoding === sRGBEncoding) ? 1 : 0);
-        bindT(1, mat.normalMap, 'uUseNormalMap');
-        bindT(2, mat.roughnessMap, 'uUseRoughMap');
-        bindT(3, mat.metalnessMap, 'uUseMetalMap');
-        bindT(4, mat.emissiveMap, 'uUseEmissiveMap');
-      }
+      if (this._activeMatId !== mat.id) this._paint(mat, pr, scene);
 
       gl.uniformMatrix4fv(pr.u.uModel, false, obj.matrixWorld.elements);
       i1(gl, pr.u.uInstanced, obj.isInstancedMesh ? 1 : 0);

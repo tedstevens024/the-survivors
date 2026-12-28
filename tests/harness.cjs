@@ -83,7 +83,7 @@ function makeHarness(opts = {}) {
       canvas, drawingBufferWidth: 1600, drawingBufferHeight: 900,
       getContextAttributes: () => Object.assign({ alpha: false, antialias: false, depth: true, stencil: false }, attrs || {}),
       isContextLost: () => false,
-      getExtension: (n) => ({ MAX_TEXTURE_MAX_ANISOTROPY_EXT: K('MAX_ANISO'), TEXTURE_MAX_ANISOTROPY_EXT: K('ANISO') }),
+      getExtension: (n) => n === 'WEBGL_multi_draw' ? { multiDrawElementsWEBGL: (mode, C, c0, type, O, o0, n) => { if (!state.program) issue('draw with no program'); if (!(n > 0)) issue('multi draw of ' + n); glStats.draws++; for (let i = 0; i < n; i++) { if (!(C[c0 + i] > 0) || !(O[o0 + i] >= 0)) issue('multi draw run ' + C[c0 + i] + ' at ' + O[o0 + i]); glStats.tris += C[c0 + i] / 3; } } } : ({ MAX_TEXTURE_MAX_ANISOTROPY_EXT: K('MAX_ANISO'), TEXTURE_MAX_ANISOTROPY_EXT: K('ANISO') }),
       getSupportedExtensions: () => ['EXT_color_buffer_float', 'EXT_texture_filter_anisotropic', 'OES_texture_float_linear'],
       getParameter: (p) => { if (p === K('MAX_ANISO')) return 16; if (p === K('VERSION')) return 'WebGL 2.0 (fake)'; if (p === K('RENDERER') || p === K('VENDOR') || p === K('SHADING_LANGUAGE_VERSION')) return 'fake'; if (p === K('VIEWPORT') || p === K('SCISSOR_BOX')) return new Int32Array([0, 0, 1600, 900]); if (p === K('MAX_SAMPLES')) return 4; return 4096; },
       getError: () => 0,

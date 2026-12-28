@@ -6,10 +6,14 @@
 (() => {
   'use strict';
   const Z = (window.Z = window.Z || {}), now = () => performance.now();
-  const PF = (Z.Perf = { gpuMs: -1, cpuMs: 0, on: true, show: false });
+  const PF = (Z.Perf = { gpuMs: -1, cpuMs: 0, restMs: 6, on: true, show: false });
+  const SETTLE = 15; let settle = { t: 0, n: 0, sum: 0, worst: 0 }; // the first seconds after loading are counted apart: what is seen for the first time then says little about play
+  // what the browser itself says about its long frames (Chrome's long-animation-frame entries): work of ours outside the frame, layout, waiting
+  let longs = { n: 0, ours: 0, layout: 0, rest: 0, who: {} };
+  try { new PerformanceObserver((L) => { if (settle.t < SETTLE) return; for (const e of L.getEntries()) { longs.n++; let s = 0; for (const q of e.scripts || []) { s += q.duration; const k = String(q.invoker || q.invokerType || '?').slice(0, 40); if (!/requestAnimationFrame|FrameRequest/.test(k)) longs.who[k] = (longs.who[k] || 0) + q.duration; } const lay = e.styleAndLayoutStart ? Math.max(0, e.startTime + e.duration - e.styleAndLayoutStart) : 0; longs.ours += s; longs.layout += lay; longs.rest += Math.max(0, e.duration - s - lay); } }).observe({ type: 'long-animation-frame', buffered: false }); } catch (e) { /* not there */ }
   const N = 3600, dt = new Float32Array(N), cpu = new Float32Array(N), gpu = new Float32Array(N); let n = 0; // the last few minutes of frames
   let acc = {}, last = 0, t0 = 0, sum = {}, frames = 0, notes = [], worst = [];
-  PF.reset = () => { n = 0; frames = 0; sum = {}; worst = []; notes = []; gsum = {}; gframes = 0; };
+  PF.reset = () => { settle = { t: 0, n: 0, sum: 0, worst: 0 }; longs = { n: 0, ours: 0, layout: 0, rest: 0, who: {} }; n = 0; frames = 0; sum = {}; worst = []; notes = []; gsum = {}; gframes = 0; };
   PF.t = (name) => { const t = now(); acc[name] = (acc[name] || 0) + t - last; last = t; };
   PF.note = (s) => { if (notes.length < 6) notes.push(s); }; // something unusual this frame: a block finished, a shader made
   // --- the card's clock
@@ -32,9 +36,11 @@
   PF.end = (real, playing) => {
     const c = now() - t0; PF.t('other'); if (gacc) { shut(); if (gacc.q.length) wait.push(gacc); gacc = null; }
     if (!playing || !(real > 0) || real > 2000) { notes.length = 0; return; }
+    PF.restMs += (c - (acc['new ground'] || 0) - PF.restMs) * 0.08;
+    if (settle.t < SETTLE) { settle.t += real / 1000; settle.n++; settle.sum += real; settle.worst = Math.max(settle.worst, real); notes.length = 0; return; }
     const i = n % N; dt[i] = real; cpu[i] = c; if (!ext || n % (PF.show ? 1 : 3)) gpu[i] = 0; PF.cpuMs += (c - PF.cpuMs) * 0.1; frames++;
     for (const k in acc) sum[k] = (sum[k] || 0) + acc[k];
-    if (frames > 120 && real > 25 && (worst.length < 12 || real > worst[worst.length - 1].real)) { // the first seconds after loading don't count
+    if (real > 25 && (worst.length < 12 || real > worst[worst.length - 1].real)) { // the first seconds after loading don't count
       worst.push({ i: n, real, cpu: c, gpu: -1, at: now(), parts: Object.entries(acc).sort((a, b) => b[1] - a[1]).slice(0, 3), notes: notes.slice() }); worst.sort((a, b) => b.real - a.real); if (worst.length > 12) worst.pop();
     }
     notes.length = 0; n++;
@@ -45,8 +51,8 @@
   PF.stats = () => { const m = Math.min(n, N); return { real: stats(dt, m), cpu: stats(cpu, m), gpu: stats(gpu, m, 0.001) }; };
   PF.version = () => { try { return new URLSearchParams(location.search).get('v') || 'browser'; } catch (e) { return '?'; } };
   PF.line = () => { // for the F3 display
-    const s = PF.stats(), G = Z.Game, r = G.renderer; if (!s.real) return 'measuring...';
-    return `${Math.round(1000 / s.real.avg)} fps (slowest 1%: ${Math.round(1000 / s.real.p99)}) · script ${f1(s.cpu.avg)} ms · card ${s.gpu ? f1(s.gpu.avg) + ' ms' : 'not measurable'} · ${r._sceneCalls || 0} draws · ${r.domElement.width} x ${r.domElement.height} at ${Math.round((G.post && G.post.dyn ? G.post.dyn.scale : 1) * 100)}%\n${PF.chip()}\nF8 copies a full report`;
+    const s = PF.stats(), G = Z.Game, r = G.renderer; if (!s.real) return `measuring, starts ${SETTLE} s after loading...`;
+    return `${Math.round(1000 / s.real.avg)} fps (slowest 1%: ${Math.round(1000 / s.real.p99)}) · script ${f1(s.cpu.avg)} ms · card ${s.gpu ? f1(s.gpu.avg) + ' ms' : 'not measurable'} · ${r._sceneCalls || 0} draws · ${r.domElement.width} x ${r.domElement.height} at ${Math.round((G.post && G.post.dyn ? G.post.dyn.scale : 1) * 100)}%\n${PF.chip()}\nF8 copies a full report (play a minute or two first)`;
   };
   PF.text = () => {
     const G = Z.Game, r = G && G.renderer, s = PF.stats(), d = (Z.Settings && Z.Settings.data) || {}, L = [], P = G && G.P;
@@ -54,7 +60,7 @@
     L.push(`Graphics chip in use: ${PF.chip()}`);
     L.push(`Processor threads: ${navigator.hardwareConcurrency || '?'}; screen ${screen.width} x ${screen.height}, scaling ${window.devicePixelRatio}`);
     if (r) L.push(`Picture: ${r.domElement.width} x ${r.domElement.height}; 3D view drawn at ${G.post ? G.post.w + ' x ' + G.post.hgt : '?'} (dynamic resolution ${d.dynRes ? 'on' : 'off'}, now ${Math.round((G.post && G.post.dyn ? G.post.dyn.scale : 1) * 100)}%, stepped ${G.post && G.post.dyn ? G.post.dyn.steps : 0} times)`);
-    L.push(`Quality: ${G && G.qName}, left out to keep up: ${G && G.shed ? G.shed : 'nothing'}; shadows ${d.shadows}; ${['csm', 'taa', 'ssao', 'ssr', 'skyLight', 'turf', 'pom', 'godRays', 'dof', 'motionBlur', 'flashShadow', 'farLand', 'bloom'].filter(k => d[k]).join(', ') || 'no extras'} on`);
+    L.push(`Quality: ${Z.Settings && Z.Settings.presetName ? Z.Settings.presetName() : '?'}${G && G.save && G.save.settings && G.save.settings.quality === 'auto' ? ', world detail auto (' + G.qName + ')' : ', world detail ' + (G && G.qName)}, left out to keep up: ${G && G.shed ? G.shed : 'nothing'}; shadows ${d.shadows}; ${['csm', 'taa', 'ssao', 'ssr', 'skyLight', 'turf', 'pom', 'godRays', 'dof', 'motionBlur', 'flashShadow', 'farLand', 'bloom'].filter(k => d[k]).join(', ') || 'no extras'} on`);
     if (s.real) {
       L.push('', `Last ${s.real.n} frames (${Math.round(s.real.avg * s.real.n / 1000)} s of play):`);
       L.push(`  frame rate: ${f1(1000 / s.real.avg)} average, ${f1(1000 / s.real.p99)} in the slowest 1%`);
@@ -63,7 +69,9 @@
       const split = (o, m) => Object.entries(o).map(([k, v]) => [k, v / Math.max(1, m)]).sort((a, b) => b[1] - a[1]).filter(e => e[1] > 0.02).slice(0, 14).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ');
       L.push(`  script by part, ms: ${split(sum, frames)}`); if (gframes) L.push(`  card by part, ms: ${split(gsum, gframes)}`);
     }
-    if (r) L.push(`Scene: ${r._sceneCalls || 0} draws, ${r._sceneCulled || 0} skipped, ${r.gpuStats ? r.gpuStats().geometries : '?'} shapes on the card; ${Z.Zombies ? Z.Zombies.list.length : 0} zombies, ${Z.NPCs ? Z.NPCs.units.length : 0} people, ${Z.POIs && Z.POIs.wildlife ? Z.POIs.wildlife.length : 0} animals, ${Z.World && Z.World.chunks ? Z.World.chunks.size : 0} blocks`);
+    if (settle.n) L.push(`Right after loading (${Math.round(settle.t)} s, not counted above): ${f1(1000 * settle.n / settle.sum)} average, ${f1(settle.worst)} ms worst`);
+    if (longs.n) L.push(`Long frames as the browser saw them: ${longs.n}; ${f1(longs.ours / longs.n)} ms of script, ${f1(longs.layout / longs.n)} ms of layout and drawing the page, ${f1(longs.rest / longs.n)} ms of waiting each${Object.keys(longs.who).length ? '; outside the frame: ' + Object.entries(longs.who).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => k + ' ' + f1(v)).join(', ') : ''}`);
+    if (r) L.push(`Scene: ${r._sceneCalls || 0} draws (${r.info.render.runs || 0} joined pieces), ${r._sceneCulled || 0} skipped, ${r.gpuStats ? r.gpuStats().geometries : '?'} shapes on the card; ${Z.Zombies ? Z.Zombies.list.length : 0} zombies, ${Z.NPCs ? Z.NPCs.units.length : 0} people, ${Z.POIs && Z.POIs.wildlife ? Z.POIs.wildlife.length : 0} animals, ${Z.World && Z.World.chunks ? Z.World.chunks.size : 0} blocks`);
     if (P) L.push(`Where: ${Math.round(P.pos.x)}, ${Math.round(P.pos.z)}, time of day ${((G.tod || 0) * 24).toFixed(1)}, ${G.indoors ? 'indoors' : 'outdoors'}, rain ${f1(r && r._wetness)}`);
     if (performance.memory) L.push(`Memory: ${Math.round(performance.memory.usedJSHeapSize / 1048576)} MB in use`);
     if (worst.length) { L.push('', 'Slowest frames:'); const t = now(); for (const w of worst) L.push(`  ${f1(w.real)} ms, ${Math.round((t - w.at) / 1000)} s ago: script ${f1(w.cpu)}${w.gpu >= 0 ? `, card ${f1(w.gpu)}` : ''}; ${w.parts.map(([k, v]) => `${k} ${f1(v)}`).join(', ')}${w.notes.length ? '; ' + w.notes.join(', ') : ''}`); }

@@ -657,6 +657,13 @@ void main(){
       blades.push(g);
     }
     W.grassGeo = merge(blades);
+    { // the same tuft for further off: every other blade, twice as wide and with one bend less, a quarter of the corners
+      const src = W.grassGeo.attributes, out = { position: [], normal: [], color: [] }; let at = 0;
+      blades.forEach((g, b) => { const n = g.attributes.position.count, seed = b >= 23; if (b % 2 === 0) { const q = seed ? [0, 1, 6, 1, 7, 8] : [0, 1, 6, 1, 7, 6, 12, 13, 14], P = src.position.array, put = (i, cx, cz) => { const k = (at + i) * 3; out.position.push(cx + (P[k] - cx) * 1.9, P[k + 1], cz + (P[k + 2] - cz) * 1.9); for (const a of ['normal', 'color']) out[a].push(src[a].array[k], src[a].array[k + 1], src[a].array[k + 2]); };
+        const mid = (i, j) => [(P[(at + i) * 3] + P[(at + j) * 3]) / 2, (P[(at + i) * 3 + 2] + P[(at + j) * 3 + 2]) / 2], low = mid(0, 1), m1 = seed ? mid(6, 7) : mid(6, 7), hi = seed ? low : mid(12, 13);
+        for (const i of q) { const c = i < 2 ? low : i === 14 || (seed && i === 8) ? [P[(at + i) * 3], P[(at + i) * 3 + 2]] : i < 12 ? m1 : hi; put(i, c[0], c[1]); } } at += n; });
+      const g = W.grassFar = new Z.S.BufferGeometry(); for (const k in out) g.setAttribute(k, new Z.S.BufferAttribute(new Float32Array(out[k]), 3)); g.computeBoundingSphere(); g.userData.shared = true;
+    }
     blades.forEach(g => g.dispose());
     W.grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.84 });
     buildClutter();
@@ -1110,8 +1117,11 @@ void main(){
     return g;
   };
   // AAA Reinforced Military Shipping Crate (recessed panel core + 12 beveled frame rails + 8 forged steel corner brackets!)
-  W.makeCrate = (s) => {
-    const g = new Z.S.Group();
+  const crates = new Map(); // one crate's shape for every ten centimetres of size, made once and scaled the last bit
+  W.makeCrate = (size) => {
+    const s = Math.max(0.2, Math.round(size * 10) / 10), g = new Z.S.Group(), had = crates.get(s), M0 = W.M.crate;
+    const done = (L) => { const k = size / s; for (const [q, m, x, y, z] of L) { const o = new Z.S.Mesh(q, m); o.position.set(x * k, y * k, z * k); o.scale.setScalar(k); o.castShadow = o.receiveShadow = true; g.add(o); } g.userData.col = { w: size, d: size, r: size * 0.62, h: size, mat: 'wood' }; g.userData.cullRadius = size; g.userData.cullDist = 66; return g; };
+    if (had && had.M0 === M0) return done(had);
     const core = new Z.S.Mesh(boxGeo(s * 0.90, s * 0.90, s * 0.90, 0.6), W.M.crate);
     g.add(core);
     const bar = s * 0.10, off = s * 0.45;
@@ -1125,10 +1135,7 @@ void main(){
       br.position.set(sx, sy, sz); g.add(br);
     }
     mergeGroupByMat(g);
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    g.userData.col = { w: s, d: s, r: s * 0.62, h: s, mat: 'wood' };
-    g.userData.cullRadius = s; g.userData.cullDist = 66;
-    return g;
+    const L = g.children.map(o => { o.geometry.userData.shared = true; return [o.geometry, o.material, o.position.x, o.position.y, o.position.z]; }); L.M0 = M0; crates.set(s, L); for (const o of g.children.slice()) g.remove(o); return done(L);
   };
   // bales as a baler leaves them: square ones bulge between two tight strings, round ones are wound in layers with worn edges
   const baleGeo = {}; let twine = null;
@@ -1461,7 +1468,7 @@ void main(){
           const wx = ox - CH * 0.5 + ix * step;
           heights[(iz + 1) * stride + (ix + 1)] = heightAt(wx, wz);
         }
-        if (iz % 12 === 11) yield;
+        if ((iz & 3) === 3) yield;
       }
       // Populate fast immediate positions so collision/rendering is instant on frame 0
       for (let i = 0; i < pos.count; i++) {
@@ -2153,13 +2160,13 @@ void main(){
   // Loads chunks around (px, pz), nearest first, at most `budget` per call. Without sliceMs each chunk is built
   // in one go (used while loading). With sliceMs a chunk is built in small steps and the call returns once it
   // has used about that many milliseconds, so walking into new ground never freezes a frame for long.
-  W.stream = (px, pz, budget = 1, sliceMs) => {
+  W.stream = (px, pz, budget = 1, sliceMs, aheadX = 0, aheadZ = 0) => {
     const pcx = Math.round(px / CH), pcz = Math.round(pz / CH);
     if (sliceMs == null) finishJob();
     // a chunk whose build job is still filling it in stays until the job is done; it goes on a later call
     for (const [k, c] of W.chunks) if ((Math.abs(c.cx - pcx) > LOAD_R + 1 || Math.abs(c.cz - pcz) > LOAD_R + 1) && !(job && job.key === k)) { unloadChunk(c); W.chunks.delete(k); if (sliceMs != null && !(Math.abs(c.cx - pcx) > LOAD_R + 3 || Math.abs(c.cz - pcz) > LOAD_R + 3)) break; } // (one a frame while you walk)
     const want = [];
-    for (let i = -LOAD_R; i <= LOAD_R; i++) for (let j = -LOAD_R; j <= LOAD_R; j++) { const k = (pcx + i) + ',' + (pcz + j); if (!W.chunks.has(k) && !(job && job.key === k)) want.push([pcx + i, pcz + j, i * i + j * j]); }
+    for (let i = -LOAD_R; i <= LOAD_R; i++) for (let j = -LOAD_R; j <= LOAD_R; j++) { const k = (pcx + i) + ',' + (pcz + j); if (!W.chunks.has(k) && !(job && job.key === k)) want.push([pcx + i, pcz + j, aheadX || aheadZ ? Math.hypot((pcx + i) * CH - px - aheadX, (pcz + j) * CH - pz - aheadZ) + Math.max(Math.abs(i), Math.abs(j)) * CH * 0.6 : i * i + j * j]); } // what you are heading for comes first
     want.sort((a, b) => a[2] - b[2]);
     const t0 = nowMs();
     let built = 0, next = 0;
@@ -2168,7 +2175,7 @@ void main(){
       // the chunk you stand in is never left half built; its neighbours and a backlog get bigger slices
       const ring = Math.max(Math.abs(job.cx - pcx), Math.abs(job.cz - pcz));
       if (sliceMs == null || ring === 0) { finishJob(); built++; continue; }
-      const slice = ring === 1 ? Math.max(sliceMs, 20) : want.length - next > 2 ? sliceMs * 1.5 : sliceMs;
+      const slice = ring === 1 ? Math.max(sliceMs, 10) : want.length - next > 4 ? sliceMs * 1.3 : sliceMs;
       let done = false;
       const LOG = W.sliceLog; // (measuring only: how long each step between two pauses takes)
       do { const a = LOG ? nowMs() : 0; done = job.gen.next().done; if (LOG) LOG.push([nowMs() - a, job.key, (job.n = (job.n || 0) + 1)]); } while (!done && nowMs() - t0 < slice);

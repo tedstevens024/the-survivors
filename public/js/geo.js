@@ -339,7 +339,11 @@
   };
 
   // ---- beveled box centered at origin (chamfered/rounded high-poly block instead of razor-sharp primitive cube)
+  const bevels = new Map(); // the same rail, foot or bracket is asked for over and over: each size is worked out once and copied
   Geo.bevelBox = (w = 1, h = 1, d = 1, bevel = 0.04, segs = 2) => {
+    const key = w + ',' + h + ',' + d + ',' + bevel + ',' + segs; let t = bevels.get(key); if (!t) { t = bevelled(w, h, d, bevel, segs); if (bevels.size > 900) bevels.clear(); bevels.set(key, t); } return t.clone();
+  };
+  const bevelled = (w, h, d, bevel, segs) => {
     const b = Math.min(bevel, w * 0.28, h * 0.28, d * 0.28);
     const hw = Math.max(0.002, w * 0.5 - b), hh = Math.max(0.002, h * 0.5 - b), dep = Math.max(0.002, d - b * 2);
     const p = new Path().moveTo(-hw, -hh).lineTo(hw, -hh).lineTo(hw, hh).lineTo(-hw, hh).lineTo(-hw, -hh);

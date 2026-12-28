@@ -1056,6 +1056,7 @@
       Z.Guns.warm();
       G.startRun({ seed: zoneSeed, scav });
       zoneSeed = 0;
+      G.warmUp && G.warmUp();
       hud.style.display = 'block'; hintT = 30;
       UI.loading('Ready', 1);
       G.lock();
@@ -1074,6 +1075,7 @@
         UI.toast('Could not load save slot');
         return;
       }
+      G.warmUp && G.warmUp();
       hud.style.display = 'block'; hintT = 30;
       UI.loading('Ready', 1);
       G.lock();
