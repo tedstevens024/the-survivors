@@ -456,7 +456,7 @@
         const m = sum / ws / 255;
         this.lum = m > 0.004 ? m : -1; // an all-black read means no data (or a black screen): hold exposure
       }
-      if ((this._lumN++ & 3) !== 0) return;
+      if ((this._lumN++ & 7) !== 0) return;
       this.lumMat.uniforms.tIn.value = (this.hdr ? this.ldrRT : this.sceneRT).texture;
       this.pass(this.lumMat, this.lumRT);
       if (!this._pbo) {

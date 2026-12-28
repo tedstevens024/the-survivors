@@ -1427,6 +1427,23 @@ ${ACES}void main() {
       return bs.radius * Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
     }
 
+    // Of everything near that casts, what throws its shadow (its sphere swept along the light) into the picture. The near
+    // map is drawn afresh for every picture, so what falls behind you never has to be in it.
+    _fallIn(list, from, to, le) {
+      const out = this._casts || (this._casts = []); out.length = 0; const p = this._planes, k = Math.hypot(le[0], le[4], le[8]), LONG = 70;
+      let sx = to.x - from.x, sy = to.y - from.y, sz = to.z - from.z; const l = Math.hypot(sx, sy, sz) || 1; sx = sx / l * LONG; sy = sy / l * LONG; sz = sz / l * LONG;
+      for (let n = 0; n < list.length; n++) {
+        const o = list[n]; if (o.isInstancedMesh || o.frustumCulled === false || this.allShadows) { out.push(o); continue; }
+        let x, y, z, r; const A = o._fix && !o.isSkinnedMesh ? o._at : null;
+        if (A) { x = A[0]; y = A[1]; z = A[2]; r = A[3]; }
+        else { r = this._worldRadius(o); if (!isFinite(r)) { out.push(o); continue; } const b = o.geometry.boundingSphere.center, e = o.matrixWorld.elements; x = e[0] * b.x + e[4] * b.y + e[8] * b.z + e[12]; y = e[1] * b.x + e[5] * b.y + e[9] * b.z + e[13]; z = e[2] * b.x + e[6] * b.y + e[10] * b.z + e[14]; if (o.isSkinnedMesh) r = r * 1.5 + 0.6; }
+        r += 0.3; const m = 1 + r * k; if (Math.abs(le[0] * x + le[4] * y + le[8] * z + le[12]) > m || Math.abs(le[1] * x + le[5] * y + le[9] * z + le[13]) > m) continue;
+        let seen = true; for (let i = 0; i < 24; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] + Math.max(0, p[i] * sx + p[i + 1] * sy + p[i + 2] * sz) < -r) { seen = false; break; }
+        if (seen) out.push(o);
+      }
+      return out;
+    }
+
     _inFrustum(obj) {
       if (obj.frustumCulled === false || obj.isInstancedMesh) return true;
       if (obj._fix && !obj.isSkinnedMesh && (obj._at || (obj.geometry && obj.geometry.attributes.position && (Z.Batch.at(obj), obj._at)))) { // it never moves: where it is was worked out once (batch.js)
@@ -2034,7 +2051,7 @@ ${ACES}void main() {
         const renderCascade = (fbo, sz, mat4, list) => this._drawDepth(fbo, sz, mat4, list);
 
         // Pass 1A: Near Cascade (every frame, razor sharp)
-        renderCascade(this._shadowFbo, sSize, this._lightSpace, castersNear);
+        renderCascade(this._shadowFbo, sSize, this._lightSpace, this._fallIn(castersNear, this._v3A, this._v3B, le));
 
         // Pass 1B: Far Cascade (updates every 4th frame or when camera moves > 2.5m — big FPS win!)
         const movedFar = this._farShadowLastPos.distanceToSquared(camPos) > 6.25;
