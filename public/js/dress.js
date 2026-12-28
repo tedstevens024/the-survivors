@@ -328,7 +328,7 @@
   HU.ownArm = (side, cloth) => {
     const out = { sleeve: null, skin: null };
     // the arm itself: a sleeve that has been pushed up a little, gathered over the wrist
-    const ax = (z) => z < 0.28 ? -0.004 - z * 0.02 : -0.0096 - (z - 0.28) * (z - 0.28) * 0.55, F = (x, y, z) => { const cy = ax(z), Y = y - cy, L = Math.sqrt(x * x + Y * Y * 1.08), a = Math.atan2(Y, x), R = lerp(0.0335, 0.0500, st(0.06, 0.34, z)) + 0.007 * st(0.30, 0.60, z), rd = (n) => { n = 1 - abs(n); return n * n; };
+    const ax = (z) => z < 0.28 ? -0.004 - z * 0.02 : -0.0096 - (z - 0.28) * (z - 0.28) * 0.55, F = (x, y, z) => { const cy = ax(z), Y = y - cy, L = Math.sqrt(x * x + Y * Y * 1.08), a = Math.atan2(Y, x), R = lerp(0.0325, 0.0455, st(0.06, 0.34, z)) + 0.007 * st(0.30, 0.60, z), rd = (n) => { n = 1 - abs(n); return n * n; };
       const pile = exp(-Math.pow((z - 0.115) / 0.055, 2)), f = 0.0042 * rd(noise(a * 0.9 + z * 6, z * 11, side * 4)) + 0.0065 * pile * rd(noise(a * 0.7 + 2, z * 46 + sin(a) * 1.3, side * 9)) + 0.0050 * exp(-Math.pow((z - 0.38) / 0.09, 2)) * rd(noise(a * 0.8, z * 30 + cos(a), side * 5)) - 0.0028;
       let d = (L - R - f) * 0.92; d += 0.0016 * near2(a + 1.5, 0.05); d = S.smin(d, L - 0.0318 - 0.0016 * near2(((z - 0.075) / 0.018), 1) + (z > 0.098 ? (z - 0.098) * 0.6 : 0), 0.004); return S.smax(d, 0.062 - z, 0.0035); };
     const near2 = (x, w) => exp(-(x / w) * (x / w));

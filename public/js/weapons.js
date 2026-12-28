@@ -555,7 +555,7 @@
     }
     const muzzleEnd = muzzleZ - (L.muzzle === 'can' ? 0.15 : L.muzzle === 'brake' ? 0.055 : 0.01);
     // bipod, bolt handle, lever, hammer
-    if (L.fgrip === 'vertical') { P('dark', box(0.022, 0.08, 0.024, 0, boreY - bR - 0.05, Math.max(recF - 0.12, muzzleZ + 0.1))); }
+    if (L.fgrip === 'vertical') { const gy = boreY - bR - 0.055, gz = Math.max(recF - 0.12, muzzleZ + 0.1); P('dark', Z.Geo.lathe([[0.0005, -0.050], [0.0150, -0.050], [0.0178, -0.044], [0.0180, -0.036], [0.0160, -0.022], [0.0172, -0.008], [0.0162, 0.006], [0.0175, 0.022], [0.0190, 0.040], [0.0190, 0.046]], 20).translate(0, gy, gz)); for (let i = 0; i < 5; i++) P('dark', Z.Geo.torus(0.0168, 0.0012, 6, 20).rotateX(Math.PI / 2).translate(0, gy - 0.030 + i * 0.012, gz)); }
     if (L.fgrip === 'angled') { P('dark', box(0.022, 0.035, 0.07, 0, boreY - bR - 0.025, Math.max(recF - 0.1, muzzleZ + 0.1), 0.5)); }
     if (L.laser) {
       const lz = Math.max(recF - 0.06, muzzleZ + 0.06), lx = 0.024;
@@ -590,7 +590,7 @@
     }
     const rackP = handgun ? new Z.M.Vector3(0, 0.06 + rh * 0.8, recB - 0.04) : new Z.M.Vector3(rw * 0.5, 0.06 + rh * 0.75, recB - 0.05);
     const loadP = L.mag === 'cylinder' ? new Z.M.Vector3(-0.03, boreY - 0.02, recF * 0.25) : new Z.M.Vector3(0, 0.06 - rh * 0.5 - 0.02, recF * 0.35);
-    return { holds: {}, look: L, cls: def.cls, magGrip, rackP, loadP, group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
+    return { holds: {}, look: L, cls: def.cls, foreZ: Math.max(recF - 0.12, muzzleZ + 0.1), magGrip, rackP, loadP, group: g, moving, muzzle, eject, sightY, adsZ, aimZ, boreY, scope, handR, handL, recB, recF, muzzleZ: muzzleEnd, length: recB + 0.3 - muzzleEnd };
   };
 
   // Building a gun's shape takes up to about 30 ms, and the same gun is built again for every wall-buy, world gun,
@@ -643,17 +643,19 @@
   // the frame each hand takes on a gun: where, which way the fingers and the thumb's side point
   function gripPlan(g) {
     const HD = Z.Hands, L = g.look, rB = g.recB, V = (a) => [a.x, a.y, a.z], P = {}, stocky = L.grip !== 'pistol' && L.grip !== 'revolver', pistol = L.hand === 'pistol';
-    P.R = stocky ? { at: [0.021, 0.050, rB + 0.030], thumbSide: [0, 0.50, -0.86], fingers: [0.10, -0.80, -0.55] } : { at: [0.0145, 0.004, rB - 0.014], thumbSide: [0, 0.969, L.grip === 'revolver' ? -0.30 : -0.247], fingers: [0.34, -0.10, -0.94] };
+    P.R = stocky ? { at: [0.021, 0.050, rB + 0.004], thumbSide: [0, 0.70, -0.71], fingers: [0.12, -0.70, -0.70] } : { at: [0.0145, 0.004, rB - 0.014], thumbSide: [0, 0.969, L.grip === 'revolver' ? -0.30 : -0.247], fingers: [0.34, -0.10, -0.94] };
     P.R.trigger = [0.001, 0.0375, rB - 0.0865];
     if (pistol) P.L = { at: [-0.016, -0.012, rB - 0.026], thumbSide: [0, 0.90, -0.42], fingers: [-0.30, -0.36, -0.88], left: true, over: true };
-    else if (L.fgrip === 'vertical') P.L = { at: [-0.011, g.boreY - 0.062, g.handL.z + 0.004], thumbSide: [0, 1, -0.05], fingers: [-0.25, 0, -0.97], left: true };
-    else P.L = { at: [0, g.boreY - 0.055, g.handL.z + 0.02], thumbSide: [-0.45, 0, -0.89], fingers: [0.89, 0.08, -0.45], left: true };
+    else if (L.fgrip === 'vertical') P.L = { at: [-0.012, g.boreY - 0.084, g.foreZ + 0.006], thumbSide: [0, 1, -0.05], fingers: [-0.25, 0, -0.97], left: true };
+    else if (g.cls === 'special' && !L.bow) P.L = { at: [0, g.boreY - 0.055, g.handL.z + 0.02], thumbSide: [-0.45, 0, -0.89], fingers: [0.89, 0.08, -0.45], left: true };
+    else P.L = { at: [-0.010, g.boreY - 0.050, g.handL.z + (L.pump ? 0.02 : g.cls === 'special' ? 0.0 : 0.075)], thumbSide: [-0.60, 0.35, -0.71], fingers: [0.62, -0.36, -0.70], left: true }; // from below and the left, the thumb along the side
     if (g.magGrip) P.mag = L.mag === 'pistol' ? { at: [0, g.magGrip.y - 0.03, g.magGrip.z + 0.01], thumbSide: [-0.45, 0.10, -0.89], fingers: [0.89, 0.05, -0.45], left: true, only: 'mag' } : { at: [-0.012, g.magGrip.y + 0.012, g.magGrip.z + 0.012], thumbSide: [0.05, 0.98, -0.20], fingers: [-0.30, -0.18, -0.94], left: true, only: 'mag' };
     P.rack = { at: V(g.rackP), thumbSide: [0.15, -0.25, 0.95], fingers: [0.93, 0.30, -0.10], left: true, loose: HD.POSES.pinch, pinch: true };
     if (g.moving.bolt) P.bolt = { at: [0.075, g.boreY + 0.01, rB - 0.08], thumbSide: [0.20, 0.97, 0.10], fingers: [-0.35, 0.05, -0.93], loose: HD.POSES.pinch, pinch: true };
     P.shell = { at: V(g.loadP), thumbSide: [-0.75, 0.25, -0.60], fingers: [0.60, 0.45, -0.66], left: true, loose: HD.POSES.pinch, pinch: true };
     return P;
   }
+  GN.gripPlan = gripPlan;
   const asHold = (h, plan) => { h.off = h.p.clone().sub(h.at); return h; };
   // hands that are ready at once: a plain closed hand in the right place, until the worked-out one takes over
   GN.holdsOf = (g) => {
@@ -801,7 +803,7 @@
   // Puts an arm in place: the hand exactly where its hold says (wrist p, turned q), the forearm from the wrist toward the
   // elbow, rolled with the hand. A wrist only bends so far; past that the elbow swings out instead.
   const lerpN = (a, b, t) => a + (b - a) * t;
-  const _ge = new Z.M.Vector3(), _hy = new Z.M.Vector3(), _hx = new Z.M.Vector3(), _hz = new Z.M.Vector3(), BEND = 1.0;
+  const _ge = new Z.M.Vector3(), _hy = new Z.M.Vector3(), _hx = new Z.M.Vector3(), _hz = new Z.M.Vector3(), BEND = 1.15;
   function placeArm(arm, p, q, elbow) {
     const s = arm.side; _pz.subVectors(elbow, p).normalize(); _hy.set(0, 1, 0).applyQuaternion(q);
     const c = clamp(_pz.dot(_hy), -1, 1), a = Math.acos(c); if (a > BEND) { _ge.copy(_pz).addScaledVector(_hy, -c); if (_ge.lengthSq() < 1e-6) _ge.set(0, -1, 0).addScaledVector(_hy, _hy.y); _ge.normalize(); _pz.copy(_hy).multiplyScalar(Math.cos(BEND)).addScaledVector(_ge, Math.sin(BEND)); }
@@ -811,12 +813,20 @@
     arm.hand.quaternion.copy(arm.quaternion).conjugate().multiply(q); arm.hand.position.set(s * 0.0275, 0.002, 0.052);
   }
   GN.placeArm = placeArm;
+  // a hand on a round handle slides about it rather than folding its wrist: turns the hold about the axis through `c`
+  const _ra = new Z.M.Vector3(), _rb = new Z.M.Vector3(), _rq = new Z.M.Quaternion();
+  function rollGrip(p, q, c, axis, elbow) {
+    _ra.set(0, 1, 0).applyQuaternion(q); _ra.addScaledVector(axis, -_ra.dot(axis)); _rb.subVectors(elbow, p).normalize(); _rb.addScaledVector(axis, -_rb.dot(axis)); if (_ra.lengthSq() < 0.01 || _rb.lengthSq() < 0.01) return;
+    const wt = Math.min(1, _rb.length() * 1.6); _ra.normalize(); _rb.normalize(); let a = Math.atan2(_px.crossVectors(_ra, _rb).dot(axis), _ra.dot(_rb)); a = Math.sign(a) * Math.max(0, Math.abs(a) - 0.55) * wt; if (Math.abs(a) < 0.001) return;
+    _rq.setFromAxisAngle(axis, a); p.sub(c).applyQuaternion(_rq).add(c); q.premultiply(_rq);
+  }
   // hands on the tools, the bombs and a window sill, worked out like the grips of guns
   const toolHolds = {};
   GN.toolHold = (id) => {
     let H = toolHolds[id]; if (H) return H; const HD = Z.Hands, thrown = id === 'bomb' || id === 'fire', S = thrown ? null : swingFor(id), g = thrown ? GN.thrownModel(id) : buildMeleeTool(id), all = shapesOf(g); H = toolHolds[id] = {};
-    const solve = (at, left) => { const o = { at, thumbSide: [0, 1, 0], fingers: thrown ? [0, 0, -1] : [left ? -0.25 : 0.25, 0, 0.97], left, tris: HD.triangles(all, new Z.M.Vector3(...at), 0.12) }; return asHold(HD.hold(o)); };
-    if (thrown) H.L = solve([-0.018, -0.012, 0], true); else { H.R = solve([-0.016, S.grip, 0], false); if (S.two) H.L = solve([0.016, S.low, 0], true); } return H;
+    const way = id === 'crowbar' ? -1 : 1; // its claw is on the other side
+    const solve = (at, left) => { const o = { at, thumbSide: [0, 1, 0], fingers: thrown ? [0, 0, -1] : [(left ? -0.25 : 0.25) * way, 0, 0.97 * way], left, tris: HD.triangles(all, new Z.M.Vector3(...at), 0.12) }; const h = asHold(HD.hold(o)); h.tris = o.tris; return h; };
+    if (thrown) H.L = solve([-0.018, -0.012, 0], true); else { H.R = solve([-0.016 * way, S.grip, 0], false); if (S.two) H.L = solve([0.016 * way, S.low, 0], true); } return H;
   };
   // Polish: swings are posed, not spun. Each key: time (0 to 1), where the leading hand is, which way the handle points
   // and which way the edge faces, in the view's own space. The blow lands at MELEE_HIT, when the damage is done.
@@ -1149,9 +1159,9 @@
       if (this.shellMesh) { this.shellMesh.visible = this.shellK > 0 && this.w.def.cls === 'pump'; this.shellMesh.position.copy(this.lh); this.holder.localToWorld(this.shellMesh.position); this.root.worldToLocal(this.shellMesh.position); this.shellMesh.rotation.set(-Math.PI / 2 + rx, 0, rz * 0.5); }
       // forearms run from the hand back to elbows held low at the sides, so they never cross the view
       if (meleeActive) {
-        const T = GN.toolHold(this.meleeId), mh = this.meleeHolder; hr.copy(T.R.p).applyQuaternion(mh.quaternion).add(mh.position); rq.copy(mh.quaternion).multiply(T.R.q); RP.set(T.R.pose); placeArm(this.armR, hr, rq, _t1.set(0.30, -0.42, 0.62).multiplyScalar(0.30).add(hr));
+        const T = GN.toolHold(this.meleeId), mh = this.meleeHolder; hr.copy(T.R.p).applyQuaternion(mh.quaternion).add(mh.position); rq.copy(mh.quaternion).multiply(T.R.q); RP.set(T.R.pose); _t1.set(0.30, -0.42, 0.62).multiplyScalar(0.30).add(hr); rollGrip(hr, rq, mh.position, this._md, _t1); placeArm(this.armR, hr, rq, _t1);
         HD.ease(this.armR.pose, RP, 1);
-        if (this.swing.two) { hl.copy(T.L.p).applyQuaternion(mh.quaternion).add(mh.position); lq2.copy(mh.quaternion).multiply(T.L.q); this.armL.pose.set(T.L.pose); }
+        if (this.swing.two) { hl.copy(T.L.p).applyQuaternion(mh.quaternion).add(mh.position); lq2.copy(mh.quaternion).multiply(T.L.q); this.armL.pose.set(T.L.pose); rollGrip(hl, lq2, mh.position, this._md, _t1.set(-0.42, -0.50, 0.55).multiplyScalar(0.30).add(hl)); }
       } else { HD.ease(this.armR.pose, RP, 1 - Math.exp(-dt * 40)); placeArm(this.armR, hr, rq, _t1.set(0.27 + sp * 0.05, -0.40 - sp * 0.04, 0.02 + this.kick)); }
       if (vk > 0.001) { // the flat of the hand on the sill
         const ve = Math.sin(vk * Math.PI); hl.set(-0.20 + ve * 0.06, -0.10 + ve * 0.05 - vk * 0.10, -0.27 - ve * 0.18); lq2.setFromRotationMatrix(_pm.makeBasis(_px.set(-0.97, 0, 0.24), _py.set(0.24, 0.10, 0.96).normalize(), _pz.crossVectors(_px, _py).normalize())); HD.ease(this.armL.pose, PS.flat, 1 - Math.exp(-dt * 30)); placeArm(this.armL, hl, lq2, _t1.set(-0.30, -0.45, 0.05));
@@ -1160,7 +1170,7 @@
         // the thing stands along D, turned so the fingers wrap over it from behind
         _pz.set(0, 0, 1).addScaledVector(D, -D.z); if (_pz.lengthSq() < 0.02) _pz.set(0, 1, 0).addScaledVector(D, -D.y); _pz.normalize(); _px.crossVectors(D, _pz); tm.quaternion.setFromRotationMatrix(_pm.makeBasis(_px, D, _pz)); tm.position.copy(H).addScaledVector(D, 0.012);
         hl.copy(T.L.p).applyQuaternion(tm.quaternion).add(tm.position); lq2.copy(tm.quaternion).multiply(T.L.q); const go = seg(thK, THROW_HIT - 0.03, THROW_HIT + 0.05); HD.mix(this.armL.pose, T.L.pose, PS.open, go); placeArm(this.armL, hl, lq2, _t1.set(-0.30, -0.80, 0.55).multiplyScalar(0.3).add(hl));
-      } else placeArm(this.armL, hl, lq2, meleeActive && this.swing.two ? _t1.set(-0.42, -0.50, 0.55).multiplyScalar(0.30).add(hl) : _t1.set(-0.25, -0.40, -0.03));
+      } else placeArm(this.armL, hl, lq2, meleeActive && this.swing.two ? _t1.set(-0.42, -0.50, 0.55).multiplyScalar(0.30).add(hl) : _t1.set(-0.24, -0.52, -0.06));
       // muzzle flash (brighter punch illuminating gun slide & surroundings!)
       this.flashT = Math.max(0, (this.flashT || 0) - dt);
       this.flash.visible = this.flashT > 0; this.light.intensity = this.flashT > 0 ? (this.w.def.suppressed ? 1.0 : 6.2) : 0;
