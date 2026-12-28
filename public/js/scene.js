@@ -63,6 +63,7 @@
       this.matrixAutoUpdate = Object3D.DefaultMatrixAutoUpdate; this.matrixWorldNeedsUpdate = false;
       this.layers = new Layers(); this.visible = true; this.castShadow = false; this.receiveShadow = false;
       this.frustumCulled = true; this.renderOrder = 0; this.animations = []; this.userData = {};
+      this._walk = null; this._bk = null; this._bk0 = false; this._fix = false; this._move = null; // batch.js: the children still worth visiting, the joined mesh this one is part of, stands still for good, and (a block) what in it moves
     }
     onBeforeRender() {} onAfterRender() {}
     applyMatrix4(m) { if (this.matrixAutoUpdate) this.updateMatrix(); this.matrix.premultiply(m); this.matrix.decompose(this.position, this.quaternion, this.scale); }
@@ -91,18 +92,20 @@
     add(o) {
       if (arguments.length > 1) { for (let i = 0; i < arguments.length; i++) this.add(arguments[i]); return this; }
       if (o === this) { console.error('Z.S.Object3D.add: an object cannot be its own child'); return this; }
-      if (o && o.isObject3D) { if (o.parent !== null) o.parent.remove(o); o.parent = this; this.children.push(o); o.dispatchEvent(ADDED); }
+      if (o && o.isObject3D) { if (o.parent !== null) o.parent.remove(o); o.parent = this; this.children.push(o); if (this._walk || this._fix || this._move) for (let n = o, p = this; p; n = p, p = p.parent) { if (p._walk && !p._walk.includes(n)) p._walk.push(n); if (p._move) { p._move.push(o); break; } } o.dispatchEvent(ADDED); }
       else console.error('Z.S.Object3D.add: not a scene object', o);
       return this;
     }
     remove(o) {
       if (arguments.length > 1) { for (let i = 0; i < arguments.length; i++) this.remove(arguments[i]); return this; }
       const i = this.children.indexOf(o);
-      if (i !== -1) { o.parent = null; this.children.splice(i, 1); o.dispatchEvent(REMOVED); }
+      if (i === -1 && o.parent && o.parent !== this && o.parent.userData.shelf) return o.parent.remove(o), this; // it stood on a shelf (batch.js)
+      if (i !== -1 && this.userData.shelf) window.Z.Batch.unfix(o);
+      if (i !== -1) { if (!o._bkRoot && (o._bk || o._bk0 || o._walk) && window.Z.Batch) window.Z.Batch.wake(o); if (this._walk) { const k = this._walk.indexOf(o); if (k !== -1) this._walk.splice(k, 1); } o.parent = null; this.children.splice(i, 1); o.dispatchEvent(REMOVED); }
       return this;
     }
     removeFromParent() { if (this.parent !== null) this.parent.remove(this); return this; }
-    clear() { for (const c of this.children) { c.parent = null; c.dispatchEvent(REMOVED); } this.children.length = 0; return this; }
+    clear() { this._walk = null; for (const c of this.children) { c.parent = null; c.dispatchEvent(REMOVED); } this.children.length = 0; return this; }
     attach(o) {
       this.updateWorldMatrix(true, false);
       _m1.copy(this.matrixWorld).invert();
@@ -130,6 +133,9 @@
       if (this.matrixWorldNeedsUpdate || force) {
         if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
         this.matrixWorldNeedsUpdate = false; force = true;
+      }
+      if (this._move) { // a finished block: only what was put in later, or has come loose since, can have moved
+        const m = this._move; for (let i = 0; i < m.length; i++) { const o = m[i]; if (o.parent === null) { m[i--] = m[m.length - 1]; m.pop(); } else o.updateMatrixWorld(force); } return;
       }
       const c = this.children; for (let i = 0; i < c.length; i++) c[i].updateMatrixWorld(force);
     }

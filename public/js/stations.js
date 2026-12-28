@@ -259,6 +259,7 @@
   // a loot spot that is not tied to a chunk (dropped by zombies)
   S.addLoot = (pos, tier = 0) => { const st = { id: 'd' + Math.random().toString(36).slice(2), kind: 'loot', pos: pos.clone(), tier, r: 1.6, dropped: true }; st.mesh = lootBag(tier); st.mesh.scale.setScalar(0.8); st.mesh.position.copy(pos); st.mesh.rotation.y = Math.random() * 6; Z.World.scene.add(st.mesh); S.list.push(st); return st; };
   // deterministic "one per region" placement: the chosen chunk of each n x n region
+  const SHELF = new Set(['worldgun', 'gunsafe', 'toolbox', 'medbox', 'ammo', 'bench', 'forge', 'rack', 'loot']); // they stand still until someone opens them (batch.js)
   const regionPick = (cx, cz, n, salt) => {
     const rx = Math.floor(cx / n), rz = Math.floor(cz / n);
     const rr = rng(((rx * 73856093) ^ (rz * 19349663) ^ (salt * 83492791) ^ ((Z.World.theme ? Z.World.theme.seed | 0 : 0) * 2654435761)) >>> 0);
@@ -271,7 +272,7 @@
     const W = Z.World, game = Z.Game;
     const surv = !!(game && game.activeRuleset === 'survival');
     c.stations = [];
-    const add = (st) => { st.chunk = c; c.stations.push(st); S.list.push(st); W.scene.add(st.mesh); return st; };
+    const add = (st) => { st.chunk = c; c.stations.push(st); S.list.push(st); if (Z.Batch && SHELF.has(st.kind)) { if (!st.mesh.userData.cullDist) st.mesh.userData.cullDist = st.kind === 'worldgun' ? 45 : 80; Z.Batch.shelve(c, st.mesh, st.pos.x, st.pos.y, st.pos.z); } else W.scene.add(st.mesh); return st; };
     const start = c.cx === 0 && c.cz === 0;
     let si = 0;
     for (const sl of c.slots) {
@@ -446,7 +447,7 @@
   };
   S.holdTime = (st) => (st.kind === 'gunsafe' ? 1.8 : st.kind === 'toolbox' || st.kind === 'medbox' ? 1.1 : st.kind === 'loot' ? 0.9 + st.tier * 0.4 : st.kind === 'drop' ? 2.5 : st.kind === 'barricade' ? 1.0 : 0.45);
   S.use = (st, game) => {
-    const A = Z.Audio;
+    const A = Z.Audio; if (st.mesh && st.mesh.parent && st.mesh.parent.userData.shelf) Z.World.scene.add(st.mesh); // off its shelf: it may open or change
     switch (st.kind) {
       case 'perk': {
         if (game.perks.has(st.perk.id) || game.perks.size >= game.perkSlots) return A.deny();

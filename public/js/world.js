@@ -2066,6 +2066,7 @@ void main(){
 
   function unloadChunk(c) {
     if (c.tJob) tPending.delete(c.tJob); // still waiting for its ground: forget it, or the whole block stays in memory
+    if (Z.Batch) Z.Batch.forget(c);
     W.scene.remove(c.group);
     // crash fix: free the GPU buffers of everything the chunk drew (cars, crates, buildings and props kept live,
     // as well as the baked meshes); geometry marked shared stays
@@ -2098,6 +2099,7 @@ void main(){
   let job = null;
   function* chunkJob(cx, cz) {
     const c = yield* buildChunkGen(cx, cz);
+    if (Z.Batch) yield* Z.Batch.join(c); // what never moves is joined into a few meshes before anyone sees it (batch.js)
     W.chunks.set(c.key, c); W.scene.add(c.group); if (Z.Turf) Z.Turf.chunkCame();
     yield;
     Z.POIs && Z.POIs.populateChunk && Z.POIs.populateChunk(c);

@@ -2125,7 +2125,7 @@
       Z.Contact.pile(rd, ZM.corpses);
       // at rest: no joint has got anywhere in the last third of a second, whatever small trembling goes on in a heap
       rd.motion = motion; rd.markT = (rd.markT || 0) + dt;
-      if (!rd.mark || rd.markT > 0.33) { let far = rd.mark ? 0 : 9; if (rd.mark) rd.pts.forEach((q, i) => { far = Math.max(far, q.p.distanceToSquared(rd.mark[i])); rd.mark[i].copy(q.p); }); else rd.mark = rd.pts.map(q => q.p.clone()); rd.still = far < 1.6e-4; rd.markT = 0; }
+      if (!rd.mark || rd.markT > 0.33) { let far = rd.mark ? 0 : 9; if (rd.mark) rd.pts.forEach((q, i) => { far = Math.max(far, q.p.distanceToSquared(rd.mark[i])); rd.mark[i].copy(q.p); }); else rd.mark = rd.pts.map(q => q.p.clone()); rd.still = far < 1.6e-4 * (1 + clamp(rd.t - 4, 0, 6)); /* the longer it has lain there, the less a slow creep keeps it awake */ rd.markT = 0; }
       if (motion < 1e-6 || (rd.still && rd.t > 1.5)) rd.sleep += dt; else rd.sleep = 0;
   }
   // drive bones from particles. The mesh itself sits at the hips, because the renderer decides whether to draw it,

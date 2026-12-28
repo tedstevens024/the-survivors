@@ -1606,6 +1606,7 @@
         Z.Turf.update(P.pos.x, P.pos.z, camera, mv);
       }
       Z.Trees && Z.Trees.update(P.pos.x, P.pos.z); // the woods, sorted by how much of each tree to draw
+      Z.Batch && Z.Batch.look();
       Z.Farland && Z.Farland.update(P.pos.x, P.pos.z, 2.5); // distant land: rebuilt in 2.5 ms slices when you walk far
       navT -= dt; if (navT <= 0) { navT = 0.4; Z.Zombies.updateNav(P); }
       Z.Heli && Z.Heli.update(dt, camera, P, G);

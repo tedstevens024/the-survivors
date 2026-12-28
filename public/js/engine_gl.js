@@ -318,7 +318,9 @@ uniform vec2 uUvRepeat;
 uniform vec2 uUvOffset;
 uniform mat4 uBindMatrix;
 uniform mat4 uBindMatrixInv;
-uniform mat4 uBones[28];
+uniform highp sampler2D uBoneTex; // every skeleton in view is a row of this picture: a draw only says which row, where it used to send 28 matrices with every single thing drawn
+uniform int uBoneRow;
+mat4 boneAt(float i) { int x = int(i) * 4; return mat4(texelFetch(uBoneTex, ivec2(x, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 1, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 2, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 3, uBoneRow), 0)); }
 uniform int uTreeMode;    // overhaul 9 (trees.js): 1 leaves, 2 bark, 3 a picture of a tree standing in for it far away
 uniform vec4 uFarHole;
 uniform int uFarMask;
@@ -342,10 +344,7 @@ void main() {
 
   if (uSkinned == 1) {
     mat4 skinMat =
-      skinWeight.x * uBones[int(skinIndex.x)] +
-      skinWeight.y * uBones[int(skinIndex.y)] +
-      skinWeight.z * uBones[int(skinIndex.z)] +
-      skinWeight.w * uBones[int(skinIndex.w)];
+      skinWeight.x * boneAt(skinIndex.x) + skinWeight.y * boneAt(skinIndex.y) + skinWeight.z * boneAt(skinIndex.z) + skinWeight.w * boneAt(skinIndex.w);
     vec4 bPos = uBindMatrix * vec4(pos, 1.0);
     pos = (uBindMatrixInv * (skinMat * bPos)).xyz;
     mat3 sm3 = mat3(uBindMatrixInv) * mat3(skinMat) * mat3(uBindMatrix);
@@ -1185,16 +1184,15 @@ uniform int uInstanced;
 uniform int uSkinned;
 uniform mat4 uBindMatrix;
 uniform mat4 uBindMatrixInv;
-uniform mat4 uBones[28];
+uniform highp sampler2D uBoneTex; // every skeleton in view is a row of this picture: a draw only says which row, where it used to send 28 matrices with every single thing drawn
+uniform int uBoneRow;
+mat4 boneAt(float i) { int x = int(i) * 4; return mat4(texelFetch(uBoneTex, ivec2(x, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 1, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 2, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 3, uBoneRow), 0)); }
 
 void main() {
   vec3 pos = position;
   if (uSkinned == 1) {
     mat4 skinMat =
-      skinWeight.x * uBones[int(skinIndex.x)] +
-      skinWeight.y * uBones[int(skinIndex.y)] +
-      skinWeight.z * uBones[int(skinIndex.z)] +
-      skinWeight.w * uBones[int(skinIndex.w)];
+      skinWeight.x * boneAt(skinIndex.x) + skinWeight.y * boneAt(skinIndex.y) + skinWeight.z * boneAt(skinIndex.z) + skinWeight.w * boneAt(skinIndex.w);
     pos = (uBindMatrixInv * (skinMat * (uBindMatrix * vec4(pos, 1.0)))).xyz;
   }
   mat4 modelMat = uInstanced == 1 ? (uModel * mat4(iCol0, iCol1, iCol2, iCol3)) : uModel;
@@ -1256,6 +1254,13 @@ ${ACES}void main() {
 }
 `;
 
+  const byOrd = (a, b) => a._ord - b._ord;
+  const NONE = new Float32Array(0);
+  // a value the shader already has is not sent again (each of these is set nowhere else)
+  const i1 = (gl, l, v) => { if (l && l.v0 !== v) { l.v0 = v; gl.uniform1i(l, v); } }, f1 = (gl, l, v) => { if (l && l.v0 !== v) { l.v0 = v; gl.uniform1f(l, v); } };
+  const f2 = (gl, l, a, b) => { if (l && (l.v0 !== a || l.v1 !== b)) { l.v0 = a; l.v1 = b; gl.uniform2f(l, a, b); } };
+  const f3 = (gl, l, a, b, c) => { if (l && (l.v0 !== a || l.v1 !== b || l.v2 !== c)) { l.v0 = a; l.v1 = b; l.v2 = c; gl.uniform3f(l, a, b, c); } };
+  const f4 = (gl, l, a, b, c, d) => { if (l && (l.v0 !== a || l.v1 !== b || l.v2 !== c || l.v3 !== d)) { l.v0 = a; l.v1 = b; l.v2 = c; l.v3 = d; gl.uniform4f(l, a, b, c, d); } };
   class WebGLRenderer {
     constructor(opts = {}) {
       this.domElement = opts.canvas || document.createElement('canvas');
@@ -1294,7 +1299,7 @@ ${ACES}void main() {
       this._shProg = this._compile(SHADOW_VS, SHADOW_FS, 'Shadow');
       this._shCut = this._compile(SHADOW_CUT_VS, SHADOW_CUT_FS, 'ShadowCut');
       this._sprProg = this._compile(SPRITE_VS, SPRITE_FS, 'Sprite');
-      this._customProgs = new WeakMap();
+      this._customProgs = new WeakMap(); this._bySrc = new Map();
       this._geoCache = new WeakMap();
       // GPU memory safety net (crash fix): every geometry's buffers are listed here with when they were last drawn.
       // Buffers of a geometry that has not been drawn for GEO_IDLE_MS are given back to the GPU; if it is drawn
@@ -1331,7 +1336,7 @@ ${ACES}void main() {
       this._m4A = new M.Matrix4();
       this._vp = new M.Matrix4();
       this._m3 = new M.Matrix3();
-      this._v3A = new M.Vector3();
+      this._zero = new M.Vector3(); this._v3A = new M.Vector3();
       this._v3B = new M.Vector3();
       this._v3C = new M.Vector3();
       this._camPos = new M.Vector3();
@@ -1414,6 +1419,7 @@ ${ACES}void main() {
 
     // world-space bounding radius of a mesh (geometry sphere times its largest scale)
     _worldRadius(obj) {
+      if (obj._fix && obj._at) return obj._at[3];
       const geo = obj.geometry; if (!geo) return Infinity;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       const bs = geo.boundingSphere; if (!bs || !isFinite(bs.radius)) return Infinity;
@@ -1423,6 +1429,12 @@ ${ACES}void main() {
 
     _inFrustum(obj) {
       if (obj.frustumCulled === false || obj.isInstancedMesh) return true;
+      if (obj._fix && obj._at && !obj.isSkinnedMesh) { // it never moves: where it is was worked out once (batch.js)
+        const A = obj._at, x = A[0], y = A[1], z = A[2], r = A[3], q = this._planes, cp = this._camPos;
+        if (this.smallCull > 0) { const dx = x - cp.x, dy = y - cp.y, dz = z - cp.z; if (r * r < this.smallCull * this.smallCull * (dx * dx + dy * dy + dz * dz)) return false; }
+        for (let i = 0; i < 24; i += 4) if (q[i] * x + q[i + 1] * y + q[i + 2] * z + q[i + 3] < -r) return false;
+        return true;
+      }
       const geo = obj.geometry;
       if (!geo) return true;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -1511,7 +1523,8 @@ ${ACES}void main() {
         vs = defs + vs;
         fs = defs + fs;
       }
-      prog = this._compile(vs, fs, mat.type || 'CustomShader');
+      const src = vs + '\u0000' + fs; prog = this._bySrc.get(src); // materials with the same shader share it: a new one never stops the game to compile
+      if (!prog) { prog = this._compile(vs, fs, mat.type || 'CustomShader'); this._bySrc.set(src, prog); }
       this._customProgs.set(mat, prog);
       return prog;
     }
@@ -1624,7 +1637,7 @@ ${ACES}void main() {
     _sweepGeo() {
       const gl = this.gl, cut = this._now - this.GEO_IDLE_MS;
       for (const rec of this._geoLive) {
-        if (rec.used > cut) continue;
+        if (rec.used > cut || rec.keep) continue;
         if (rec.vao) gl.deleteVertexArray(rec.vao);
         for (const k in rec.bufs) gl.deleteBuffer(rec.bufs[k]);
         if (rec.idxBuf) gl.deleteBuffer(rec.idxBuf);
@@ -1684,7 +1697,8 @@ ${ACES}void main() {
           unbindVaoOnce();
           rec.ver.__idx = geo.index.version;
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rec.idxBuf);
-          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.index.array, gl.STATIC_DRAW);
+          const parts = geo.index.parts; if (parts && rec.idxCount) { const a = geo.index.array, sz = a.BYTES_PER_ELEMENT; for (const [s, n] of parts) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, s * sz, a, s, n); parts.length = 0; } // a few pieces cut out (batch.js)
+          else gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.index.array, gl.STATIC_DRAW);
           rec.idxType = geo.index.array instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
           rec.idxCount = geo.index.count;
         }
@@ -1692,31 +1706,38 @@ ${ACES}void main() {
       if (!rec.vao || dirty) {
         if (!rec.vao) rec.vao = gl.createVertexArray();
         gl.bindVertexArray(rec.vao);
-        const setA = (loc, name, size, def) => {
-          if (rec.bufs[name]) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, rec.bufs[name]);
-            gl.enableVertexAttribArray(loc);
-            gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
-          } else {
-            gl.disableVertexAttribArray(loc);
-            if (def === 3) gl.vertexAttrib3f(loc, 0, 1, 0);
-            else if (def === 2) gl.vertexAttrib2f(loc, 0, 0);
-          }
-        };
-        setA(0, 'position', 3, 0);
-        setA(1, 'normal', 3, 3);
-        setA(2, 'uv', 2, 2);
-        setA(3, 'color', 3, 0);
-        setA(4, 'skinIndex', 4, 0);
-        setA(5, 'skinWeight', 4, 0);
-        // swayH: the height a leaf had in its own tree, kept when trees are baked into one chunk mesh. Without it the
-        // shader reads the constant -10000 and uses the vertex's own height, as before.
-        if (rec.bufs.aBody) setA(12, 'aBody', 3, 0); else { gl.disableVertexAttribArray(12); gl.vertexAttrib3f(12, 0, 0, 0); }
-        if (rec.bufs.swayH) setA(11, 'swayH', 1, 0); else { gl.disableVertexAttribArray(11); gl.vertexAttrib1f(11, -10000); }
-        if (rec.idxBuf) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rec.idxBuf);
+        this._attrs(rec); rec.gen = (rec.gen || 0) + 1;
         gl.bindVertexArray(null);
+        if (geo.onlyGpu) { rec.keep = true; for (const k in geo.attributes) geo.attributes[k].array = NONE; } // a joined mesh: the card has its corners now, the parts it was made of still have theirs
       }
       return rec;
+    }
+
+    // where a vertex array finds each of a shape's numbers
+    _attrs(rec) {
+      const gl = this.gl;
+      const setA = (loc, name, size, def) => {
+        if (rec.bufs[name]) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, rec.bufs[name]);
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+        } else {
+          gl.disableVertexAttribArray(loc);
+          if (def === 3) gl.vertexAttrib3f(loc, 0, 1, 0);
+          else if (def === 2) gl.vertexAttrib2f(loc, 0, 0);
+        }
+      };
+      setA(0, 'position', 3, 0);
+      setA(1, 'normal', 3, 3);
+      setA(2, 'uv', 2, 2);
+      setA(3, 'color', 3, 0);
+      setA(4, 'skinIndex', 4, 0);
+      setA(5, 'skinWeight', 4, 0);
+      // swayH: the height a leaf had in its own tree, kept when trees are baked into one chunk mesh. Without it the
+      // shader reads the constant -10000 and uses the vertex's own height, as before.
+      if (rec.bufs.aBody) setA(12, 'aBody', 3, 0); else { gl.disableVertexAttribArray(12); gl.vertexAttrib3f(12, 0, 0, 0); }
+      if (rec.bufs.swayH) setA(11, 'swayH', 1, 0); else { gl.disableVertexAttribArray(11); gl.vertexAttrib1f(11, -10000); }
+      if (rec.idxBuf) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rec.idxBuf);
     }
 
     _ensureShadowMap(size) {
@@ -1757,45 +1778,40 @@ ${ACES}void main() {
       }
     }
 
-    _bindInstanced(obj) {
+    // a crowd of the same thing has a vertex array of its own, set up once; true when each has its own colour
+    _bindInstanced(obj, geo) {
       const gl = this.gl;
       let rec = this._instBufCache.get(obj);
       if (!rec) {
-        rec = { matBuf: gl.createBuffer(), colBuf: null, mVer: -1, cVer: -1 };
+        rec = { matBuf: gl.createBuffer(), colBuf: null, mVer: -1, cVer: -1, vao: null, of: null, gen: 0, hasC: false };
         this._instBufCache.set(obj, rec);
         const onDispose = () => {
           if (obj.removeEventListener) obj.removeEventListener('dispose', onDispose);
           if (rec.matBuf) { gl.deleteBuffer(rec.matBuf); rec.matBuf = null; }
           if (rec.colBuf) { gl.deleteBuffer(rec.colBuf); rec.colBuf = null; }
+          if (rec.vao) { gl.deleteVertexArray(rec.vao); rec.vao = null; }
           if (this._instBufCache.get(obj) === rec) this._instBufCache.delete(obj);
         };
         obj.addEventListener && obj.addEventListener('dispose', onDispose);
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER, rec.matBuf);
       if (rec.mVer !== obj.instanceMatrix.version) {
         rec.mVer = obj.instanceMatrix.version;
-        gl.bufferData(gl.ARRAY_BUFFER, obj.instanceMatrix.array, gl.DYNAMIC_DRAW);
+        gl.bindBuffer(gl.ARRAY_BUFFER, rec.matBuf); gl.bufferData(gl.ARRAY_BUFFER, obj.instanceMatrix.array, gl.DYNAMIC_DRAW);
       }
-      for (let i = 0; i < 4; i++) {
-        gl.enableVertexAttribArray(6 + i);
-        gl.vertexAttribPointer(6 + i, 4, gl.FLOAT, false, 64, i * 16);
-        gl.vertexAttribDivisor(6 + i, 1);
-      }
-      if (obj.instanceColor && obj.instanceColor.array) {
+      const hasC = !!(obj.instanceColor && obj.instanceColor.array);
+      if (hasC && rec.cVer !== obj.instanceColor.version) {
         if (!rec.colBuf) rec.colBuf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, rec.colBuf);
-        if (rec.cVer !== obj.instanceColor.version) {
-          rec.cVer = obj.instanceColor.version;
-          gl.bufferData(gl.ARRAY_BUFFER, obj.instanceColor.array, gl.DYNAMIC_DRAW);
-        }
-        gl.enableVertexAttribArray(10);
-        gl.vertexAttribPointer(10, 3, gl.FLOAT, false, 12, 0);
-        gl.vertexAttribDivisor(10, 1);
-        return true;
+        rec.cVer = obj.instanceColor.version;
+        gl.bindBuffer(gl.ARRAY_BUFFER, rec.colBuf); gl.bufferData(gl.ARRAY_BUFFER, obj.instanceColor.array, gl.DYNAMIC_DRAW);
       }
-      gl.disableVertexAttribArray(10);
-      gl.vertexAttribDivisor(10, 0);
-      return false;
+      if (!rec.vao || rec.of !== geo || rec.gen !== geo.gen || rec.hasC !== hasC) {
+        if (rec.vao) gl.deleteVertexArray(rec.vao); rec.vao = gl.createVertexArray(); rec.of = geo; rec.gen = geo.gen; rec.hasC = hasC;
+        gl.bindVertexArray(rec.vao); this._attrs(geo);
+        gl.bindBuffer(gl.ARRAY_BUFFER, rec.matBuf);
+        for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(6 + i); gl.vertexAttribPointer(6 + i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(6 + i, 1); }
+        if (hasC) { gl.bindBuffer(gl.ARRAY_BUFFER, rec.colBuf); gl.enableVertexAttribArray(10); gl.vertexAttribPointer(10, 3, gl.FLOAT, false, 12, 0); gl.vertexAttribDivisor(10, 1); }
+      } else gl.bindVertexArray(rec.vao);
+      return hasC;
     }
 
     // never ask the GPU for more instances than the buffers hold (a browser drops the whole draw if we do)
@@ -1803,14 +1819,6 @@ ${ACES}void main() {
       let n = Math.min(obj.count, obj.instanceMatrix.array.length / 16);
       if (obj.instanceColor && obj.instanceColor.array) n = Math.min(n, obj.instanceColor.array.length / 3);
       return n | 0;
-    }
-
-    _unbindInstanced() {
-      const gl = this.gl;
-      for (let l = 6; l <= 10; l++) {
-        gl.vertexAttribDivisor(l, 0);
-        gl.disableVertexAttribArray(l);
-      }
     }
 
     _applyState(mat) {
@@ -1840,6 +1848,22 @@ ${ACES}void main() {
       }
     }
 
+    // the skeletons of everybody drawn or casting this time, all in one picture sent once
+    _bonesOut(...lists) {
+      const gl = this.gl, W = 28 * 4, pass = (this._bonePass = (this._bonePass || 0) + 1); let n = 0; const S = this._skels || (this._skels = []); S.length = 0;
+      for (const L of lists) for (let i = 0; i < L.length; i++) { const o = L[i]; if (!o.isSkinnedMesh || !o.skeleton) continue; const k = o.skeleton; if (k._pass === pass) continue; k._pass = pass; k._row = n++; k.update(); S.push(k); }
+      if (!this._boneTex || n > this._boneRows) {
+        const rows = Math.max(64, n + 32); if (!this._boneTex) this._boneTex = gl.createTexture(); this._boneRows = rows; this._boneData = new Float32Array(W * 4 * rows);
+        gl.activeTexture(gl.TEXTURE17); gl.bindTexture(gl.TEXTURE_2D, this._boneTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, rows, 0, gl.RGBA, gl.FLOAT, null);
+        for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST); for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
+        for (const q of [this._pbrProg, this._shProg, this._shCut]) if (q.u.uBoneTex) { gl.useProgram(q.p); gl.uniform1i(q.u.uBoneTex, 17); }
+        this._activeProg = null;
+      }
+      gl.activeTexture(gl.TEXTURE17); gl.bindTexture(gl.TEXTURE_2D, this._boneTex);
+      if (n) { const D = this._boneData; for (let i = 0; i < n; i++) { const b = S[i].boneMatrices; D.set(b.length > W * 4 ? b.subarray(0, W * 4) : b, i * W * 4); } gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, n, gl.RGBA, gl.FLOAT, D.subarray(0, n * W * 4)); }
+      gl.activeTexture(gl.TEXTURE0);
+    }
+
     // Ultra-fast Post-Processing Fullscreen Quad Pass (skips scene traversal, frustum & 35 PBR uniforms!)
     renderQuad(quad, mat, camera) {
       this._now = performance.now();
@@ -1867,21 +1891,20 @@ ${ACES}void main() {
           cutMat = cut;
         }
         const ds = !!(cut && cut.side === DoubleSide); if (ds !== both && !bothSides) { both = ds; if (ds) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); }
-        gl.bindVertexArray(rec.vao);
+        if (!obj.isInstancedMesh) gl.bindVertexArray(rec.vao);
         gl.uniformMatrix4fv(sp.u.uModel, false, obj.matrixWorld.elements);
-        gl.uniform1i(sp.u.uInstanced, obj.isInstancedMesh ? 1 : 0);
-        gl.uniform1i(sp.u.uSkinned, obj.isSkinnedMesh ? 1 : 0);
+        i1(gl, sp.u.uInstanced, obj.isInstancedMesh ? 1 : 0);
+        i1(gl, sp.u.uSkinned, obj.isSkinnedMesh ? 1 : 0);
         if (obj.isSkinnedMesh && obj.skeleton) {
           gl.uniformMatrix4fv(sp.u.uBindMatrix, false, obj.bindMatrix.elements);
           gl.uniformMatrix4fv(sp.u.uBindMatrixInv, false, obj.bindMatrixInverse.elements);
-          gl.uniformMatrix4fv(sp.u.uBones, false, obj.skeleton.boneMatrices);
+          gl.uniform1i(sp.u.uBoneRow, obj.skeleton._row | 0);
         }
         if (obj.isInstancedMesh) {
           if (obj.count > 0) {
-            this._bindInstanced(obj);
+            this._bindInstanced(obj, rec);
             if (rec.idxBuf) gl.drawElementsInstanced(gl.TRIANGLES, rec.idxCount, rec.idxType, 0, this._instCount(obj));
             else gl.drawArraysInstanced(gl.TRIANGLES, 0, geo.attributes.position.count, this._instCount(obj));
-            this._unbindInstanced();
             this.info.render.calls++;
           }
         } else {
@@ -1918,14 +1941,16 @@ ${ACES}void main() {
       // around never has to upload hundreds of them in one frame (the idle sweep is for things gone from the scene)
       const touch = this._now - (this._touchAt || 0) > 20000;
       if (touch) this._touchAt = this._now;
+      const joined = !Z.Batch || Z.Batch.active();
       const walk = (o) => {
         if (!o.visible) return;
         const ud = o.userData;
+        if (joined ? o._bk : ud.batch) { if (joined) { const ch = o._walk || o.children; for (let i = 0; i < ch.length; i++) walk(ch[i]); } return; }
         let skipMainDraw = !!(ud && ud.shadowOnly); // a build that only casts: 'near' or 'far' cascade
         // Hierarchical sphere frustum + distance + 3-Tier LOD cull on chunks/buildings/interiors!
         if (ud && (ud.cullRadius > 0 || ud.cullDist > 0 || ud.lodMin > 0 || ud.lodMax > 0)) {
           const e = o.matrixWorld.elements;
-          const cx = e[12], cy = e[13] + (ud.cullY || 0), cz = e[14];
+          const ca = ud.cullAt, cx = ca ? ca[0] : e[12], cy = ca ? ca[1] : e[13] + (ud.cullY || 0), cz = ca ? ca[2] : e[14];
           const dx = cx - camPos.x, dz = cz - camPos.z, d2 = dx * dx + dz * dz;
           if (ud.cullDist > 0 && d2 > ud.cullDist * ud.cullDist) {
             this.info.render.culled += o.children.length || 1;
@@ -1957,7 +1982,6 @@ ${ACES}void main() {
         } else if (o.isMesh || o.isPoints || o.isLine || o.isSprite) {
           const mat = o.material;
           if (!mat) return;
-          if (o.isSkinnedMesh && o.skeleton) o.skeleton.update();
           const isArr = Array.isArray(mat);
           const isTrans = isArr ? mat.some(m => m && (m.transparent || m.blending === AdditiveBlending)) : (mat.transparent || mat.blending === AdditiveBlending);
           // 2-Cascade CSM + Flashlight Shadow Range Cull (skips 80-panel wall details in far cascade via noFarShadow!)
@@ -1979,10 +2003,11 @@ ${ACES}void main() {
           if (!this._inFrustum(o)) { this.info.render.culled++; if (touch) this._touchGeo(o); return; }
           if (isTrans) transparent.push(o); else opaque.push(o);
         }
-        const ch = o.children;
+        const ch = joined && o._walk ? o._walk : o.children;
         for (let i = 0; i < ch.length; i++) walk(ch[i]);
       };
       walk(scene);
+      this._bonesOut(opaque, transparent, castersNear, castersFlash);
 
       // 1. 2-CASCADE SHADOW MAP PASS (CSM: Razor-sharp Near 0-22m + Far 22-96m with texel snapping!)
       let shadowDir = null;
@@ -2185,7 +2210,10 @@ ${ACES}void main() {
       gl.uniform1i(pr.u.uRockMap, 6);
       gl.uniform1i(pr.u.uRockNormal, 7);
 
-      opaque.sort((a, b) => ((a.renderOrder || 0) - (b.renderOrder || 0)) || ((a.material.id || 0) - (b.material.id || 0)));
+      // roughly near to far, by material within each ring of distance: what a near wall hides is then never shaded
+      for (let i = 0; i < opaque.length; i++) { const o = opaque[i], g = o.geometry, e = o.matrixWorld.elements; let d; if (o.isInstancedMesh) d = 20; else { const b = g.boundingSphere, c = b ? b.center : this._zero, r = b ? b.radius : 0, x = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - camPos.x, y = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - camPos.y, z = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - camPos.z; d = Math.max(0, Math.sqrt(x * x + y * y + z * z) - r * 0.7); }
+        const m = o.material; o._ord = (o.renderOrder || 0) * 1e8 + ((m._terrainSplat ? 4 : d < 5 ? 0 : d < 12 ? 1 : d < 26 ? 2 : d < 55 ? 3 : 5) + (m.alphaTest > 0 ? 0.5 : 0)) * 2e6 + (m.id || 0); }
+      opaque.sort(byOrd);
       transparent.sort((a, b) => {
         const ro = (a.renderOrder || 0) - (b.renderOrder || 0);
         if (ro !== 0) return ro;
@@ -2327,11 +2355,11 @@ ${ACES}void main() {
       if (this._activeMatId !== mat.id) {
         this._activeMatId = mat.id;
         this._applyState(mat);
-        gl.uniform1i(pr.u.uUnlit, mat.isMeshBasicMaterial ? 1 : 0);
-        gl.uniform1i(pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
-        gl.uniform1i(pr.u.uTreeMode, mat._treeMode || 0);
+        i1(gl, pr.u.uUnlit, mat.isMeshBasicMaterial ? 1 : 0);
+        i1(gl, pr.u.uGrassWind, mat._canopyWind ? 2 : (mat.onBeforeCompile || mat._grassWind) ? 1 : mat._fadeClutter ? 3 : mat._turf ? 3 + mat._turf : 0);
+        i1(gl, pr.u.uTreeMode, mat._treeMode || 0);
         const useSplat = !!(mat._terrainSplat && mat._rockMap && mat._rockNormal);
-        gl.uniform1i(pr.u.uTerrainSplat, useSplat ? 1 : 0); gl.uniform1i(pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); gl.uniform1i(pr.u.uWear, mat._wear ? +mat._wear : 0); gl.uniform1i(pr.u.uBody, mat._body || 0);
+        i1(gl, pr.u.uTerrainSplat, useSplat ? 1 : 0); i1(gl, pr.u.uLayOn, this._layOk ? (useSplat ? 1 : 2) : 0); i1(gl, pr.u.uWear, mat._wear ? +mat._wear : 0); i1(gl, pr.u.uBody, mat._body || 0);
         if (useSplat) {
           gl.activeTexture(gl.TEXTURE6);
           gl.bindTexture(gl.TEXTURE_2D, this._getTex(mat._rockMap));
@@ -2340,33 +2368,33 @@ ${ACES}void main() {
         }
         const rep = (mat.map && mat.map.repeat) || (mat.normalMap && mat.normalMap.repeat);
         const off = (mat.map && mat.map.offset) || (mat.normalMap && mat.normalMap.offset);
-        gl.uniform2f(pr.u.uUvRepeat, rep ? rep.x : 1, rep ? rep.y : 1);
-        gl.uniform2f(pr.u.uUvOffset, off ? off.x : 0, off ? off.y : 0);
-        { const gn = mat._terrainSplat && this._layOk ? null : mat._gain || (mat.map && mat.map._gain); /* each kind of ground has its own brightness */ if (gn) gl.uniform3f(pr.u.uColor, mat.color.r * gn[0], mat.color.g * gn[1], mat.color.b * gn[2]); else gl.uniform3f(pr.u.uColor, mat.color.r, mat.color.g, mat.color.b); }
-        gl.uniform1f(pr.u.uOpacity, mat.opacity !== undefined ? mat.opacity : 1);
-        gl.uniform1f(pr.u.uAlphaTest, mat.alphaTest || 0);
-        gl.uniform1f(pr.u.uRoughness, mat.roughness !== undefined ? mat.roughness : 0.85);
-        gl.uniform1f(pr.u.uMetalness, mat.metalness !== undefined ? mat.metalness : 0.0);
-        gl.uniform2f(pr.u.uNormalScale, mat.normalScale ? mat.normalScale.x : 1, mat.normalScale ? mat.normalScale.y : 1);
-        gl.uniform1f(pr.u.uPomScale, this._pomEnabled !== false ? (mat._pom || 0) : 0);
-        gl.uniform3f(pr.u.uEmissive, mat.emissive ? mat.emissive.r : 0, mat.emissive ? mat.emissive.g : 0, mat.emissive ? mat.emissive.b : 0);
-        gl.uniform1f(pr.u.uEmissiveInt, mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1);
-        gl.uniform1f(pr.u.uEnvInt, mat.envMapIntensity !== undefined ? mat.envMapIntensity : 0.85);
-        gl.uniform1i(pr.u.uToneMapped, !this._hdrOut && mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
-        gl.uniform1i(pr.u.uUseFog, scene.fog && mat.fog !== false ? 1 : 0);
+        f2(gl, pr.u.uUvRepeat, rep ? rep.x : 1, rep ? rep.y : 1);
+        f2(gl, pr.u.uUvOffset, off ? off.x : 0, off ? off.y : 0);
+        { const gn = mat._terrainSplat && this._layOk ? null : mat._gain || (mat.map && mat.map._gain); /* each kind of ground has its own brightness */ if (gn) f3(gl, pr.u.uColor, mat.color.r * gn[0], mat.color.g * gn[1], mat.color.b * gn[2]); else f3(gl, pr.u.uColor, mat.color.r, mat.color.g, mat.color.b); }
+        f1(gl, pr.u.uOpacity, mat.opacity !== undefined ? mat.opacity : 1);
+        f1(gl, pr.u.uAlphaTest, mat.alphaTest || 0);
+        f1(gl, pr.u.uRoughness, mat.roughness !== undefined ? mat.roughness : 0.85);
+        f1(gl, pr.u.uMetalness, mat.metalness !== undefined ? mat.metalness : 0.0);
+        f2(gl, pr.u.uNormalScale, mat.normalScale ? mat.normalScale.x : 1, mat.normalScale ? mat.normalScale.y : 1);
+        f1(gl, pr.u.uPomScale, this._pomEnabled !== false ? (mat._pom || 0) : 0);
+        f3(gl, pr.u.uEmissive, mat.emissive ? mat.emissive.r : 0, mat.emissive ? mat.emissive.g : 0, mat.emissive ? mat.emissive.b : 0);
+        f1(gl, pr.u.uEmissiveInt, mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1);
+        f1(gl, pr.u.uEnvInt, mat.envMapIntensity !== undefined ? mat.envMapIntensity : 0.85);
+        i1(gl, pr.u.uToneMapped, !this._hdrOut && mat.toneMapped !== false && this.toneMapping === ACESFilmicToneMapping ? 1 : 0);
+        i1(gl, pr.u.uUseFog, scene.fog && mat.fog !== false ? 1 : 0);
         const fh = mat._farHole;
-        gl.uniform4f(pr.u.uFarHole, fh ? fh[0] : 0, fh ? fh[1] : 0, fh ? fh[2] : 0, fh && fh[3] ? 1 : 0);
-        gl.uniform1i(pr.u.uFarMask, fh ? (fh[4] | 0) : 0);
+        f4(gl, pr.u.uFarHole, fh ? fh[0] : 0, fh ? fh[1] : 0, fh ? fh[2] : 0, fh && fh[3] ? 1 : 0);
+        i1(gl, pr.u.uFarMask, fh ? (fh[4] | 0) : 0);
 
         const bindT = (unit, texObj, flagU) => {
           if (texObj) {
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, this._getTex(texObj));
-            gl.uniform1i(pr.u[flagU], 1);
-          } else gl.uniform1i(pr.u[flagU], 0);
+            i1(gl, pr.u[flagU], 1);
+          } else i1(gl, pr.u[flagU], 0);
         };
         bindT(0, mat.map, 'uUseMap');
-        gl.uniform1i(pr.u.uMapSRGB, (mat.map && mat.map.encoding === sRGBEncoding) ? 1 : 0);
+        i1(gl, pr.u.uMapSRGB, (mat.map && mat.map.encoding === sRGBEncoding) ? 1 : 0);
         bindT(1, mat.normalMap, 'uUseNormalMap');
         bindT(2, mat.roughnessMap, 'uUseRoughMap');
         bindT(3, mat.metalnessMap, 'uUseMetalMap');
@@ -2374,32 +2402,31 @@ ${ACES}void main() {
       }
 
       gl.uniformMatrix4fv(pr.u.uModel, false, obj.matrixWorld.elements);
-      gl.uniform1i(pr.u.uInstanced, obj.isInstancedMesh ? 1 : 0);
-      gl.uniform1i(pr.u.uSkinned, obj.isSkinnedMesh ? 1 : 0);
-      gl.uniform1i(pr.u.uHasColor, mat.vertexColors && rec.bufs.color ? 1 : 0);
-      gl.uniform1i(pr.u.uUseShadows, (shadowDir && obj.receiveShadow && this._shadowTex) ? 1 : 0);
+      i1(gl, pr.u.uInstanced, obj.isInstancedMesh ? 1 : 0);
+      i1(gl, pr.u.uSkinned, obj.isSkinnedMesh ? 1 : 0);
+      i1(gl, pr.u.uHasColor, mat.vertexColors && rec.bufs.color ? 1 : 0);
+      i1(gl, pr.u.uUseShadows, (shadowDir && obj.receiveShadow && this._shadowTex) ? 1 : 0);
 
       const stOv = obj.userData && obj.userData.stabilityOverlay;
       const showSt = Z.Structural && (Z.Structural.showOverlay || (Z.Game && Z.Game.build && Z.Game.build.on));
-      if (stOv && showSt) gl.uniform4f(pr.u.uStabilityOverlay, stOv[0], stOv[1], stOv[2], Z.Structural.showOverlay ? 0.50 : 0.34);
-      else gl.uniform4f(pr.u.uStabilityOverlay, 0, 0, 0, 0);
+      if (stOv && showSt) f4(gl, pr.u.uStabilityOverlay, stOv[0], stOv[1], stOv[2], Z.Structural.showOverlay ? 0.50 : 0.34);
+      else f4(gl, pr.u.uStabilityOverlay, 0, 0, 0, 0);
 
       if (obj.isSkinnedMesh && obj.skeleton) {
         gl.uniformMatrix4fv(pr.u.uBindMatrix, false, obj.bindMatrix.elements);
         gl.uniformMatrix4fv(pr.u.uBindMatrixInv, false, obj.bindMatrixInverse.elements);
-        gl.uniformMatrix4fv(pr.u.uBones, false, obj.skeleton.boneMatrices);
+        i1(gl, pr.u.uBoneRow, obj.skeleton._row | 0);
       }
 
-      gl.bindVertexArray(rec.vao);
+      if (!obj.isInstancedMesh) gl.bindVertexArray(rec.vao);
       const mode = obj.isPoints ? gl.POINTS : obj.isLineSegments ? gl.LINES : obj.isLine ? gl.LINE_STRIP : gl.TRIANGLES;
       if (obj.isInstancedMesh) {
-        const hasICol = this._bindInstanced(obj);
-        gl.uniform1i(pr.u.uHasInstColor, hasICol ? 1 : 0);
+        const hasICol = this._bindInstanced(obj, rec);
+        i1(gl, pr.u.uHasInstColor, hasICol ? 1 : 0);
         if (rec.idxBuf) gl.drawElementsInstanced(mode, rec.idxCount, rec.idxType, 0, this._instCount(obj));
         else gl.drawArraysInstanced(mode, 0, geo.attributes.position.count, this._instCount(obj));
-        this._unbindInstanced();
       } else {
-        gl.uniform1i(pr.u.uHasInstColor, 0);
+        i1(gl, pr.u.uHasInstColor, 0);
         if (rec.idxBuf) {
           const start = gStart !== null ? gStart : 0;
           const count = gCount !== null ? gCount : rec.idxCount;

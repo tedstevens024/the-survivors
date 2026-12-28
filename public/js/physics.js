@@ -87,7 +87,7 @@
       b.col = W.addCol({ t: 'c', x: d.x, z: d.z, r: b.r, y0: y, y1: y + b.h, mat: sm ? sm.mat : 'metal', body: b }, c.cols);
       mesh.position.copy(b.pos); mesh.rotation.y = b.yaw;
       if (b.down) { mesh.rotation.set(0, b.yaw, Math.PI / 2); mesh.position.y += b.r; }
-      W.scene.add(mesh);
+      if (sm && Z.Batch) Z.Batch.shelve(c, mesh, b.pos.x, b.pos.y, b.pos.z); else W.scene.add(mesh);
       c.bodies.push(b); PH.bodies.push(b);
     }
   };
@@ -136,6 +136,7 @@
         if (d < b.r + 0.45 && Math.abs(P.pos.y - b.pos.y) < (b.small ? 0.5 : 1.2) && d > 1e-3) { const s = Math.hypot(P.vel.x, P.vel.z), k = b.small ? b.mass * 1.6 : 6; if (s > 0.5) PH.impulse(b, _v.set(dx / d * s * k, b.small ? s * k * 0.15 : 0, dz / d * s * k), null); }
       }
       if (b.sleep > 1.5) continue;
+      if (b.mesh.parent !== W.scene) W.scene.add(b.mesh); // off its shelf (batch.js)
       // gravity and ground contact
       b.col.off = true; const gy = W.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3); b.col.off = false; // not its own top
       b.vel.y -= G * dt;
@@ -216,6 +217,7 @@
       }
       const moving = b.vel.lengthSq() + b.tiltV * b.tiltV + b.rollV * b.rollV;
       if (moving < 0.002 && (b.tilt === 0 || b.down)) b.sleep += dt; else b.sleep = 0;
+      if (b.sleep > 1.5 && Z.Batch) { b.mesh.updateMatrixWorld(true); Z.Batch.shelve(W.chunkAt(b.pos.x, b.pos.z) === b.chunk ? b.chunk : null, b.mesh, b.pos.x, b.pos.y, b.pos.z); } // at rest: back on a shelf
     }
   }
 

@@ -499,6 +499,7 @@
     if (d.hitShake <= 0) DS.shaking.push(d);
     d.hitShake = 0.16;
 
+    if (Z.Batch) Z.Batch.wake(d.meshes);
     if (!d.basePositions) {
       d.basePositions = d.meshes.map(m => m ? m.position.clone() : null);
     }
