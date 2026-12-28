@@ -32,6 +32,16 @@
   // Build an articulated high-poly vehicle with beveled body lines, wheel-arch flares,
   // slatted radiator grille, rollbars, side mirrors, cab interior/steering wheel, and
   // 28-segment torus-sidewall tires with 6-spoke metallic alloy rims. Local +X is forward.
+  // the clocks on the dash: a black face with pale lit marks, 0 to 80 and empty to full
+  let faces = null;
+  function dialFaces() {
+    if (faces) return faces; const draw = (f) => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#0a0c0b'; g.fillRect(0, 0, 256, 256); g.translate(128, 128); g.strokeStyle = '#3c4642'; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, 122, 0, 7); g.stroke(); g.textAlign = 'center'; g.textBaseline = 'middle'; f(g); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t, color: new Z.M.Color(0.55, 0.62, 0.55), toneMapped: false }); };
+    const tick = (g, a, r0, r1, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); g.lineTo(Math.sin(a) * r1, -Math.cos(a) * r1); g.stroke(); };
+    return (faces = {
+      speed: draw(g => { for (let i = 0; i <= 16; i++) { const a = -2.2 + i / 16 * 4.4, big = !(i % 2); tick(g, a, big ? 92 : 102, 113, big ? 6 : 3, '#cfe0d2'); if (big) { g.fillStyle = '#cfe0d2'; g.font = 'bold 24px sans-serif'; g.fillText(String(i * 5), Math.sin(a) * 72, -Math.cos(a) * 72); } } g.font = '19px sans-serif'; g.fillStyle = '#8fa596'; g.fillText('MPH', 0, 58); }),
+      fuel: draw(g => { for (let i = 0; i <= 8; i++) { const a = -1.3 + i / 8 * 2.6, big = !(i % 4); tick(g, a, big ? 82 : 96, 110, big ? 9 : 4, i < 2 ? '#e0523a' : '#cfe0d2'); } g.fillStyle = '#cfe0d2'; g.font = 'bold 34px sans-serif'; g.fillText('E', -70, 14); g.fillText('F', 70, 14); g.font = '24px sans-serif'; g.fillStyle = '#8fa596'; g.fillText('FUEL', 0, 62); }) });
+  }
+
   function buildVehicleMesh(kind, state, r, q) {
     const W = Z.World, M = W.M;
     const root = new Z.S.Group();
@@ -63,7 +73,7 @@
     const liveParts = new Set();
     const part = (geo, mat, name) => { const o = new Z.S.Mesh(geo, mat); o.castShadow = mat !== M.carGlass; o.receiveShadow = true; o.userData.part = name; chassis.add(o); liveParts.add(o); return o; };
     const shell = () => { const G = CB.geos(model, 1, state === 'broken' ? 2 : -1); part(G.paint, paint, 'paint'); part(G.trim, M.carTrim, 'trim'); part(G.glass, M.carGlass, 'glass'); heads.push(part(G.head, M.carTrim, 'head')); tails.push(part(G.tail, M.carTrim, 'tail')); };
-    const dialMat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.05, 0.15, 0.10), toneMapped: false });
+    const dials = dialFaces();
     const needleMat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(3.2, 0.45, 0.18), toneMapped: false });
     const buildCockpit = (swX, swY, swZ, dashX, dashY, dashZ, wiperX, wiperY) => {
       // Live articulated steering wheel pivot (24-seg rim + central airbag boss + 3 spokes)
@@ -72,19 +82,20 @@
       wheelPivot.rotation.set(0, 0, 0.42);
       const rimG = Z.Geo.torus(0.175, 0.016, 12, 32); rimG.rotateY(Math.PI / 2);
       wheelPivot.add(new Z.S.Mesh(rimG, M.rubber));
-      const boss = new Z.S.Mesh(Z.Geo.cylinder(0.052, 0.058, 0.05, 16), M.iron); boss.rotation.z = Math.PI / 2;
+      const boss = new Z.S.Mesh(Z.Geo.cylinder(0.040, 0.047, 0.05, 20), M.iron); boss.rotation.z = Math.PI / 2;
       wheelPivot.add(boss);
       wheelPivot.add(new Z.S.Mesh(Z.Geo.bevelBox(0.032, 0.036, 0.30, 0.008, 1), M.iron));
       wheelPivot.add(new Z.S.Mesh(Z.Geo.bevelBox(0.032, 0.15, 0.036, 0.008, 1), M.iron).translateY(-0.07));
       chassis.add(wheelPivot); liveParts.add(wheelPivot);
+      dashY += 0.055; const hood = new Z.S.Mesh(Z.Geo.bevelBox(0.07, 0.115, 0.225, 0.022, 2), M.rubber); hood.position.set(dashX + 0.038, dashY - 0.004, dashZ + 0.007); chassis.add(hood); // the clocks sit in a hump on the dash, seen through the top of the wheel
       // Glowing Instrument Cluster (Speedometer & Fuel Gauge with live rotating needles!)
-      const spDial = new Z.S.Mesh(Z.Geo.circle(0.044, 22), dialMat);
+      const spDial = new Z.S.Mesh(Z.Geo.circle(0.044, 32), dials.speed);
       spDial.rotation.y = -Math.PI / 2; spDial.position.set(dashX, dashY, dashZ + 0.055);
       chassis.add(spDial); liveParts.add(spDial);
       speedNeedle = new Z.S.Group(); speedNeedle.position.set(dashX - 0.008, dashY, dashZ + 0.055);
       const sn = new Z.S.Mesh(Z.Geo.box(0.004, 0.036, 0.004), needleMat); sn.position.y = 0.016;
       speedNeedle.add(sn); chassis.add(speedNeedle); liveParts.add(speedNeedle);
-      const flDial = new Z.S.Mesh(Z.Geo.circle(0.036, 18), dialMat);
+      const flDial = new Z.S.Mesh(Z.Geo.circle(0.036, 28), dials.fuel);
       flDial.rotation.y = -Math.PI / 2; flDial.position.set(dashX, dashY, dashZ - 0.045);
       chassis.add(flDial); liveParts.add(flDial);
       fuelNeedle = new Z.S.Group(); fuelNeedle.position.set(dashX - 0.008, dashY, dashZ - 0.045);
@@ -142,11 +153,12 @@
         wheelPivot.add(gr);
       }
       chassis.add(wheelPivot); liveParts.add(wheelPivot);
-      const spDial = new Z.S.Mesh(Z.Geo.circle(0.06, 18), dialMat); spDial.rotation.set(0, -Math.PI / 2, 0.4); spDial.position.set(0.36, 1.10, 0);
-      chassis.add(spDial); liveParts.add(spDial);
-      speedNeedle = new Z.S.Group(); speedNeedle.position.set(0.35, 1.10, 0);
+      const pod = new Z.S.Group(); pod.position.set(0.36, 1.115, 0); pod.rotation.z = -0.55; const cup = new Z.S.Mesh(Z.Geo.cylinder(0.066, 0.055, 0.05, 28), M.rubber); cup.rotation.z = Math.PI / 2; cup.position.x = 0.026; pod.add(cup); // the clock sits in a cup, tipped back at the rider
+      const spDial = new Z.S.Mesh(Z.Geo.circle(0.06, 32), dials.speed); spDial.rotation.y = -Math.PI / 2; pod.add(spDial);
+      chassis.add(pod); liveParts.add(pod);
+      speedNeedle = new Z.S.Group(); speedNeedle.position.set(-0.008, 0, 0);
       const sn = new Z.S.Mesh(Z.Geo.box(0.006, 0.048, 0.007), needleMat); sn.position.y = 0.02; speedNeedle.add(sn);
-      chassis.add(speedNeedle); liveParts.add(speedNeedle);
+      pod.add(speedNeedle);
       for (const sz of [-0.13, 0.13]) heads.push(addMesh(Z.Geo.sphere(0.062, 14, 10), M.lampOff, 0.93, 0.87, sz));
       tails.push(box(0.04, 0.05, 0.26, M.lampOff, -0.90, 0.80, 0, 0, 0, 0, 0));
     } else if (isTruck) {
@@ -792,8 +804,8 @@
         if (v.kind === 'atv') v.wheelPivot.rotation.y = v.steer * 0.85;
         else v.wheelPivot.rotation.x = -v.steer * 2.6;
       }
-      if (v.speedNeedle) v.speedNeedle.rotation.x = 1.9 - clamp(absSpd / Math.max(1, v.topSpeed), 0, 1) * 3.8;
-      if (v.fuelNeedle) v.fuelNeedle.rotation.x = 1.6 - clamp(v.fuel / v.maxFuel, 0, 1) * 3.2;
+      if (v.speedNeedle) v.speedNeedle.rotation.x = -2.2 + clamp(absSpd * 2.237 / 80, 0, 1) * 4.4; // miles an hour, clockwise
+      if (v.fuelNeedle) v.fuelNeedle.rotation.x = -1.3 + clamp(v.fuel / v.maxFuel, 0, 1) * 2.6;
       const raining = game && game.run && game.run.wx && game.run.wx.rain > 0.1;
       for (const wp of v.wipers) {
         wp.rotation.x = raining ? Math.sin(t * 4.5) * 0.65 - 0.15 : -0.78;
