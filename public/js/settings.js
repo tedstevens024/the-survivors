@@ -208,6 +208,7 @@
     ultra: { motionBlur: true, dof: true, lensFx: true, groundDetail: true, renderScale: 1.0, shadows: 'ultra', csm: true, pom: true, ssao: true, skyLight: true, turf: true, ssr: true, godRays: true, bloom: true, fxaa: false, taa: true, dynRes: true, flashShadow: true, physSky: true, autoExposure: true, farLand: true },
   };
   S.PRESETS = PRESETS;
+  S.presetName = () => Object.keys(PRESETS).reverse().find(n => Object.keys(PRESETS[n]).every(k => S.data[k] === PRESETS[n][k])) || 'your own settings'; // which of them is on now
   S.applyPreset = (name) => {
     const p = PRESETS[name]; if (!p) return;
     Object.assign(S.data, p); S.save(); S.apply(); if (S.open) renderModal();

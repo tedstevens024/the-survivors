@@ -58,6 +58,19 @@
     g.userData.cullDist = kind === 'box' ? 40 : 22; // small things aren't drawn from far away
     return g;
   }
+  // the solid shape of a loose thing where it is now: upright a cylinder, lying down a box along it
+  const solidOf = (b) => {
+    if (b.down) {
+      const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), hx = b.h * 0.5, hz = b.r;
+      const ex = Math.abs(cos) * hx + Math.abs(sin) * hz, ez = Math.abs(sin) * hx + Math.abs(cos) * hz;
+      b.col.t = 'obb'; b.col.x = b.pos.x; b.col.z = b.pos.z; b.col.hx = hx; b.col.hz = hz; b.col.cos = cos; b.col.sin = sin;
+      b.col.x0 = b.pos.x - ex; b.col.x1 = b.pos.x + ex; b.col.z0 = b.pos.z - ez; b.col.z1 = b.pos.z + ez;
+      b.col.y0 = b.pos.y; b.col.y1 = b.pos.y + b.r * 2;
+    } else {
+      b.col.t = 'c'; b.col.x = b.pos.x; b.col.z = b.pos.z; b.col.r = b.r; b.col.y0 = b.pos.y; b.col.y1 = b.pos.y + b.h;
+    }
+    return b.col;
+  };
   PH.populateChunk = (c) => {
     c.bodies = [];
     PH.addLoose(c, c.dyn);
@@ -84,9 +97,9 @@
         if (d.down) { b.down = true; b.tilt = Math.PI / 2; b.yaw = d.rot; }
       }
       if (d.none) continue; // nothing under it (after the draws above, so what the others hold stays the same)
-      b.col = W.addCol({ t: 'c', x: d.x, z: d.z, r: b.r, y0: y, y1: y + b.h, mat: sm ? sm.mat : 'metal', body: b }, c.cols);
       mesh.position.copy(b.pos); mesh.rotation.y = b.yaw;
-      if (b.down) { mesh.rotation.set(0, b.yaw, Math.PI / 2); mesh.position.y += b.r; }
+      if (b.down) { mesh.rotation.set(0, b.yaw, Math.PI / 2); mesh.position.y += b.r; b.pos.x -= Math.cos(b.yaw) * b.h * 0.5; b.pos.z += Math.sin(b.yaw) * b.h * 0.5; } // (its place is the middle of it, as after a fall)
+      b.col = { t: 'c', x: d.x, z: d.z, r: b.r, y0: y, y1: y + b.h, mat: sm ? sm.mat : 'metal', body: b }; W.addCol(b.down ? solidOf(b) : b.col, c.cols);
       if (sm && Z.Batch) Z.Batch.shelve(c, mesh, b.pos.x, b.pos.y, b.pos.z); else W.scene.add(mesh);
       c.bodies.push(b); PH.bodies.push(b);
     }
@@ -191,16 +204,7 @@
       if (hit) { b.vel.x *= -0.3; b.vel.z *= -0.3; b.rollV *= -0.4; }
       // collider follows the body (switches to exact rotated OBB covering full length when knocked over!)
       const top0 = b.col.y1, stirred = b.tiltV || Math.hypot(b.pos.x - b.col.x, b.pos.z - b.col.z) > 1e-3; W.removeCol(b.col);
-      if (b.down) {
-        const cos = Math.cos(b.yaw), sin = Math.sin(b.yaw), hx = b.h * 0.5, hz = b.r;
-        const ex = Math.abs(cos) * hx + Math.abs(sin) * hz, ez = Math.abs(sin) * hx + Math.abs(cos) * hz;
-        b.col.t = 'obb'; b.col.x = b.pos.x; b.col.z = b.pos.z; b.col.hx = hx; b.col.hz = hz; b.col.cos = cos; b.col.sin = sin;
-        b.col.x0 = b.pos.x - ex; b.col.x1 = b.pos.x + ex; b.col.z0 = b.pos.z - ez; b.col.z1 = b.pos.z + ez;
-        b.col.y0 = b.pos.y; b.col.y1 = b.pos.y + b.r * 2;
-      } else {
-        b.col.t = 'c'; b.col.x = b.pos.x; b.col.z = b.pos.z; b.col.r = b.r; b.col.y0 = b.pos.y; b.col.y1 = b.pos.y + b.h;
-      }
-      W.addCol(b.col);
+      W.addCol(solidOf(b));
       // what stood on it finds out
       if (stirred) for (const o of PH.bodies) if (o !== b && o.sleep > 0 && Math.abs(o.pos.y - top0) < 0.08 && Math.abs(o.pos.x - b.pos.x) < b.r + 0.7 && Math.abs(o.pos.z - b.pos.z) < b.r + 0.7) o.sleep = 0;
       // pose (mesh origin is the bottom centre of the prop)

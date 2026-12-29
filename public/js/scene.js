@@ -63,7 +63,7 @@
       this.matrixAutoUpdate = Object3D.DefaultMatrixAutoUpdate; this.matrixWorldNeedsUpdate = false;
       this.layers = new Layers(); this.visible = true; this.castShadow = false; this.receiveShadow = false;
       this.frustumCulled = true; this.renderOrder = 0; this.animations = []; this.userData = {};
-      this._walk = null; this._bk = null; this._bk0 = false; this._fix = false; this._move = null; // batch.js: the children still worth visiting, the joined mesh this one is part of, stands still for good, and (a block) what in it moves
+      this._hid = false; this._walk = null; this._bk = null; this._bk0 = false; this._fix = false; this._move = null; // batch.js: the children still worth visiting, the joined mesh this one is part of, stands still for good, and (a block) what in it moves
     }
     onBeforeRender() {} onAfterRender() {}
     applyMatrix4(m) { if (this.matrixAutoUpdate) this.updateMatrix(); this.matrix.premultiply(m); this.matrix.decompose(this.position, this.quaternion, this.scale); }

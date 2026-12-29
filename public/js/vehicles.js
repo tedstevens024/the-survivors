@@ -293,7 +293,7 @@
     syncColliders(v);
     alignToTerrain(v, 1);
 
-    VH.list.push(v);
+    VH.list.push(v); v.mesh.userData.veh = v;
     return v;
   };
 

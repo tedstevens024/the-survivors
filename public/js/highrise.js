@@ -157,7 +157,7 @@
       box(hx, hx + 0.1, y + 2.15, y + hy, dz0, dz1, wm); box(hx - 0.15, S + 0.05, y + hy, y + hy + 0.14, SH[0][0] - 0.25, S + 0.05, M.concrete); colBox(hx - 0.15, S + 0.05, SH[0][0] - 0.25, S + 0.05, y + hy, y + hy + 0.14, 'stone');
       const door = box(hx - 0.95, hx - 0.05, y, y + 2.1, odd ? dz1 + 0.02 : dz0 - 0.08, odd ? dz1 + 0.08 : dz0 - 0.02, M.steel); void door;
       const tx = -3.3, tz = 3.2; add(Z.Geo.cylinder(1.15, 1.15, 2.1, 16), M.wood, tx, y + 2.5, tz); add(Z.Geo.cone(1.25, 0.8, 16), M.roof, tx, y + 3.95, tz); for (const a of [-0.75, 0.75]) for (const b of [-0.75, 0.75]) box(tx + a - 0.06, tx + a + 0.06, y, y + 1.5, tz + b - 0.06, tz + b + 0.06, M.iron); kit.colCirc(tx, tz, 1.15, y + 1.4, y + 4.3, 'wood');
-      for (const [ax, az] of [[-3.6, -3.4], [-0.9, -3.2], [-0.8, 0.4]]) { solid(ax - 0.75, ax + 0.75, y + 0.15, y + 1.05, az - 0.5, az + 0.5, M.steel, 'metal'); add(Z.Geo.cylinder(0.34, 0.34, 0.08, 14), M.iron, ax, y + 1.09, az); }
+      for (const [ax, az] of [[-3.6, -3.4], [-0.9, -3.2], [-0.8, 0.4]]) { solid(ax - 0.75, ax + 0.75, y + 0.15, y + 1.05, az - 0.5, az + 0.5, M.steel, 'metal'); for (const q of [-0.55, 0.55]) box(ax + q - 0.05, ax + q + 0.05, y, y + 0.16, az - 0.48, az + 0.48, M.iron); add(Z.Geo.cylinder(0.34, 0.34, 0.08, 14), M.iron, ax, y + 1.09, az); }
       const my = y + hy + 0.1; box(4.0 - 0.06, 4.0 + 0.06, my, my + 6, -3.2 - 0.06, -3.2 + 0.06, M.iron); for (const q of [1.6, 3.2, 4.6]) box(4.0 - 0.7, 4.0 + 0.7, my + q, my + q + 0.04, -3.22, -3.18, M.iron);
       const lamp = new Z.S.Mesh(Z.Geo.sphere(0.12, 10, 8), X.red); lamp.position.set(4.0, my + 6.1, -3.2); g.add(lamp);
       kit.lootAt(-1.6, 3.8, y, 2); kit.lootAt(-4.3, -1.0, y, 1);

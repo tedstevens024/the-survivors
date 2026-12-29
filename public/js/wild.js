@@ -73,10 +73,16 @@
     const G = grp(g); W().mergeGroupByMat(G); G.userData.halfLen = L / 2; G.userData.halfWid = R; G.userData.tiltLim = 0.4; G.userData.embed = R * 0.22; G.userData.cullRadius = L * 0.6; G.userData.torn = torn; G.userData.seed = (yaw0 * 1e6) | 0; return G;
   };
   WD.on = true;
+  // the same number of random numbers as oldLog takes, without building it: what stands where must not change
+  const dryLog = (r, L, R) => {
+    const yaw0 = r(), torn = yaw0 < 0.55; if (torn) for (let k = 0; k < 16; k++) r(); for (let k = 0, n = 3 + ((r() * 4) | 0); k < n; k++) { r(); r(); r(); }
+    if (W().M.moss) { for (let k = 0; k < 20; k++) r(); for (let k = 0; k < 3; k++) if (r() < 0.6) { r(); r(); } }
+    return { userData: { halfLen: L / 2, halfWid: R, tiltLim: 0.4, embed: R * 0.22, cullRadius: L * 0.6, torn, seed: (yaw0 * 1e6) | 0 } };
+  };
   // Polish 3: one trunk with its bends, lumps and flare, bark that runs along it, moss that has grown over its back in
   // soft patches, a root plate with real roots and earth in it, and torn or sawn ends. Same length, same thickness.
   WD.makeLog = (r, L, R) => {
-    const plain = WD.oldLog(r, L, R); if (!WD.on) return plain; // (it also takes the same number of random numbers)
+    if (!WD.on) return WD.oldLog(r, L, R); const plain = dryLog(r, L, R);
     const M = W().M, q = Z.rng((Math.round(L * 7919) ^ Math.round(R * 104729) ^ plain.userData.seed) | 0), torn = plain.userData.torn, g = [], p1 = q() * 6.28, p2 = q() * 6.28, bend = (q() - 0.5) * 0.22 * R + 0.0, tau = PI * 2;
     const rad = (u, a) => R * (1 - u * 0.34) * (1 + 0.055 * Math.sin(2 * a + p1 + u * 3) + 0.03 * Math.sin(5 * a + p2 - u * 7) + 0.035 * Math.sin(u * 17 + p1) * Math.sin(a + p2) + (torn ? 0.42 * Math.pow(1 - smooth(0, 0.16, u), 2) : 0));
     const mid = (u) => [(-0.5 + u) * L, R * 0.93 - u * R * 0.16 + Math.sin(u * PI) * bend * 0.5, Math.sin(u * PI * 1.5 + p2) * bend];
@@ -174,7 +180,7 @@
     bags: [{ r: 0.65, h: 0.6, mat: 'wood' }, 'Rubbish Bags', (M, r) => Array.from({ length: 6 }, (_, k) => { const a = k * 1.1, d = k ? 0.38 : 0; const g = Z.Geo.sphere(0.3 + r() * 0.06, 9, 7), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const f = 1 + Math.sin(p.getX(i) * 23 + k) * Math.cos(p.getZ(i) * 19) * 0.09; p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.78, p.getZ(i) * f); } g.computeVertexNormals(); return [g, k % 4 === 3 ? WD.mats().white : WD.mats().bag, Math.cos(a) * d, 0.21 + (k === 5 ? 0.3 : 0), Math.sin(a) * d]; })],
     mattress: [{ w: 1.5, d: 0.6, h: 1.25, mat: 'wood' }, 'Old Mattress', (M) => [[B(1.45, 1.35, 0.2), M.fabricB, 0, 0.64, 0.05, 0.24], [B(1.46, 0.03, 0.21), M.fabric, 0, 0.7, 0.05, 0.24], [B(0.45, 0.35, 0.01), M.rag || M.fabric, 0.3, 0.8, -0.03, 0.24]]],
     scrap: [{ r: 0.85, h: 0.6, mat: 'metal' }, 'Scrap Heap', (M, r) => [...Array.from({ length: 13 }, () => { const a = r() * 6.28, d = r() * 0.55; return [B(0.25 + r() * 0.75, 0.03 + r() * 0.05, 0.1 + r() * 0.3), [M.rust, M.steel, M.iron, M.wood, M.roof][(r() * 5) | 0], Math.cos(a) * d, 0.08 + (0.6 - d) * r() * 0.75, Math.sin(a) * d, (r() - 0.5) * 0.9, r() * 3, (r() - 0.5) * 0.9]; }), [C(0.05, 0.05, 1.1, 8), M.rust, 0.1, 0.35, 0.1, 1.2, 0.4], [C(0.24, 0.24, 0.12, 14), M.iron, -0.35, 0.16, 0.35, 0.5], tyre(M, 0.45, 0.13, -0.3, 1.4)]],
-    planks: [{ w: 1.6, d: 0.5, h: 1.4, mat: 'wood' }, 'Leaning Planks', (M, r) => [...Array.from({ length: 6 }, (_, k) => [B(0.17, 2.0 + r() * 0.5, 0.035), M.wood, -0.6 + k * 0.23, 0.98, 0.02 + r() * 0.05, 0.22, 0, (r() - 0.5) * 0.16]), [B(1.3, 0.9, 0.03), M.roof, 0.1, 0.45, -0.16, 0.3]]],
+    planks: [{ w: 1.6, d: 0.5, h: 2.0, mat: 'wood' }, 'Leaning Planks', (M, r) => [...Array.from({ length: 6 }, (_, k) => [B(0.17, 2.0 + r() * 0.5, 0.035), M.wood, -0.6 + k * 0.23, 0.98, 0.02 + r() * 0.05, 0.22, 0, (r() - 0.5) * 0.16]), [B(1.3, 0.9, 0.03), M.roof, 0.1, 0.45, -0.16, 0.3]]],
     cart: [{ w: 0.95, d: 0.6, h: 0.95, mat: 'metal' }, 'Shopping Cart', (M) => [...[0.45, 0.6, 0.75, 0.9].flatMap(y => [[B(0.86, 0.012, 0.012), M.steel, 0, y, 0.25], [B(0.86, 0.012, 0.012), M.steel, 0, y, -0.25], [B(0.012, 0.012, 0.5), M.steel, 0.43, y, 0], [B(0.012, 0.012, 0.5), M.steel, -0.43, y, 0]]), ...Array.from({ length: 9 }, (_, i) => [B(0.01, 0.01, 0.5), M.steel, -0.4 + i * 0.1, 0.45, 0]), ...Array.from({ length: 9 }, (_, i) => [B(0.01, 0.48, 0.01), M.steel, -0.4 + i * 0.1, 0.67, (i % 2 ? 1 : -1) * 0.25]), [B(0.03, 0.03, 0.52), WD.mats().red, -0.52, 0.98, 0], ...[[-0.35, 0.2], [-0.35, -0.2], [0.35, 0.2], [0.35, -0.2]].map(([x, z]) => [C(0.055, 0.055, 0.03, 10), M.rubber, x, 0.06, z, PI / 2]), ...[-0.2, 0.2].flatMap(z => [[B(0.8, 0.02, 0.02), M.steel, 0, 0.16, z], [B(0.02, 0.35, 0.02), M.steel, -0.36, 0.3, z, 0, 0, 0.2]])]],
     boat: [{ w: 3.3, d: 1.35, h: 0.75, mat: 'metal' }, 'Upturned Boat', (M) => { const h = Z.Geo.sphere(1, 16, 8, 0, PI * 2, 0, PI / 2); h.scale(1.65, 0.62, 0.66); return [[h, M.sidingB, 0, 0.12, 0], [B(2.9, 0.05, 0.05), M.wood, 0, 0.75, 0], [B(0.12, 0.24, 1.2), M.wood, 0.8, 0.1, 0], [B(0.12, 0.24, 1.2), M.wood, -0.8, 0.1, 0]]; }],
   };

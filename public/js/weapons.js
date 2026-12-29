@@ -284,9 +284,16 @@
     g.rotateY(Math.PI / 2); g.translate(x - (w - bv * 2) / 2, 0, 0); g.userData.soft = bv > 0.006; g.userData.edge = 1; return g;
   };
   // where a part's edges are broken the finish has rubbed off: brighter, unevenly (a colour for every corner)
-  const worn = (g, k) => { const n = g.attributes.normal, p = g.attributes.position, c = new Float32Array(n.count * 3); for (let i = 0; i < n.count; i++) { const a = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))].sort((x, y) => y - x), e = k && a[1] > 0.3 && a[0] < 0.94 ? k * (0.35 + 1.1 * Math.abs(Math.sin(p.getZ(i) * 61 + p.getY(i) * 97 + p.getX(i) * 400))) : 0, v = 0.94 + 0.06 * Math.sin(p.getZ(i) * 37 + p.getY(i) * 53) + e; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; } g.setAttribute('color', new Z.S.BufferAttribute(c, 3)); return g; };
+  const worn = (g, k) => {
+    const n = g.attributes.normal, N = n.array, P = g.attributes.position.array, c = new Float32Array(n.count * 3);
+    for (let i = 0; i < c.length; i += 3) {
+      const x = Math.abs(N[i]), y = Math.abs(N[i + 1]), z = Math.abs(N[i + 2]), hi = x > y ? (x > z ? x : z) : y > z ? y : z, lo = x < y ? (x < z ? x : z) : y < z ? y : z, a1 = x + y + z - hi - lo;
+      const e = k && a1 > 0.3 && hi < 0.94 ? k * (0.35 + 1.1 * Math.abs(Math.sin(P[i + 2] * 61 + P[i + 1] * 97 + P[i] * 400))) : 0; c[i] = c[i + 1] = c[i + 2] = 0.94 + 0.06 * Math.sin(P[i + 2] * 37 + P[i + 1] * 53) + e;
+    }
+    g.setAttribute('color', new Z.S.BufferAttribute(c, 3)); return g;
+  };
   // shade the broken edges of a rounded part smoothly across the bend, flat on the flats
-  const smoothOver = (g) => { const p = g.attributes.position, n = g.attributes.normal, m = new Map(), key = (i) => Math.round(p.getX(i) * 20000) + ',' + Math.round(p.getY(i) * 20000) + ',' + Math.round(p.getZ(i) * 20000); for (let i = 0; i < p.count; i++) { const k = key(i); let l = m.get(k); if (!l) m.set(k, (l = [])); l.push(i); }
+  const smoothOver = (g) => { const p = g.attributes.position, n = g.attributes.normal, m = new Map(), PA = p.array, key = (i) => (Math.round(PA[i * 3] * 20000) + 65536) * 17179869184 + (Math.round(PA[i * 3 + 1] * 20000) + 65536) * 131072 + Math.round(PA[i * 3 + 2] * 20000) + 65536; for (let i = 0; i < p.count; i++) { const k = key(i); let l = m.get(k); if (!l) m.set(k, (l = [])); l.push(i); }
     const src = n.array.slice(); for (const l of m.values()) for (const i of l) { let x = 0, y = 0, z = 0; for (const j of l) { const d = src[i * 3] * src[j * 3] + src[i * 3 + 1] * src[j * 3 + 1] + src[i * 3 + 2] * src[j * 3 + 2]; if (d > 0.72) { x += src[j * 3]; y += src[j * 3 + 1]; z += src[j * 3 + 2]; } } const q = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / q, y / q, z / q); } };
   // an eight-sided tube along -Z from z
   const octo = (R, len, y, z, sy = 1) => { const c = Z.Geo.cylinder(R, R, len, 8); c.rotateY(Math.PI / 8); c.rotateX(-Math.PI / 2); c.scale(1, sy, 1); c.translate(0, y, z - len / 2); return c.toNonIndexed(); };

@@ -79,7 +79,9 @@
       const dir = (axis === 'x' ? hx - kx : hz - kz) > 0 ? 1 : -1;
       c.addCol({ t: 'r', x0: Math.min(ax, ex), x1: Math.max(ax, ex), z0: Math.min(az, ez), z1: Math.max(az, ez), axis, dir, ya: base + y - drop, yb: base + y });
     };
-    return { g, toW, base, lo, add, box, colBox, colCirc, cover, done, footing, floorCol, ramp, theta };
+    // how far below the frame's zero the ground is at a point beside the structure: what stands out there reaches down to it
+    const down = (lx, lz) => { const [wx, wz] = toW(lx, lz); return Math.max(0, base - Wd.heightAt(wx, wz) + 0.12); };
+    return { g, toW, base, lo, down, add, box, colBox, colCirc, cover, done, footing, floorCol, ramp, theta };
   }
 
   C.frame = frame; // round 11d: shared with smalltown.js
@@ -258,9 +260,10 @@
       f.box(0.9, 0.18, 3.6, M.concrete, lx, 0.09, 0); f.colBox(lx - 0.45, lx + 0.45, -1.8, 1.8, 0, 0.18, 'stone');
       for (const lz of [-0.9, 0.9]) {
         const tip = r() < 0.18, p = f.box(0.55, 1.55, 0.42, M.cars[(r() * 3) | 0], lx, 0.95, lz);
-        if (tip) { p.rotation.x = 1.35; p.position.y = 0.45; p.position.z = lz + 0.6; } else f.colBox(lx - 0.3, lx + 0.3, lz - 0.23, lz + 0.23, 0, 1.7, 'metal');
-        f.box(0.56, 0.3, 0.43, M.glass, lx, 1.4, lz);
+        if (tip) { p.rotation.x = 1.35; p.position.y = 0.4; p.position.z = lz + 0.6; f.colBox(lx - 0.28, lx + 0.28, lz - 0.2, lz + 0.6 + 0.8, 0, 0.68, 'metal'); } else f.colBox(lx - 0.3, lx + 0.3, lz - 0.23, lz + 0.23, 0, 1.7, 'metal');
+        const face = f.box(0.56, 0.3, 0.43, M.glass, lx, 1.4, lz);
         const hose = f.add(Z.Geo.cylinder(0.025, 0.025, 1.0, 4), M.rubber, lx + 0.32, 0.8, lz); hose.rotation.z = 0.5;
+        if (tip) { const sn = Math.sin(1.35), cs = Math.cos(1.35); face.rotation.x = 1.35; face.position.set(lx, 0.4 + 0.45 * cs, lz + 0.6 + 0.45 * sn); hose.rotation.set(Math.PI / 2, 0, 0.5); hose.position.set(lx + 0.5, 0.21, lz + 0.5); } // its face goes down with it, and the hose lies beside it
       }
     }
     f.footing(w + 4, d + 6);

@@ -298,14 +298,26 @@
     if (!list.length) return; const id = key.join(); let geo = CASTS.get(id); if (!geo) { geo = Z.Geo.merge(list.map(([q, c]) => { c.updateMatrix(); const n = q.clone(); n.applyMatrix4(c.matrix); return n; })); if (!geo) return; geo.computeBoundingSphere(); geo.userData = { shared: true, painted: true }; CASTS.set(id, geo); }
     for (const on of ['near', 'far']) { const m = new Z.S.Mesh(geo, mat || list[0][1].material); m.castShadow = true; m.receiveShadow = false; m.userData.shadowOnly = on; m.userData.caster = true; m.userData.decor = true; P.add(m); }
   };
+  // Past the near ring a parked car is three draws: its paint, its glass, and one lump of everything else (trim, lamps and
+  // wheels). What sits inside the cab is too small to see from there.
+  const LUMPS = new Map(), lump = (g, lv) => {
+    const w = g.userData.wreck, u = g.userData, v = u.veh, on = lv > 0 && !(v && (Math.abs(v.speed || 0) > 0.3 || (Z.Vehicles && Z.Vehicles.active === v)));
+    if (u.lumped) { u.lumped.parent && u.lumped.parent.remove(u.lumped); u.lumped = null; g.traverse(o => { o._hid = false; }); }
+    if (!on) return; const root = w.root || g, list = [], key = [w.model, w.how, lv]; let mat = null; g.updateMatrixWorld(true); const inv = new Z.M.Matrix4().copy(root.matrixWorld).invert(), m4 = new Z.M.Matrix4();
+    g.traverse(o => { if (!o.isMesh || !o.visible || o.userData.shadowOnly || o.isInstancedMesh) return; const m = o.material; if (!m || Array.isArray(m) || m.transparent) return; const k = o.userData.part; if (k === 'paint') return;
+      if ((k || o.userData.wheel) && m._body === 8 && o.geometry.attributes.aBody) { mat = m; m4.multiplyMatrices(inv, o.matrixWorld); list.push([o, m4.clone()]); key.push((k || 'w') + m4.elements.map(q => q.toFixed(2)).join('/')); } else if (w.root && !k && o.parent !== g) o._hid = true; });
+    if (!mat || list.length < 2) return; const id = key.join(); let geo = LUMPS.get(id); if (!geo) { made++; geo = Z.Geo.merge(list.map(([o, m]) => { const q = (o.userData.wheel ? lite(o.userData.full || o.geometry, lv > 1 ? 0.10 : 0.045) : o.geometry).clone(); q.applyMatrix4(m); return q; })); if (!geo) return; geo.computeBoundingSphere(); geo.userData = { shared: true, painted: true }; LUMPS.set(id, geo); }
+    for (const [o] of list) o._hid = true; const L = u.lumped = new Z.S.Mesh(geo, mat); L.castShadow = false; L.receiveShadow = true; L.userData.lump = true; L.userData.decor = true; L.raycast = () => {}; root.add(L);
+  };
+  CB.lump = lump;
   CB.update = (cam) => {
     const all = tick++ % 6 === 0; made = 0;
     for (const g of CB.live) {
       if (made) { tick = 0; break; } // a new shape took its time: the other cars get their turn next frame
       if (!all && g.userData.lod != null) continue; // a car just built is set right at once
       if (!g.parent) { g.userData.lost = (g.userData.lost || 0) + 1; if (g.userData.lost > 60) CB.live.delete(g); continue; } g.userData.lost = 0;
-      const u = g.userData, e = g.matrixWorld.elements, d = hypot(e[12] - cam.x, e[14] - cam.z), was = u.far === false ? 0 : u.lod || 0, lv = CB.level(d, was); if (d < 95) casters(g); if (lv === was && u.lod != null) continue; // (far = false: someone has just put the full shell back on)
-      u.lod = lv; u.far = lv > 0 ? true : undefined; CB.show(g, lv);
+      const u = g.userData, e = g.matrixWorld.elements, d = hypot(e[12] - cam.x, e[14] - cam.z), was = u.far === false ? 0 : u.lod || 0, lv = CB.level(d, was); if (d < 95) casters(g); if (u.lumped && u.veh && Math.abs(u.veh.speed || 0) > 0.3) lump(g, 0); if (lv === was && u.lod != null) continue; // (far = false: someone has just put the full shell back on)
+      u.lod = lv; u.far = lv > 0 ? true : undefined; if (u.lumped) lump(g, 0); CB.show(g, lv); if (lv) lump(g, lv);
     }
   };
 

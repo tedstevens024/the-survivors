@@ -586,7 +586,7 @@
   function dumpster(r) {
     const M = W().M, g = new Z.S.Group();
     const body = new Z.S.Mesh(Z.Geo.bevelBox(1.85, 1.05, 1.0, 0.03, 2), M.dumpster); body.position.y = 0.62; g.add(body);
-    const lid = new Z.S.Mesh(W().boxGeo(1.9, 0.05, 1.05, 1), M.rubber); lid.position.set(0, 1.17, 0); if (r() < 0.5) { lid.rotation.x = -1.1; lid.position.set(0, 1.55, -0.62); } g.add(lid);
+    const lid = new Z.S.Mesh(W().boxGeo(1.9, 0.05, 1.05, 1), M.rubber); lid.position.set(0, 1.17, 0); if (r() < 0.5) { lid.rotation.x = -1.92; lid.position.set(0, 1.62, -0.7); } g.add(lid); // thrown open, it leans back on its hinge along the rear edge
     for (const s of [-0.8, 0.8]) for (const t of [-0.4, 0.4]) { const w = new Z.S.Mesh(Z.Geo.cylinder(0.06, 0.06, 0.05, 8), M.rubber); w.rotation.x = Math.PI / 2; w.position.set(s, 0.07, t); g.add(w); }
     const bag = new Z.S.Mesh(Z.Geo.sphere(0.32, 8, 6), M.rubber); bag.scale.set(1, 0.7, 1); bag.position.set(0.5 + r() * 0.3, 0.2, 0.7); g.add(bag);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -1445,7 +1445,11 @@
     // boarded-up windows on some ruined buildings (purely visual)
     if (ruin) for (let i = 0; i < 4; i++) {
       const side = r() < 0.5 ? -1 : 1, fx = (r() - 0.5) * (Wb - 2), fy = 1.1 + ((r() * floors) | 0) * FH;
-      const p = add(Wd.boxGeo(1.4, 0.18, 0.04, 1), M.wood, fx, fy + r() * 0.8, side * (hd + 0.03)); p.rotation.z = (r() - 0.5) * 0.4;
+      const up = r() * 0.8, turn = (r() - 0.5) * 0.4;
+      // nailed across the nearest window of that floor, frame to frame; with none there, flat on the wall
+      let hole = null; for (const q of rec.holes) if (!q.door && q.ax === 'x' && q.s === side && fy > q.y0 - 1.2 && fy < q.y1 && (!hole || Math.abs((q.a + q.b) / 2 - fx) < Math.abs((hole.a + hole.b) / 2 - fx))) hole = q;
+      if (!hole && rec.holes.some(q => q.ax === 'x' && q.s === side && fx + 0.8 > q.a && fx - 0.8 < q.b && fy + up + 0.3 > q.y0 && fy + up - 0.3 < q.y1)) continue;
+      const w = hole ? hole.b - hole.a + 0.3 : 1.4, p = add(Wd.boxGeo(w, 0.18, 0.04, 1), M.wood, hole ? (hole.a + hole.b) / 2 : fx, hole ? hole.y0 + 0.2 + up / 0.8 * Math.max(0.1, hole.y1 - hole.y0 - 0.4) : fy + up, side * (hd + 0.02)); p.rotation.z = hole ? turn * 0.4 : turn;
     }
     // rubble outside a ruined building
     if (ruin === 2) for (let i = 0; i < 3; i++) {
@@ -1453,8 +1457,10 @@
       const px = (r() - 0.5) * Wb, pz = r() < 0.5 ? -hd - 1.4 - r() : hd + 1.4 + r();
       // (generator 3 on: never in front of the door, and none in a camp's swept yard)
       if (G3 && (campBuild || (rec.porch && pz < 0) || (rec.mudroom && pz > 0) || (pz < 0 && Math.abs(px - (hw - WT - 1.4)) < 1.8) || (pz > 0 && backDoorG != null && Math.abs(px - backDoorG) < 1.6) || (rec.storm && pz > 0 && px < -hw + 4))) continue;
-      rk.position.set(px, -0.1, pz); g.add(rk);
-      const [wx, wz] = toW(px, pz); c.addCol({ t: 'c', x: wx, z: wz, r: rk.userData.col.r * 0.9, y0: base - 0.5, y1: base + rk.userData.col.h - 0.2, mat: 'stone' });
+      // it lies on the ground out there, which on a slope is well below the floor of the house
+      const [wx, wz] = toW(px, pz), q = rk.userData.col.r * 0.7, low = Math.min(Wd.heightAt(wx, wz), Wd.heightAt(wx + q, wz), Wd.heightAt(wx - q, wz), Wd.heightAt(wx, wz + q), Wd.heightAt(wx, wz - q)) - base;
+      rk.position.set(px, low + 0.02, pz); g.add(rk);
+      c.addCol({ t: 'c', x: wx, z: wz, r: rk.userData.col.r * 0.9, y0: base + low - 0.4, y1: base + low + rk.userData.col.h - 0.1, mat: 'stone' });
     }
     c.statics.add(g);
     return rec;
@@ -1477,7 +1483,7 @@
           // the flight up to the next landing, in the outer lane from odd floors and the inner lane from even ones
           const odd = k & 1, lz0 = odd ? zm : z0, lz1 = odd ? z1 : zm, sx = odd ? x1 : x0, ex = odd ? x0 : x1, n = 14, L = ex - sx;
           for (let s = 0; s < n; s++) add(Wd.boxGeo(Math.abs(L) / n * 0.92, 0.03, lz1 - lz0 - 0.08, 1), G, sx + L * (s + 0.5) / n, y + FH * (s + 1) / n - 0.015, (lz0 + lz1) / 2);
-          for (const zz of [lz0 + 0.04, lz1 - 0.04]) { const st = add(Wd.boxGeo(Math.hypot(L, FH), 0.16, 0.03, 1), I, (sx + ex) / 2, y + FH / 2, zz); st.rotation.z = Math.atan2(FH, L) + (L < 0 ? Math.PI : 0); const rl = add(Wd.boxGeo(Math.hypot(L, FH), 0.04, 0.03, 1), I, (sx + ex) / 2, y + FH / 2 + 0.95, zz); rl.rotation.z = st.rotation.z; }
+          for (const zz of [lz0 + 0.04, lz1 - 0.04]) { const st = add(Wd.boxGeo(Math.hypot(L, FH), 0.16, 0.03, 1), I, (sx + ex) / 2, y + FH / 2, zz); st.rotation.z = Math.atan2(FH, L) + (L < 0 ? Math.PI : 0); const rl = add(Wd.boxGeo(Math.hypot(L, FH), 0.04, 0.03, 1), I, (sx + ex) / 2, y + FH / 2 + 0.95, zz); rl.rotation.z = st.rotation.z; for (const q of [0.06, 0.35, 0.65, 0.94]) add(Wd.boxGeo(0.03, 0.95, 0.03, 1), I, sx + L * q, y + FH * q + 0.475, zz); }
           const [p, q] = toW(Math.min(sx, ex), lz0), [u, v] = toW(Math.max(sx, ex), lz1), [lx, lz] = toW(sx, 0), [hx, hz] = toW(ex, 0), axis = Math.abs(hx - lx) > Math.abs(hz - lz) ? 'x' : 'z', dir = (axis === 'x' ? hx - lx : hz - lz) > 0 ? 1 : -1;
           c.addCol({ t: 'r', x0: Math.min(p, u), x1: Math.max(p, u), z0: Math.min(q, v), z1: Math.max(q, v), axis, dir, ya: base + y, yb: base + y + FH, mat: 'metal' });
           for (let s = 0; s < 4; s++) { const a1 = sx + L * s / 4, b1 = sx + L * (s + 1) / 4; col(Math.min(a1, b1), Math.max(a1, b1), z1 - 0.02, z1 + 0.04, y + FH * s / 4 + 0.1, y + FH * (s + 1) / 4 + 1.0); }
@@ -1537,7 +1543,7 @@
       }
       // the boiler, its pipes along the ceiling
       { const [x, z] = toW(hw - t - 0.55, -hd + t + 0.6); K.mesh(Z.Geo.cylinder(0.38, 0.38, 1.7, 16), M.rust, x, yF + 0.95, z); c.addCol({ t: 'c', x, z, r: 0.4, y0: yF, y1: yF + 1.8, mat: 'metal' }); K.mesh(Z.Geo.cylinder(0.08, 0.08, yC - yF - 1.7, 8), M.steel, x, (yC + yF + 1.7) / 2, z);
-        const b = B(-hw + 0.5, hw - 0.9, -hd + 0.55, -hd + 0.62); K.box(b[0], b[1], yC - 0.2, yC - 0.12, b[2], b[3], M.rust); }
+        const b = B(-hw + 0.5, hw - 0.9, -hd + 0.55, -hd + 0.62); K.box(b[0], b[1], yC - 0.11, yC - 0.03, b[2], b[3], M.rust); }
       if (bsm.storm) {
         // storm doors: a stairwell of its own out to the yard, two sloping doors, one thrown open
         const run = 3.7, zo = hd + run, xc = (st0 + st1) / 2, [wx, wz] = toW(xc, zo + 0.3), gy = Wd.heightAt(wx, wz) + 0.04, [gx, gz] = toW(xc, hd), [ox2, oz2] = toW(xc, zo);
@@ -1939,9 +1945,10 @@
         else if (side === 1) { px = x0 + 0.6 + dr() * Math.max(0.1, w - 1.2); pz = z1 - 0.02; ry = Math.PI; }
         else if (side === 2) { px = x0 + 0.02; pz = z0 + 0.6 + dr() * Math.max(0.1, d - 1.2); ry = Math.PI / 2; }
         else { px = x1 - 0.02; pz = z0 + 0.6 + dr() * Math.max(0.1, d - 1.2); ry = -Math.PI / 2; }
-        px = Math.min(x1 - 0.5, Math.max(x0 + 0.5, px));
+        const onX = px; px = Math.min(x1 - 0.5, Math.max(x0 + 0.5, px)); // (half a metre in: where the look round for windows and furniture is made)
         const fp = { x0: px - 0.45, x1: px + 0.45, z0: pz - 0.45, z1: pz + 0.45 };
         if (keep.wins.some(o => over(o, fp)) || keep.clear.some(o => over(o, fp)) || room.props.some(o => over(o, fp) && o.top > y + 1.1)) continue;
+        if (side > 1) px = onX; // but it hangs on the wall
         const pw = 0.45 + dr() * 0.4, ph = 0.35 + dr() * 0.3, tilt = ruin && dr() < 0.4 ? (dr() - 0.5) * 0.5 : 0;
         const pic = (dr() * fm.art.length) | 0; if (shape('frame', [Math.round(pw * 10) / 10, Math.round(ph * 10) / 10, pic], px, y + 1.5, pz, ry, tilt)) continue;
         const fr = deco(Wd.boxGeo(pw + 0.06, ph + 0.06, 0.03, 1), M.wood, px, y + 1.5, pz, ry); fr.rotation.z = tilt;
