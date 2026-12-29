@@ -965,7 +965,7 @@
         const out = y0 === 0 && r() < 0.5, sx = 0.12 + r() * 0.3, sy = 0.06 + r() * 0.14, sz = 0.1 + r() * 0.25;
         const side = (out ? outSign : -outSign) * (WT / 2 + 0.1 + r() * 0.6);
         const a = p0 + 0.1 + r() * (L - 0.2), rot = r() * 3;
-        const yy = (out ? -0.05 : y0 + 0.06) + sy / 2 - 0.01;
+        const yy = (out ? Math.min(-0.05, Wd.heightAt(...(axis === 'x' ? toW(a, k + side) : toW(k + side, a))) - base) : y0 + 0.06) + sy / 2 - 0.01; // (out there it lies on the ground, not at the height of the floor)
         const m = axis === 'x' ? add(Wd.boxGeo(sx, sy, sz, 1), i % 3 ? dm : mIn, a, yy, k + side, rot) : add(Wd.boxGeo(sx, sy, sz, 1), i % 3 ? dm : mIn, k + side, yy, a, rot);
         m.rotation.x = (r() - 0.5) * 0.3; m.rotation.z = (r() - 0.5) * 0.3; m.position.y -= 0.02; m.userData.debris = true;
       }
