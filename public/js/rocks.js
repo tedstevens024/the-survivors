@@ -29,7 +29,8 @@
     const seed = r(), sx = s * (0.85 + r() * 0.52), sy = s * (0.48 + r() * 0.34), sz = s * (0.85 + r() * 0.52), yaw = r() * 6, L = R.lib((seed * 997 | 0) % KINDS), n = L.n, kx = sx * 1.12, ky = sy * 1.30, kz = sz * 1.12, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { const j = i * 3; pos[j] = L.pos[j] * kx; pos[j + 1] = L.pos[j + 1] * ky; pos[j + 2] = L.pos[j + 2] * kz; const a = L.nor[j] / kx, b = L.nor[j + 1] / ky, c = L.nor[j + 2] / kz, l = hypot(a, b, c) || 1; nor[j] = a / l; nor[j + 1] = b / l; nor[j + 2] = c / l; }
     const g = loose(pos, nor, L.idx, 0.5), m = new Z.S.Mesh(g, Z.World.M.rock); m.castShadow = true; m.receiveShadow = true; m.rotation.y = yaw;
-    m.userData.col = { r: Math.max(sx, sz) * 0.85, h: sy * 0.92, mat: 'stone' }; m.userData.cullRadius = Math.max(sx, sy, sz) * 1.35; m.userData.cullDist = 78; return m;
+    // solid as it looks: an oval of three rounds, highest in the middle
+    const a = Math.max(sx, sz), b = Math.min(sx, sz) * 0.98, o = a * 1.05 - b, along = sx > sz; m.userData.col = { r: Math.min(sx, sz) * 0.72, h: sy * 1.08, mat: 'stone', more: [-1, 0, 1].map(k => ({ x: along ? k * o : 0, z: along ? 0 : k * o, r: k ? b : b * 1.02, h: sy * (k ? 0.74 : 0.8) })).filter((q, i) => i === 1 || o > 0.05) }; m.userData.cullRadius = Math.max(sx, sy, sz) * 1.35; m.userData.cullDist = 78; return m;
   };
 
   // ---- rubble

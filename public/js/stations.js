@@ -144,6 +144,7 @@
     // a stripped rifle lying on the bench
     try { const gn = Z.Guns.build(Z.Guns.byClass.ar[0], 0).group; gn.rotation.set(0, Math.PI / 2, Math.PI / 2); gn.position.set(-0.3, 0.98, 0.1); gn.scale.setScalar(1.0); g.add(gn); } catch (e) {}
     const lamp = new Z.S.Mesh(Z.Geo.cone(0.12, 0.14, 10, 1, true), M().iron); lamp.position.set(-0.6, 1.9, 0.05); g.add(lamp);
+    { const arm = new Z.S.Mesh(W.boxGeo(0.02, 0.02, 0.45, 1), M().iron); arm.position.set(-0.6, 1.975, -0.165); g.add(arm); const plate = new Z.S.Mesh(W.boxGeo(0.07, 0.1, 0.02, 1), M().iron); plate.position.set(-0.6, 1.96, -0.37); g.add(plate); } // it hangs from the tool board
     const bulb = new Z.S.Mesh(Z.Geo.sphere(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe0a0, toneMapped: false })); bulb.position.set(-0.6, 1.83, 0.05); g.add(bulb);
     const lbl = new Z.S.Mesh(Z.Geo.plane(1.0, 0.3), new THREE.MeshStandardMaterial({ map: sign('Gunsmith Bench', 'Fit attachments', 0x60a8e0, 512, 160), emissive: 0x204060, emissiveIntensity: 0.7 })); lbl.position.set(0, 2.18, -0.37); g.add(lbl);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });

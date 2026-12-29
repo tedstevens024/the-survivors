@@ -124,7 +124,7 @@
     f.box(1.6, 0.4, 1.6, M.concrete, CX, 0.2, CZ);
     const jibA = r() * 0.8 + 0.4; const jib = new Z.S.Group(); jib.position.set(CX, CH, CZ); jib.rotation.y = jibA; f.g.add(jib);
     const jb = (w, h, d, mat, lx, ly, lz) => { const m = new Z.S.Mesh(Wd.boxGeo(w, h, d, 0.5), mat); m.position.set(lx, ly, lz); m.castShadow = true; jib.add(m); return m; };
-    jb(14, 0.6, 0.6, M.paint, 5.0, 0.3, 0); jb(1.4, 1.2, 1.4, M.paint, 0, 0.6, 0); jb(1.6, 1.2, 1.0, M.concrete, -3.0, -0.1, 0);
+    jb(15.8, 0.6, 0.6, M.paint, 4.1, 0.3, 0); jb(1.4, 1.2, 1.4, M.paint, 0, 0.6, 0); jb(1.6, 1.2, 1.0, M.concrete, -3.0, -0.1, 0);
     jb(0.03, 6, 0.03, M.steel, 8.0, -3.0, 0); jb(0.6, 0.6, 0.6, M.crate, 8.0, -6.3, 0);
     // materials: stacked pipes, rebar bundles, pallets of blocks, a skip
     for (let k = 0; k < 6; k++) { f.add(Z.Geo.cylinder(0.18, 0.18, 4.0, 10), M.steel, 3.3 + (k % 3) * 0.38 - 0.38, 0.2 + ((k / 3) | 0) * 0.34, -3.0, Math.PI / 2, 0, 0); }

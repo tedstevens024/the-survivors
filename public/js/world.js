@@ -1239,7 +1239,7 @@ void main(){
     yield;
     for (const z of [-4, 4]) { add(boxGeo(5, 1.3, 0.12, 0.5), M.wood, -1.5, 0.65, z); wallBox(cols, -4, 1, z - 0.15, z + 0.15, 1.3); }
     fenceWalls(cols, 0.2, WH, 'wood');
-    const lantern = new Z.S.Group(); lantern.position.set(1, WH - 1.1, 0);
+    const lantern = new Z.S.Group(); lantern.position.set(2, WH - 1.1, 0); // from the tie beam
     const glass = new Z.S.Mesh(Z.Geo.cylinder(0.12, 0.14, 0.28, 10), M.lampGlass); lantern.add(glass);
     const cap = new Z.S.Mesh(Z.Geo.cone(0.17, 0.14, 10), M.iron); cap.position.y = 0.2; lantern.add(cap);
     const rope = new Z.S.Mesh(Z.Geo.cylinder(0.01, 0.01, 0.9, 4), M.rubber); rope.position.y = 0.7; lantern.add(rope);
@@ -1248,7 +1248,7 @@ void main(){
     const boards = [];
     for (let i = 0; i < 6; i++) { const b = new Z.S.Mesh(boxGeo(0.06, 0.26, 3.8, 1), M.wood); b.position.set(0, 0.5 + i * 0.58, 0); b.rotation.x = (r() - 0.5) * 0.35; b.castShadow = true; gate.add(b); boards.push({ m: b, v: new Z.M.Vector3(2 + r() * 2, 2 + r() * 3, (r() - 0.5) * 4), s: (r() - 0.5) * 8 }); }
     return {
-      group: g, cols, gate, lights: [{ x: 1, y: WH - 1.1, z: 0, color: 0xffa55a, i: 2.4, d: 16, flick: 0.15 }],
+      group: g, cols, gate, lights: [{ x: 2, y: WH - 1.1, z: 0, color: 0xffa55a, i: 2.4, d: 16, flick: 0.15 }],
       slots: [{ x: -6.3, z: -1, rot: Math.PI / 2 }, { x: 4.5, z: -6.9, rot: 0 }, { x: 4.5, z: 6.9, rot: Math.PI }, { x: -2, z: 6.9, rot: Math.PI }],
       gateAnim: (t, dt) => { for (const b of boards) { if (!b.m.visible) continue; b.v.y -= 14 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += b.s * dt; if (b.m.position.y < -1) b.m.visible = false; } },
       gateLabel: 'Break open the barn door', gateMat: 'wood', inside: 'barn',
@@ -1302,7 +1302,7 @@ void main(){
       leaf.traverse(m => { if (m.isMesh) m.castShadow = true; });
       leaves.push([leaf, s]);
     }
-    const chain = new Z.S.Mesh(Z.Geo.torus(0.12, 0.025, 6, 12), M.iron); chain.position.set(0.05, 1.0, 0); chain.rotation.y = Math.PI / 2; gate.add(chain);
+    const chain = new Z.S.Mesh(Z.Geo.torus(0.12, 0.025, 6, 12), M.iron); chain.position.set(0.03, 1.0, -1.44); chain.rotation.y = Math.PI / 2; leaves[1][0].add(chain); // still looped round the last bar of one leaf
     return {
       group: g, cols, gate, lights: [],
       slots: [{ x: -2.5, z: -6.9, rot: 0 }, { x: -2.5, z: 6.9, rot: Math.PI }, { x: 4.5, z: -6.9, rot: 0 }, { x: 4.5, z: 6.9, rot: Math.PI }],
@@ -1627,13 +1627,14 @@ void main(){
       } else gy -= 0.05;
       obj.position.x = x - ox; obj.position.z = z - oz; obj.position.y = y0 + gy + yOff; statics.add(obj);
       if (obj.userData.tree) Z.Trees.place(obj, x, z); // which tree of the library stands here
-      let col = null;
+      let col = null, more = null;
       if (colInfo) {
         const cy = heightAt(x, z);
         if (colInfo.w && colInfo.d) {
           col = addCol(W.makeOBB(x, z, colInfo.w, colInfo.d, obj.rotation.y || 0, cy - 0.25, cy + colInfo.h, colInfo.mat));
         } else {
           col = addCol({ t: 'c', x, z, r: colInfo.r, y0: cy - 0.3, y1: cy + colInfo.h, mat: colInfo.mat });
+          if (colInfo.more) { const cc = Math.cos(obj.rotation.y), ss = Math.sin(obj.rotation.y); more = colInfo.more.map(q => addCol({ t: 'c', x: x + q.x * cc + q.z * ss, z: z - q.x * ss + q.z * cc, r: q.r, y0: cy - 0.3, y1: cy + q.h, mat: colInfo.mat })); }
         }
       }
       if (destructKind && Z.Destruct && col) {
@@ -1643,7 +1644,7 @@ void main(){
         const d = Z.Destruct.register({
           kind: dk.kind || 'prop', name: dk.name, mat: colInfo.mat, x, y: gy, z,
           w: colInfo.w || (colInfo.r || 0.6) * 2, h: colInfo.h, d: colInfo.d || (colInfo.r || 0.6) * 2,
-          yaw: obj.rotation.y || 0, mesh: obj, col, chunk: c, emitter: dk.emitter || null,
+          yaw: obj.rotation.y || 0, mesh: obj, col, cols: more ? [col, ...more] : null, chunk: c, emitter: dk.emitter || null,
         });
         if (sleeps) obj.userData.sleepIdx = sleepD.push(d) - 1;
       }

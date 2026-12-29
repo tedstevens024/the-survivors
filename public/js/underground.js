@@ -108,7 +108,7 @@
     K.node = (x, y, z, ent) => { sys.nodes.push([x, y, z]); const i = sys.nodes.length - 1; if (ent) sys.ent.push(i); return i; };
     K.link = (...ids) => { for (let i = 1; i < ids.length; i++) sys.links.push([ids[i - 1], ids[i]]); };
     K.loot = (x, y, z, tier = 1) => c.loot.push({ x, y, z, tier });
-    K.light = (x, y, z, o = {}) => { K.box(x - 0.35, x + 0.35, y - 0.03, y + 0.03, z - 0.08, z + 0.08, o.off ? M.lampOff : M.lampGlass); if (!o.off) c.emitters.push({ x, y: y - 0.25, z, color: new Z.M.Color(o.color || 0xffd9a0), i: o.i || 1.7, d: o.d || 11, flick: o.flick != null ? o.flick : 0.1, dead: !!o.dead, always: true }); };
+    K.light = (x, y, z, o = {}) => { if (o.rod) for (const q of [-0.28, 0.28]) K.box(x + q - 0.012, x + q + 0.012, y, y + o.rod, z - 0.012, z + 0.012, M.iron); K.box(x - 0.35, x + 0.35, y - 0.03, y + 0.03, z - 0.08, z + 0.08, o.off ? M.lampOff : M.lampGlass); if (!o.off) c.emitters.push({ x, y: y - 0.25, z, color: new Z.M.Color(o.color || 0xffd9a0), i: o.i || 1.7, d: o.d || 11, flick: o.flick != null ? o.flick : 0.1, dead: !!o.dead, always: true }); };
     K.spot = (x, y, z, n = 1) => (c.underSpots || (c.underSpots = [])).push({ x, y, z, n });
     // a wall along x (at z = k) or z (at x = k), t thick, from p0 to p1, yF to yC, with openings [{a, b, y0, y1}]
     K.wall = (axis, k, t, p0, p1, yF, yC, mat, ops = [], cm = 'stone') => {
@@ -403,7 +403,7 @@
       for (let z = oz - H + 2.5; z < oz + H; z += 5) { const y = lerp(b0, b1, (z - oz + H) / (2 * H)); K.solid(ox - 0.25, ox + 0.25, y - 0.2, y + TH, z - 0.25, z + 0.25, M.concrete); }
       const mid = K.node(T2 - 1.9, (b0 + b1) / 2, oz); K.link(n0, mid, n1);
       const ml = K.node(T1 + 1.9, (b0 + b1) / 2, oz), m0 = K.node(T1 + 1.9, b0, oz - H + 0.4), m1 = K.node(T1 + 1.9, b1, oz + H - 0.4); K.link(m0, ml, m1); K.link(n0, m0); K.link(n1, m1);
-      for (let k = 0; k < 3; k++) { const z = oz - 14 + k * 14, y = lerp(b0, b1, (z - oz + H) / (2 * H)); K.light(ox + (k % 2 ? 1 : -1) * 2.2, y + TH - 0.15, z, { i: 1.3, d: 12, color: k === 1 ? 0xff5a3a : 0xffc98a, flick: 0.2, dead: r() < 0.4, off: r() < 0.35 }); }
+      for (let k = 0; k < 3; k++) { const z = oz - 14 + k * 14, y = lerp(b0, b1, (z - oz + H) / (2 * H)); K.light(ox + (k % 2 ? 1 : -1) * 2.2, y + TH - 0.15, z, { rod: 0.3, i: 1.3, d: 12, color: k === 1 ? 0xff5a3a : 0xffc98a, flick: 0.2, dead: r() < 0.4, off: r() < 0.35 }); }
       if (r() < 0.45) { // a train left in the tunnel, on the track away from the maintenance room
         const x = maint ? (side < 0 ? T2 : T1) : r() < 0.5 ? T1 : T2, z = oz + (r() - 0.5) * 10, y = lerp(b0, b1, (z - oz + H) / (2 * H));
         subwayCar(K, x, z, y + 1.25, 1, false, r); K.col(x - 1.3, x + 1.3, y - 0.2, y + 1.3, z - 6.8, z + 6.8, 'metal'); K.spot(x < ox ? T1 + 1.9 : T2 - 1.9, y, z + 8, 2);
