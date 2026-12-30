@@ -168,6 +168,7 @@
     q.list.push({ c, im, n, x0, z0, x1, z1, on: false }); im._hid = true; q.sig = '';
   };
   B.pools = pools;
+  B.poke = (im) => { for (const q of POOL) if (q.list.some(e => e.im === im)) q.sig = ''; }; // one of its copies has changed
   const poolsOut = (c) => { for (const q of POOL) { const n = q.list.length; for (const e of q.list) if (e.c === c) e.im._hid = false; q.list = q.list.filter(e => e.c !== c); if (q.list.length !== n) q.sig = ''; } };
   B.pool = (cam) => { // which blocks' copies are near enough? One set is put together again a frame
     const on = B.active(); if (!on) { if (B._pooled) { B._pooled = false; for (const q of POOL) { if (q.im) q.im.visible = false; if (q.im2) q.im2.visible = false; for (const e of q.list) e.im._hid = false; } } return; }
