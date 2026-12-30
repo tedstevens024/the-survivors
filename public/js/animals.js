@@ -73,7 +73,7 @@
       spine: 0.45, neckDown: 0.45, fur: 0.55, run: 8.2, hop: 1,
     },
   };
-  BE.KINDS = K;
+  BE.KINDS = K; const famOf = (base) => K[base] && K[base].like || base; // an animal made after another (species.js) moves and is furred like it
   const baseOf = (kind) => kind.replace('infected_', '');
 
   // ---- the shape as one function of space (sculpt.js)
@@ -128,8 +128,9 @@
     boar: { top: 0x2b231d, side: 0x40352b, belly: 0x4c3f34, leg: 0x211b17, face: 0x352b23, dark: 0x15110e }, wolf: { top: 0x3f3d3b, side: 0x6f675c, belly: 0xa79c8a, leg: 0x8a7b66, face: 0x6a6156, dark: 0x1c1a19 },
     bear: { top: 0x4a3322, side: 0x3b281b, belly: 0x2f2017, leg: 0x271b14, face: 0x5a4230, dark: 0x140f0c },
   };
-  function tintF(base, k, inf) {
-    const q = {}; for (const n in COL[base]) { const c = lc(COL[base][n]); q[n] = [c.r, c.g, c.b]; } if (inf) for (const n in q) { const g = q[n][0] * 0.3 + q[n][1] * 0.5 + q[n][2] * 0.2; q[n] = [lerp(q[n][0], g * 0.92, 0.6) * 0.72, lerp(q[n][1], g, 0.6) * 0.74, lerp(q[n][2], g * 0.86, 0.6) * 0.68]; }
+  BE.COL = COL;
+  function tintF(kind0, k, inf) {
+    const q = {}, own = k.paint, base = own ? '' : famOf(kind0); for (const n in COL[kind0]) { const c = lc(COL[kind0][n]); q[n] = [c.r, c.g, c.b]; } if (inf) for (const n in q) { const g = q[n][0] * 0.3 + q[n][1] * 0.5 + q[n][2] * 0.2; q[n] = [lerp(q[n][0], g * 0.92, 0.6) * 0.72, lerp(q[n][1], g, 0.6) * 0.74, lerp(q[n][2], g * 0.86, 0.6) * 0.68]; }
     const J = k.J, u = k.L, mix = (o, c, t) => { o[0] += (c[0] - o[0]) * t; o[1] += (c[1] - o[1]) * t; o[2] += (c[2] - o[2]) * t; }, ns = J.nose, ex = k.eye, sd = inf ? 17 : 5;
     return (x, y, z, nx, ny, nz, o) => {
       const ax = abs(x), n1 = noise(x * 9 / u + sd, y * 9 / u, z * 9 / u), n2 = noise(x * 60 / u, y * 60 / u, z * 22 / u + sd), hd = k.cutY ? y > k.cutY - 0.03 * u : z > k.cutZ + 0.03 * u;
@@ -141,8 +142,9 @@
       if (base === 'wolf') { mix(o, q.belly, hd ? st(0.835, 0.780, y + ax * 0.2) * 0.8 : st(0.3, 0.9, nz) * st(0.72, 0.58, y) * 0.5); mix(o, q.dark, st(-0.60, -0.70, z) * 0.6); mix(o, q.top, st(0.2, 0.55, n1) * 0.45 * st(0.5, 0.65, y)); }
       if (base === 'boar') mix(o, q.dark, st(0.70, 0.80, y) * 0.8); if (base === 'bear') { mix(o, [q.top[0] * 1.5, q.top[1] * 1.45, q.top[2] * 1.35], st(0.98, 1.12, y + n1 * 0.05) * 0.45); if (hd) mix(o, [q.face[0] * 1.35, q.face[1] * 1.3, q.face[2] * 1.2], st(0.98, 1.06, z) * 0.6); }
       if (base === 'rabbit') { mix(o, q.belly, st(-0.170, -0.185, z) * 0.95); }
-      { const er = hypot(ax - J.ear[0], y - J.ear[1], z - J.ear[2]); if (hd && y > J.ear[1] + 0.012 * u && er < 0.24 * u + 0.05) { mix(o, base === 'rabbit' ? [0.34, 0.17, 0.13] : [q.side[0] * 1.2, q.side[1] * 0.95, q.side[2] * 0.85], st(0.2, 0.7, nz) * 0.75); mix(o, q.dark, st(0.75, 1.0, er / hypot(J.earE[0] - J.ear[0], J.earE[1] - J.ear[1], J.earE[2] - J.ear[2])) * 0.6); } }
-      const nd = hypot(y - ns[0], z - ns[1] - (k.disc ? 0 : 0.006 * u)); if (hd) { const nr = (k.disc ? 0.055 : base === 'rabbit' ? 0.030 : 0.034) * u; mix(o, k.disc ? [0.10, 0.055, 0.045] : base === 'rabbit' ? [0.30, 0.14, 0.12] : [0.012, 0.011, 0.011], st(nr * 1.12, nr * 0.88, nd)); const e = hypot(ax - ex[0], y - ex[1], z - ex[2]); mix(o, q.dark, st(ex[3] * 2.0, ex[3] * 1.35, e) * 0.85); }
+      if (own) own(o, x, y, z, ax, hd, mix, q, n1, st, ny, nz);
+      { const er = hypot(ax - J.ear[0], y - J.ear[1], z - J.ear[2]); if (hd && y > J.ear[1] + 0.012 * u && er < 0.24 * u + 0.05) { mix(o, k.pinkEar || base === 'rabbit' ? [0.34, 0.17, 0.13] : [q.side[0] * 1.2, q.side[1] * 0.95, q.side[2] * 0.85], st(0.2, 0.7, nz) * 0.75); mix(o, q.dark, st(0.75, 1.0, er / hypot(J.earE[0] - J.ear[0], J.earE[1] - J.ear[1], J.earE[2] - J.ear[2])) * 0.6); } }
+      const nd = hypot(y - ns[0], z - ns[1] - (k.disc ? 0 : 0.006 * u)); if (hd) { const nr = (k.disc ? 0.055 : base === 'rabbit' ? 0.030 : 0.034) * u; mix(o, k.noseC || (k.disc ? [0.10, 0.055, 0.045] : base === 'rabbit' ? [0.30, 0.14, 0.12] : [0.012, 0.011, 0.011]), st(nr * 1.12, nr * 0.88, nd)); const e = hypot(ax - ex[0], y - ex[1], z - ex[2]); mix(o, q.dark, st(ex[3] * 2.0, ex[3] * 1.35, e) * 0.85); }
       if (k.foot === 'hoof' && y < 0.045 * u) mix(o, [0.020, 0.017, 0.015], 0.95);
       const v = 0.86 + n2 * 0.16 + n1 * 0.08; o[0] *= v; o[1] *= v; o[2] *= v;
       if (inf) { const p = fbm(x * 5 / u + 41.3, y * 5 / u, z * 5 / u) * 0.5 + 0.5; o[5] = st(0.52, 0.66, p) * (hd ? 0.6 : 1) * (y > k.legY * 0.6 ? 1 : 0.4); o[3] = 0.42 * st(0.44, 0.58, p) + (hd ? st(0.13 * u, 0.03 * u, hypot(y - ns[0], z - ns[1])) * 0.9 : 0); o[4] += 0.25; }
@@ -202,11 +204,12 @@
     g.setIndex(new Z.S.BufferAttribute(nv > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1)); g.userData.groups = groups.map(q => q[0]); groups.forEach((q, i) => g.addGroup(q[1], q[2], i)); g.computeBoundingSphere(); g.userData.shared = true; return g;
   }
   // long hairs standing out from the neck, back and tail, so its outline is not a hard edge
-  function tufts(m, k, base, tint, inf, rnd) {
-    const pos = [], nor = [], idx = [], u = k.L, J = k.J; let n = 0; const want = base === 'rabbit' ? 160 : base === 'deer' ? 260 : 720;
+  function tufts(m, k, kind0, tint, inf, rnd) {
+    const base = famOf(kind0);
+    const pos = [], nor = [], idx = [], u = k.L, J = k.J; let n = 0; const want = k.tufts || (base === 'rabbit' ? 160 : base === 'deer' ? 260 : 720);
     for (let t = 0; t < want * 9 && n < want * 3; t++) {
       const i = (rnd() * m.n) | 0, x = m.pos[i * 3], y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], a = m.nor[i * 3], b = m.nor[i * 3 + 1], c = m.nor[i * 3 + 2]; if (y < k.legY * 1.05) continue;
-      let l = 0.030; const neck = st(J.chest[1], J.neck1[1] + 0.02, z), top = st(0.1, 0.8, b), tail = st(J.tail1[1] + 0.02, J.tail2[1], z); if (base === 'wolf') l = 0.034 + 0.030 * neck + 0.022 * top + 0.030 * tail; else if (base === 'bear') l = 0.050 + 0.030 * neck; else if (base === 'boar') l = 0.028 + 0.075 * top * st(J.root[1], J.chest[1], z); else if (base === 'deer') l = 0.016 + 0.045 * tail; else l = 0.012 + 0.018 * tail;
+      let l = 0.030; const neck = st(J.chest[1], J.neck1[1] + 0.02, z), top = st(0.1, 0.8, b), tail = st(J.tail1[1] + 0.02, J.tail2[1], z); if (base === 'wolf') l = 0.034 + 0.030 * neck + 0.022 * top + 0.030 * tail; else if (base === 'bear') l = 0.050 + 0.030 * neck; else if (base === 'boar') l = 0.028 + 0.075 * top * st(J.root[1], J.chest[1], z); else if (base === 'deer') l = 0.016 + 0.045 * tail; else l = 0.012 + 0.018 * tail; if (k.coat) l *= k.coat;
       if (rnd() > 0.35 + 0.65 * max(neck, top, tail) || inf && rnd() < 0.45) continue; l *= (0.7 + rnd() * 0.6);
       let dx = (rnd() - 0.5) * 0.4, dy = -0.35 + (rnd() - 0.5) * 0.3, dz = -0.9; const dn = dx * a + dy * b + dz * c; dx -= a * dn; dy -= b * dn; dz -= c * dn; const dl = hypot(dx, dy, dz) || 1, lift = 0.42 + rnd() * 0.25; dx = dx / dl + a * lift; dy = dy / dl + b * lift; dz = dz / dl + c * lift;
       const sx = dy * c - dz * b, sy = dz * a - dx * c, sz = dx * b - dy * a, sl = hypot(sx, sy, sz) || 1, wd = l * 0.13 / sl, q = pos.length / 3, X = x - a * 0.004 * u, Y = y - b * 0.004 * u, Q = z - c * 0.004 * u;
@@ -227,13 +230,14 @@
     };
     const flipM2 = (m) => Object.assign(flipM(m), { ao: m.ao });
     const nearM = yield* make(1), farM = yield* make(2.1), hard = [], e = k.eye, bone = [0.42, 0.36, 0.25];
-    for (const sx of [1, -1]) hard.push({ group: inf ? 'glow' : 'hard', m: ballM([sx * e[0], e[1], e[2]], e[3]), rgb: inf ? [1.4, 0.35, 0.18] : base === 'wolf' ? [0.30, 0.17, 0.035] : [0.020, 0.012, 0.008], bone: B.head });
-    if (!inf && base === 'wolf') for (const sx of [1, -1]) hard.push({ group: 'hard', m: ballM([sx * (e[0] + e[3] * 0.42), e[1], e[2] + e[3] * 0.62], e[3] * 0.42, 8, 6), rgb: [0.004, 0.004, 0.004], bone: B.head });
+    for (const sx of [1, -1]) hard.push({ group: inf ? 'glow' : 'hard', m: ballM([sx * e[0], e[1], e[2]], e[3]), rgb: inf ? [1.4, 0.35, 0.18] : k.iris || (base === 'wolf' ? [0.30, 0.17, 0.035] : [0.020, 0.012, 0.008]), bone: B.head });
+    if (!inf && (k.iris || base === 'wolf')) for (const sx of [1, -1]) hard.push({ group: 'hard', m: ballM([sx * (e[0] + e[3] * 0.42), e[1], e[2] + e[3] * 0.62], e[3] * 0.42, 8, 6), rgb: [0.004, 0.004, 0.004], bone: B.head });
     const pair = (pts, rgb, b, sides) => { const m = rodM(pts, sides); hard.push({ group: 'hard', m, rgb, bone: b }, { group: 'hard', m: flipM(m), rgb, bone: b }); };
     if (base === 'deer') { // antlers: a beam that sweeps out and forward, with four points standing on it
       const beam = [[0.032, 1.445, 0.745, 0.0135], [0.055, 1.50, 0.715, 0.0125], [0.110, 1.575, 0.690, 0.0115], [0.175, 1.655, 0.705, 0.0100], [0.215, 1.735, 0.765, 0.0082], [0.215, 1.800, 0.845, 0.0060], [0.195, 1.835, 0.905, 0.0015]], c = [0.30, 0.215, 0.13], tip = [0.055, 1.52, 0.712];
       pair(beam, c, B.head, 7); pair([[tip[0], tip[1] - 0.01, tip[2], 0.0085], [0.060, 1.545, 0.760, 0.0060], [0.062, 1.585, 0.785, 0.0012]], c, B.head, 5); for (const [i, h, dz] of [[2, 0.150, 0.01], [3, 0.165, 0.02], [4, 0.120, 0.02]]) { const b = beam[i]; pair([[b[0], b[1] - 0.006, b[2], b[3] * 0.85], [b[0] + 0.012, b[1] + h * 0.5, b[2] - dz, b[3] * 0.6], [b[0] + 0.004, b[1] + h, b[2] + dz, 0.0012]], c, B.head, 5); }
     }
+    if (k.horns) k.horns(pair, hard, B, { rodM, ballM, flipM });
     const jw = J.jaw, ns = J.nose, up = hypot(ns[0] - jw[0], ns[1] - jw[1]), my = (ns[0] - jw[0]) / up, mz = (ns[1] - jw[1]) / up, on = (al, si) => [jw[0] + my * al + mz * (si - 0.012 * k.L), jw[1] + mz * al - my * (si - 0.012 * k.L)];
     if (k.fangs) { const c = inf ? [0.40, 0.31, 0.15] : [0.55, 0.50, 0.38], g = k.fangs; const tooth = (al, x, l, r, dn, b) => { const [y0, z0] = on(al, dn ? 0.006 * k.L : -0.006 * k.L), [y1, z1] = on(al + 0.004, dn ? -l : l); pair([[x, y0, z0, r], [x, (y0 + y1) / 2, (z0 + z1) / 2, r * 0.75], [x * 0.96, y1, z1, r * 0.12]], c, b, 5); };
       tooth(up * 0.80, 0.0165 * g, 0.021 * g, 0.0042 * g, true, B.head); tooth(up * 0.86, 0.0135 * g, 0.018 * g, 0.0038 * g, false, B.jaw); for (let q = 0; q < 4; q++) { tooth(up * (0.40 + q * 0.095), (0.0265 - q * 0.0022) * g, 0.0085 * g, 0.0034 * g, true, B.head); tooth(up * (0.44 + q * 0.09), (0.0220 - q * 0.0016) * g, 0.0080 * g, 0.0032 * g, false, B.jaw); } for (const x of [0.0035, 0.0100]) tooth(up * 0.93, x * g, 0.0075 * g, 0.0028 * g, true, B.head); }
@@ -242,13 +246,13 @@
     void bone; yield;
     const hide = (ms) => ms.map(m => ({ group: 'hide', m, tint, weigh })), T = tufts(nearM[0], k, base, tint, inf, rnd); yield;
     const near = gather([...hide(nearM), { group: 'hide', m: T, tint, weigh, shade: 1.12 }, ...hard], scale); yield;
-    const far = gather([...hide(farM), ...hard.slice(0, base === 'deer' ? 4 : 2)], scale);
+    const far = gather([...hide(farM), ...hard.slice(0, k.farHard || (base === 'deer' ? 4 : 2))], scale);
     // joints in the scaled model, each bone's place under its parent, and how each leg stands at rest
     const jt = new Array(NB), set = (i, x, y, z) => { jt[i] = [x * scale, y * scale, z * scale]; }, c3 = (n) => [0, J[n][0], J[n][1]];
     for (const n of ['root', 'chest', 'neck1', 'neck2', 'head', 'jaw', 'tail1', 'tail2']) set(B[n], ...c3(n)); set(B.earL, ...J.ear); set(B.earR, -J.ear[0], J.ear[1], J.ear[2]);
     const legs = []; for (const [n, L] of [['FL', k.F], ['FR', k.F], ['HL', k.H], ['HR', k.H]]) { const sx = n[1] === 'L' ? 1 : -1; for (let i = 0; i < 4; i++) set(B[n] + i, sx * L[i][0], L[i][1], L[i][2]); const v = (a, b) => [L[b][1] - L[a][1], L[b][2] - L[a][2]], g = (q) => atan2(-q[1], -q[0]), l = (q) => hypot(q[0], q[1]) * scale, ab = v(0, 1), bc = v(1, 2), cd = v(2, 3), ad = v(0, 3); legs.push({ b: B[n], front: n[0] === 'F', sx, x: sx * L[3][0] * scale, z: L[3][2] * scale, hD: L[3][1] * scale, dx: sx * (L[3][0] - L[0][0]) * scale, l1: l(ab), l2: l(bc), l3: l(cd), r1: g(ab), r2: g(bc), r3: g(cd), rAD: g(ad) }); }
     const par = new Int8Array(NB).fill(-1); par[1] = 0; par[2] = 1; par[3] = 2; par[4] = 3; par[5] = 4; par[6] = 0; par[7] = 6; par[8] = par[9] = 4; for (const [b, p] of [[B.FL, 1], [B.FR, 1], [B.HL, 0], [B.HR, 0]]) { par[b] = p; par[b + 1] = b; par[b + 2] = b + 1; par[b + 3] = b + 2; }
-    return { kind, base, inf, k, near, far, jt, par, legs, scale, L: k.L * scale, tri: [near.index.count / 3, far.index.count / 3], ...caps(k, scale) };
+    return { kind, base: famOf(base), own: base, inf, k, near, far, jt, par, legs, scale, L: k.L * scale, tri: [near.index.count / 3, far.index.count / 3], ...caps(k, scale) };
   }
   // what a shot can hit: rods on the bones. [bone, from, bone, to, radius, region]
   function caps(k, s) {
@@ -260,8 +264,9 @@
   }
 
   // ================================================================ made once for each kind, a slice at a time
-  const made = new Map(), order = ['infected_wolf', 'wolf', 'deer', 'infected_bear', 'bear', 'boar', 'rabbit', 'infected_raven']; let job = null, jobK = null;
-  const start = (kind) => (kind.endsWith('raven') ? buildRaven(kind) : buildKind(kind));
+  const made = new Map(), order = BE.order = ['infected_wolf', 'wolf', 'deer', 'infected_bear', 'bear', 'boar', 'rabbit', 'infected_raven']; let job = null, jobK = null;
+  const start = (kind) => { const o = BE.builders && BE.builders[baseOf(kind)]; return o ? o(kind) : kind.endsWith('raven') ? buildRaven(kind) : buildKind(kind); }; BE.builders = {};
+  Object.assign(BE, { gather, rodM, ballM, flipM, NB, fallPose });
   BE.kind = (kind) => { let m = made.get(kind); if (!m) { if (jobK === kind) { m = S.run(job); job = jobK = null; } else m = S.run(start(kind)); made.set(kind, m); } return m; };
   BE.warm = (ms = 3) => { // a few milliseconds of sculpting; true while there is more to do
     if (!job) { jobK = order.find(q => !made.has(q)); if (!jobK) return false; job = start(jobK); }
@@ -386,7 +391,7 @@
     for (let i = BE.fallen.length - 1; i >= 0; i--) {
       const f = BE.fallen[i], a = f.a, r = f.r, m = r.m, W2 = W(); f.t += dt; const far = P ? hypot(P.pos.x - a.pos.x, P.pos.z - a.pos.z) : 0;
       if (f.t > f.life || far > 95) { drop(i); continue; } if (P) detail(r, a.pos); if (f.rest && f.t < f.life - 3) continue;
-      const G0 = a.mesh, L = m.L; if (m.bird) { m.fallPose(f, dt); continue; }
+      const G0 = a.mesh, L = m.L; if (m.fallPose) { m.fallPose(f, dt); continue; }
       if (f.t >= f.life - 3 && f.rest) { G0.position.y = f.yR - (f.t - f.life + 3) / 3 * 0.5 * L; continue; }
       const k = Math.exp(-(f.t < 0.35 ? 1.6 : 4.5) * dt); f.vx *= k; f.vz *= k; a.pos.x += f.vx * dt; a.pos.z += f.vz * dt; W2.pushOut && W2.pushOut(a.pos, 0.25 * L, a.pos.y, 0.6);
       const buck = st(0, 0.34, f.t), wd = (m.k.e[0][3] + 0.02 * m.k.L) * m.scale, H0 = m.jt[0][1], lim = PI / 2 - 0.06; // buckle, then over
@@ -438,10 +443,17 @@
   BE.fly = (a, yaw, speed, dt, o = {}) => {
     const r = a.rig, b = r.bones, g = a.mesh; r.t += dt; const turn = r.yaw == null ? 0 : wrapA(yaw - r.yaw) / max(dt, 1e-3); r.yaw = yaw; r.turn = damp(r.turn, clamp(turn, -3, 3), 4, dt); r.v = damp(r.v, speed, 4, dt); const vy = r.py == null ? 0 : (a.pos.y - r.py) / max(dt, 1e-3); r.py = a.pos.y; r.cl = damp(r.cl || 0, clamp(vy, -5, 5), 4, dt);
     // beats hard when it climbs or hunts, holds its wings out when it goes down
-    const eff = clamp(0.45 + r.cl * 0.22 + (o.attack ? 0.35 : 0) + 0.35 * sin(r.t * 0.7), 0.05, 1); r.eff = damp(r.eff == null ? 0.6 : r.eff, eff, 3, dt); r.ph += dt * (2.6 + 2.2 * r.eff); const p = r.ph * 2 * PI, k = r.eff, up = 0.10 + sin(p) * 0.80 * k, half = max(0, cos(p)) * 0.30 * k; r.biteT += dt; const l = r.biteT < 0.4 ? sin(PI * r.biteT / 0.4) : 0;
+    const eff = clamp(0.45 + r.cl * 0.22 + (o.attack ? 0.35 : 0) + 0.35 * sin(r.t * 0.7), 0.05, 1); r.eff = damp(r.eff == null ? 0.6 : r.eff, eff, 3, dt); r.ph += dt * (2.6 + 2.2 * r.eff) * (r.m.flap || 1); const p = r.ph * 2 * PI, k = (r.m.glide ? r.eff * r.eff : r.eff), up = 0.10 + sin(p) * 0.80 * k, half = max(0, cos(p)) * 0.30 * k; r.biteT += dt; const l = r.biteT < 0.4 ? sin(PI * r.biteT / 0.4) : 0;
     g.position.set(a.pos.x, a.pos.y - sin(p) * 0.035 * k, a.pos.z); g.rotation.set(0, yaw, 0); b[0].quaternion.setFromEuler(_e.set(clamp(-r.cl * 0.10, -0.5, 0.6) - l * 0.4, 0, clamp(-r.turn * 0.38, -0.85, 0.85))); wingPose(b, 0.06 + half + (r.cl < -1.5 ? 0.30 : 0), up, dt);
     b[RB.neck].quaternion.setFromEuler(_e.set(0.10, 0, 0)); b[RB.head].quaternion.setFromEuler(_e.set(clamp(r.cl * 0.08, -0.4, 0.3) + l * 0.3, clamp(r.turn * 0.25, -0.5, 0.5), 0)); setX(b[RB.jaw], l * 0.5 + (r.m.inf ? 0.10 + 0.10 * max(0, sin(r.t * 2.3)) : 0)); b[RB.tail].quaternion.setFromEuler(_e.set(-0.10 + clamp(r.cl * 0.10, -0.2, 0.4), 0, clamp(-r.turn * 0.2, -0.4, 0.4))); detail(r, a.pos);
   };
+  // on the ground or a branch: wings shut, breast up, now and then a peck; hopping or walking; or sitting on the water
+  BE.perch = (a, yaw, speed, dt, o = {}) => {
+    const r = a.rig, b = r.bones, g = a.mesh, P = r.m.stand || { pitch: -0.42, leg: 0.115, step: 0.045 }, s = r.m.scale; r.t += dt; r.yaw = yaw; r.v = damp(r.v, speed, 8, dt); r.py = a.pos.y; r.cl = 0; r.biteT += dt; r.ph += dt * (r.v > 0.05 ? 2.6 : 0); const mv = min(1, r.v * 2), st2 = sin(r.ph * 2 * PI), hop = max(0, st2) * P.step * s * mv, pk = r.peck = damp(r.peck || 0, o.peck && !mv ? 0.5 + 0.5 * sin(r.t * 5.2) : 0, 9, dt), l = r.biteT < 0.4 ? sin(PI * r.biteT / 0.4) : 0;
+    g.position.set(a.pos.x, a.pos.y + (o.float ? P.float || 0.02 : P.leg) * s + hop, a.pos.z); g.rotation.set(0, yaw, 0); const pit = (o.float ? 0 : P.pitch) + pk * 0.62; b[0].quaternion.setFromEuler(_e.set(pit, 0, st2 * 0.06 * mv)); wingPose(b, damp(r.fold == null ? 1 : r.fold, o.spread ? 0.12 : 1, 8, dt), o.spread ? 0.25 : -0.06, dt); r.fold = o.spread ? 0.12 : 1;
+    const look = (noise(r.t * 0.55, 3.1, r.m.scale * 9) > 0.1 ? 0.7 : -0.5) * (1 - pk); r.look = damp(r.look, clamp(o.look != null ? o.look : look, -1.4, 1.4), 9, dt); const nk = P.neck || 0; b[RB.neck].quaternion.setFromEuler(_e.set(-nk + pk * 0.9 + l * 0.5, r.look * 0.35, 0)); b[RB.head].quaternion.setFromEuler(_e.set(-pit * 0.75 + nk + pk * 0.35, r.look * 0.65, 0)); setX(b[RB.jaw], l * 0.5 + (o.call ? 0.35 * max(0, sin(r.t * 14)) : 0) + (r.m.inf ? 0.1 : 0)); b[RB.tail].quaternion.setFromEuler(_e.set(0.10 - pit * 0.25, 0, 0)); b[RB.legs].quaternion.setFromEuler(_e.set(-pit + (r.m.legFix || 0), 0, 0)); detail(r, a.pos);
+  };
+  Object.assign(BE, { RB, wingPose, detail });
   function fallPose(f, dt) { // shot out of the air: it tumbles down and crumples
     const a = f.a, r = f.r, b = r.bones, W2 = W(), gy = W2.heightAt(a.pos.x, a.pos.z), wy = W2.waterAt ? W2.waterAt(a.pos.x, a.pos.z, gy) : null, flr = (wy != null ? wy - 0.04 : gy) + 0.055 * r.m.scale; f.vy -= 11 * dt; f.vx *= 1 - 0.6 * dt; f.vz *= 1 - 0.6 * dt; if (f.t < 0.01) f.spin = [2 + f.rnd[0] * 5, (f.rnd[1] - 0.5) * 6, (f.rnd[2] - 0.5) * 9];
     if (!f.land && a.pos.y > flr) { a.pos.x += f.vx * dt; a.pos.z += f.vz * dt; const ny = a.pos.y + f.vy * dt; if (ny <= flr) { f.land = 1; } a.pos.y = max(flr, ny); f.air = (f.air || 0) + dt; } else f.land = 1; if (f.land && !f.hit) { f.hit = 1; f.t0 = f.t; Z.Audio && Z.Audio.thud && Z.Audio.thud(a.pos, 0.35); }
