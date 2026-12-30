@@ -576,6 +576,36 @@ Tests: `tests/round15.cjs` (people, bosses, frenzy), `tests/round15b.cjs` (the n
 - [x] **P6, gameplay:** gun feel, stamina, loot, day and night difficulty, very dark nights.
   - Built: recoil, buffers, sprint (1.0.20 and 1.0.21), flashlight that reaches (1.0.21), loot that lies on things, and in Survival the strength of the dead levels off (`G.growth`; 1.0.22). Measured for 1.0.23 with a player who keeps moving and shooting, 20 minutes in: about 1.5 times as many zombies near you at night as by day, and he lives through both.
 
+## Building, crafting and inventory (owner, 2026-12-29)
+
+What the owner asked for: building and crafting as deep and as good to use as the best survival and base-building games, with real menus, stations you can find, far more pieces and options, and no bugs. The Tab key opens one menu with tabs for inventory, crafting, and skills and perks; building stays on B. Every item has a picture, a description when you hover over it (what it is, how to use it, what it is for) and a real use. Survival only: Arcade keeps what it has. The game has its own identity: no other game is named anywhere in it.
+
+**What there is today (played through and read, 2026-12-30)**
+
+| | Today | Gap |
+|---|---|---|
+| Finding stations | Furnace and chemistry table exist, on the F8 and F9 keys at the far end of the build bar; F6 opens a debug view instead of the dart launcher | They have to be the first things you see. No workbench at all |
+| Station rules | "Forge" and "campfire" recipes can be crafted anywhere, because nothing checks for the station | Stations have to matter |
+| Stations at work | You click, it is done | Fuel, slots, time, output you come back for |
+| Recipes | 27, one flat list | Groups, search, amounts, a queue, better ones as you level |
+| Pieces | 22: 2 walls, 2 floors, 1 pillar, no door, window, stairs, roof or furniture | About 80, in four materials |
+| Placing | Snaps to fixed offsets for each pair of pieces, so new pieces never line up, and quarter turns only | Every piece has its own snap points; turn by 15, 45 or 90 degrees; free placing; height |
+| Editing | Demolish, upgrade | Also repair, pick a piece like the one you look at, undo, move |
+| Menu | A bar with 22 keys | A catalogue with pictures, groups, search, costs, and nine favourites |
+| Items | 41 without guns and gun parts; one square each, never stacked; a coloured square with an emoji | Stacks, pictures, descriptions, sorting, splitting |
+| Items with no use but selling | 7 of 41: gold watch, jewelry pouch, silver bars, military optic, field radio, encrypted drive, archive reel | See below |
+| Dropping | A dropped item is gone | It lies on the ground |
+
+**What the seven get to do** (nothing stops existing, so old saves keep everything): silver and jewelry melt down to silver for electronics and for silver-tipped bolts; the watch gives parts for timed charges and motion sensors; the optic goes into turrets and scopes; the radio becomes a base radio that calls the trader and warns of hordes; the drive and the reel teach recipes when you study them at a workbench or a projector.
+
+**Rounds**
+1. *Inventory:* the Tab menu with its three tabs, a picture and a description for each item, stacks, sorting, splitting, dropping, quick slots; the build and craft bugs above; other games' names out of the whole game.
+2. *Stations and crafting:* hand crafting for the basics; campfire, workbench, furnace, anvil, chemistry table, sewing table, water collector, drying rack and garden beds that really work over time; recipe groups, search, amounts, a queue; tools from stone to steel that wear and can be mended.
+3. *Building:* the pieces, their snap points, the catalogue, the four materials, doors, windows, stairs, roofs, beams, furniture, lights; repair, pick, undo, free placing.
+4. *Everything together:* one large round of play, fixes and improvements in both modes, then a version for the owner to test. Then wait for the owner.
+
+Checks in every round: old saves load with everything in them, Arcade is unchanged, frame time is no worse.
+
 ## Next, in order
 
 The polish rounds above come first.
