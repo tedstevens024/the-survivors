@@ -176,7 +176,7 @@
   // ================================================================ a person shot down falls as the others do, and drops the rifle
   Pose.fall = (u, dir, point) => {
     const ZM = Z.Zombies, m = u.z; if (!ZM || !ZM.kill || !m || !m.mesh || !m.bones) return null; const g = u.mesh, me = m.mesh, w = W();
-    g.updateMatrixWorld(true); g.remove(me); me.position.copy(u.pos); me.rotation.set(0, u.yaw, 0); w.scene.add(me); if (Z.Gait) Z.Gait.off(u, u.bones, ZM.B);
+    g.updateMatrixWorld(true); g.remove(me); me.position.copy(u.pos); me.rotation.set(0, u.yaw, 0); w.scene.add(me); if (Z.Gait) Z.Gait.off(u, u.bones, ZM.B); if (u.fingers) { Z.Hands.ease(u.fingers.L, Z.Hands.POSES.rest, 0.85); Z.Hands.ease(u.fingers.R, Z.Hands.POSES.rest, 0.7); } // the grip goes
     let gun = null; if (u.riflePivot && u.riflePivot.parent) { gun = u.riflePivot; const p = new V(); gun.getWorldPosition(p); gun.parent.remove(gun); gun.visible = true; const s = u.yaw + 0.8; gun.position.set(p.x + sin(s) * 0.35, w.groundAt(p.x, p.z, u.pos.y + 0.3) + 0.045, p.z + cos(s) * 0.35); gun.rotation.set(0, s + 1.2, PI / 2); w.scene.add(gun); }
     const imp = dir ? new V(dir.x * 3.2, 0.9, dir.z * 3.2) : new V(0, 0.4, 0), mats = Array.isArray(me.material) ? me.material : [me.material];
     const zb = { mesh: me, bones: m.bones, dims: m.dims, mats, rest: null, vel: new V(u.gvx || 0, 0, u.gvz || 0), pos: u.pos.clone(), yaw: u.yaw, type: 'person', base: {}, alive: true, person: true, gone: () => { if (gun) { w.scene.remove(gun); Z.disposeObj && Z.disposeObj(gun); } } };

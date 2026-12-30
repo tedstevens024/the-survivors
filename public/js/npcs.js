@@ -54,9 +54,10 @@
     } else {
       add(mParts, Z.Geo.cylinder(0.017, 0.014, 0.06, 16), 0, 0.028, 0.66, Math.PI / 2);
     }
-    add(pParts, Z.Geo.bevelBox(0.030, 0.11, 0.062, 0.006, 2), 0, -0.065, 0.095, 0.16);
-    add(pParts, Z.Geo.bevelBox(0.029, 0.095, 0.060, 0.006, 2), 0, -0.148, 0.120, 0.32);
-    add(pParts, Z.Geo.bevelBox(0.034, 0.11, 0.044, 0.007, 2), 0, -0.062, -0.065, -0.32);
+    add(pParts, Z.Geo.bevelBox(0.030, 0.11, 0.062, 0.006, 2), 0, -0.065, 0.095, -0.16);
+    add(pParts, Z.Geo.bevelBox(0.029, 0.095, 0.060, 0.006, 2), 0, -0.148, 0.120, -0.32); // the magazine sweeps forward
+    add(pParts, Z.Geo.bevelBox(0.034, 0.11, 0.044, 0.007, 2), 0, -0.062, -0.065, 0.32); // the pistol grip leans back
+    add(mParts, Z.Geo.bevelBox(0.009, 0.004, 0.056, 0.001, 1), 0, -0.052, -0.006); add(mParts, Z.Geo.bevelBox(0.009, 0.030, 0.004, 0.001, 1), 0, -0.038, 0.023); add(mParts, Z.Geo.bevelBox(0.006, 0.024, 0.005, 0.001, 1), 0, -0.034, -0.010, -0.15); // trigger and its guard
     add(pParts, Z.Geo.bevelBox(0.030, 0.075, 0.032, 0.006, 2), 0, -0.032, 0.27, 0.22);
     add(mParts, Z.Geo.cylinder(0.017, 0.017, 0.18, 16), 0, 0.026, -0.17, Math.PI / 2);
     add(pParts, Z.Geo.bevelBox(0.044, 0.115, 0.14, 0.010, 2), 0, -0.004, -0.25);
@@ -70,6 +71,31 @@
     return rg;
   }
 
+  // What people carry is a real gun, the same one you could pick up (weapons.js), with its own shape for their hands to
+  // close round. From further off, a plain rifle stands in for it.
+  const CARRY = { raiders: ['longmarch', 'talon-7', 'vesper-9', 'ridgeline', 'foxglove', 'pike-45'], survivors: ['scout-300', 'fenwick-ar', 'longmarch', 'juniper-k', 'ridgeline'], militia: ['halberd-a3', 'granite-308', 'corsair-556', 'lantern-m'] }, PLAIN = {}, _ry = new Z.M.Quaternion(0, 1, 0, 0);
+  const plainRifle = (f) => { const g = buildTacticalRifle(f); g.traverse(o => { if (o.geometry) o.geometry.userData.shared = true; }); return g; };
+  function giveRifle(faction, pivot) {
+    const L = CARRY[faction] || CARRY.raiders, id = L[(Math.random() * L.length) | 0], far = (PLAIN[faction] || (PLAIN[faction] = plainRifle(faction))).clone(), G = Z.Guns, def = G && G.DEFS && G.DEFS.find(q => q.id === id); pivot.add(far); if (!def) return { far, near: null };
+    const g = G.build(def, 0), near = new Z.S.Group(); near.add(g.group); g.group.quaternion.copy(_ry); g.group.scale.setScalar(GUN); g.group.position.set(0, -0.052, -0.125 + (g.recB - 0.014) * GUN); g.group.traverse(o => { if (o.isMesh) { const G2 = o.geometry; o.castShadow = (G2.index ? G2.index.count : G2.attributes.position.count) > 1500; if (o.userData.laser) o.visible = false; } }); // its small parts add nothing to its shadow
+    if (g.moving.flLens) g.moving.flLens.visible = false; near.visible = false; pivot.add(near); return { far, near, gun: g, id };
+  }
+  // where both hands go on the gun somebody carries, in the space of the rifle's pivot: the right on the grip, the left
+  // round the receiver just ahead of the magazine, as far as their arms comfortably reach
+  const GUN = 0.82, carried = {};
+  NPCs.gripsOf = (npc) => {
+    const q = npc.rifle; if (!q || !q.gun) return NPCs.rifleHold(npc.faction || 'raiders', npc.riflePivot.children[0]);
+    let C = carried[q.id]; if (!C) {
+      const HD = Z.Hands, g = q.gun, sc = 0.98 / GUN, R = Object.assign({ sc }, Z.Guns.gripPlan(g).R), L = { sc, at: [-0.012, g.boreY - 0.055, Math.min(g.recF * 0.80, g.recF * 0.45 - 0.085)], thumbSide: [-0.50, 0.30, -0.80], fingers: [0.72, -0.42, -0.56], left: true }, o = g.group.position.clone();
+      const t = (x, y, z) => new Z.M.Vector3(-x, y, -z), one = (h, e) => { const m = h.m.elements; return { hold: h, at: t(h.at.x, h.at.y, h.at.z).multiplyScalar(GUN).add(o), off: t(h.p.x - h.at.x, h.p.y - h.at.y, h.p.z - h.at.z).multiplyScalar(GUN), f: t(-m[4], -m[5], -m[6]), b: t(m[8], m[9], m[10]), pose: h.pose, e, sc: 0.98 }; };
+      const plain = (p) => HD.hold(Object.assign({}, p, { tris: new Float64Array(0), loose: HD.POSES.grip, lift: 0.02 }));
+      C = carried[q.id] = { R: one(plain(R), ELBOW.R), L: one(plain(L), ELBOW.L) }; C.job = (function* () { const all = Z.Guns.shapesOf(g.group); yield; for (const [k, p] of [['R', R], ['L', L]]) { const tris = HD.triangles(all, new Z.M.Vector3(...p.at), 0.17); yield; const h = yield* HD.holding(Object.assign({ tris }, p)); h.tris = tris; C[k] = one(h, ELBOW[k]); } })();
+    }
+    if (C.job && !NPCs._held) { NPCs._held = 1; const end = performance.now() + (NPCs._now || 0.8); while (C.job && performance.now() < end) if (C.job.next().done) C.job = null; } return C;
+  };
+  // near or far, as seen from the camera
+  NPCs.rifleDetail = (npc, d) => { const q = npc.rifle; if (!q || !q.near) return; const n = q.near.visible ? d < 24 : d < 21; if (n !== q.near.visible) { q.near.visible = n; q.far.visible = !n; } };
+
   function buildHumanoid(faction) {
     const g = new Z.S.Group();
     const seed = (Math.random() * 1e9) | 0;
@@ -80,11 +106,13 @@
 
     const riflePivot = new Z.S.Group();
     riflePivot.position.set(-0.11, built.dims.chestL * 0.62, 0.24);
-    riflePivot.add(buildTacticalRifle(faction));
+    const rf = giveRifle(faction, riflePivot);
     built.bones[B.chest].add(riflePivot);
 
     g.userData.cullRadius = 2.0;
-    return { g, mesh: built.mesh, bones: built.bones, dims: built.dims, riflePivot };
+    // its hands: 0 the left, 1 the right (hands.js)
+    const fh = built.skeleton.fingers.hands, e = fh[0].H, fingers = { L: fh[0].pose, R: fh[1].pose, size: Math.hypot(e[1], e[5], e[9]), all: built.skeleton.fingers };
+    return { g, mesh: built.mesh, bones: built.bones, dims: built.dims, riflePivot, fingers, rifle: rf };
   }
 
   // people in deep water: chest deep they swim, head up, with the rifle slung
@@ -110,27 +138,30 @@
   // all in the chest's own space, so it holds in any stance.
   const _hS = new Z.M.Vector3(), _hW = new Z.M.Vector3(), _hE = new Z.M.Vector3(), _hD = new Z.M.Vector3(), _hP = new Z.M.Vector3(), _hF = new Z.M.Vector3(), _hB = new Z.M.Vector3(), _hX = new Z.M.Vector3();
   const _hQ = new Z.M.Quaternion(), _hR = new Z.M.Quaternion(), _hT = new Z.M.Quaternion(), _hM = new Z.M.Matrix4(), _hN = new Z.M.Matrix4(), DOWN = new Z.M.Vector3(0, -1, 0);
-  const HOLD = [ // right on the grip, left under the barrel: [point on the rifle, fingers, back of the hand, elbow]
-    { k: -1, at: [0, -0.050, -0.062], f: [0.10, -0.42, 0.90], b: [-0.98, 0.0, 0.12], e: [-0.75, -0.65, -0.25] },
-    { k: 1, at: [0, -0.012, 0.185], f: [-0.55, 0.22, 0.80], b: [0.62, -0.76, 0.18], e: [0.55, -0.85, 0.05] },
-  ];
+  // The palms and fingers are laid on the rifle's own shape (hands.js), once for each kind of rifle.
+  const ELBOW = { R: [-0.75, -0.65, -0.25], L: [0.55, -0.85, 0.05] }, riflesHeld = {};
+  NPCs.rifleHold = (faction, rg) => {
+    let H = riflesHeld[faction]; if (H) return H; const HD = Z.Hands, all = Z.Guns.shapesOf(rg), one = (o) => { const tris = HD.triangles(all, new Z.M.Vector3(...o.at), 0.13), h = HD.hold(Object.assign({ sc: 0.97, tris }, o)); h.tris = tris; const e = h.m.elements; return { hold: h, at: h.at, off: h.p.clone().sub(h.at), f: new Z.M.Vector3(-e[4], -e[5], -e[6]), b: new Z.M.Vector3(e[8], e[9], e[10]), pose: h.pose }; };
+    H = riflesHeld[faction] = { R: one({ at: [-0.017, -0.058, -0.070], thumbSide: [0, 0.949, 0.315], fingers: [-0.30, -0.16, 0.94], trigger: [-0.001, -0.036, -0.0005] }), L: one({ at: [0.015, -0.036, 0.266], thumbSide: [0, 0.976, 0.218], fingers: [-0.22, -0.15, 0.96], left: true }) };
+    for (const k of ['R', 'L']) H[k].e = ELBOW[k]; return H;
+  };
   const basis = (m, f, b) => { _hX.crossVectors(b, f).normalize(); _hP.crossVectors(f, _hX).normalize(); m.set(_hX.x, f.x, _hP.x, 0, _hX.y, f.y, _hP.y, 0, _hX.z, f.z, _hP.z, 0, 0, 0, 0, 1); return m; };
   // round 15: a fresh magazine: down off the rifle, to the vest and back up
   const RELOAD = 2.4, _rM = new Z.M.Vector3(), _rV = new Z.M.Vector3();
   function reloadHand(npc, pv, d) {
     const p = 1 - npc.reloadT / RELOAD, st = (a, b) => { const k = clamp((p - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
     _rM.set(0, -0.17, 0.12).applyQuaternion(pv.quaternion).add(pv.position); _rV.set(0.13, d.chestL * 0.1, 0.17);
-    const toMag = st(0.03, 0.16) - st(0.84, 0.98), toVest = st(0.2, 0.36) - st(0.52, 0.7); _hW.lerp(_rM, clamp(toMag, 0, 1)).lerp(_rV, clamp(toVest, 0, 1));
+    const toMag = st(0.03, 0.16) - st(0.84, 0.98), toVest = st(0.2, 0.36) - st(0.52, 0.7); _hW.lerp(_rM, clamp(toMag, 0, 1)).lerp(_rV, clamp(toVest, 0, 1)); npc.loose = Math.min(1, (st(0.02, 0.07) - st(0.10, 0.16)) + (st(0.84, 0.88) - st(0.92, 0.98))) + (toVest > 0.5 && toVest < 0.98 ? 0.6 : 0);
   }
   function holdRifle(npc, b, B, d) {
-    const pv = npc.riflePivot, U = d.H / 1.75;
-    for (const h of HOLD) {
-      const ua = b[h.k > 0 ? B.lUA : B.rUA], fa = b[h.k > 0 ? B.lFA : B.rFA], hb = b[h.k > 0 ? B.lH : B.rH];
+    const pv = npc.riflePivot, RH = NPCs.gripsOf(npc), F = npc.fingers, HD = Z.Hands;
+    for (let n = 0; n < 2; n++) {
+      const h = n ? RH.L : RH.R, k = n ? 1 : -1, ua = b[n ? B.lUA : B.rUA], fa = b[n ? B.lFA : B.rFA], hb = b[n ? B.lH : B.rH], sc = F ? F.size / (h.sc || 0.97) : 1;
       // how the hand must lie, in chest space
-      _hF.set(h.f[0], h.f[1], h.f[2]).applyQuaternion(pv.quaternion).normalize(); _hB.set(h.b[0], h.b[1], h.b[2]).applyQuaternion(pv.quaternion); _hB.addScaledVector(_hF, -_hB.dot(_hF)).normalize();
-      basis(_hM, _hF, _hB); _hD.set(h.k * 0.7833, 0, 0.6216); basis(_hN, DOWN, _hD); _hM.multiply(_hN.transpose()); _hR.setFromRotationMatrix(_hM); // from how it is sculpted (human.js) to how it must be
-      _hW.set(h.at[0], h.at[1], h.at[2]).applyQuaternion(pv.quaternion).add(pv.position).addScaledVector(_hF, -0.078 * U).addScaledVector(_hB, 0.026 * U);
-      if (h.k > 0 && npc.reloadT > 0) reloadHand(npc, pv, d);
+      _hF.copy(h.f).applyQuaternion(pv.quaternion); _hB.copy(h.b).applyQuaternion(pv.quaternion);
+      basis(_hM, _hF, _hB); _hD.set(k * 0.7833, 0, 0.6216); basis(_hN, DOWN, _hD); _hM.multiply(_hN.transpose()); _hR.setFromRotationMatrix(_hM); // from how it is sculpted (human.js) to how it must be
+      _hW.copy(h.off).multiplyScalar(sc).add(h.at).applyQuaternion(pv.quaternion).add(pv.position);
+      if (n && npc.reloadT > 0) reloadHand(npc, pv, d);
       _hS.copy(ua.position); _hD.subVectors(_hW, _hS); const L1 = d.uaL, L2 = d.faL, far = (L1 + L2) * 0.995; let q = _hD.length() || 1e-4; if (q > far) { _hD.multiplyScalar(far / q); _hW.copy(_hS).add(_hD); q = far; } _hD.multiplyScalar(1 / q);
       _hE.set(h.e[0], h.e[1], h.e[2]); _hE.addScaledVector(_hD, -_hE.dot(_hD)).normalize(); const a = clamp((L1 * L1 - L2 * L2 + q * q) / (2 * q), -L1, L1);
       _hE.multiplyScalar(Math.sqrt(Math.max(0, L1 * L1 - a * a))).addScaledVector(_hD, a).add(_hS);
@@ -140,6 +171,7 @@
       _hT.copy(ua.quaternion).invert(); fa.quaternion.multiplyQuaternions(_hT, _hQ); _hT.copy(_hQ).invert(); hb.quaternion.multiplyQuaternions(_hT, _hR);
     }
   }
+  const _fp = new Float32Array(20), _mz = new Z.M.Vector3();
   const FEET = { dt: 0, phase: 0, cadence: 1, vx: 0, vz: 0, duty: 0.6, lift: 0.07, hipW: 0.1, limpL: 0, limpR: 0, low: 0, yawOut: 0.1, idleSplit: 0.05, dip: 0, wobble: 0 };
   function animateNPC(npc, dt, moveSpd, aiming, crouching, swimming) {
     const b = npc.bones, d = npc.dims, B = Z.Zombies.B;
@@ -191,6 +223,12 @@
     b[B.root].position.x = 0; if (Math.abs(npc.lean || 0) > 0.01) { b[B.root].rotation.z += npc.lean * 0.16; b[B.spine].rotation.z += npc.lean * 0.2; b[B.head].rotation.z -= npc.lean * 0.2; }
     let held = 0; if (Z.Pose) { if (moveSpd < 0.15 && !aiming && c < 0.2 && (npc.lodD || 0) < 40) Z.Pose.idle(npc, (npc.idleK = damp(npc.idleK || 0, 1, 2, dt)), b, B); else npc.idleK = 0; if (npc.poseName || npc.poseK > 0) held = Z.Pose.apply(npc, dt, b, B, d); }
     if (npc.riflePivot && held > 0.45) { const pv = npc.riflePivot; if (npc.poseWas === 'sleep') { pv.position.set(0.46, -0.1, 0.02); pv.rotation.set(-Math.PI / 2, 0, 0.3); } else { pv.position.set(0.0, d.chestL * 0.42, -0.21); pv.rotation.set(-Math.PI / 2, 0.8, Math.PI / 2); } } // slung, or by the bed
+    { const cam = Z.Game && Z.Game.camera; if (cam && npc.rifle) NPCs.rifleDetail(npc, cam.position.distanceTo(npc.pos)); }
+    if (npc.fingers && npc.fingers.all.near !== false) { // closed round the rifle, or at rest when it is put away
+      const F = npc.fingers, P = Z.Hands.POSES, away = !npc.riflePivot || held > 0.45 || swimming, e = 1 - Math.exp(-dt * 14), H = away ? null : NPCs.gripsOf(npc);
+      if (H) { Z.Hands.ease(F.R, H.R.pose, e); if (npc.reloadT > 0) { Z.Hands.mix(_fp, P.grip, P.open, clamp(npc.loose || 0, 0, 1)); Z.Hands.ease(F.L, _fp, e); } else Z.Hands.ease(F.L, H.L.pose, e); }
+      else { const w = npc.poseWas === 'eat' || npc.poseWas === 'work'; Z.Hands.ease(F.R, w ? P.grip : P.rest, e * 0.5); Z.Hands.ease(F.L, npc.poseWas === 'eat' ? P.grip : P.rest, e * 0.5); }
+    }
     if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
     // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
     if (held > 0.02 && (npc.poseWas === 'sit' || npc.poseWas === 'eat' || npc.poseWas === 'sleep' || npc.poseWas === 'kneel')) Z.Gait.off(npc, b, B);
@@ -236,7 +274,7 @@
       rank: opts.rank || 'grunt',
       chunkKey: opts.chunkKey || null,
       eventId: opts.eventId || null,
-      mesh: m.g, skinnedMesh: m.mesh, bones: m.bones, dims: m.dims, riflePivot: m.riflePivot,
+      mesh: m.g, skinnedMesh: m.mesh, bones: m.bones, dims: m.dims, riflePivot: m.riflePivot, fingers: m.fingers, rifle: m.rifle,
       z: m,
       pos: new Z.M.Vector3(x, y, z), homeX: x, homeZ: z,
       guardX: opts.guardX != null ? opts.guardX : x,
@@ -620,6 +658,7 @@
   };
 
   NPCs.update = (dt, P, G, t) => {
+    NPCs._held = 0; // one gun's grips are worked out at a time
     const W = Z.World;
     const ZL = (Z.Zombies && Z.Zombies.list) || [];
     const WL = (Z.POIs && Z.POIs.wildlife) || [];
@@ -827,7 +866,7 @@
           u.recoil = 1.0; u.mag--;
           AI.learn.credit(u, 0.06); // a clear shot at the target: what it was doing is working
           Z.Audio && Z.Audio.gunshot && Z.Audio.gunshot({ snd: { f: u.faction === 'militia' ? 370 : u.faction === 'survivors' ? 340 : 300, tail: 0.22, punch: 0.85 } }, eye);
-          if (Z.FX && Z.FX.tracer) Z.FX.tracer(eye, _v2.set(tgt.x, tgt.y, tgt.z));
+          if (Z.FX && Z.FX.tracer) { const q = u.rifle; Z.FX.tracer(q && q.near && q.near.visible ? q.gun.muzzle.getWorldPosition(_mz) : eye, _v2.set(tgt.x, tgt.y, tgt.z)); }
           // Loud human gunfights ALWAYS emit Global Acoustic Heat -> pulls zombie hordes & infected wildlife!
           if (eco) eco.emitHeat(eye, 46, 1.05, 'gunshot', u.faction);
           else if (Z.Zombies && Z.Zombies.notifySound) Z.Zombies.notifySound(eye, 42, 0.9, 'gunshot');

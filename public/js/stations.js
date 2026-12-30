@@ -192,6 +192,7 @@
     bulb.position.set(0, 2.38, 1.35); g.add(bulb); g.userData.bulb = bulb;
     const lbl = new Z.S.Mesh(Z.Geo.plane(2.4, 0.48), new THREE.MeshStandardMaterial({ map: sign('TRADER OUTPOST', 'OPEN 06:00 - 22:00 · BOUNTIES & GEAR', 0xffb648, 512, 128), emissive: 0xffaa38, emissiveIntensity: 0.45, roughness: 0.5 }));
     lbl.position.set(0, 3.08, 1.25); g.add(lbl);
+    { const bd = new Z.S.Mesh(W.boxGeo(2.46, 0.54, 0.03, 0.8), W.M.wood); bd.position.set(0, 3.08, 1.232); g.add(bd); for (const sx of [-0.9, 0.9]) { const po = new Z.S.Mesh(W.boxGeo(0.05, 0.66, 0.05, 1), M().iron); po.position.set(sx, 2.98, 1.195); g.add(po); } } // on a board, on two posts from the roof
     // Stacked supply crates inside booth
     const cr = new Z.S.Mesh(W.boxGeo(0.7, 0.7, 0.7, 1), W.M.crate); cr.position.set(-0.9, 0.35, -0.4); g.add(cr);
     const cr2 = new Z.S.Mesh(W.boxGeo(0.55, 0.55, 0.55, 1), W.M.crate); cr2.position.set(0.85, 0.28, -0.45); g.add(cr2);

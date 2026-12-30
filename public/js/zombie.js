@@ -846,6 +846,16 @@
     if (k < top) AK.a = ez(k / top); else { AK.a = 1 - ez((k - top) / (ATK_HIT - top)); const u = clamp((k - top) / (ATK_HIT - top), 0, 1); AK.h = u < 1 ? u * u * (2.2 - 1.2 * u) : 1 - ez((k - ATK_HIT - 0.08) / (0.92 - ATK_HIT)); }
     return AK;
   }
+  // the fingers of the dead: they curl and twitch by themselves, spread as they reach for you and close with the blow
+  const _cp = new Float32Array(20), REACH = Z.Hands && Z.Hands.pose([0.12, -0.10, 0.62, 0.50], [0.02, -0.14, 0.70, 0.55], [-0.10, -0.08, 0.68, 0.52], [-0.24, 0.0, 0.60, 0.45], [-0.10, -0.15, 0.30, 0.45]), CLENCH = Z.Hands && Z.Hands.pose([0, 0.95, 1.30, 0.80], [0, 1.0, 1.38, 0.85], [0, 1.05, 1.35, 0.82], [0.02, 1.05, 1.25, 0.80], [0.60, 0.30, 0.55, 0.70]);
+  function clawHands(zb, dt, t) {
+    const F = zb.fingers; if (!F || F.near === false) return; const HD = Z.Hands, P = HD.POSES, hunt = zb.state === 'chase' ? 1 : zb.state === 'investigate' ? 0.4 : 0, on = zb.attackT > 0;
+    for (let i = 0; i < 2; i++) {
+      const mine = on && (AK.kind >= 2 || AK.kind === (i ? 0 : 1)), sd = zb.seed * 1.7 + i * 2.3; HD.mix(_cp, P.claw, REACH, mine ? Math.max(hunt * 0.6, AK.a) : hunt * 0.6); if (mine && AK.h > 0) HD.mix(_cp, _cp, CLENCH, AK.h);
+      for (let f = 0; f < 5; f++) { const w = Math.sin(t * (0.9 + f * 0.17) + sd + f * 1.9) * 0.16, tw = Math.max(0, Math.sin(t * 2.3 + sd * 3 + f * 2.6) - 0.93) * 6; _cp[f * 4 + 1] += w * 0.8; _cp[f * 4 + 2] += w + tw; _cp[f * 4 + 3] += w * 0.5 + tw * 0.4; }
+      HD.ease(F.hands[i].pose, _cp, 1 - Math.exp(-dt * (mine ? 28 : 7)));
+    }
+  }
   function animatePose(zb, dt, moveAmt, t) {
     const s = zb.spec, b = zb.bones, d = zb.dims, ik = zb.ik;
     // gait: one smooth value from shamble (0) to run (1), and a smoothed speed so starts and stops ease in
@@ -1008,8 +1018,11 @@
       }
       E(b[B.lUA], lx, ly, lz); E(b[B.rUA], rx, ry, rz);
       E(b[B.lFA], lf, 0, 0); E(b[B.rFA], rf, 0, 0);
-      E(b[B.lH], 0.2, 0, 0); E(b[B.rH], 0.2, 0, 0);
+      // loose wrists that hang and sway, cock back with the wind-up and snap down with the blow
+      const on = zb.attackT > 0 ? 1 : 0, wl = AK.kind === 0 ? 0.25 : 1, wr = AK.kind === 1 ? 0.25 : 1, sway = Math.sin(t * 1.3 + zb.seed) * 0.10; const bend = -0.75 * AK.a + 0.35 * AK.h;
+      E(b[B.lH], 0.22 + sway + bend * wl * on, 0, 0.06); E(b[B.rH], 0.22 - sway * 0.8 + bend * wr * on, 0, -0.06);
     }
+    clawHands(zb, dt, t);
     E(b[B.jaw], s.jawOpen + Math.max(0, Math.sin(t * 5 + zb.seed)) * 0.22 + 0.62 * (AK.kind === 3 ? AK.a + AK.h * 0.25 : Math.max(AK.a, AK.h)) * (zb.attackT > 0 ? 1 : 0) + (zb.howlT > 0 ? 0.78 : 0) + (zb.spitT > 0 ? 0.65 : 0) + (zb.lungeT > 0 ? 0.45 : 0), 0, 0);
   }
 

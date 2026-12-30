@@ -144,6 +144,7 @@
 
   // Everything a body needs is collected as pieces: { group, mesh, far, place, weigh, uv, tint }.
   // tint(x, y, z, nx, ny, nz, out): colour r g b, then blood, grime and a third number whose meaning depends on the cloth.
+  const NAILS = [], P_NB = 18; // a body's own bones; its fingers come after them
   function* pieces(s, D, B, r) {
     const J = D.J, o = HU.shape(s, D, J, r), { U, g, Y0, LT, AL, LL, hs } = o; o.thighL = D.thighL;
     const list = [], cut = s.cuts || {}, sd = r() * 90, top = s.wear.top, bot = s.wear.bottom, kit = s.wear.kit || [], ha = HU.LEAN;
@@ -222,7 +223,13 @@
       const lost = cut['arm' + (sx > 0 ? 'L' : 'R')] !== undefined; if (!lost) {
         const h = yield* hand(s.handPose || (s.dead ? 'claw' : 'rest'), s.dead ? (sx > 0 ? 0 : 1) + 2 * (s.faceId % 2) : 0), m = J['hand' + (sx > 0 ? 'L' : 'R')], gl = s.wear.gloves, sc = U * lerp(1, g / U, 0.55) * (s.fem ? 0.9 : 1), bone = sx > 0 ? B.lH : B.rH, fa = sx > 0 ? B.lFA : B.rFA;
         const tint = (x, y, z, nx, ny, nz, out) => { const s0 = o.armS(abs(x), y) - AL, n = noise(x * 60, y * 60, z * 60); if (gl) { out[0] = gl[0] * (1 + n * 0.1); out[1] = gl[1] * (1 + n * 0.1); out[2] = gl[2] * (1 + n * 0.1); out[3] = bl * 0.4; out[4] = dirt * 0.7; out[5] = 0; } else { const tip = st(0.13 * U, 0.18 * U, s0); out[0] = 1 - tip * (s.dead ? 0.35 : 0.02); out[1] = 1 - tip * (s.dead ? 0.45 : 0.12) - 0.06 * max(0, n); out[2] = 1 - tip * (s.dead ? 0.42 : 0.10) - 0.05 * max(0, n); out[3] = s.dead ? bl * 0.55 + tip * bl * 0.6 : 0; out[4] = dirt * 0.6; out[5] = 0; } };
-        list.push({ group: gl ? 'gear' : 'skin', near: h.parts.map(q => ({ m: q, sc, mat: m, flip: sx > 0 })), far: h.far.map(q => ({ m: q, sc, mat: m, flip: sx > 0 })), weigh: (x, y, z, W) => { const k = st(-0.022 * U, 0.018 * U, o.armS(abs(x), y) - AL); W.fill(0); W[bone] = k; W[fa] = 1 - k; }, tint });
+        const wrist = (x, y, z, W) => { const k = st(-0.022 * U, 0.018 * U, o.armS(abs(x), y) - AL); W.fill(0); W[bone] = k; W[fa] = 1 - k; return k; };
+        list.push({ group: gl ? 'gear' : 'skin', near: [], far: h.far.map(q => ({ m: q, sc, mat: m, flip: sx > 0 })), weigh: wrist, tint });
+        // near by: the hand with a joint for every knuckle (hands.js), its finger bones after the body's own
+        const HD = Z.Hands, Hi = HD.onBody(s, D, sx).F.Hi, base = P_NB + (sx > 0 ? 0 : 15), W16 = new Float64Array(16), own = (x, y, z) => [Hi[0] * x + Hi[1] * y + Hi[2] * z + Hi[3], Hi[4] * x + Hi[5] * y + Hi[6] * z + Hi[7], Hi[8] * x + Hi[9] * y + Hi[10] * z + Hi[11]], c3 = [1, 1, 1];
+        const mesh = yield* HD.mesh(0.0043, s.dead), fingers = (x, y, z, W) => { const k = wrist(x, y, z, W), q = own(x, y, z); if (q[1] > -0.008) return; HD.weigh(q[0], q[1], q[2], W16); W[bone] = k * W16[0]; for (let j = 0; j < 15; j++) W[base + j] = k * W16[j + 1]; };
+        list.push({ group: gl ? 'gear' : 'skin', near: [{ m: mesh, sc, mat: m, flip: sx > 0 }], far: [], weigh: fingers, tint: gl ? tint : (x, y, z, nx, ny, nz, out) => { const q = own(x, y, z); HD.skinTint(q[0], q[1], q[2], c3, s.dead); const tip = st(-0.10, -0.17, q[1]); out[0] = c3[0]; out[1] = c3[1]; out[2] = c3[2]; out[3] = s.dead ? bl * (0.45 + tip * 0.75) : 0; out[4] = dirt * 0.6; out[5] = 0; } });
+        if (!gl) { const nl = NAILS[s.dead ? 1 : 0] || (NAILS[s.dead ? 1 : 0] = HD.nails(s.dead)); let at = 0; list.push({ group: 'skin', near: [{ m: nl, sc, mat: m, flip: sx > 0 }], far: [], weigh: (x, y, z, W) => { let bi = 0, bd = 1e9; const q = own(x, y, z); for (let i = 0; i < 5; i++) { const t = HD.REST[i].P[3], e = (q[0] - t[0]) ** 2 + (q[1] - t[1]) ** 2 + (q[2] - t[2]) ** 2; if (e < bd) { bd = e; bi = i; } } W.fill(0); W[base + bi * 3 + 2] = 1; }, tint: (x, y, z, nx, ny, nz, out) => { at++; if (s.dead) { const n = 0.8 + 0.4 * noise(x * 400, y * 400, z * 400); out[0] = 0.55 * n; out[1] = 0.46 * n; out[2] = 0.36 * n; out[3] = bl * 0.6; } else { out[0] = 1.12; out[1] = 1.06; out[2] = 1.06; out[3] = 0; } out[4] = dirt * 0.5; out[5] = 0; } }); }
       }
       if (cut.legs === undefined) {
         const kind = s.wear.shoes || 'bare', f = yield* foot(kind), m = J['foot' + (sx > 0 ? 'L' : 'R')], sc = U * lerp(1, g / U, 0.4) * (s.fem ? 0.98 : 1.07), cs = s.wear.shoeCol || [0.05, 0.04, 0.03], bone = sx > 0 ? B.lF : B.rF, sh = sx > 0 ? B.lSh : B.rSh, by = J.ankle[1];
@@ -316,17 +323,12 @@
     }
     return { nv, pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), col: new Float32Array(col), body: new Float32Array(body), si: new Float32Array(si), sw: new Float32Array(sw), index: nv > 65535 ? new Uint32Array(index) : new Uint16Array(index), groups };
   }
-  // ---------------------------------------------------------------- your own arms, seen up close: gloved hand, wrist, watch strap place and sleeve.
-  // side 1 right, -1 left. The hand holds something at the origin and the arm runs back along +z, as weapons.js expects.
+  // ---------------------------------------------------------------- your own forearms, seen up close: the wrist and the sleeve
+  // (the hands are in hands.js). side 1 right, -1 left. The arm runs back along +z.
   HU.ownArm = (side, cloth) => {
-    const right = side > 0, pose = right ? { curl: [[0.50, 0.75, 0.40], [0.95, 1.30, 0.70], [1.00, 1.32, 0.72], [1.05, 1.32, 0.72]], thumb: [0.35, 0.35, 0.45], tz: -0.95 } : { curl: [[0.70, 1.05, 0.60], [0.75, 1.10, 0.62], [0.80, 1.12, 0.65], [0.85, 1.15, 0.68]], thumb: [0.45, 0.25, 0.35], tz: -0.72 };
-    const f0 = HU.handF(pose, right ? 11 : 12), SC = 0.92, out = { glove: null, sleeve: null, skin: null };
-    // glove: a second skin with padded knuckles, seams along the fingers and a strap at the wrist
-    const kn = f0.bones.filter((b, i) => i < 12 && i % 3 === 0), mid = f0.bones.filter((b, i) => i < 12 && i % 3 === 1);
-    const glove = (x, y, z) => { let d = f0(x, y, z) - 0.0013; if (y > -0.105 && z > -0.012) for (const b of kn) d = S.smin(d, S.ell(x - b[0], y - b[1] - 0.004, z - b[2] - 0.0085, 0.0078, 0.0105, 0.0050), 0.004); for (const b of mid) d = S.smin(d, Math.sqrt((x - b[0]) ** 2 + (y - b[1]) ** 2 + (z - b[2]) ** 2) - b[6] - 0.0014, 0.003); const cuff = S.cap(x, y, z, 0, 0.034, 0, 0, 0.004, 0, 0.0305, 0.0285); d = S.smin(d, cuff, 0.012); d -= 0.0016 * exp(-Math.pow((y - 0.020) / 0.007, 2)); d -= 0.0009 * noise(x * 120, y * 90, z * 120) * st(-0.03, 0.0, y); return S.smax(d, y - 0.036, 0.003); };
-    const G = S.run(S.nets(glove, [-0.062, -0.150, -0.105, 0.080, 0.042, 0.045], 0.0036, { ao: [0.003, 0.009, 0.02], eps: 0.4 }));
+    const out = { sleeve: null, skin: null };
     // the arm itself: a sleeve that has been pushed up a little, gathered over the wrist
-    const ax = (z) => z < 0.28 ? -0.004 - z * 0.02 : -0.0096 - (z - 0.28) * (z - 0.28) * 0.55, F = (x, y, z) => { const cy = ax(z), Y = y - cy, L = Math.sqrt(x * x + Y * Y * 1.08), a = Math.atan2(Y, x), R = lerp(0.0335, 0.0500, st(0.06, 0.34, z)) + 0.007 * st(0.30, 0.60, z), rd = (n) => { n = 1 - abs(n); return n * n; };
+    const ax = (z) => z < 0.28 ? -0.004 - z * 0.02 : -0.0096 - (z - 0.28) * (z - 0.28) * 0.55, F = (x, y, z) => { const cy = ax(z), Y = y - cy, L = Math.sqrt(x * x + Y * Y * 1.08), a = Math.atan2(Y, x), R = lerp(0.0325, 0.0455, st(0.06, 0.34, z)) + 0.007 * st(0.30, 0.60, z), rd = (n) => { n = 1 - abs(n); return n * n; };
       const pile = exp(-Math.pow((z - 0.115) / 0.055, 2)), f = 0.0042 * rd(noise(a * 0.9 + z * 6, z * 11, side * 4)) + 0.0065 * pile * rd(noise(a * 0.7 + 2, z * 46 + sin(a) * 1.3, side * 9)) + 0.0050 * exp(-Math.pow((z - 0.38) / 0.09, 2)) * rd(noise(a * 0.8, z * 30 + cos(a), side * 5)) - 0.0028;
       let d = (L - R - f) * 0.92; d += 0.0016 * near2(a + 1.5, 0.05); d = S.smin(d, L - 0.0318 - 0.0016 * near2(((z - 0.075) / 0.018), 1) + (z > 0.098 ? (z - 0.098) * 0.6 : 0), 0.004); return S.smax(d, 0.062 - z, 0.0035); };
     const near2 = (x, w) => exp(-(x / w) * (x / w));
@@ -338,9 +340,7 @@
       const I = m.idx.slice(), det = (() => { const a = map(1, 0, 0, 0), b = map(0, 1, 0, 0), c = map(0, 0, 1, 0); return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); })(); if (det < 0) for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; }
       const A = (k, arr, s) => g.setAttribute(k, new Z.S.BufferAttribute(arr, s)); A('position', P, 3); A('normal', N, 3); A('uv', U2, 2); A('color', C, 3); A('aBody', Bd, 3); g.setIndex(new Z.S.BufferAttribute(n > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); return g;
     };
-    // hand space (fingers -y, back +z, thumb +x) to arm space (fingers -z, back outward, thumb up)
-    const hm = (x, y, z, p) => [side * (z * SC + (p ? 0.0275 : 0)), x * SC + (p ? 0.002 : 0), y * SC + (p ? 0.052 : 0)], am = (x, y, z, p) => [x * side + (p ? side * 0.0275 * st(0.34, 0.06, z) : 0), y, z];
-    out.glove = geo(G, hm, (x, y, z) => [x + z * 0.8, y + z * 0.3], (x, y, z, o) => { let pad = 0; for (const b of kn) pad = max(pad, st(0.0125, 0.0095, Math.sqrt((x - b[0]) ** 2 + (y - b[1] - 0.004) ** 2 * 0.6 + (z - b[2] - 0.0085) ** 2 * 0.4)) * (z > b[2] ? 1 : 0)); const palm = st(0.0, -0.012, z) * (y > -0.09 ? 1 : 0), strap = st(0.011, 0.013, y) * st(0.030, 0.027, y), n = 1 + 0.10 * noise(x * 90, y * 90, z * 90); const c = pad > 0.5 || strap > 0.5 ? [0.022, 0.022, 0.024] : palm > 0.5 ? [0.085, 0.062, 0.042] : [0.060, 0.056, 0.046]; o[0] = c[0] * n; o[1] = c[1] * n; o[2] = c[2] * n; o[3] = 0; o[4] = 0.16; o[5] = 0; });
+    const am = (x, y, z, p) => [x * side + (p ? side * 0.0275 * st(0.34, 0.06, z) : 0), y, z];
     out.sleeve = geo(SL, am, (x, y, z) => [Math.atan2(y - ax(z), x) * 0.045, z], (x, y, z, o) => { o[0] = o[1] = o[2] = 1; o[3] = 0; o[4] = 0.20 + 0.25 * st(0.12, 0.06, z); o[5] = 0; });
     out.skin = geo(W, am, (x, y, z) => [Math.atan2(y, x) * 0.03, z], (x, y, z, o) => { o[0] = o[1] = o[2] = 1; o[3] = 0; o[4] = 0.05; o[5] = 0; }); return out;
   };
