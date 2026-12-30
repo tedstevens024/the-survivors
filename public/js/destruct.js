@@ -626,6 +626,9 @@
   // walls feel a blast nearest first, a few milliseconds of them a frame, so a big one doesn't stop the picture
   const WAVE = DS.wave = [], wave = () => { const t0 = performance.now(); let n = 0; while (WAVE.length && (n < 1 || performance.now() - t0 < 4)) { const [d, dmg, p, r] = WAVE.shift(); if (!d.alive) continue; n++; DS.damage(d, dmg, p, null, { blast: true, player: true, r }); } };
 
+  // a bit of wall over or under a window: it can break from now on, and takes this blow as soon as it can
+  DS.hitBit = (bit, dmg, at, dir, o) => { const p = at && at.clone(), v = dir && dir.clone(); Z.Frac.wakeBit(bit, (d) => DS.damage(d, dmg, p, v, o)); return true; };
+
   DS.explode = (pos, radius, dmg) => {
     const dir = new Z.M.Vector3();
     for (const d of DS.list.slice()) {
@@ -638,6 +641,7 @@
       dir.set(d.x - pos.x, 0.32, d.z - pos.z).normalize();
       DS.damage(d, dmg * k * shockMul, new Z.M.Vector3(d.x, d.y + Math.min(0.9, d.h * 0.5), d.z), dir, { blast: true, player: true });
     }
+    if (Z.Frac && Z.World) { const seen = new Set(); Z.World.forColsInRect(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => { if (c.bit && !seen.has(c.bit)) { seen.add(c.bit); const t = c.bit; if (Math.hypot(t.x - pos.x, Math.max(t.y - pos.y, 0, pos.y - t.y - t.h), t.z - pos.z) < radius * 1.1 + t.w * 0.4) DS.hitBit(t, dmg * 1.75, pos, null, { blast: true, player: true, r: radius * 1.32 }); } }); }
     WAVE.sort((a, b) => a[4] - b[4]); wave();
   };
 
@@ -646,6 +650,7 @@
     const h = W.ray(eye, fwd, (tool && tool.reach ? tool.reach + 0.45 : 2.85));
     if (!h || !h.col) return false;
     const pt = eye.clone().addScaledVector(fwd, h.t);
+    if (h.col.bit && Z.Frac) return DS.hitBit(h.col.bit, dmg * (!tool ? 1 : tool.stoneMul || 1), pt, fwd, { harvest: true, player: true });
     if (h.col.destruct && h.col.destruct.alive) {
       const m = h.col.destruct.mat;
       const tMul = !tool ? 1 : (m === 'wood' || m === 'hay') ? (tool.woodMul || 1) : (m === 'metal') ? (tool.metalMul || 1) : (tool.stoneMul || 1);

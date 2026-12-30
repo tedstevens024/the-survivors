@@ -869,6 +869,12 @@
           const col = axis === 'x'
             ? colBox(bp0, bp1, k - WT / 2, k + WT / 2, y0 + q0, y0 + q1, matName(mOut))
             : colBox(k - WT / 2, k + WT / 2, bp0, bp1, y0 + q0, y0 + q1, matName(mOut));
+          if (!panel && col && Z.Frac && c.keep && L > 0.2 && H2 > 0.08) { // the low bits of wall over and under windows and doors: part of the block's joined shapes until something near them breaks (fracture.js)
+            const [wx, wz] = axis === 'x' ? toW(mid, k) : toW(k, mid), yaw = theta + (axis === 'z' ? Math.PI / 2 : 0); if (!rec.bits) Object.defineProperty(rec, 'bits', { value: [] });
+            const bit = { x: wx, y: base + y0 + q0, z: wz, w: L, h: H2, col, f: Math.round(y0 / FH), lift: q0 > 0.3, chunk: c, theta, skins, make: () => skins.map(([m, off, th]) => { const dn = m === M.brick ? 0.5 : m === M.concrete ? 0.33 : 0.45, me = new Z.S.Mesh(axis === 'x' ? skinGeo(m, L, H2, th, dn, q0) : skinGeo(m, th, H2, L, dn, q0), m); me.position.set(axis === 'x' ? 0 : off, 0, axis === 'x' ? off : 0); me.castShadow = me.receiveShadow = true; return me; }),
+              reg: { kind: isInterior ? 'wallInterior' : (mOut === M.concrete ? 'wallConcrete' : mOut === M.brick ? 'wallBrick' : 'wallWood'), mat: matName(mOut), visualMat: mOut, loadBearing: false, building: rec, d: WT, yaw } };
+            rec.bits.push(bit); Object.defineProperty(col, 'bit', { value: bit, writable: true });
+          }
           if (panel && col) {
             const [wx, wz] = axis === 'x' ? toW(mid, k) : toW(k, mid);
             const wKind = isInterior ? 'wallInterior' : (mOut === M.concrete ? 'wallConcrete' : mOut === M.brick ? 'wallBrick' : 'wallWood');
