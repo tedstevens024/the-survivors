@@ -451,7 +451,7 @@
 
     // 1. Direct localized overhead cantilever failure: any upper wall/floor directly above this gap
     // that no longer has any surviving load-bearing wall within 3.4m below it begins cascading collapse!
-    const upper = b.destructWalls.filter(w => w.alive && !w.collapsing && w.floor > f && (w.loadBearing || w.kind === 'roof'));
+    const upper = b.destructWalls.filter(w => w.alive && !w.collapsing && w.floor > f && (w.loadBearing || w.kind === 'roof') && !(Z.Frac && Z.Frac.prepare(w))); // (walls and floors look after themselves: fracture.js)
     let triggeredAny = false;
     for (const u of upper) {
       const hasSupport = aliveSame.some(s => Math.hypot(s.x - u.x, s.z - u.z) < 3.4);
@@ -501,7 +501,7 @@
       // a shot works on the piece it meets; fists, tools, cars and blasts on all within their reach, for what the whole wall used to stand
       const wide = o.blast || o.vehicle || o.harvest || o.wide; gone = F.hit(d, pt, wide ? eff * fr.unit * (o.harvest ? 1.35 : 1) : eff, { dir, blast: o.blast, vehicle: o.vehicle, r: o.blast ? o.r || 3 : o.vehicle ? 1.15 : o.harvest ? 0.42 : o.wide ? 0.62 : 0.05 });
     }
-    d.hp = o.cascade ? 0 : d.maxHp * fr.health(); const done = o.cascade || fr.left === 0 || fr.keep < 0.34; let text = '';
+    d.hp = o.cascade ? 0 : d.maxHp * fr.health(); const done = o.cascade || fr.left === 0 || fr.keep < (fr.flat ? 0.06 : 0.34); let text = '';
     const lost = 1 - (fr.keep == null ? 1 : fr.keep), step = Math.floor(lost * 4); if (step > d.harvestStep && !done && (o.harvest || o.player)) { const n = step - d.harvestStep; d.harvestStep = step; text = giveHarvest(d, game, n, false); if (text && Z.Audio && Z.Audio.pickup) Z.Audio.pickup(); }
     if (done) {
       d.alive = false; d.hp = 0; F.fell(d, dir); for (const c of d.cols) if (c) Z.World.removeCol(c); 
@@ -516,7 +516,7 @@
   DS.damage = (d, dmg, hitPoint, hitDir, opts = {}) => {
     if (!d || !d.alive) return false;
     if (d.wake) { const wake = d.wake; d.wake = null; wake(); } // a baked prop becomes a live object on its first hit
-    if (Z.Frac && d.kind.startsWith('wall') && Z.Frac.prepare(d)) return breakWall(d, dmg, hitPoint, hitDir, opts);
+    if (Z.Frac && (d.kind.startsWith('wall') || d.kind === 'roof') && Z.Frac.prepare(d)) return breakWall(d, dmg, hitPoint, hitDir, opts);
     const game = Z.Game, W = Z.World;
     const effDmg = dmg * (opts.harvest ? 1.5 : opts.vehicle ? 2.4 : opts.blast ? 2.0 : opts.cascade ? 99 : 0.72);
     d.hp = Math.max(0, d.hp - effDmg);
@@ -589,7 +589,7 @@
         });
         if (Z.Audio && Z.Audio.collapse) Z.Audio.collapse(pt);
       } else {
-        const apart = Z.Frac && d.kind !== 'roof' && d.kind !== 'wreck' && Z.Frac.burst(d, hitDir, opts.blast ? 4.5 : opts.vehicle ? 5 : 1.8);
+        const apart = Z.Frac && d.kind !== 'wreck' && Z.Frac.burst(d, hitDir, opts.blast ? 4.5 : opts.vehicle ? 5 : 1.8);
         for (const m of d.meshes) if (m && m.parent) { m.parent.remove(m); Z.disposeObj && Z.disposeObj(m); }
         // round 11a: whatever stood on it (bottles on a table, cans on a shelf) falls
         if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(d.x, d.z, Math.max(d.w || 1, d.d || 1) * 0.75 + 0.3, d.y, (d.y || 0) + (d.h || 3) + 0.5);
@@ -631,7 +631,7 @@
     for (const d of DS.list.slice()) {
       if (!d.alive) continue;
       const dist = Math.hypot(d.x - pos.x, d.z - pos.z);
-      if (Z.Frac && d.kind.startsWith('wall') && dist < radius * 1.32 + d.w * 0.5 && pos.y > d.y - radius && pos.y < d.y + d.h + radius && Z.Frac.reach(d, pos) < radius * 1.1 && Z.Frac.prepare(d)) { WAVE.push([d, dmg * (d.kind === 'wallInterior' ? 2.35 : 1.75), pos.clone(), radius * 1.32, Z.Frac.reach(d, pos)]); continue; } // by how far each part of it is
+      if (Z.Frac && (d.kind.startsWith('wall') || d.kind === 'roof') && dist < radius * 1.32 + Math.max(d.w, d.kind === 'roof' ? d.d : 0) * 0.71 && pos.y > d.y - radius && pos.y < d.y + d.h + radius && Z.Frac.reach(d, pos) < radius * 1.1 && Z.Frac.prepare(d)) { WAVE.push([d, dmg * (d.kind === 'wallInterior' ? 2.35 : d.kind === 'roof' ? 1.2 : 1.75), pos.clone(), radius * 1.32, Z.Frac.reach(d, pos)]); continue; } // by how far each part of it is
       if (dist > radius * 1.32 || Math.abs((d.y + d.h * 0.5) - pos.y) > radius + 3.2) continue;
       const k = clamp(1 - dist / (radius * 1.32), 0.18, 1);
       const shockMul = (d.kind === 'furniture' || d.kind === 'crate' || d.kind === 'wallInterior' || d.kind === 'barrier' || d.kind === 'lamp') ? 2.35 : 1.75;
@@ -663,7 +663,7 @@
 
     // Staggered cascading structural collapse wave (THE FINALS / Battlefield Levolution!)
     // Emits falling ceiling plaster dust & rubble warning chips BEFORE each slab crashes down!
-    for (let i = DS.collapseWave.length - 1; i >= 0; i--) {
+    let falls = 0; for (let i = DS.collapseWave.length - 1; i >= 0; i--) {
       const q = DS.collapseWave[i];
       q.t -= dt;
       q.dustT = (q.dustT || 0) - dt;
@@ -673,8 +673,8 @@
         spawnSpallBurst(q.d, dp, new Z.M.Vector3(0, -1, 0), 2);
         if (Z.FX && Z.FX.demolitionPlume) Z.FX.demolitionPlume(dp, new Z.M.Vector3(0, -1, 0), q.d.mat, 0.36);
       }
-      if (q.t <= 0) {
-        DS.collapseWave.splice(i, 1);
+      if (q.t <= 0 && falls < 1) {
+        falls++; DS.collapseWave.splice(i, 1);
         if (q.d && q.d.alive) {
           DS.damage(q.d, 99999, null, new Z.M.Vector3((Math.random() - 0.5) * 0.4, -1, (Math.random() - 0.5) * 0.4), { cascade: true });
         }

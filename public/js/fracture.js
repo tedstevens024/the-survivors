@@ -17,10 +17,12 @@
     brick: { cell: 0.33, hp: 620, spread: 0.30, hang: false, dens: 1.9, snd: 'stone', edge: 0 },
     concrete: { cell: 0.46, hp: 820, spread: 0.36, hang: true, dens: 2.3, snd: 'stone', edge: 0.05 },
     plaster: { cell: 0.36, hp: 260, spread: 0.22, hang: true, dens: 0.9, snd: 'stone', edge: 0.045 },
+    slab: { cell: 0.78, hp: 900, spread: 0.36, hang: true, dens: 2.3, snd: 'stone', edge: 0.07, reach: 4.4 },
+    board: { cell: 0.9, hp: 420, spread: 0.18, hang: true, dens: 0.6, snd: 'wood', edge: 0.09, reach: 3.6 },
     wood: { cell: 0.9, hp: 330, spread: 0.18, hang: true, dens: 0.6, snd: 'wood', edge: 0.07 },
   };
   F.STUFF = STUFF;
-  const stuffOf = (d) => (d.kind === 'wallBrick' ? 'brick' : d.kind === 'wallConcrete' ? 'concrete' : d.kind === 'wallInterior' ? 'plaster' : 'wood');
+  const stuffOf = (d) => (d.kind === 'roof' ? (d.mat === 'stone' ? 'slab' : 'board') : d.kind === 'wallBrick' ? 'brick' : d.kind === 'wallConcrete' ? 'concrete' : d.kind === 'wallInterior' ? 'plaster' : 'wood');
 
   // ---------------------------------------------------------------- patterns: a panel L long and H high, from its lower left
   const COURSE = 2 / 26, BRICK = 2 / 9; // the brick picture (textures.js): 26 courses and 9 bricks in 2 m
@@ -32,9 +34,9 @@
         const v0 = r * rh, vm = v0 + rh / 2, v1 = v0 + rh, t = BRICK * 0.5;
         for (let i = 0; i + 1 < cut.length; i++) { const a = cut[i], b = cut[i + 1], a2 = i ? Math.min(a + t, L) : 0, b2 = i + 2 < cut.length ? Math.min(b + t, L) : L; cells.push({ poly: [[a, v0], [b, v0], [b, vm], [b2, vm], [b2, v1], [a2, v1], [a2, vm], [a, vm]] }); } }
       at = (u, v) => { if (u < 0 || v < 0 || u >= L || v >= H) return -1; const r = Math.min(rows - 1, v / rh | 0), [cut, first] = starts[r], w = v - r * rh > rh / 2 ? u - BRICK * 0.5 : u; let i = 0; while (i + 2 < cut.length && w >= cut[i + 1]) i++; return first + i; };
-    } else if (kind === 'wood') {
-      const rows = Math.max(1, Math.round(H / 0.19)), rh = H / rows, starts = []; // boards lying along the wall, of uneven length
-      for (let r = 0; r < rows; r++) { const cut = [0]; let u = 0.35 + q(r, 1) * 0.8; while (u < L - 0.3) { cut.push(u); u += 0.45 + q(r, cut.length, 2) * 0.8; } cut.push(L); starts.push([cut, cells.length]);
+    } else if (kind === 'wood' || kind === 'board') {
+      const big = kind === 'board' ? 2 : 1, rows = Math.max(1, Math.round(H / (0.19 * big))), rh = H / rows, starts = []; // boards lying along the wall, of uneven length
+      for (let r = 0; r < rows; r++) { const cut = [0]; let u = (0.35 + q(r, 1) * 0.8) * big; while (u < L - 0.3) { cut.push(u); u += (0.45 + q(r, cut.length, 2) * 0.8) * big; } cut.push(L); starts.push([cut, cells.length]);
         const v0 = r * rh, v1 = v0 + rh, tooth = (i) => { const c = cut[i]; if (i === 0 || i === cut.length - 1) return [[c, v0], [c, v1]]; const o = []; for (let k = 0; k <= 4; k++) o.push([c + (k === 0 || k === 4 ? 0 : (q(r, i, 10 + k) - 0.5) * 0.16), v0 + rh * k / 4]); return o; };
         for (let i = 0; i + 1 < cut.length; i++) cells.push({ poly: [...tooth(i + 1), ...tooth(i).reverse()] }); }
       at = (u, v) => { if (u < 0 || v < 0 || u >= L || v >= H) return -1; const r = Math.min(rows - 1, v / rh | 0), [cut, first] = starts[r]; let i = 0; while (i + 2 < cut.length && u >= cut[i + 1]) i++; return first + i; };
@@ -51,7 +53,7 @@
     for (const c of cells) { let a = 0, x = 0, y = 0; const p = c.poly; c.u0 = c.v0 = 1e9; c.u1 = c.v1 = -1e9; for (let i = 0; i < p.length; i++) { const s = p[i], e = p[(i + 1) % p.length], k = s[0] * e[1] - e[0] * s[1]; a += k; x += (s[0] + e[0]) * k; y += (s[1] + e[1]) * k; c.u0 = Math.min(c.u0, s[0]); c.u1 = Math.max(c.u1, s[0]); c.v0 = Math.min(c.v0, s[1]); c.v1 = Math.max(c.v1, s[1]); } c.area = Math.abs(a / 2); c.u = a ? x / (3 * a) : p[0][0]; c.v = a ? y / (3 * a) : p[0][1]; }
     // who touches whom, found by stepping along each outline
     for (let i = 0; i < cells.length; i++) { const c = cells[i], near = new Set(); c.edge = 0; for (let k = 0; k < c.poly.length; k++) { const s = c.poly[k], e = c.poly[(k + 1) % c.poly.length], dx = e[0] - s[0], dy = e[1] - s[1], l = hypot(dx, dy); if (l < 1e-5) continue; const n = Math.max(1, Math.round(l / 0.09)); for (let m = 0; m < n; m++) { const t = (m + 0.5) / n, x = s[0] + dx * t + dy / l * 0.012, y = s[1] + dy * t - dx / l * 0.012, o = at(x, y); if (o >= 0 && o !== i) near.add(o); } } c.near = [...near]; if (c.v0 < 0.03) c.edge |= 1; if (c.v1 > H - 0.03) c.edge |= 2; if (c.u0 < 0.03) c.edge |= 4; if (c.u1 > L - 0.03) c.edge |= 8; }
-    return { cells, at, L, H, rows: kind === 'brick' || kind === 'wood' ? Math.max(1, Math.round(H / (kind === 'brick' ? COURSE * 2 : 0.19))) : 0 };
+    return { cells, at, L, H, rows: kind === 'brick' || kind === 'wood' || kind === 'board' ? Math.max(1, Math.round(H / (kind === 'brick' ? COURSE * 2 : kind === 'board' ? 0.38 : 0.19))) : 0 };
   }
   F.cutPattern = cutPattern;
   // panels of one size share a few patterns
@@ -63,28 +65,28 @@
   function prepare(d) {
     if (d.frac !== undefined) return d.frac; d.frac = null; const g = d.meshes && d.meshes[0]; if (!g || !g.children || !g.children.length || !F.on) return null;
     const skins = []; for (const m of g.children) if (m.isMesh && m.geometry && m.geometry.userData.box && !m.userData.crack) { const [w, h, t] = m.geometry.userData.box; skins.push({ m, w, h, t }); } if (!skins.length) return null;
-    const ax = skins[0].w >= skins[0].t ? 'x' : 'z', L = ax === 'x' ? skins[0].w : skins[0].t, H = skins[0].h, kind = stuffOf(d); if (L < 0.3 || H < 0.5) return null;
-    for (const s of skins) { s.th = ax === 'x' ? s.t : s.w; s.off = ax === 'x' ? s.m.position.z : s.m.position.x; s.mat = s.m.material;
+    const flat = d.kind === 'roof'; if (flat && (skins[0].h > 0.4 || !d.cols[0] || d.cols[0].t !== 'f')) return null; const ax = flat ? 'y' : skins[0].w >= skins[0].t ? 'x' : 'z', L = ax === 'z' ? skins[0].t : skins[0].w, H = flat ? skins[0].t : skins[0].h, kind = stuffOf(d); if (L < 0.3 || H < (flat ? 0.3 : 0.5)) return null;
+    for (const s of skins) { s.th = flat ? s.h : ax === 'x' ? s.t : s.w; s.off = flat ? s.m.position.y : ax === 'x' ? s.m.position.z : s.m.position.x; s.mat = s.m.material;
       // how the picture lies on it: read off the face that looks along the wall's normal
-      const ps = s.m.geometry.attributes.position, uv = s.m.geometry.attributes.uv, f = ax === 'x' ? 4 : 0, i0 = f * 4, U = (i) => (ax === 'x' ? ps.getX(i) : ps.getZ(i)) + L / 2, Y = (i) => ps.getY(i) + H / 2; let lo = [1e9, 0], hi = [-1e9, 0], bo = [1e9, 0], to = [-1e9, 0]; for (let i = i0; i < i0 + 4; i++) { if (U(i) < lo[0]) lo = [U(i), uv.getX(i)]; if (U(i) > hi[0]) hi = [U(i), uv.getX(i)]; if (Y(i) < bo[0]) bo = [Y(i), uv.getY(i)]; if (Y(i) > to[0]) to = [Y(i), uv.getY(i)]; }
+      const ps = s.m.geometry.attributes.position, uv = s.m.geometry.attributes.uv, f = flat ? 2 : ax === 'x' ? 4 : 0, i0 = f * 4, U = (i) => (ax === 'z' ? ps.getZ(i) : ps.getX(i)) + L / 2, Y = (i) => (flat ? ps.getZ(i) : ps.getY(i)) + H / 2; let lo = [1e9, 0], hi = [-1e9, 0], bo = [1e9, 0], to = [-1e9, 0]; for (let i = i0; i < i0 + 4; i++) { if (U(i) < lo[0]) lo = [U(i), uv.getX(i)]; if (U(i) > hi[0]) hi = [U(i), uv.getX(i)]; if (Y(i) < bo[0]) bo = [Y(i), uv.getY(i)]; if (Y(i) > to[0]) to = [Y(i), uv.getY(i)]; }
       s.ku = (hi[1] - lo[1]) / Math.max(1e-6, hi[0] - lo[0]); s.u0 = lo[1]; s.kv = (to[1] - bo[1]) / Math.max(1e-6, to[0] - bo[0]); s.v0 = bo[1]; }
     const T = skins.reduce((a, s) => a + s.th, 0), pat = pattern(kind, L, H, (Math.round(d.x * 31) ^ Math.round(d.z * 57) ^ Math.round(d.y * 91)) & 3), S = STUFF[kind], n = pat.cells.length;
-    const fr = d.frac = { d, g, ax, L, H, T, kind, S, skins, pat, n, gone: new Uint8Array(n), hp: new Float32Array(n), left: n, area: 0, meshes: null, cols: null };
+    const fr = d.frac = { d, g, ax, L, H, T, kind, S, skins, pat, n, flat, gone: new Uint8Array(n), hp: new Float32Array(n), left: n, area: 0, meshes: null, cols: null };
     for (let i = 0; i < n; i++) { const a = pat.cells[i].area; fr.hp[i] = S.hp * Math.max(0.03, a) * (0.8 + hash(i, n, 7) * 0.4) * (T < 0.16 ? 0.7 : 1); fr.area += a; }
     let sum = 0; for (const h of fr.hp) sum += h; fr.all = sum; fr.unit = sum / n / (d.maxHp || 200); fr.health = () => { let s = 0; for (let i = 0; i < n; i++) if (!fr.gone[i]) s += Math.max(0, fr.hp[i]); return s / sum; }; fr.keep = 1;
     return fr;
   }
   F.prepare = prepare;
   // how far a place is from a wall panel
-  F.reach = (d, p) => { const c = Math.cos(d.yaw), s = Math.sin(d.yaw), x = p.x - d.x, z = p.z - d.z, u = Math.max(0, Math.abs(x * c - z * s) - d.w / 2), t = Math.max(0, Math.abs(x * s + z * c) - d.d / 2), v = Math.max(d.y - p.y, 0, p.y - d.y - d.h); return hypot(u, t, v); };
-  const toLocal = (fr, p) => { fr.g.updateWorldMatrix(true, false); _m.copy(fr.g.matrixWorld).invert(); _p.copy(p).applyMatrix4(_m); return [(fr.ax === 'x' ? _p.x : _p.z) + fr.L / 2, _p.y + fr.H / 2, fr.ax === 'x' ? _p.z : _p.x]; };
-  const toWorld = (fr, u, v, t = 0, out = new V3()) => (fr.ax === 'x' ? out.set(u - fr.L / 2, v - fr.H / 2, t) : out.set(t, v - fr.H / 2, u - fr.L / 2)).applyMatrix4(fr.g.matrixWorld);
+  F.reach = (d, p) => { const f = d.kind === 'roof' && d.cols[0]; if (f && f.t === 'f') { let b = 1e9; for (const q of d.cols) b = Math.min(b, hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), q.y - p.y, Math.max(q.z0 - p.z, 0, p.z - q.z1))); return b; } const c = Math.cos(d.yaw), s = Math.sin(d.yaw), x = p.x - d.x, z = p.z - d.z, u = Math.max(0, Math.abs(x * c - z * s) - d.w / 2), t = Math.max(0, Math.abs(x * s + z * c) - d.d / 2), v = Math.max(d.y - p.y, 0, p.y - d.y - d.h); return hypot(u, t, v); };
+  const toLocal = (fr, p) => { fr.g.updateWorldMatrix(true, false); _m.copy(fr.g.matrixWorld).invert(); _p.copy(p).applyMatrix4(_m); return fr.flat ? [_p.x + fr.L / 2, _p.z + fr.H / 2, _p.y] : [(fr.ax === 'x' ? _p.x : _p.z) + fr.L / 2, _p.y + fr.H / 2, fr.ax === 'x' ? _p.z : _p.x]; };
+  const toWorld = (fr, u, v, t = 0, out = new V3()) => (fr.flat ? out.set(u - fr.L / 2, t, v - fr.H / 2) : fr.ax === 'x' ? out.set(u - fr.L / 2, v - fr.H / 2, t) : out.set(t, v - fr.H / 2, u - fr.L / 2)).applyMatrix4(fr.g.matrixWorld);
 
   // ---------------------------------------------------------------- shapes out of cells
   // The skin `s` of the cells in `list`, about (cu, cv); a side is closed wherever the next cell isn't in the list.
   function shape(fr, s, list, has, cu, cv, rough) {
-    const P = [], N = [], T = [], { ax, L, H, pat } = fr, z0 = s.off - s.th / 2, z1 = s.off + s.th / 2, flip = ax === 'z';
-    const put = (u, v, z, nu, nv, nz, tu, tv) => { if (ax === 'x') { P.push(u - cu, v - cv, z); N.push(nu, nv, nz); } else { P.push(z, v - cv, u - cu); N.push(nz, nv, nu); } T.push(tu, tv); };
+    const P = [], N = [], T = [], { ax, L, H, pat } = fr, z0 = s.off - s.th / 2, z1 = s.off + s.th / 2, flip = ax !== 'x';
+    const put = (u, v, z, nu, nv, nz, tu, tv) => { if (ax === 'y') { P.push(u - cu, z, v - cv); N.push(nu, nz, nv); } else if (ax === 'x') { P.push(u - cu, v - cv, z); N.push(nu, nv, nz); } else { P.push(z, v - cv, u - cu); N.push(nz, nv, nu); } T.push(tu, tv); };
     const tri = (a, b, c) => { const L3 = flip ? [a, c, b] : [a, b, c]; for (const q of L3) put(...q); };
     const E = rough ? fr.S.edge : 0;
     for (const i of list) {
@@ -106,14 +108,14 @@
     fr.meshes = []; const list = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) list.push(i); const has = (i) => !fr.gone[i];
     if (list.length) for (const s of fr.skins) { const m = new Z.S.Mesh(shape(fr, s, list, has, fr.L / 2, fr.H / 2, true), s.mat); m.castShadow = s.m.castShadow; m.receiveShadow = true; m.userData.noFarShadow = true; if (s.m.userData.cullDist) m.userData.cullDist = s.m.userData.cullDist; g.add(m); fr.meshes.push(m); }
     // bars bent out of broken concrete, laths and studs in plaster
-    if (list.length && (fr.kind === 'concrete' || fr.kind === 'plaster')) bones(fr, has);
+    if (list.length && !fr.flat && (fr.kind === 'concrete' || fr.kind === 'plaster')) bones(fr, has);
     // solid: a grid of small squares, those still mostly there gathered into boxes
-    const q = 0.12, nu = Math.max(1, Math.round(fr.L / q)), nv = fr.pat.rows || Math.max(1, Math.round(fr.H / q)), full = new Uint8Array(nu * nv); fr.grid = [nu, nv]; for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const c = fr.pat.at((i + 0.5) / nu * fr.L, (j + 0.5) / nv * fr.H); if (c >= 0 && !fr.gone[c]) full[j * nu + i] = 1; }
+    const q = fr.flat ? 0.2 : 0.12, nu = Math.max(1, Math.round(fr.L / q)), nv = fr.pat.rows || Math.max(1, Math.round(fr.H / q)), full = new Uint8Array(nu * nv); fr.grid = [nu, nv]; for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const c = fr.pat.at((i + 0.5) / nu * fr.L, (j + 0.5) / nv * fr.H); if (c >= 0 && !fr.gone[c]) full[j * nu + i] = 1; }
     const was = d.cols[0] || fr.col0; if (!fr.col0) fr.col0 = was; for (const c of d.cols) if (c) w.removeCol(c); if (d.chunk && d.chunk.cols) d.chunk.cols = d.chunk.cols.filter(c => !d.cols.includes(c)); d.cols = [];
-    { const lo = Math.ceil(0.42 / fr.H * nv), hi = Math.min(nv, Math.floor(1.72 / fr.H * nv)); let best = 0, at = 0, run = 0; if (fr.H > 1.9) for (let i = 0; i <= nu; i++) { let clear = i < nu; for (let j = lo; j < hi && clear; j++) if (full[j * nu + i]) clear = false; if (clear) run++; else { if (run > best) { best = run; at = i - run / 2; } run = 0; } } way(fr, best * fr.L / nu > 0.66 ? at / nu * fr.L : -1); }
+    { const lo = Math.ceil(0.42 / fr.H * nv), hi = Math.min(nv, Math.floor(1.72 / fr.H * nv)); let best = 0, at = 0, run = 0; if (fr.H > 1.9 && !fr.flat) for (let i = 0; i <= nu; i++) { let clear = i < nu; for (let j = lo; j < hi && clear; j++) if (full[j * nu + i]) clear = false; if (clear) run++; else { if (run > best) { best = run; at = i - run / 2; } run = 0; } } if (!fr.flat) way(fr, best * fr.L / nu > 0.66 ? at / nu * fr.L : -1); }
     const done = new Uint8Array(nu * nv); for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { if (!full[j * nu + i] || done[j * nu + i]) continue; let a = 1, b = 1; while (i + a < nu && full[j * nu + i + a] && !done[j * nu + i + a]) a++; grow: while (j + b < nv) { for (let k = 0; k < a; k++) if (!full[(j + b) * nu + i + k] || done[(j + b) * nu + i + k]) break grow; b++; } for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) done[(j + y) * nu + i + x] = 1;
       const u0 = i / nu * fr.L, u1 = (i + a) / nu * fr.L, v0 = j / nv * fr.H, v1 = (j + b) / nv * fr.H, t = fr.T / 2, A = toWorld(fr, u0, v0, -t, _p.clone()), B = toWorld(fr, u1, v1, t, _q2.clone()); let c;
-      if (was && was.t === 'b') c = { t: 'b', x0: Math.min(A.x, B.x), x1: Math.max(A.x, B.x), z0: Math.min(A.z, B.z), z1: Math.max(A.z, B.z), y0: A.y, y1: B.y, mat: was.mat }; else c = w.makeOBB((A.x + B.x) / 2, (A.z + B.z) / 2, u1 - u0, fr.T, d.yaw || 0, A.y, B.y, was ? was.mat : d.mat);
+      if (fr.flat) c = { t: 'f', x0: Math.min(A.x, B.x), x1: Math.max(A.x, B.x), z0: Math.min(A.z, B.z), z1: Math.max(A.z, B.z), y: was.y, mat: was.mat }; else if (was && was.t === 'b') c = { t: 'b', x0: Math.min(A.x, B.x), x1: Math.max(A.x, B.x), z0: Math.min(A.z, B.z), z1: Math.max(A.z, B.z), y0: A.y, y1: B.y, mat: was.mat }; else c = w.makeOBB((A.x + B.x) / 2, (A.z + B.z) / 2, u1 - u0, fr.T, d.yaw || 0, A.y, B.y, was ? was.mat : d.mat);
       c.destruct = d; w.addCol(c, d.chunk ? d.chunk.cols : null); d.cols.push(c); }
     g.userData.live = true; g.updateMatrixWorld(true); if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav();
   }
@@ -143,15 +145,38 @@
       for (let i = 0; i < fr.n; i++) if (!fr.gone[i] && fr.hp[i] <= 0) lost.push(i);
     }
     if (lost.length) { for (const i of lost) fr.gone[i] = 1; const loose = unheld(fr); for (const L of loose) for (const i of L) fr.gone[i] = 1; fr.left = 0; let a = 0; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { fr.left++; a += cells[i].area; } fr.keep = a / fr.area; F.stats.breaks++;
-      throwOut(fr, lost, at, o, dmg); for (const L of loose) drop(fr, L, o.dir); if (fr.left) rebuild(fr); bare(fr); }
+      throwOut(fr, lost, at, o, dmg); for (const L of loose) drop(fr, L, o.dir); if (fr.left) rebuild(fr); bare(fr); shake(fr); }
     F.stats.ms = performance.now() - t0; return lost.length;
   };
+  // Something gave way. Shortly after, what rested on it is asked again whether anything holds it: the floor over a wall,
+  // the walls on a floor, and the things that stood on it. So a house comes down storey by storey, as far as it must.
+  const LOOK = []; F.look = LOOK;
+  function shake(fr) {
+    F._sweep = 4; const d = fr.d, b = d.building; if (!b || !b.destructWalls) return; const y = fr.flat ? (fr.col0 || d.cols[0] || { y: d.y + 0.15 }).y : d.y + d.h, R = hypot(fr.L, fr.H) / 2 + 0.6; toWorld(fr, fr.L / 2, fr.H / 2, 0, _q2); const X = _q2.x, Zz = _q2.z;
+    for (const o of b.destructWalls) { if (!o.alive || o === d || LOOK.some(q => q[0] === o)) continue; const fl = o.kind === 'roof'; if (fl === fr.flat) { if (fl || Math.abs(o.y - d.y) > 0.3 || hypot(o.x - X, o.z - Zz) > R + o.w / 2) continue; } else if (Math.abs((fl ? o.y + 0.15 : o.y) - y) > 0.5 || (!fl && !fr.flat)) continue; else if (!fl && hypot(o.x - X, o.z - Zz) > R + o.w / 2) continue; if (!fr.flat && fl && !d.loadBearing) continue; LOOK.push([o, 0.22 + hash(Math.round(o.x * 9), Math.round(o.z * 9), 5) * 0.3]); }
+    if (fr.flat) loosen(fr, y); if (fr.flat && d.chunk) { let n = 0; for (const o of d.chunk.destructs || []) if (o.alive && n < 14 && !/^wall|roof|tree|lamp/.test(o.kind) && Math.abs(o.y - y) < 0.35 && goneAt(fr, o.x, y - 0.1, o.z)) { n++; LOOK.push([o, 0.08 + n * 0.03, true]); } if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(X, Zz, R, y - 0.3, y + 2.6); }
+  }
+  F.recheck = (dt) => { for (let i = LOOK.length - 1, n = 0; i >= 0 && n < 2; i--) { const q = LOOK[i]; q[1] -= dt; if (q[1] > 0) continue; LOOK.splice(i, 1); n++; const d = q[0]; if (!d.alive) continue; if (q[2]) { Z.Destruct.damage(d, 99999, null, null, { cascade: true }); continue; }
+    const fr = prepare(d); if (!fr) continue; const loose = unheld(fr); if (!loose.length) continue; const { cells } = fr.pat; for (const L of loose) for (const k of L) fr.gone[k] = 1; fr.left = 0; let a = 0; for (let k = 0; k < fr.n; k++) if (!fr.gone[k]) { fr.left++; a += cells[k].area; } fr.keep = a / fr.area; if (Z.Batch) Z.Batch.wake(d.meshes);
+    for (const L of loose) drop(fr, L, null); toWorld(fr, fr.L / 2, fr.H / 2, 0, _q2); const at = _q2.clone(); if (Z.FX && Z.FX.demolitionPlume) Z.FX.demolitionPlume(at, null, d.mat, clamp(loose.length * 0.3 + (1 - fr.keep), 0.4, 1.4)); if (Z.Audio && Z.Audio.creak) Z.Audio.creak(at);
+    if (fr.left && fr.keep > (fr.flat ? 0.06 : 0.2)) { rebuild(fr); bare(fr); shake(fr); } else Z.Destruct.damage(d, 99999, null, null, { cascade: true }); } };
   // groups of cells that nothing carries: not standing on the floor, not keyed into the wall beside, not hung from above
   function unheld(fr) {
-    const { cells } = fr.pat, mark = new Uint8Array(fr.n), Q = [], nb = beside(fr); for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const e = cells[i].edge; if ((e & 1) || ((e & 4) && nb[0]) || ((e & 8) && nb[1]) || ((e & 2) && fr.S.hang && nb[2])) { mark[i] = 1; Q.push(i); } }
-    while (Q.length) for (const j of cells[Q.pop()].near) if (!fr.gone[j] && !mark[j]) { mark[j] = 1; Q.push(j); }
+    const { cells } = fr.pat, mark = new Uint8Array(fr.n);
+    if (fr.flat) { // a floor: on the walls under it, and no further out from them than it can reach
+      const D = new Float32Array(fr.n).fill(1e9), Q = [], y = fr.d.cols.length ? (fr.col0 || fr.d.cols[0]).y - 0.3 : 0; let any = false; for (let i = 0; i < fr.n; i++) if (!fr.gone[i] && carried(fr, cells[i], y)) { D[i] = 0; Q.push(i); any = true; }
+      for (let k = 0; k < Q.length; k++) { const i = Q[k], c = cells[i]; for (const j of c.near) if (!fr.gone[j]) { const l = D[i] + hypot(cells[j].u - c.u, cells[j].v - c.v); if (l < D[j] - 1e-4) { D[j] = l; Q.push(j); } } }
+      if (fr.span == null) { let m = 0; for (let i = 0; i < fr.n; i++) if (D[i] < 1e8) m = Math.max(m, D[i]); fr.span = any ? Math.max(fr.S.reach, m * 1.08) : -1; } for (let i = 0; i < fr.n; i++) if (fr.span < 0 || D[i] <= fr.span) mark[i] = 1;
+    } else {
+      const Q = [], nb = beside(fr), up = fr.d.floor > 0; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const e = cells[i].edge; if (((e & 1) && (!up || stands(fr, cells[i].u))) || ((e & 4) && nb[0]) || ((e & 8) && nb[1]) || ((e & 2) && fr.S.hang && nb[2])) { mark[i] = 1; Q.push(i); } }
+      while (Q.length) for (const j of cells[Q.pop()].near) if (!fr.gone[j] && !mark[j]) { mark[j] = 1; Q.push(j); }
+    }
     const out = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i] && !mark[i]) { const L = [i]; mark[i] = 1; for (let k = 0; k < L.length; k++) for (const j of cells[L[k]].near) if (!fr.gone[j] && !mark[j]) { mark[j] = 1; L.push(j); } out.push(L); } return out;
   }
+  const solidUnder = (x, y, z, own) => { const cs = W().colsAt(x, z); if (cs) for (const c of cs) { if (c.off || c.body || c.destruct === own) continue; if (c.t === 'f') { if (Math.abs(c.y - y) < 0.42 && x > c.x0 - 0.02 && x < c.x1 + 0.02 && z > c.z0 - 0.02 && z < c.z1 + 0.02) return true; continue; } if (c.t === 'r' || (c.destruct && !c.destruct.kind.startsWith('wall')) || c.y0 > y || c.y1 < y - 0.15) continue; if (c.t === 'c' ? hypot(x - c.x, z - c.z) < c.r + 0.1 : c.t === 'obb' ? Math.abs((x - c.x) * c.cos - (z - c.z) * c.sin) < c.hx + 0.1 && Math.abs((x - c.x) * c.sin + (z - c.z) * c.cos) < c.hz + 0.1 : x > c.x0 - 0.1 && x < c.x1 + 0.1 && z > c.z0 - 0.1 && z < c.z1 + 0.1) return true; } return y < W().heightAt(x, z) + 0.1; };
+  // a piece of floor with the top of a wall under it somewhere; a piece of wall with floor or wall under its foot
+  const carried = (fr, c, y) => { for (const k of [0, 0.5, 0.92]) for (const p of k ? c.poly : [[c.u, c.v]]) { const q = toWorld(fr, c.u + (p[0] - c.u) * k, c.v + (p[1] - c.v) * k, 0, _q2), cs = W().colsAt(q.x, q.z); if (cs) for (const o of cs) if (!o.off && o.t !== 'f' && o.t !== 'r' && !o.body && !(o.destruct && !o.destruct.kind.startsWith('wall')) && o.y0 < y && o.y1 > y - 0.35 && (o.t === 'c' ? hypot(q.x - o.x, q.z - o.z) < o.r + 0.1 : o.t === 'obb' ? Math.abs((q.x - o.x) * o.cos - (q.z - o.z) * o.sin) < o.hx + 0.12 && Math.abs((q.x - o.x) * o.sin + (q.z - o.z) * o.cos) < o.hz + 0.12 : q.x > o.x0 - 0.12 && q.x < o.x1 + 0.12 && q.z > o.z0 - 0.12 && q.z < o.z1 + 0.12)) return true; } return false; };
+  const stands = (fr, u) => { const p = toWorld(fr, u, -0.12, 0, _q2); return solidUnder(p.x, p.y, p.z, fr.d); };
   // is there still wall at this panel's left end, right end and above it?
   function beside(fr) {
     const w = W(), at = (u, v) => { const p = toWorld(fr, u, v, 0, _q2), cs = w.colsAt(p.x, p.z); if (cs) for (const c of cs) { if (c.off || (c.destruct && c.destruct === fr.d)) continue; if (c.t === 'f' ? Math.abs(c.y - p.y) < 0.4 && p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1 : (c.t === 'b' || c.t === 'obb') && p.y > c.y0 - 0.05 && p.y < c.y1 + 0.05 && p.x > c.x0 - 0.02 && p.x < c.x1 + 0.02 && p.z > c.z0 - 0.02 && p.z < c.z1 + 0.02) return true; } return false; };
@@ -162,7 +187,7 @@
   // Marks and leaves go with the bricks they were on. Frames, pictures, sills, pipes and the like are part of the block's
   // joined shapes: those that touch nothing solid any more are cut out of them and fall, a few milliseconds of it a frame.
   const STRIP = []; let job = null;
-  const goneAt = (fr, x, y, z, k = 0.06) => { _p.set(x, y, z).applyMatrix4(fr.inv); const t = fr.ax === 'x' ? _p.z : _p.x, u = (fr.ax === 'x' ? _p.x : _p.z) + fr.L / 2, v = _p.y + fr.H / 2; if (Math.abs(t) > fr.T / 2 + 0.5) return false; const c = fr.pat.at(u, v); if (c >= 0) return !!fr.gone[c]; if (u < -k || v < -k || u > fr.L + k || v > fr.H + k) return false; const q = fr.pat.at(clamp(u, 0.01, fr.L - 0.01), clamp(v, 0.01, fr.H - 0.01)); return q >= 0 && !!fr.gone[q]; };
+  const goneAt = (fr, x, y, z, k = 0.06) => { _p.set(x, y, z).applyMatrix4(fr.inv); const t = fr.flat ? _p.y : fr.ax === 'x' ? _p.z : _p.x, u = (fr.ax === 'z' ? _p.z : _p.x) + fr.L / 2, v = (fr.flat ? _p.z : _p.y) + fr.H / 2; if (Math.abs(t) > fr.T / 2 + 0.5) return false; const c = fr.pat.at(u, v); if (c >= 0) return !!fr.gone[c]; if (u < -k || v < -k || u > fr.L + k || v > fr.H + k) return false; const q = fr.pat.at(clamp(u, 0.01, fr.L - 0.01), clamp(v, 0.01, fr.H - 0.01)); return q >= 0 && !!fr.gone[q]; };
   function bare(fr) {
     const d = fr.d; if (!fr.inv) { fr.g.updateWorldMatrix(true, false); fr.inv = new Z.M.Matrix4().copy(fr.g.matrixWorld).invert(); } const at = (x, y, z) => goneAt(fr, x, y, z), R = hypot(fr.L, fr.H) / 2 + 0.4; toWorld(fr, fr.L / 2, fr.H / 2, 0, _q2);
     if (Z.FX && Z.FX.wipe) Z.FX.wipe(_q2.x, _q2.y, _q2.z, R, at); if (d.building && Z.Overgrow && Z.Overgrow.cut) Z.Overgrow.cut(d, at); if (d.chunk && !STRIP.includes(fr)) STRIP.push(fr); if (d.building && d.building.lodShell) AFAR.set(d.building, 0.8);
@@ -260,13 +285,16 @@ const body = whole(G, fr.d.yaw || 0, c); if (!body) continue; body.w.set((hash(b
     let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9, a = 0; const set = new Set(list); for (const i of list) { const c = fr.pat.cells[i]; u0 = Math.min(u0, c.u0); u1 = Math.max(u1, c.u1); v0 = Math.min(v0, c.v0); v1 = Math.max(v1, c.v1); a += c.area; } const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, grp = new Z.S.Group();
     const one = solo && fr.skins.length > 1 ? fr.skins[0] : null; for (const s0 of one ? [one] : fr.skins) { const s = one ? Object.assign(Object.create(one), { off: 0, th: fr.T }) : s0, m = new Z.S.Mesh(shape(fr, s, list, (i) => set.has(i), cu, cv, list.length < 12), s.mat); m.castShadow = a > 0.06; m.receiveShadow = true; grp.add(m); }
     toWorld(fr, cu, cv, 0, grp.position); fr.g.matrixWorld.decompose(_p, grp.quaternion, _q2); const hu = (u1 - u0) / 2, hv = (v1 - v0) / 2;
-    return add({ g: grp, he: fr.ax === 'x' ? [hu, hv, fr.T / 2] : [fr.T / 2, hv, hu], m: Math.max(0.2, a * fr.T * 1000 * fr.S.dens), snd: fr.S.snd, kind: fr.kind, chunk: fr.d.chunk, fr, list });
+    return add({ g: grp, he: fr.flat ? [hu, fr.T / 2, hv] : fr.ax === 'x' ? [hu, hv, fr.T / 2] : [fr.T / 2, hv, hu], m: Math.max(0.2, a * fr.T * 1000 * fr.S.dens), snd: fr.S.snd, kind: fr.kind, chunk: fr.d.chunk, fr, list });
   }
   function add(b) {
     b.p = b.g.position; b.q = b.g.quaternion; b.v = new V3(); b.w = new V3(); b.t = 0; b.still = 0; b.hits = 0; const [x, y, z] = b.he; b.inv = [3 / (b.m * (y * y + z * z)), 3 / (b.m * (x * x + z * z)), 3 / (b.m * (x * x + y * y))]; b.rad = hypot(x, y, z);
-    b.g.userData.live = true; W().scene.add(b.g); F.bodies.push(b); F.stats.pieces++; while (F.bodies.length > LIMIT) { const o = F.bodies.shift(); lay(o); } return b;
+    b.g.userData.live = true; W().scene.add(b.g); F.bodies.push(b); F.stats.pieces++; while (F.bodies.length > LIMIT) { const o = F.bodies.shift(); down(o); lay(o); } return b;
   }
   F.add = add;
+  // too many at once: the oldest is put down flat where it would have landed
+  const _flat = new Z.M.Quaternion(), _a = new V3(), _b = new V3();
+  function down(b) { const [x, y, z] = b.he, m = Math.min(x, y, z); _a.set(x === m ? 1 : 0, x !== m && y === m ? 1 : 0, x !== m && y !== m ? 1 : 0).applyQuaternion(b.q); _b.set(0, _a.y < 0 ? -1 : 1, 0); b.q.premultiply(_flat.setFromUnitVectors(_a, _b)); b.p.y = Math.min(b.p.y, floorAt(b.p.x, b.p.z, b.p.y + 0.3) + m); }
   // the cells the blow knocked out: some to dust and crumbs, the rest thrown as pieces of one to four cells
   function throwOut(fr, lost, at, o, dmg) {
     const { cells } = fr.pat, dir = o.dir, left = new Set(lost), n = lost.length, per = fr.kind === 'brick' ? (n > 40 ? 5 : 2.4) : n > 24 ? 3 : 1.5; let made = 0;
@@ -279,11 +307,14 @@ const body = whole(G, fr.d.yaw || 0, c); if (!body) continue; body.w.set((hash(b
   }
   // a part that nothing holds comes down in one piece, or in a few when it is large
   function drop(fr, list, dir) {
-    const { cells } = fr.pat, most = fr.kind === 'brick' ? 26 : 9, left = new Set(list); for (const i of list) { if (!left.has(i)) continue; const L = [i]; left.delete(i); for (let k = 0; k < L.length && L.length < most; k++) for (const j of cells[L[k]].near) if (left.has(j) && L.length < most) { left.delete(j); L.push(j); }
+    const { cells } = fr.pat, most = fr.kind === 'brick' ? 26 : fr.flat ? 4 : 9, left = new Set(list); for (const i of list) { if (!left.has(i)) continue; const L = [i]; left.delete(i); for (let k = 0; k < L.length && L.length < most; k++) for (const j of cells[L[k]].near) if (left.has(j) && L.length < most) { left.delete(j); L.push(j); }
       const b = piece(fr, L); b.v.set(dir ? dir.x * 0.5 : 0, 0, dir ? dir.z * 0.5 : 0); b.w.set((hash(i, 1) - 0.5) * 0.8, 0, (hash(i, 2) - 0.5) * 0.8); }
   }
   // the rest of a wall gives way at once
-  F.fell = (d, dir) => { const fr = prepare(d); if (!fr) return false; const L = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { L.push(i); fr.gone[i] = 1; } fr.left = 0; for (const s of fr.skins) if (s.m.parent) s.m.parent.remove(s.m); if (fr.H > 1.9) way(fr, fr.L > 0.66 ? fr.L / 2 : -1); if (L.length) drop(fr, L, dir); bare(fr); return true; };
+  F.fell = (d, dir) => { const fr = prepare(d); if (!fr) return false; const L = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { L.push(i); fr.gone[i] = 1; } fr.left = 0; for (const s of fr.skins) if (s.m.parent) s.m.parent.remove(s.m); if (fr.H > 1.9 && !fr.flat) way(fr, fr.L > 0.66 ? fr.L / 2 : -1); if (L.length) drop(fr, L, dir); bare(fr); LATE.push(fr); return true; };
+
+  // (its solid shape is only taken away after F.fell, so what rested on it is told in the next frame)
+  const LATE = [];
 
   // ---------------------------------------------------------------- how pieces move
   const RC = [...Array(8)].map(() => new V3()), _r = new V3(), _j = new V3(), _t = new V3(), _u = new V3(), _qi = new Z.M.Quaternion(), _dq = new Z.M.Quaternion();
@@ -316,24 +347,38 @@ const body = whole(G, fr.d.yaw || 0, c); if (!body) continue; body.w.set((hash(b
   function land(b, blow) {
     const E = 0.5 * b.m * blow * blow; if (Z.Audio && Z.Audio.thud && E > 12 && (F._snd || 0) < performance.now()) { F._snd = performance.now() + 60; Z.Audio.thud(b.p, clamp(E / 700, 0.12, 1.4)); } if (Z.FX && Z.FX.dirtBurst && E > 60) Z.FX.dirtBurst(b.p, clamp(E / 900, 0.2, 0.9));
     if (E > 250 && Z.Zombies && Z.Game) for (const zb of Z.Zombies.list.slice()) if (zb.alive && hypot(zb.pos.x - b.p.x, zb.pos.z - b.p.z) < 0.5 + b.rad * 0.6 && Math.abs(zb.pos.y + 1 - b.p.y) < 1.4) Z.Game.damageZombie(zb, clamp(E * 0.12, 20, 400), null, 'blast', new V3(0, -3, 0), zb.pos);
+    if (E > 420 && Z.Game && Z.Game.P && !Z.Game.P.dead && (F._hurt || 0) < performance.now()) { const P = Z.Game.P.pos; if (hypot(P.x - b.p.x, P.z - b.p.z) < 0.35 + b.rad * 0.5 && b.p.y > P.y - 0.3 && b.p.y < P.y + 2.1) { F._hurt = performance.now() + 500; Z.Game.hurtPlayer(clamp(E * 0.012, 3, 28), b.p); } }
     if (b.fr && b.list && b.list.length > 2 && blow > 2.6 && F.bodies.length < LIMIT - 6) { // apart it goes, along its own seams
       const i = F.bodies.indexOf(b); if (i < 0) return; const set = new Set(b.list), parts = []; const size = Math.max(1, Math.round(b.list.length / (blow > 5 ? 6 : 3))); for (const c of b.list) { if (!set.has(c)) continue; const L = [c]; set.delete(c); for (let k = 0; k < L.length && L.length < size; k++) for (const j of b.fr.pat.cells[L[k]].near) if (set.has(j) && L.length < size) { set.delete(j); L.push(j); } parts.push(L); }
       if (parts.length < 2) return; F.bodies.splice(i, 1); W().scene.remove(b.g); b.g.traverse(o => o.geometry && o.geometry.dispose()); const c0 = mid(b.fr, b.list); for (const L of parts) { const c1 = mid(b.fr, L), q = piece(b.fr, L, L.length < 3); q.g.quaternion.copy(b.q); q.p.copy(offset(b.fr, c1[0] - c0[0], c1[1] - c0[1]).applyQuaternion(b.q)).add(b.p); q.hits = 1; q.v.copy(b.v).multiplyScalar(0.55); q.v.x += (hash(L[0], 3) - 0.5) * 1.4; q.v.z += (hash(L[0], 4) - 0.5) * 1.4; q.v.y = Math.abs(b.v.y) * 0.18; q.w.copy(b.w).multiplyScalar(0.6); q.w.x += (hash(L[0], 5) - 0.5) * 3; q.w.z += (hash(L[0], 6) - 0.5) * 3; }
     }
   }
-  const mid = (fr, L) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const i of L) { const q = fr.pat.cells[i]; a = Math.min(a, q.u0); b = Math.max(b, q.u1); c = Math.min(c, q.v0); d = Math.max(d, q.v1); } return [(a + b) / 2, (c + d) / 2]; }, offset = (fr, u, v) => (fr.ax === 'x' ? new V3(u, v, 0) : new V3(0, v, u));
+  const mid = (fr, L) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const i of L) { const q = fr.pat.cells[i]; a = Math.min(a, q.u0); b = Math.max(b, q.u1); c = Math.min(c, q.v0); d = Math.max(d, q.v1); } return [(a + b) / 2, (c + d) / 2]; }, offset = (fr, u, v) => (fr.flat ? new V3(u, 0, v) : fr.ax === 'x' ? new V3(u, v, 0) : new V3(0, v, u));
 
   // at rest: into a heap, one mesh for each stuff and 5 m of ground, so a street of rubble costs a few draws
   const HEAP = new Map(); let lying = 0;
   function lay(b) {
     const w = W(), e = b.he, hy = Math.min(...e); b.g.updateMatrixWorld(true); if (b.p.y > -60) { const top = b.p.y + hy * 0.7, n = Math.max(1, Math.round(Math.max(e[0], e[2]) * 0.8 / PQ)); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) if (i * i + j * j <= n * n) { const k = pk(b.p.x + i * PQ, b.p.z + j * PQ), t = top - hypot(i, j) * 0.03; if (!(pile.get(k) > t)) pile.set(k, t); } }
     const ck = w.chunkAt(b.p.x, b.p.z), key = Math.floor(b.p.x / 5) + ',' + Math.floor(b.p.z / 5) + ',' + Math.floor(b.p.y / 3); let H = HEAP.get(key); if (!H) { H = { key, parts: [], g: new Z.S.Group(), chunk: ck, dirty: false }; H.g.userData.cullRadius = 5; H.g.userData.cullDist = 70; H.g.userData.cullAt = [b.p.x, b.p.y, b.p.z]; w.scene.add(H.g); HEAP.set(key, H); F.heaps.push(H); }
-    for (const m of b.g.children) { const g = m.geometry; g.applyMatrix4(m.matrixWorld); H.parts.push([g, m.material]); lying++; } w.scene.remove(b.g); H.dirty = true; F._bake = 0.4;
+    for (const m of b.g.children) { const g = m.geometry; g.applyMatrix4(m.matrixWorld); H.parts.push([g, m.material, b.p.x, b.p.y, b.p.z, b.m / b.g.children.length, b.snd]); lying++; } w.scene.remove(b.g); H.dirty = true; F._bake = 0.4;
     while (lying > REST * 2 && F.heaps.length > 1) gone(F.heaps[0]);
   }
   const gone = (H) => { W().scene.remove(H.g); for (const m of H.g.children) m.geometry.dispose(); for (const p of H.parts) p[0].dispose(); lying -= H.parts.length; F.heaps.splice(F.heaps.indexOf(H), 1); HEAP.delete(H.key); };
   function bake(H) { H.dirty = false; for (const m of H.g.children.slice()) { H.g.remove(m); m.geometry.dispose(); } const by = new Map(); for (const [g, m] of H.parts) { let L = by.get(m); if (!L) by.set(m, L = []); L.push(g); } for (const [m, L] of by) { const o = new Z.S.Mesh(W().merge(L.map(g => g.clone())), m); o.castShadow = true; o.receiveShadow = true; o.userData.noFarShadow = true; H.g.add(o); } }
-  F.settle = (dt) => { F.dress(); if (AFAR.size) for (const [b, t] of AFAR) { if (t > dt) { AFAR.set(b, t - dt); continue; } AFAR.delete(b); afar(b); break; } if (F._bake > 0 || F._bake < 0) { F._bake -= dt; } for (const H of F.heaps) if (H.dirty) { bake(H); break; } };
-  F.unloadChunk = (c) => { for (const w of F.ways) if (w.chunk === c) F.ways.delete(w); for (const H of F.heaps.slice()) if (H.chunk === c) gone(H); for (let i = F.bodies.length - 1; i >= 0; i--) if (F.bodies[i].chunk === c) { W().scene.remove(F.bodies[i].g); F.bodies.splice(i, 1); } };
-  F.clear = () => { for (const H of F.heaps.slice()) gone(H); for (const b of F.bodies) W().scene && W().scene.remove(b.g); F.bodies.length = 0; pile.clear(); lying = 0; F.ways.clear(); STRIP.length = 0; AFAR.clear(); job = null; };
+  // the floor under some of it is gone: it falls on
+  function loosen(fr, y) {
+    for (const k of [...fr.pat.cells.keys()]) if (fr.gone[k]) { const c = fr.pat.cells[k]; for (let u = c.u0; u <= c.u1 + PQ; u += PQ) for (let v = c.v0; v <= c.v1 + PQ; v += PQ) { const p = toWorld(fr, u, v, 0, _q2), key = pk(p.x, p.z), h = pile.get(key); if (h > y - 0.4 && h < y + 1.2) pile.delete(key); } }
+    F._sweep = 4;
+  }
+  // rubble with nothing under it any more falls on: a heap a frame, for a few seconds after something gave way
+  let turn = 0; function sweep() {
+    if (!F.heaps.length) return; const H = F.heaps[turn++ % F.heaps.length]; let n = 0, any = false; H.parts = H.parts.filter((p) => {
+      const g = p[0]; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, g0 = W().groundAt(cx, cz, b.min.y + 0.35); if (b.min.y - g0 < 0.45) return true; if (b.min.y - g0 > 1.5) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) pile.delete(pk(cx + i * PQ, cz + j * PQ)); /* no heap is that high: what it lay on has gone */ const gy = floorAt(cx, cz, b.min.y + 0.35); if (b.min.y - gy < 0.45) return true; const lo = Math.max(gy, W().groundAt(b.min.x + 0.03, b.min.z + 0.03, b.min.y + 0.1), W().groundAt(b.max.x - 0.03, b.max.z - 0.03, b.min.y + 0.1)); if (b.min.y - lo < 0.45) return true; any = true;
+      if (n++ > 5 || F.bodies.length > LIMIT - 8) { g.translate(0, lo - b.min.y, 0); g.boundingBox = null; p[3] += lo - b.min.y; return true; } // (many at once are put straight down, in the dust)
+      lying--; const cy = (b.min.y + b.max.y) / 2, he = [Math.max(0.02, (b.max.x - b.min.x) / 2), Math.max(0.02, (b.max.y - b.min.y) / 2), Math.max(0.02, (b.max.z - b.min.z) / 2)], grp = new Z.S.Group(), m = new Z.S.Mesh(g, p[1]); g.translate(-cx, -cy, -cz); g.boundingBox = null; m.castShadow = true; m.receiveShadow = true; grp.add(m); grp.position.set(cx, cy, cz); add({ g: grp, he, m: p[5], snd: p[6], kind: 'rubble', chunk: H.chunk }); return false; });
+    if (any) { if (H.parts.length) H.dirty = true; else { H.dirty = false; gone(H); } }
+  }
+  F.settle = (dt) => { if (F._sweep > 0) { F._sweep -= dt; sweep(); } while (LATE.length) shake(LATE.pop()); if (LOOK.length) F.recheck(dt); F.dress(); if (AFAR.size) for (const [b, t] of AFAR) { if (t > dt) { AFAR.set(b, t - dt); continue; } AFAR.delete(b); afar(b); break; } if (F._bake > 0 || F._bake < 0) { F._bake -= dt; } for (const H of F.heaps) if (H.dirty) { bake(H); break; } };
+  F.unloadChunk = (c) => { for (let i = LOOK.length - 1; i >= 0; i--) if (LOOK[i][0].chunk === c) LOOK.splice(i, 1); for (const w of F.ways) if (w.chunk === c) F.ways.delete(w); for (const H of F.heaps.slice()) if (H.chunk === c) gone(H); for (let i = F.bodies.length - 1; i >= 0; i--) if (F.bodies[i].chunk === c) { W().scene.remove(F.bodies[i].g); F.bodies.splice(i, 1); } };
+  F.clear = () => { for (const H of F.heaps.slice()) gone(H); for (const b of F.bodies) W().scene && W().scene.remove(b.g); F.bodies.length = 0; pile.clear(); lying = 0; F.ways.clear(); STRIP.length = LOOK.length = LATE.length = 0; AFAR.clear(); job = null; };
 })();
