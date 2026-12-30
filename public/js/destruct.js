@@ -589,11 +589,12 @@
         });
         if (Z.Audio && Z.Audio.collapse) Z.Audio.collapse(pt);
       } else {
+        const apart = Z.Frac && d.kind !== 'roof' && d.kind !== 'wreck' && Z.Frac.burst(d, hitDir, opts.blast ? 4.5 : opts.vehicle ? 5 : 1.8);
         for (const m of d.meshes) if (m && m.parent) { m.parent.remove(m); Z.disposeObj && Z.disposeObj(m); }
         // round 11a: whatever stood on it (bottles on a table, cans on a shelf) falls
         if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(d.x, d.z, Math.max(d.w || 1, d.d || 1) * 0.75 + 0.3, d.y, (d.y || 0) + (d.h || 3) + 0.5);
         if (d.kind.startsWith('wall') && !opts.cascade) spawnBreachFrame(d);
-        spawnFractureBreach(d, hitDir, !!opts.cascade);
+        if (!apart) spawnFractureBreach(d, hitDir, !!opts.cascade); else if (Z.FX && Z.FX.demolitionPlume) Z.FX.demolitionPlume(new Z.M.Vector3(d.x, d.y + Math.min(0.8, d.h * 0.5), d.z), hitDir, d.mat, d.kind === 'rock' || d.kind === 'barrier' ? 0.7 : 0.4);
         if (d.kind.startsWith('wall') || d.kind === 'roof') {
           crushZombiesAt(pt, 3.6, opts.cascade ? 480 : 180);
           if (d.loadBearing) checkBuildingCollapse(d);
