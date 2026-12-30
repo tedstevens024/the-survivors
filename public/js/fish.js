@@ -49,7 +49,7 @@
   };
   function fallPose(f, dt) { // dead: it rolls over and rises, or sinks a little on dry land
     const a = f.a, r = f.r, b = r.bones, W2 = Z.World, gy = W2.heightAt(a.pos.x, a.pos.z), wy = W2.waterAt ? W2.waterAt(a.pos.x, a.pos.z, gy) : null, k = min(1, f.t / 1.6), e = k * k * (3 - 2 * k), s = r.m.scale, want = wy != null ? wy - 0.045 * s + 0.012 * sin(f.t * 1.7) : gy + 0.06 * s; a.pos.x += f.vx * dt; a.pos.z += f.vz * dt; f.vx *= 1 - min(1, 1.8 * dt); f.vz *= 1 - min(1, 1.8 * dt); a.pos.y = damp(a.pos.y, want, 1.1, dt);
-    _q2.setFromEuler(_e.set(0, 0, f.side * e * 2.75)); b[0].quaternion.copy(_q2); a.mesh.position.copy(a.pos); a.mesh.rotation.set(0, r.yaw || 0, 0); const tw = f.t < 1.5 ? sin(f.t * 19) * 0.3 * (1.5 - f.t) : 0; for (const [i, y] of [[FB.tail1, 0.18], [FB.tail2, 0.22], [FB.chest, -0.10]]) b[i].quaternion.slerp(_q.setFromEuler(_e.set(0, f.side * y + tw, 0)), min(1, 6 * dt)); b[FB.jaw].quaternion.setFromEuler(_e.set(0.4, 0, 0)); if (f.t > 6 && wy == null) { f.rest = true; f.yR = a.pos.y; }
+    _q2.setFromEuler(_e.set(0, 0, f.side * e * 2.75)); b[0].quaternion.copy(_q2); a.mesh.position.copy(a.pos); a.mesh.rotation.set(0, r.yaw || 0, 0); const tw = f.t < 1.5 ? sin(f.t * 19) * 0.3 * (1.5 - f.t) : 0; for (const [i, y] of [[FB.tail1, 0.18], [FB.tail2, 0.22], [FB.chest, -0.10]]) b[i].quaternion.slerp(_q.setFromEuler(_e.set(0, f.side * y + tw, 0)), min(1, 6 * dt)); b[FB.jaw].quaternion.setFromEuler(_e.set(0.4, 0, 0)); if (f.t > 4 && wy == null) { f.rest = true; f.yR = a.pos.y; }
   }
   for (const n in FISH) { BE.builders[n] = build; BE.order.push(n, 'infected_' + n); }
   void sqrt; void smin; void ell;
