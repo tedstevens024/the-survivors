@@ -133,7 +133,7 @@
   // foe: { x, y (its eye), z }. Returns { x, y, z, low, side } or null. low: shoot over it; else lean out to side (-1, 1)
   Cov.find = (pos, foe, reach = 9, avoid = null) => {
     let best = null, bs = 1e9; for (let ring = 0; ring < 4; ring++) { const r = [0.01, 0.28, 0.6, 1][ring] * reach, n = ring ? 12 : 1; for (let i = 0; i < n; i++) {
-      const a = (i + ring * 0.37) / n * PI * 2, x = pos.x + cos(a) * r, z = pos.z + sin(a) * r, fd = hypot(foe.x - x, foe.z - z); if (fd < 5) continue; const y = Path.stand(x, z, pos.y); if (y == null) continue; if (avoid && avoid.some(q => q && hypot(q.x - x, q.z - z) < 1.3)) continue;
+      const a = (i + ring * 0.37) / n * PI * 2, x = pos.x + cos(a) * r, z = pos.z + sin(a) * r, fd = hypot(foe.x - x, foe.z - z); if (fd < 5) continue; const y = Path.stand(x, z, pos.y); if (y == null || (Z.Water && Z.Water.depthAt(x, z) > 0.8 && y < W().heightAt(x, z) + 0.3)) continue; if (avoid && avoid.some(q => q && hypot(q.x - x, q.z - z) < 1.3)) continue;
       if (!hits(foe.x, foe.y, foe.z, x, y + 0.6, z)) continue; const high = hits(foe.x, foe.y, foe.z, x, y + 1.5, z); let side = 0; const fx = (foe.x - x) / fd, fz = (foe.z - z) / fd;
       if (high) { for (const s of [1, -1]) { const px = x - fz * s * 0.75, pz = z + fx * s * 0.75; if (Path.stand(px, pz, y) != null && !hits(foe.x, foe.y, foe.z, px, y + 1.4, pz)) { side = s; break; } } if (!side) continue; }
       const sc = r + abs(fd - 16) * 0.12 + (high ? 0.8 : 0); if (sc < bs && (r < 0.3 || Path.straight(pos, { x, y, z }))) { bs = sc; best = { x, y, z, low: !high, side }; } } if (best && ring > 1) break; }

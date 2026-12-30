@@ -26,6 +26,7 @@
     campDead: {},   // round 15: camp (chunk key) -> which of its people have been killed
   });
 
+  const NOKIND = { hp: 1, dmg: 1, rate: 1, speed: 1, dist: 0 };
   const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _sosCol = new Z.M.Color(0.4, 2.2, 4.5);
 
   // Build a sculpted high-triangle 3D tactical carbine/rifle (baked into 2 material meshes)
@@ -75,8 +76,8 @@
   // close round. From further off, a plain rifle stands in for it.
   const CARRY = { raiders: ['longmarch', 'talon-7', 'vesper-9', 'ridgeline', 'foxglove', 'pike-45'], survivors: ['scout-300', 'fenwick-ar', 'longmarch', 'juniper-k', 'ridgeline'], militia: ['halberd-a3', 'granite-308', 'corsair-556', 'lantern-m'] }, PLAIN = {}, _ry = new Z.M.Quaternion(0, 1, 0, 0);
   const plainRifle = (f) => { const g = buildTacticalRifle(f); g.traverse(o => { if (o.geometry) o.geometry.userData.shared = true; }); return g; };
-  function giveRifle(faction, pivot) {
-    const L = CARRY[faction] || CARRY.raiders, id = L[(Math.random() * L.length) | 0], far = (PLAIN[faction] || (PLAIN[faction] = plainRifle(faction))).clone(), G = Z.Guns, def = G && G.DEFS && G.DEFS.find(q => q.id === id); pivot.add(far); if (!def) return { far, near: null };
+  function giveRifle(faction, pivot, kind) {
+    const L = (kind && Z.Kinds.K[kind].guns) || CARRY[faction] || CARRY.raiders, id = L[(Math.random() * L.length) | 0], far = (PLAIN[faction] || (PLAIN[faction] = plainRifle(faction))).clone(), G = Z.Guns, def = G && G.DEFS && G.DEFS.find(q => q.id === id); pivot.add(far); if (!def) return { far, near: null };
     const g = G.build(def, 0), near = new Z.S.Group(); near.add(g.group); g.group.quaternion.copy(_ry); g.group.scale.setScalar(GUN); g.group.position.set(0, -0.052, -0.125 + (g.recB - 0.014) * GUN); g.group.traverse(o => { if (o.isMesh) { const G2 = o.geometry; o.castShadow = (G2.index ? G2.index.count : G2.attributes.position.count) > 1500; if (o.userData.laser) o.visible = false; } }); // its small parts add nothing to its shadow
     if (g.moving.flLens) g.moving.flLens.visible = false; near.visible = false; pivot.add(near); return { far, near, gun: g, id };
   }
@@ -96,17 +97,17 @@
   // near or far, as seen from the camera
   NPCs.rifleDetail = (npc, d) => { const q = npc.rifle; if (!q || !q.near) return; const n = q.near.visible ? d < 24 : d < 21; if (n !== q.near.visible) { q.near.visible = n; q.far.visible = !n; } };
 
-  function buildHumanoid(faction) {
+  function buildHumanoid(faction, kind) {
     const g = new Z.S.Group();
     const seed = (Math.random() * 1e9) | 0;
-    const rigType = faction === 'militia' ? 'militia' : faction === 'survivors' ? 'ally' : 'raider';
+    const rigType = kind || (faction === 'militia' ? 'militia' : faction === 'survivors' ? 'ally' : 'raider');
     const built = Z.Zombies.instance ? Z.Zombies.instance(rigType, seed) : Z.Zombies.build(rigType, seed); // shared body, own bones
     const B = Z.Zombies.B;
     g.add(built.mesh);
 
     const riflePivot = new Z.S.Group();
     riflePivot.position.set(-0.11, built.dims.chestL * 0.62, 0.24);
-    const rf = giveRifle(faction, riflePivot);
+    const rf = giveRifle(faction, riflePivot, kind);
     built.bones[B.chest].add(riflePivot);
 
     g.userData.cullRadius = 2.0;
@@ -253,22 +254,25 @@
 
   NPCs.none = () => !!(Z.Game && Z.Game.noPeople && Z.Game.noPeople()); // Arcade has no people at all
 
+  const freeName = (L) => { const i0 = (Math.random() * L.length) | 0; for (let i = 0; i < L.length; i++) { const n = L[(i0 + i) % L.length]; if (!NPCs.units.some(u => u.alive && u.name === n)) return n; } return L[i0]; };
   // Unified spawner for all 3 human factions: 'raiders' | 'survivors' | 'militia'
   NPCs.spawnUnit = (faction, x, z, opts = {}) => {
     const W = Z.World;
     if (!W || !W.scene || NPCs.none()) return null;
     const f = faction === 'ally' ? 'survivors' : faction === 'raider' ? 'raiders' : faction;
-    const m = buildHumanoid(f);
+    const kind = Z.Kinds ? (Z.Kinds.K[opts.kind] && Z.Kinds.K[opts.kind].side === f ? opts.kind : Z.Kinds.pick(f, opts.kindQ)) : null, KK = kind ? Z.Kinds.K[kind] : { hp: 1, dmg: 1, rate: 1 };
+    const m = buildHumanoid(f, kind), gdef = m.rifle && m.rifle.gun && Z.Guns.DEFS.find(q => q.id === m.rifle.id);
     const y = opts.y != null ? opts.y : W.heightAt(x, z);
     m.g.position.set(x, y, z);
     W.scene.add(m.g);
-    const isMil = f === 'militia', isSurv = f === 'survivors';
+    const isMil = f === 'militia', isSurv = f === 'survivors', hp0 = Math.round((isMil ? 210 : isSurv ? 240 : 135) * KK.hp);
     const u = {
       id: opts.id || (`${f}_${Math.random().toString(36).slice(2, 7)}`),
       faction: f,
       name: opts.name || (isMil ? MILITIA_NAMES[NPCs.militia.length % MILITIA_NAMES.length]
-        : isSurv ? ALLY_NAMES[NPCs.allies.length % ALLY_NAMES.length]
-        : 'Scavenger Raider'),
+        : isSurv ? (KK.names ? freeName(KK.names) : ALLY_NAMES[NPCs.allies.length % ALLY_NAMES.length])
+        : KK.name || 'Raider'),
+      kind, kindName: KK.name || '',
       candidateName: opts.candidateName || null,
       nemesisId: opts.nemesisId || null,
       rank: opts.rank || 'grunt',
@@ -280,16 +284,16 @@
       guardX: opts.guardX != null ? opts.guardX : x,
       guardZ: opts.guardZ != null ? opts.guardZ : z,
       yaw: Math.random() * 6.28,
-      hp: opts.hp || (isMil ? 210 : isSurv ? 240 : 135),
-      maxHp: opts.hp || (isMil ? 210 : isSurv ? 240 : 135),
+      hp: opts.hp || hp0,
+      maxHp: opts.hp || hp0,
       alive: true,
       recruited: !!opts.recruited,
       rescueTarget: !!opts.rescueTarget,
       order: opts.order || 'follow',
-      gunName: opts.gunName || (isMil ? 'HELIOS Spec-Carbine' : isSurv ? 'Service Carbine' : 'Scrap AK'),
-      gunDmg: opts.gunDmg || (isMil ? 32 : isSurv ? 34 : 11),
-      dmg: opts.gunDmg || (isMil ? 14 : isSurv ? 12 : 11),
-      fireRate: opts.fireRate || (isMil ? 0.34 : isSurv ? 0.38 : 0.42),
+      gunName: opts.gunName || (gdef ? gdef.name : isMil ? 'HELIOS Spec-Carbine' : isSurv ? 'Service Carbine' : 'Scrap AK'),
+      gunDmg: opts.gunDmg || Math.round((isMil ? 32 : isSurv ? 34 : 11) * KK.dmg),
+      dmg: opts.gunDmg || Math.round((isMil ? 14 : isSurv ? 12 : 11) * KK.dmg),
+      fireRate: opts.fireRate || (isMil ? 0.34 : isSurv ? 0.38 : 0.42) * KK.rate,
       fireCd: 0.6 + Math.random() * 0.8, burstLeft: 0,
       strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 2 + Math.random() * 3,
       crouchT: 0, crouchBlend: 0, mag: isMil ? 30 : 24, magSize: isMil ? 30 : 24, reloadT: 0, poseName: null, poseK: 0, lean: 0, recoil: 0, phase: Math.random() * 6,
@@ -298,7 +302,7 @@
       aiState: 'PATROL',
       lastTargetKind: null,
     };
-    Z.Levels.give(u, 'human', isMil ? 210 : isSurv ? 240 : 135, u.recruited ? Math.max(1, Math.round(Z.Levels.world())) : undefined); if (opts.lv) Z.Levels.load(u, opts.lv); if (opts.hp) { u.maxHp = opts.lv ? u.maxHp : Math.max(u.maxHp, opts.hp); u.hp = Math.min(opts.hp, u.maxHp); }
+    Z.Levels.give(u, 'human', hp0, u.recruited ? Math.max(1, Math.round(Z.Levels.world())) : undefined); if (opts.lv) Z.Levels.load(u, opts.lv); if (opts.hp) { u.maxHp = opts.lv ? u.maxHp : Math.max(u.maxHp, opts.hp); u.hp = Math.min(opts.hp, u.maxHp); }
     animateNPC(u, 0.016, 0, false, u.rescueTarget);
     if (u.nemesisId && Z.Nemesis) {
       const prof = Z.Nemesis.get(u.nemesisId);
@@ -328,7 +332,7 @@
       nemesisId: prof.id,
       rank: prof.rank,
       name: prof.fullName,
-      hp: prof.maxHp,
+      hp: prof.maxHp, kind: prof.weaponLoadout === 'shotgun' ? { raiders: 'raider_breacher', survivors: 'ally_farmer', militia: 'militia_trooper' }[prof.faction] : prof.weaponLoadout === 'lmg' ? { raiders: 'raider_captain', survivors: 'ally_deputy', militia: 'militia_heavy' }[prof.faction] : prof.kind,
       recruited: isAlly,
     }));
     if (u && !opts.noSquad && prof.squadSize > 0 && (!Z.Eco || Z.Eco.canSpawn('humans'))) {
@@ -364,7 +368,7 @@
         const x = s.x + (Math.random() - 0.5) * j, z = s.z + (Math.random() - 0.5) * j;
         if (W.riverInfo && W.riverInfo(x, z).inWater) continue;
         if (gone && gone.includes(i)) continue; // round 15: who died here stays dead
-        const u = NPCs.spawnUnit(c.camp.faction, x, z, { chunkKey: c.key, y: s.y });
+        const u = NPCs.spawnUnit(c.camp.faction, x, z, { chunkKey: c.key, y: s.y, kind: i === 0 && c.camp.heads >= 6 && Z.Kinds ? { raiders: 'raider_captain', survivors: 'ally_deputy', militia: 'militia_heavy' }[c.camp.faction] : undefined, kindQ: ((W.hash(c.cx * 31 + i, c.cz * 17 - i, 4409) >>> 0) % 997) / 997 }); // the same people every time you come by
         if (u && s.y != null) u.hold = [s.x, s.z, s.r || 1]; // round 11k: a lookout keeps to the roof, a room's people to their room
         if (u) { u.camp = c.key; u.yaw = s.yaw || 0; if (s.guard) u.campRole = 'guard'; if (Z.Routine) Z.Routine.join(c, u, i, s); }
       }
@@ -442,6 +446,7 @@
     if (prof && Z.Nemesis && Z.Nemesis.modifyDamage) {
       finalDmg = Z.Nemesis.modifyDamage(prof, finalDmg, cause, head ? 'head' : 'torso', srcFaction);
     }
+    if (u.kind && Z.Kinds.K[u.kind].armour && !head && opts.region !== 'arm' && opts.region !== 'leg' && cause !== 'fire') finalDmg *= Z.Kinds.K[u.kind].armour; // plates
     u.hp -= finalDmg;
     u.lastHitCause = cause;
     // round 12: people flinch away from a hit too, on top of whatever they are doing
@@ -666,6 +671,7 @@
     const playerArmed = !!(G && G.weapon && G.weapon() && !(G.buildMode));
     const playerAiming = !!(G && G.vm && G.vm.ads > 0.3);
 
+    if (Z.Kinds) Z.Kinds.update(dt, P);
     for (let i = NPCs.units.length - 1; i >= 0; i--) {
       const u = NPCs.units[i];
       if (!u.alive) { NPCs.units.splice(i, 1); syncSubsets(); continue; }
@@ -690,10 +696,10 @@
       const prof = (u.nemesisId && Z.Nemesis) ? Z.Nemesis.get(u.nemesisId) : null;
       if (prof) prof.lastPos = { x: u.pos.x, z: u.pos.z };
       const tDefs = prof && Z.Nemesis ? Z.Nemesis.getTraitDefs(prof) : [];
-      const hasFlanker = tDefs.some(x => x.id === 'flanker');
+      const KK = (u.kind && Z.Kinds.K[u.kind]) || NOKIND; const hasFlanker = KK.speed > 1.15 || tDefs.some(x => x.id === 'flanker');
       const hasSuppress = tDefs.some(x => x.id === 'heavy_suppress');
       const hasHordeSlayer = tDefs.some(x => x.id === 'horde_slayer');
-      const hasSharp = tDefs.some(x => x.id === 'sharpshooter');
+      const hasSharp = !!KK.sharp || tDefs.some(x => x.id === 'sharpshooter');
 
       u.crouchT = Math.max(0, u.crouchT - dt);
       u.provokedT = Math.max(0, u.provokedT - dt);
@@ -774,6 +780,7 @@
         });
         if (u.goal === 'flee' && tgt) { u.fleeX = tgt.x; u.fleeZ = tgt.z; }
       }
+      if (u.kind) Z.Kinds.act(u, dt, tgt, dP, P, G);
       const fleeing = !u.recruited && u.goal === 'flee';
       const covering = u.goal === 'cover';
       if (covering) u.crouchT = Math.max(u.crouchT, 0.3);
@@ -807,7 +814,7 @@
         const fx = u.pos.x - (u.fleeX != null ? u.fleeX : P.pos.x), fz = u.pos.z - (u.fleeZ != null ? u.fleeZ : P.pos.z), fd = Math.hypot(fx, fz) || 1;
         u.pos.x += (fx / fd) * 4.8 * dt; u.pos.z += (fz / fd) * 4.8 * dt;
         moveSpd = 4.8; u.yaw += angDiff(u.yaw, Math.atan2(fx, fz)) * Math.min(1, dt * 8);
-      } else if (tgt && (tgt.kind === 'human' || tgt.kind === 'player') && !hasFlanker && !(prof && prof.weaponLoadout === 'shotgun') && !u.hold && Z.Cover && (cv = Z.Cover.step(u, tgt, dt))) {
+      } else if (tgt && (tgt.kind === 'human' || tgt.kind === 'player') && !tDefs.some(x => x.id === 'flanker') && !KK.rush && !(prof && prof.weaponLoadout === 'shotgun') && !u.hold && !(u.openT > AI.now) && Z.Cover && !(u.wet && u.wet.swim) && (cv = Z.Cover.step(u, tgt, dt))) {
         // round 15: from behind something solid, out only to shoot
         u.aiState = cv.run ? 'TO_COVER' : cv.up ? 'PEEKING' : 'IN_COVER'; moveSpd = cv.spd;
       } else if (tgt) {
@@ -817,9 +824,9 @@
         u.yaw += angDiff(u.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8.5);
         const dirX = tgt.dist > 0.1 ? dx / tgt.dist : 0, dirZ = tgt.dist > 0.1 ? dz / tgt.dist : 1;
         const isShotgun = prof && prof.weaponLoadout === 'shotgun';
-        const desiredDist = (isShotgun ? 8.5 : (tgt.kind === 'zombie' || tgt.kind === 'wildlife') ? 13 : (hasSharp ? 27 : 19)) + (covering ? 9 : 0);
+        const desiredDist = (isShotgun ? 8.5 : (tgt.kind === 'zombie' || tgt.kind === 'wildlife') ? 13 + clamp(KK.dist * 0.4, -5, 5) : KK.dist ? 19 + KK.dist : (hasSharp ? 27 : 19)) + (covering && !KK.rush ? 9 : 0);
         const radial = clamp((tgt.dist - desiredDist) * 0.42, -2.8, 3.2);
-        const spdMul = hasFlanker ? 1.28 : 1.0;
+        const spdMul = KK.speed !== 1 ? KK.speed : hasFlanker ? 1.28 : 1.0;
         const strafeMul = hasFlanker ? 3.5 : 2.5;
         const sx = (dirX * radial - dirZ * u.strafe * strafeMul) * (u.crouchT > 0 ? 0.55 : 1.0) * spdMul;
         const sz = (dirZ * radial + dirX * u.strafe * strafeMul) * (u.crouchT > 0 ? 0.55 : 1.0) * spdMul;
@@ -855,15 +862,16 @@
       if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) { u.reloadT = 0; u.mag = u.magSize; } }
       else if (u.mag <= 0 || (!tgt && u.mag < u.magSize * 0.5 && u.fireCd < -2.5 && !u.fix)) { u.reloadT = RELOAD; if (dP < 25 && Z.Audio && Z.Audio.click) Z.Audio.click(u.pos); }
       if (tgt && !swimming && !fleeing && !(u.reloadT > 0) && !(cv && !cv.up) && !(u.poseK > 0.2) && u.fireCd <= 0 && tgt.dist < maxRange) {
-        const isBurst = u.faction === 'raiders' || u.faction === 'militia' || hasSuppress;
-        const cdScale = hasSuppress ? 0.72 : 1.0;
+        const isBurst = !KK.single && !KK.rush && (u.faction === 'raiders' || u.faction === 'militia' || hasSuppress);
+        const cdScale = (hasSuppress ? 0.72 : 1.0) * (u.led > AI.now ? 0.82 : 1) * (u.recruited ? 1 : KK.rate);
         u.fireCd = ((isBurst && u.burstLeft > 0) ? 0.14 : (u.recruited ? u.fireRate : (1.05 + Math.random() * 0.85))) * cdScale;
-        if (isBurst) u.burstLeft = u.burstLeft > 0 ? u.burstLeft - 1 : (hasSuppress ? 4 : 2);
+        if (isBurst) u.burstLeft = u.burstLeft > 0 ? u.burstLeft - 1 : (KK.burst || (hasSuppress ? 4 : 2));
         const eye = _v.set(u.pos.x, u.pos.y + (u.crouchT > 0 ? 1.0 : 1.4), u.pos.z);
         const aim = _v2.set(tgt.x - eye.x, tgt.y - eye.y, tgt.z - eye.z).normalize();
         const blk = W.ray(eye, aim, tgt.dist - 0.6);
+        if (blk && cv && (u.noShot = (u.noShot || 0) + 1) >= 3) { u.noShot = 0; u.openT = AI.now + 9; Z.Cover.drop(u); } // nothing to be hit from here: out, and find a better place
         if (!blk) {
-          u.recoil = 1.0; u.mag--;
+          u.recoil = 1.0; u.mag--; u.noShot = 0;
           AI.learn.credit(u, 0.06); // a clear shot at the target: what it was doing is working
           Z.Audio && Z.Audio.gunshot && Z.Audio.gunshot({ snd: { f: u.faction === 'militia' ? 370 : u.faction === 'survivors' ? 340 : 300, tail: 0.22, punch: 0.85 } }, eye);
           if (Z.FX && Z.FX.tracer) { const q = u.rifle; Z.FX.tracer(q && q.near && q.near.visible ? q.gun.muzzle.getWorldPosition(_mz) : eye, _v2.set(tgt.x, tgt.y, tgt.z)); }
@@ -874,7 +882,7 @@
           const antiZ = hasHordeSlayer ? 1.65 : 1.0;
           if (tgt.kind === 'zombie' && G && G.damageZombie) {
             const wasAlive = tgt.obj.alive;
-            G.damageZombie(tgt.obj, Math.round((u.recruited ? u.gunDmg : (u.faction === 'militia' ? 46 : 38)) * antiZ * u.atk), aim, 'turret');
+            G.damageZombie(tgt.obj, Math.round((u.recruited ? u.gunDmg : (u.faction === 'militia' ? 46 : 38) * KK.dmg) * antiZ * u.atk), aim, 'turret');
             if (wasAlive && !tgt.obj.alive) {
               u.hordeKills++;
               if (prof) prof.killsZombies++;
@@ -884,9 +892,9 @@
               }
             }
           } else if (tgt.kind === 'wildlife' && Z.POIs && Z.POIs.damageTarget) {
-            Z.POIs.damageTarget({ kind: 'wildlife', target: tgt.obj, point: tgt.obj.pos.clone() }, Math.round(36 * antiZ * u.atk), aim, null, u.faction, u);
+            Z.POIs.damageTarget({ kind: 'wildlife', target: tgt.obj, point: tgt.obj.pos.clone() }, Math.round(36 * KK.dmg * (KK.wild || 1) * antiZ * u.atk), aim, null, u.faction, u);
           } else if (tgt.kind === 'human') {
-            NPCs.damageUnit(tgt.obj, (u.faction === 'militia' ? 24 : (prof ? 24 : 18)) * u.atk, aim, { G: null, srcFaction: u.faction });
+            NPCs.damageUnit(tgt.obj, (u.faction === 'militia' ? 24 : (prof ? 24 : 18)) * KK.dmg * u.atk, aim, { G: null, srcFaction: u.faction });
           } else if (tgt.kind === 'player') {
             Z.Audio && Z.Audio.whiz && Z.Audio.whiz(P.pos);
             const hitChance = (u.crouchT > 0 ? 0.35 : 0.48) * (hasSharp ? 1.35 : 1.0);
@@ -917,6 +925,7 @@
   NPCs.clear = () => {
     const W = Z.World;
     for (const u of NPCs.units) { W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); }
+    if (Z.Kinds) Z.Kinds.fires.length = 0;
     NPCs.units.length = 0; NPCs.campDead = {}; if (Z.Routine) Z.Routine.clear();
     syncSubsets();
   };
@@ -926,7 +935,7 @@
     allies: NPCs.allies.filter(a => a.alive && a.recruited).map(a => ({
       id: a.id, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp, lv: Z.Levels.saved(a),
       order: a.order, guardX: a.guardX, guardZ: a.guardZ,
-      gunName: a.gunName, gunDmg: a.gunDmg, fireRate: a.fireRate,
+      gunName: a.gunName, gunDmg: a.gunDmg, fireRate: a.fireRate, kind: a.kind,
     })),
   });
 

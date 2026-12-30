@@ -447,10 +447,13 @@
     let mul = zh.region === 'weakpoint' ? 2.65 : zh.region === 'head' ? 2.4 * m.headMul : zh.region === 'torso' ? 1 : zh.region === 'arm' ? 0.75 : 0.72;
     // Heavy Juggernaut armor absorbs non-weakpoint torso gunfire until weakpoints are shattered!
     if (zb.type === 'juggernaut' && zh.region === 'torso' && zb.weakpoints && zb.weakpoints.some(wp => !wp.broken)) mul *= 0.45;
+    // Riot kit stops bullets from the front: the helmet until it has taken enough to split, the vest for good. Shoot the
+    // legs, get round behind it, or use something that explodes.
+    let clang = false; if (zb.type === 'riot' && dir) { const front = Math.sin(zb.yaw) * dir.x + Math.cos(zb.yaw) * dir.z < 0.2; if (zh.region === 'head' && !(zb.helmet <= 0)) { zb.helmet = (zb.helmet == null ? zb.maxHp * 0.42 : zb.helmet) - dmg; mul *= 0.16; clang = true; if (zb.helmet <= 0) { zb.stagger = 1; G.msg && G.msg('The riot helmet split — the head is open!'); } } else if (zh.region === 'torso') { mul *= front ? 0.34 : 0.62; clang = front; } }
     if (!turret && Math.random() < m.critChance) mul *= 3;
     const d = dmg * mul;
-    Z.FX.blood(zh.point, dir, Math.min(2.6, d / 38), isCritSpot);
-    Z.Audio.flesh(zh.point, isCritSpot);
+    if (clang) { Z.FX.impact && Z.FX.impact(zh.point, _v.copy(dir).negate(), 'metal'); Z.Audio.impact && Z.Audio.impact(zh.point, 'metal'); } else { Z.FX.blood(zh.point, dir, Math.min(2.6, d / 38), isCritSpot);
+    Z.Audio.flesh(zh.point, isCritSpot); }
     if (zh.region !== 'weakpoint') Z.Zombies.addWound(zb, zh.part, zh.point, dir, Math.min(2, d / 50));
     if (!turret) { hitmarkT = 0.18; hitmarkKill = false; Z.Audio.hitmark(false, isCritSpot); if (!G.isSurvival()) G.addPoints(10); }
     // Destructible Juggernaut / Apex weak-point nodules shatter under concentrated fire!

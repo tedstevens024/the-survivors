@@ -29,6 +29,8 @@
   function genSpec(type, r) {
     const s = { type };
     const big = type === 'brute' || type === 'juggernaut' || type === 'boss' || type === 'demolisher' || type === 'apex';
+    if (type === 'riot') { const q = genSpec('walker', r); q.type = type; q.height = 1.78 + r() * 0.12; q.bulk = 1.16; q.shoulder = 0.162 * Math.pow(1.16, 0.9); q.belly = 0.9; q.top = 'jacket'; q.bottom = 'khaki'; q.shoes = true; q.cap = null; q.missingL = q.missingR = null; q.armsUp = 0.5; q.lean = 0.18; q.jawMissing = false; return q; } // an officer in full riot kit
+    if (type === 'drowned') { const q = genSpec('walker', r); q.type = type; q.skin = lc(0x8a9a8a).lerp(lc([0x5c7468, 0x8c9490, 0x6a7a78][(r() * 3) | 0]), 0.5 + r() * 0.4); q.bulk *= 1.06; q.belly = 1.35 + r() * 0.35; q.shoes = r() < 0.25; q.cap = null; q.hairLong = r() < 0.6; q.hair = q.hair || lc(0x1a1a14); q.top = r() < 0.4 ? null : 'rag'; q.eyes = new Z.M.Color(0.72, 0.86, 0.80); q.jawOpen = 0.30; q.blood *= 0.35; q.lean = 0.42; q.armsUp = 1.1; q.limp = 0.3; return q; } // out of the water, swollen and washed pale
     const thin = type === 'runner' || type === 'climber' || type === 'screamer' || type === 'stalker';
     s.height = (type === 'apex' ? 2.85 : type === 'boss' ? 2.55 : type === 'juggernaut' ? 2.26 : big ? 2.05 : type === 'climber' || type === 'stalker' ? 1.56 : type === 'screamer' ? 1.74 : 1.62) + r() * 0.26 + (thin ? 0.04 : 0);
     s.bulk = (type === 'juggernaut' ? 1.58 : big ? 1.45 : type === 'screamer' ? 0.72 : thin ? 0.78 : type === 'spitter' ? 0.88 : 0.9 + r() * 0.28) * (type === 'apex' ? 1.38 : type === 'boss' ? 1.25 : 1);
@@ -121,6 +123,8 @@
     const Bt = s.bottom;
     if (T === 'overall') wear.bottom = legs('canvas', wear.top.dye); else if (Bt === 'denim' || Bt === 'overall') wear.bottom = legs('denim', pick(r, DYE.denim)); else if (Bt === 'tee') wear.bottom = legs(r() < 0.5 ? 'denim' : 'canvas', pick(r, DYE.pants), { leg: 0.47 + r() * 0.08, loose: 1 }); else wear.bottom = legs('canvas', pick(r, DYE.pants), r() < 0.35 ? { cargo: 1 } : {});
     wear.shoes = s.shoes ? (r() < 0.5 ? 'shoe' : 'boot') : 'bare'; wear.shoeCol = hx(pick(r, DYE.shoe)); if (wear.shoes === 'shoe' && r() < 0.6) wear.sole = [0.42, 0.40, 0.36];
+    if (type === 'riot') { const nv = pick(r, [0x22262c, 0x2a2c26, 0x26262a]); wear.top = { cut: 'combat', fabric: 'canvas', dye: nv, tear: torn * 0.5 }; wear.bottom = { fabric: 'canvas', dye: nv, leg: 0.975, cargo: 1, tear: torn * 0.5 }; wear.shoes = 'boot'; wear.shoeCol = hx(0x18181a); wear.kit = [{ kind: 'vest', col: hx(0x17181b) }, { kind: 'pads', col: hx(0x1c1d20), col2: hx(0x26282c), metal: 1 }, { kind: 'knees', col: hx(0x1c1d20) }, { kind: 'belt', col: hx(0x141416) }]; wear.head = { kind: 'riot', col: hx(0x23262c), strap: hx(0x101316) }; wear.gloves = hx(0x1a1a1c); return wear; }
+    if (type === 'drowned') { const c2 = pick(r, [0x4a5a4a, 0x5a5a48, 0x3a4a50]); if (wear.top) { wear.top.dye = c2; wear.top.fabric = 'cotton'; wear.top.tear = 0.35 + r() * 0.3; } wear.bottom.dye = 0x3a4440; wear.bottom.tear = 0.3 + r() * 0.3; }
     if (s.cap === 'cap') wear.head = { kind: 'cap', col: hx(pick(r, [0x2a3a4e, 0x6a2620, 0x3a3f30, 0x77705c, 0x222222])), cloth: 1 }; else if (s.cap === 'hard') wear.head = { kind: 'hard', col: hx(pick(r, [0xc9a227, 0xb9b6aa, 0xa84a1c])) }; else if (s.cap === 'beanie') wear.head = { kind: 'beanie', col: hx(pick(r, DYE.hoodie)), cloth: 1 };
     return wear;
   }
@@ -188,7 +192,7 @@
 
   // the numbers: the same seed always gives the same person, here and in the background worker
   function plan(type, seed) {
-    const r = rng(seed), s = genSpec(type, r); person(s, type, r);
+    const who = Z.Kinds && Z.Kinds.K[type] ? type : null; if (who) type = Z.Kinds.K[who].base; const r = rng(seed), s = genSpec(type, r); person(s, type, r); if (who) { Z.Kinds.dress(who, s, r, hx, pick); s.shoulder *= Math.pow(Z.Kinds.K[who].bulk, 0.6); }
     const isHuman = !!LIVE[type], H = s.height, legLen = H * s.legFrac, thighL = legLen * 0.52, shinL = legLen * 0.48, torsoL = H * 0.3, spineL = torsoL * 0.45, chestL = torsoL * 0.55, armL = H * s.armFrac, uaL = armL * 0.47, faL = armL * 0.385, hs = s.headScale * (type === 'boss' ? 1.15 : 1) * H / 1.78;
     const D = { H, thighL, shinL, uaL, faL, spineL, chestL, hs, shX: s.shoulder, hipX: s.hip, torsoL: 0.08 + spineL + chestL, neckL: s.neckLen + 0.04, rootY: s.legless ? 0.22 : legLen, palm: isHuman ? 0.9 : 0.35 };
     const J = (D.J = HU.joints(D)); s.hurt = [];
@@ -196,7 +200,7 @@
     return { s, D, r, legLen };
   }
   // the whole figure in the sculpting pose, before it is given bones and cloth
-  function* figure(type, seed) { const q = plan(type, seed); q.s.extra = extras(q.s, type); q.P = yield* HU.pieces(q.s, q.D, B, q.r); return q; }
+  function* figure(type, seed) { const q = plan(type, seed); q.s.extra = Z.Kinds && Z.Kinds.K[type] ? null : extras(q.s, type); q.P = yield* HU.pieces(q.s, q.D, B, q.r); return q; }
   ZM.figure = figure; ZM.sculpted = (type, seed) => { const q = Z.Sculpt.run(figure(type, seed)); return { near: HU.gather(q.P, 'near', NB + 30), far: HU.gather(q.P, 'far', NB) }; };
   // made: the finished shapes when a worker already sculpted them
   function making(type, seed, made) {
@@ -239,15 +243,17 @@
   // ---- shared bodies: each type keeps a few, and every spawn reuses one with its own bones and materials. Sculpting
   // one takes a while, so background workers do it from the moment the game starts (body_worker.js). Until a body asked
   // for is ready, another of its kind stands in; only the very first of a kind may have to be made on the spot.
-  const VARIANTS = 6;
+  const VARIANTS = 6, many = (type) => (Z.Kinds && Z.Kinds.K[type] ? 3 : VARIANTS);
   const _protos = new Map();
-  const protoSeed = (v) => 7919 * (v + 1) + 13;
+  const protoSeed = (v, type) => { let s = 7919 * (v + 1) + 13; if (Z.Kinds && Z.Kinds.K[type]) s += 104729 * (Z.Kinds.ids.indexOf(type) + 1); return s; }; // (no two kinds share a face)
   const store = (key, p) => { for (const g of [p.mesh.userData.near, p.mesh.userData.far]) g.userData.shared = true; _protos.set(key, p); return p; }; // Z.disposeObj skips shared geometry
   function protoFor(type, v) {
     const p = _protos.get(type + ':' + v) || take(type, v); if (p) return p;
-    for (let i = 1; i < VARIANTS; i++) { const q = _protos.get(type + ':' + ((v + i) % VARIANTS)) || take(type, (v + i) % VARIANTS); if (q) return q; }
-    return store(type + ':' + v, buildZombie(type, protoSeed(v)));
+    const N = many(type); for (let i = 1; i < N; i++) { const q = _protos.get(type + ':' + ((v + i) % N)) || take(type, (v + i) % N); if (q) return q; }
+    if (N < VARIANTS && crew) for (const o of Z.Kinds.of[Z.Kinds.K[type].side]) for (let i = 0; i < N; i++) { const q = _protos.get(o + ':' + i) || take(o, i); if (q) return q; } // someone else of their side, sooner than a wait
+    return store(type + ':' + v, buildZombie(type, protoSeed(v, type)));
   }
+  ZM.prime = (type, v = 0) => { const k = type + ':' + v; return !!(_protos.get(k) || take(type, v) || store(k, buildZombie(type, protoSeed(v, type)))); }; // made now, whatever it takes (pictures and tests)
   function instanceOf(p) {
     const bones = p.bones.map(() => new Z.S.Bone());
     p.bones.forEach((pb, i) => {
@@ -266,13 +272,13 @@
     mesh.userData.sharedGeo = true; mesh.userData.near = p.mesh.userData.near; mesh.userData.far = p.mesh.userData.far;
     return { mesh, bones, skeleton, fingers: skeleton.fingers, spec: Object.assign({}, p.spec), dims: p.dims, rest: p.rest.map(q => q.clone()), mats: p.mats.map(cl), variant: p };
   }
-  ZM.instance = (type, seed) => instanceOf(protoFor(type, ((seed >>> 0) % VARIANTS)));
-  const WARM = ['walker', 'runner', 'raider', 'ally', 'militia', 'crawler', 'brute', 'screamer', 'spitter', 'stalker', 'bloater', 'climber', 'juggernaut', 'demolisher', 'boss', 'apex'];
+  ZM.instance = (type, seed) => instanceOf(protoFor(type, ((seed >>> 0) % many(type))));
+  const PEOPLE = Z.Kinds ? Z.Kinds.ids : ['raider', 'ally', 'militia'], WARM = ['walker', 'runner', 'raider_gunner', 'ally_hunter', 'militia_trooper', 'crawler', 'brute', 'screamer', 'spitter', 'stalker', 'bloater', 'climber', 'drowned', 'riot', 'juggernaut', 'demolisher', 'boss', 'apex']; for (const k of PEOPLE) if (!WARM.includes(k)) WARM.push(k);
   const _made = new Map(); let todo = null, crew = null; // shapes back from the workers, still without bones and materials
-  const take = (type, v) => { const key = type + ':' + v, m = _made.get(key); if (!m) return null; _made.delete(key); return store(key, making(type, protoSeed(v), m)); };
+  const take = (type, v) => { const key = type + ':' + v, m = _made.get(key); if (!m) return null; _made.delete(key); return store(key, making(type, protoSeed(v, type), m)); };
   ZM.startSculpting = () => {
-    if (crew || typeof Worker !== 'function') return; crew = []; todo = []; for (let v = 0; v < VARIANTS; v++) for (const t of WARM) if (v < 2 || WARM.indexOf(t) < 12) todo.push([t, v]);
-    const feed = (w) => { let j; do j = todo.shift(); while (j && _protos.has(j[0] + ':' + j[1])); if (!j) { w.terminate(); crew.splice(crew.indexOf(w), 1); return; } w.job = j; w.postMessage({ type: j[0], seed: protoSeed(j[1]) }); };
+    if (crew || typeof Worker !== 'function') return; crew = []; todo = []; for (let v = 0; v < VARIANTS; v++) for (const t of WARM) if (v < 2 || (v < many(t) && WARM.indexOf(t) < 14)) todo.push([t, v]);
+    const feed = (w) => { let j; do j = todo.shift(); while (j && _protos.has(j[0] + ':' + j[1])); if (!j) { w.terminate(); crew.splice(crew.indexOf(w), 1); return; } w.job = j; w.postMessage({ type: j[0], seed: protoSeed(j[1], j[0]) }); };
     const n = Math.max(1, Math.min(3, ((navigator && navigator.hardwareConcurrency) || 4) - 2));
     for (let i = 0; i < n; i++) { let w; try { w = new Worker('/js/body_worker.js'); } catch (e) { break; } crew.push(w); w.onmessage = (ev) => { const [t, v] = w.job; if (ev.data.near && !_protos.has(t + ':' + v)) _made.set(t + ':' + v, ev.data); else if (ev.data.error) console.warn('body worker', ev.data.error); feed(w); }; w.onerror = () => { const k = crew.indexOf(w); if (k >= 0) crew.splice(k, 1); try { w.terminate(); } catch (e) { /* gone */ } }; feed(w); }
   };

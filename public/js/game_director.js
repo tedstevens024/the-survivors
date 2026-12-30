@@ -19,6 +19,8 @@
     demolisher: t > 200 ? 0.5 + t / 360 : 0,
     brute: t > 210 ? 0.55 + t / 500 : 0,
     juggernaut: t > 260 ? 0.45 + t / 520 : 0,
+    riot: t > 130 ? 0.6 + t / 330 : 0,
+    drowned: t > 90 ? 0.35 + t / 600 : 0, // (most of them come out of the water: wildlife.js)
   });
   G.onScreamerAlert = (screamPos, playerPos) => {
     if (!I.R || !Z.Zombies) return;
@@ -51,7 +53,7 @@
   }
   // how strong each one is comes from its level (levels.js); time only brings more of them
   G.spawnZombie = (type, x, z, opts = {}) => {
-    const zb = Z.Zombies.spawn(type, x, z, { hpMul: opts.hpMul || 1, level: opts.level, spdMul: opts.spdMul || 1, wander: opts.wander, rise: opts.rise });
+    const zb = Z.Zombies.spawn(type, x, z, { hpMul: opts.hpMul || 1, level: opts.level, spdMul: opts.spdMul || 1, wander: opts.wander, rise: opts.rise, lurk: opts.lurk });
     if (opts.dir != null) { zb.wanderDir = opts.dir; }
     return zb;
   };

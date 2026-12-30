@@ -15,6 +15,8 @@
     screamer:   { hp: 75,   speed: 2.35, dmg: 12, pts: 140,  xp: 28,  reach: 1.15, scout: true },
     stalker:    { hp: 105,  speed: 3.45, dmg: 26, pts: 165,  xp: 34,  reach: 1.32, ambusher: true },
     spitter:    { hp: 95,   speed: 1.75, dmg: 15, pts: 155,  xp: 32,  reach: 1.20, ranged: true },
+    riot:       { hp: 210,  speed: 1.45, dmg: 27, pts: 190,  xp: 38,  reach: 1.30, riot: true },
+    drowned:    { hp: 135,  speed: 1.10, dmg: 24, pts: 130,  xp: 26,  reach: 1.35, drowned: true },
     crawler:    { hp: 70,   speed: 0.95, dmg: 14, pts: 70,   xp: 12,  reach: 1.00 },
     climber:    { hp: 95,   speed: 3.30, dmg: 18, pts: 140,  xp: 28,  reach: 1.25, climber: true },
     bloater:    { hp: 175,  speed: 1.15, dmg: 22, pts: 135,  xp: 28,  reach: 1.30, explode: true },
@@ -510,10 +512,10 @@
     const z0 = ZM.instance(type, seed);
     const role = opts.role || assignRole(type);
     // roaming and sleeping zombies start on dry land (or in shallows), never floating mid-lake
-    if (opts.wander && !opts.rise && Z.Water && Z.Water.dryNear) { const d = Z.Water.dryNear(x, z, 0.9, 24); if (d) { x = d.x; z = d.z; } }
+    if (opts.wander && !opts.rise && !opts.lurk && Z.Water && Z.Water.dryNear) { const d = Z.Water.dryNear(x, z, 0.9, 24); if (d) { x = d.x; z = d.z; } }
     const bldg = W && W.buildingAt ? W.buildingAt(x, z) : null;
     const perched = type === 'stalker' && opts.y == null && (!!opts.perch || !!bldg) && !opts.rise;
-    const dormant = perched || (!!opts.wander && !opts.rise && (type === 'walker' || type === 'stalker') && Math.random() < 0.28);
+    const dormant = perched || !!opts.lurk || (!!opts.wander && !opts.rise && (type === 'walker' || type === 'stalker') && Math.random() < 0.28);
     const lv = Z.Levels.give({}, 'dead', t.hp * (opts.hpMul || 1), opts.level || (type === 'boss' || type === 'apex' ? Math.max(Math.round(Z.Levels.world()), Z.Levels.roll()) : Z.Levels.roll())), maxHp = lv.maxHp;
     const legMax = maxHp * 0.34;
     const startY = perched && bldg ? W.groundAt(x, z, (bldg.y || W.heightAt(x, z)) + 0.5) + 2.55 : opts.y != null ? opts.y : W.heightAt(x, z);
@@ -584,6 +586,7 @@
   }
   // how zombies take to deep water: chest deep they lose their footing and flounder along with their heads out
   const ZSWIM = { h: 1.75, swimAt: 1.3, float: 1.2, swimK: 0.32, wadeK: 0.55, size: 0.7, near: false };
+  const ZSWIM_DROWNED = { h: 1.8, swimAt: 0.95, float: 1.42, swimK: 2.7, wadeK: -0.6, size: 0.8, near: false }; // at home in the water
   const ZSWIM_HEAVY = { h: 2.2, swimAt: 1.7, float: 1.55, swimK: 0.22, wadeK: 0.45, size: 1.1, near: false };
   function animate(zb, dt, moveAmt, t) {
     const b = zb.bones;
@@ -1684,7 +1687,7 @@
       // how deep the water is where it stands, and rings on the surface as it pushes through (only close by,
       // so the few ripple slots go to what you can see)
       if (Z.Water && !zb.climbing) {
-        const o = zb.base.heavy ? ZSWIM_HEAVY : ZSWIM; o.near = dist < 30;
+        const o = zb.base.drowned ? ZSWIM_DROWNED : zb.base.heavy ? ZSWIM_HEAVY : ZSWIM; o.near = dist < 30; if (zb.base.drowned) o.float = zb.state === 'dormant' ? 2.0 : 1.42; // lies under the surface until somebody comes
         const wet = Z.Water.creature(zb, W.terrainAt(zb.pos.x, zb.pos.z, zb.pos.y), dt, o);
         zb.wDep = wet.dep;
         if (wet.swim) zb.vy = 0;

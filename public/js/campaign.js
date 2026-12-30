@@ -459,7 +459,7 @@
         CM.siegeWaveT = 3.2;
         const ang = Math.random() * 6.28, rad = 22 + Math.random() * 14;
         const sx = center.x + Math.cos(ang) * rad, sz = center.z + Math.sin(ang) * rad;
-        const pool = ['runner', 'walker', 'screamer', 'stalker', 'spitter', 'climber', 'bloater', 'demolisher', 'juggernaut'];
+        const pool = ['runner', 'walker', 'screamer', 'stalker', 'spitter', 'climber', 'bloater', 'demolisher', 'riot', 'juggernaut'];
         const tp = pool[(Math.random() * pool.length) | 0];
         if (G.spawnZombie) G.spawnZombie(tp, sx, sz, { rise: true });
       }
