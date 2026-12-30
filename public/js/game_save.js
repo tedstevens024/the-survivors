@@ -14,6 +14,7 @@
       hp: Math.round(s.hp), maxHp: Math.round(s.maxHp), tier: s.tier || 0,
       ammo: s.ammo || 0, fuel: s.fuel || 0,
       isBedroll: Z.Base.bedroll === s,
+      chestSlots: !!(s.grid && s.grid.slots), chestSize: s.grid ? [s.grid.w, s.grid.h] : null,
       chestItems: s.grid ? s.grid.items.map(it => Object.assign({}, it)) : null,
     }));
     const guns = G.guns.map(w => w ? {
@@ -58,8 +59,8 @@
       pendingBoons: I.R.pendingBoons || 0,
       slot: G.slot || 0,
       guns,
-      pack: { w: G.pack.w, h: G.pack.h, items: G.pack.items.map(it => Object.assign({}, it)) },
-      box: { w: G.box.w, h: G.box.h, items: G.box.items.map(it => Object.assign({}, it)) },
+      pack: { w: G.pack.w, h: G.pack.h, slots: true, items: G.pack.items.map(it => Object.assign({}, it)) },
+      box: { w: G.box.w, h: G.box.h, slots: true, items: G.box.items.map(it => Object.assign({}, it)) },
       quests: G.quests ? JSON.parse(JSON.stringify(G.quests)) : null,
       traderStock: G.traderStock ? JSON.parse(JSON.stringify(G.traderStock)) : null,
       structures,
@@ -119,8 +120,8 @@
     };
     G.scav = false;
     G.perks = new Set(); G.dropped = [];
-    G.pack = new PR.Grid(snap.pack.w || 8, snap.pack.h || 5, (snap.pack.items || []).map(it => Object.assign({}, it)));
-    G.box = new PR.Grid(snap.box.w || 2, snap.box.h || 2, (snap.box.items || []).map(it => Object.assign({}, it)));
+    G.pack = new PR.Grid(snap.pack.w || 8, snap.pack.h || 5, (snap.pack.items || []).map(it => Object.assign({}, it)), !!snap.pack.slots); if (!snap.pack.slots) G.pack.toSlots(8, 5); // (an older save: every thing gets its square, like goes onto like)
+    G.box = new PR.Grid(snap.box.w || 2, snap.box.h || 2, (snap.box.items || []).map(it => Object.assign({}, it)), !!snap.box.slots); if (!snap.box.slots) G.box.toSlots(4, 1);
     G.guns = [null, null, null];
     G.slot = snap.slot || 0;
     I.recomputeMods();
@@ -166,7 +167,7 @@
           placed.mesh.traverse(o => { if (o.isMesh && !o.userData.noTierSwap) o.material = tMat; });
         }
         if (placed.grid && sd.chestItems) {
-          placed.grid.items = sd.chestItems.map(it => Object.assign({}, it));
+          placed.grid.items = sd.chestItems.map(it => Object.assign({}, it)); if (sd.chestSize) [placed.grid.w, placed.grid.h] = sd.chestSize; placed.grid.slots = !!sd.chestSlots; if (!sd.chestSlots) placed.grid.toSlots();
         }
         if (sd.isBedroll) savedBedroll = placed;
       }

@@ -161,6 +161,7 @@
     const w = ids.map(id => {
       const it = PR.ITEMS[id], t = it.tier;
       let wt = t > tier + 1 ? 0 : t === tier + 1 ? 0.15 + luck * 0.2 : t === tier ? 1 : 0.6;
+      if (it.surv && !(Z.Game && Z.Game.isSurvival && Z.Game.isSurvival())) wt = 0;
       if (it.gun) wt *= 0.16; // keep loot balanced with 156 weapon variants registered
       return wt;
     });
@@ -170,13 +171,35 @@
   };
 
   // ---------------------------------------------------------------- grid inventory helpers
+  // Two kinds. In the hideout and in Arcade things take up squares by their size. In Survival (`slots`) every thing takes one
+  // square and the same things lie on one pile: `n` says how many there are.
   PR.Grid = class {
-    constructor(w, h, items = []) { this.w = w; this.h = h; this.items = items; }
-    occupied(x, y, w, h, skip) { if (x < 0 || y < 0 || x + w > this.w || y + h > this.h) return true; for (const it of this.items) { if (it === skip) continue; const iw = it.rot ? PR.ITEMS[it.id].h : PR.ITEMS[it.id].w, ih = it.rot ? PR.ITEMS[it.id].w : PR.ITEMS[it.id].h; if (x < it.x + iw && x + w > it.x && y < it.y + ih && y + h > it.y) return true; } return false; }
-    place(id) { const d = PR.ITEMS[id]; for (const rot of [0, 1]) { const w = rot ? d.h : d.w, h = rot ? d.w : d.h; for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (!this.occupied(x, y, w, h)) { const it = { id, x, y, rot, uid: Math.random().toString(36).slice(2) }; this.items.push(it); return it; } } return null; }
+    constructor(w, h, items = [], slots = false) { this.w = w; this.h = h; this.items = items; this.slots = slots; }
+    size(it) { if (this.slots) return [1, 1]; const d = PR.ITEMS[it.id]; return it.rot ? [d.h, d.w] : [d.w, d.h]; }
+    occupied(x, y, w, h, skip) { if (x < 0 || y < 0 || x + w > this.w || y + h > this.h) return true; for (const it of this.items) { if (it === skip) continue; const [iw, ih] = this.size(it); if (x < it.x + iw && x + w > it.x && y < it.y + ih && y + h > it.y) return true; } return false; }
+    pile(id) { const m = Z.Items.stack(id); return m > 1 ? this.items.find(it => it.id === id && (it.n || 1) < m && !it.broken && !it.att) : null; }
+    place(id) {
+      if (this.slots) { const p = this.pile(id); if (p) { p.n = (p.n || 1) + 1; return p; } }
+      const d = PR.ITEMS[id]; for (const rot of this.slots ? [0] : [0, 1]) { const w = this.slots ? 1 : rot ? d.h : d.w, h = this.slots ? 1 : rot ? d.w : d.h; for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (!this.occupied(x, y, w, h)) { const it = { id, x, y, rot, uid: Math.random().toString(36).slice(2) }; this.items.push(it); return it; } } return null;
+    }
     remove(it) { const i = this.items.indexOf(it); if (i >= 0) this.items.splice(i, 1); }
-    kg() { return this.items.reduce((a, it) => a + PR.ITEMS[it.id].kg, 0); }
-    value() { return this.items.reduce((a, it) => a + PR.ITEMS[it.id].v, 0); }
+    take(it, n = 1) { if ((it.n || 1) > n) it.n -= n; else this.remove(it); } // so many of a pile
+    count(id) { let n = 0; for (const it of this.items) if (it.id === id) n += it.n || 1; return n; }
+    // (Survival) room for so many more of one kind
+    room(id) { const m = Z.Items.stack(id); let r = (this.w * this.h - this.items.length) * m; if (m > 1) for (const it of this.items) if (it.id === id) r += m - (it.n || 1); return r; }
+    // (Survival) put a pile in: onto the same things first, then into a free square. Returns how many did not fit.
+    put(src, n = src.n || 1, at = null) {
+      const m = Z.Items.stack(src.id), plain = m > 1; let left = n;
+      if (at) { const o = this.items.find(q => q.x === at[0] && q.y === at[1]); if (o ? plain && o.id === src.id : true) { if (o) { const k = Math.min(left, m - (o.n || 1)); o.n = (o.n || 1) + k; left -= k; } else { const k = Math.min(left, m); this.items.push(Object.assign({}, src, { x: at[0], y: at[1], rot: 0, n: k, uid: Math.random().toString(36).slice(2) })); left -= k; } } }
+      if (plain) for (const o of this.items) { if (!left) break; if (o.id === src.id && (o.n || 1) < m) { const k = Math.min(left, m - (o.n || 1)); o.n = (o.n || 1) + k; left -= k; } }
+      for (let y = 0; y < this.h && left; y++) for (let x = 0; x < this.w && left; x++) if (!this.items.some(q => q.x === x && q.y === y)) { const k = Math.min(left, m); this.items.push(Object.assign({}, src, { x, y, rot: 0, n: k, uid: Math.random().toString(36).slice(2) })); left -= k; }
+      return left;
+    }
+    // a grid from an older save: one square for each thing, then like onto like
+    toSlots(w = this.w, h = this.h) { const L = this.items; this.w = Math.max(this.w, w); this.h = Math.max(this.h, h); this.slots = true; this.items = []; for (const it of L) if (this.put(it)) { this.h++; this.put(it); } return this; }
+    sort() { const L = this.items, O = Z.Items.CATS.map(c => c[0]); this.items = []; L.sort((a, b) => O.indexOf(Z.Items.cat(a.id)) - O.indexOf(Z.Items.cat(b.id)) || PR.ITEMS[a.id].name.localeCompare(PR.ITEMS[b.id].name) || (b.n || 1) - (a.n || 1)); for (const it of L) this.put(it); }
+    kg() { return this.items.reduce((a, it) => a + (this.slots ? Z.Items.kg(it.id) : PR.ITEMS[it.id].kg) * (it.n || 1), 0); }
+    value() { return this.items.reduce((a, it) => a + PR.ITEMS[it.id].v * (it.n || 1), 0); }
   };
 
   // ---------------------------------------------------------------- hideout upgrades bought with scrap

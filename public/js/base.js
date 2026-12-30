@@ -346,7 +346,7 @@
     if (def.id === 'forge') { s.emitter = { x, y: gy + 0.65, z, color: new Z.M.Color(1.0, 0.42, 0.14), i: 2.8, d: 13, flick: 0.4, always: true }; W.emitters.push(s.emitter); }
     if (def.id === 'pswitch') { s.switchOn = true; }
     if (def.id === 'drawbridge') { s.raised = false; s.bridgeAng = 0; }
-    if (def.id === 'chest' && Z.Prog && Z.Prog.Grid) { s.grid = new Z.Prog.Grid(8, 5); }
+    if (def.id === 'chest' && Z.Prog && Z.Prog.Grid) { s.grid = new Z.Prog.Grid(8, 5, [], !!(Z.Game && Z.Game.isSurvival && Z.Game.isSurvival())); }
     if (def.id === 'bedroll') { BS.bedroll = s; }
     BS.list.push(s);
     if (Z.Structural) {

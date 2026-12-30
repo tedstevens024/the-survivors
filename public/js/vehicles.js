@@ -221,7 +221,7 @@
     const built = buildVehicleMesh(kind, state, r, Math.abs(Math.sin(opts.x * 12.9898 + opts.z * 78.233) * 43758.5453) % 1);
     const gy = W.heightAt(opts.x, opts.z);
     const isTruck = kind === 'truck', isHumvee = kind === 'humvee', isAtv = kind === 'atv';
-    const trunkGrid = Z.Prog && Z.Prog.Grid ? new Z.Prog.Grid(isAtv ? 4 : 6, isAtv ? 3 : 5) : null;
+    const trunkGrid = Z.Prog && Z.Prog.Grid ? new Z.Prog.Grid(isAtv ? 4 : 6, isAtv ? 3 : 5, [], !!(Z.Game && Z.Game.isSurvival && Z.Game.isSurvival())) : null;
     if (trunkGrid && Math.random() < 0.65) {
       trunkGrid.place(isHumvee ? 'medkit' : 'scrap');
       if (Math.random() < 0.45) trunkGrid.place(isHumvee ? 'parts' : 'fuel');
@@ -478,7 +478,7 @@
   VH.refuel = (v, game) => {
     const it = game.pack.items.find(x => x.id === 'fuel');
     if (!it) { game.msg('Need a Fuel Can to refuel'); Z.Audio && Z.Audio.deny(); return false; }
-    game.pack.remove(it);
+    game.pack.take(it);
     v.fuel = Math.min(v.maxFuel, v.fuel + 60);
     Z.Audio && Z.Audio.pickup();
     game.msg(`Refueled ${v.name} (${Math.round(v.fuel)}%)`);

@@ -125,7 +125,7 @@
   G.sellTrader = (it) => {
     const d = Z.Prog.ITEMS[it.id]; if (!d) return false;
     const val = Math.max(10, Math.round(d.v * (it.broken ? 0.45 : 0.85)));
-    G.pack.remove(it);
+    G.pack.take(it);
     G.credits = (G.credits || 0) + val;
     if (Z.Eco) Z.Eco.addRep('survivors', 3, 'Sold salvage', G);
     Z.Audio && Z.Audio.buy && Z.Audio.buy();

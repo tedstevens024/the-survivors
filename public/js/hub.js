@@ -38,7 +38,7 @@
   H.priceK = (id) => { const s = sv(), seed = ((s.stats.runs || 0) * 7919 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) >>> 0; return 0.75 + ((seed % 1000) / 1000) * 0.6; };
   H.sellPrice = (it) => { const d = PR().ITEMS[it.id]; let v = d.v * H.priceK(it.id) * (it.fir ? 1 : 0.55) * (Z.Game.mods ? Z.Game.mods.sellMul : 1); if (it.att) v += Object.values(it.att).reduce((a, id) => a + PR().ITEMS[id].v * 0.5, 0); return Math.max(1, Math.round(v * 0.6)); };
   H.board = () => {
-    const s = sv(), ids = Object.keys(PR().ITEMS).filter(id => !id.startsWith('g:') || PR().ITEMS[id].tier <= 2);
+    const s = sv(), ids = Object.keys(PR().ITEMS).filter(id => !PR().ITEMS[id].surv).filter(id => !id.startsWith('g:') || PR().ITEMS[id].tier <= 2);
     let seed = (s.stats.runs || 0) * 104729 + 17; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const out = [];
     for (let i = 0; i < 10; i++) { const id = ids[(r() * ids.length) | 0]; out.push({ id, price: Math.round(PR().ITEMS[id].v * (0.9 + r() * 0.8)), key: 'b' + i }); }

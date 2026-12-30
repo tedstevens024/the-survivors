@@ -416,7 +416,7 @@
     }
     if (cand.kind === 'campaign_synth') {
       const sample = G.pack && G.pack.items.find(i => i.id === 'biosample');
-      if (sample) G.pack.remove(sample);
+      if (sample) G.pack.take(sample);
       if (G.pack) G.pack.place('counteragent');
       CM.hasSerum = true;
       Z.Audio && Z.Audio.buy && Z.Audio.buy();

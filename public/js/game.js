@@ -195,13 +195,14 @@
     // the backpack and what the hideout gives at the start
     const up = sv.up || {};
     const [pw, ph] = PR.packSize(up.pack || 0);
-    G.pack = new PR.Grid(pw, ph);
+    G.pack = surv ? new PR.Grid(8, 5 + (up.pack || 0), [], true) : new PR.Grid(pw, ph);
     const kit = up.kit || 0;
     const lo = sv.loadout || (sv.loadout = { primary: null, side: null, pack: [], box: [] });
     G.scav = !!opts.scav;
     G.box = new PR.Grid(2, 2, G.scav ? [] : lo.box.map(it => Object.assign({}, it)));
+    if (surv) G.box.toSlots(4, 1);
     // what you packed in the hideout comes with you (not found in raid)
-    if (!G.scav) for (const it of lo.pack) { const n = G.pack.place(it.id); if (n) { const keep = { x: n.x, y: n.y, rot: n.rot, uid: n.uid }; Object.assign(n, it, keep); n.fir = false; } }
+    if (!G.scav) for (const it of lo.pack) { const n = G.pack.place(it.id); if (n && !surv) { const keep = { x: n.x, y: n.y, rot: n.rot, uid: n.uid }; Object.assign(n, it, keep); n.fir = false; } else if (n && PR.ITEMS[it.id].gun) { n.att = Object.assign({}, it.att || {}); n.tier = it.tier; } }
     // a free ration + starter construction bundle (Survival drops you as a soldier with basic field gear!)
     const starterItems = surv
       ? ['water', 'cans', 'bandage', 'planks', 'planks', 'nails', 'scrap', 'scrap', 'cloth', 'cloth']
@@ -612,9 +613,9 @@
   G.hurtStruct = (st, dmg) => Z.Base.damage(st, dmg);
 
   // ---------------------------------------------------------------- inventory helpers
-  G.have = () => { const h = {}; for (const it of G.pack.items) h[it.id] = (h[it.id] || 0) + 1; return h; };
-  G.consume = (need) => { for (const k in need) for (let i = 0; i < need[k]; i++) { const it = G.pack.items.find(x => x.id === k); if (it) G.pack.remove(it); } };
-  G.carryCap = () => 22 + G.mods.carryKg;
+  G.have = () => { const h = {}; for (const it of G.pack.items) h[it.id] = (h[it.id] || 0) + (it.n || 1); return h; };
+  G.consume = (need) => { for (const k in need) for (let i = 0; i < need[k]; i++) { const it = G.pack.items.find(x => x.id === k); if (it) G.pack.take(it); } };
+  G.carryCap = () => (G.pack && G.pack.slots ? 34 : 22) + G.mods.carryKg;
   G.useItem = (it) => {
     const d = Z.Prog.ITEMS[it.id], m = G.mods;
     if (d.gun) {
@@ -639,7 +640,7 @@
     if (it.id === 'medkit' && (P.arm || P.limp > 0)) { P.arm = false; P.limp = 0; used = true; }
     if (!used) { G.msg(`${d.name} is for trading or crafting`); return false; }
     if (vm && vm.startUse) vm.startUse(it.id);
-    G.pack.remove(it); Z.Audio.pickup(); G.msg(`Used ${d.name}`);
+    G.pack.take(it); Z.Audio.pickup(); G.msg(`Used ${d.name}`);
     return true;
   };
   G.dropItem = (it) => { G.pack.remove(it); };
@@ -660,10 +661,11 @@
     const skip = Object.assign({}, need || {});
     const keep = [];
     for (const it of G.pack.items) {
+      if (G.pack.slots) { const n = (it.n || 1) - (skip[it.id] || 0); if (skip[it.id]) skip[it.id] = Math.max(0, -n); if (n > 0) keep.push(Object.assign({}, it, { n })); continue; }
       if (skip[it.id] > 0) { skip[it.id]--; continue; }
       keep.push(Object.assign({}, it));
     }
-    const sim = new Z.Prog.Grid(G.pack.w, G.pack.h, keep);
+    const sim = new Z.Prog.Grid(G.pack.w, G.pack.h, keep, G.pack.slots);
     for (const id of addIds) {
       if (!sim.place(id)) return false;
     }
@@ -1446,7 +1448,7 @@
           else if (target.veh.kind === 'refuel') Z.Vehicles.refuel(target.veh.veh, G);
           else if (target.veh.kind === 'enter') Z.Vehicles.enter(target.veh.veh, G);
         }
-        else if (target.repair) { const it = G.pack.items.find(x => x.id === target.need); if (it) { G.pack.remove(it); target.repair.hp = Math.min(target.repair.maxHp, target.repair.hp + target.repair.maxHp * 0.5); Z.Audio.thud(P.pos, 0.6); } else { G.msg(`Need 1 ${Z.Prog.ITEMS[target.need].name}`); Z.Audio.deny(); } }
+        else if (target.repair) { const it = G.pack.items.find(x => x.id === target.need); if (it) { G.pack.take(it); target.repair.hp = Math.min(target.repair.maxHp, target.repair.hp + target.repair.maxHp * 0.5); Z.Audio.thud(P.pos, 0.6); } else { G.msg(`Need 1 ${Z.Prog.ITEMS[target.need].name}`); Z.Audio.deny(); } }
       }
     } else { holdT = 0; holdTarget = null; G.holdK = 0; }
   }
@@ -1513,7 +1515,7 @@
     const [sw, sh] = PR.stashSize((sv.up || {}).stash || 0);
     const stash = new PR.Grid(sw, sh, sv.stash || []);
     let overflowScrap = 0;
-    const toStash = (it) => { const n = stash.place(it.id); if (n) { const keep = { x: n.x, y: n.y, rot: n.rot, uid: n.uid }; Object.assign(n, it, keep); } else overflowScrap += Math.round(PR.ITEMS[it.id].v * 0.6); return n; };
+    const toStash = (it) => { if (PR.ITEMS[it.id].surv) { overflowScrap += Math.round(PR.ITEMS[it.id].v * 0.6) * (it.n || 1); return null; } if ((it.n || 1) > 1) { const one = Object.assign({}, it); delete one.n; for (let i = 0; i < it.n; i++) toStash(one); return null; } const n = stash.place(it.id); if (n) { const keep = { x: n.x, y: n.y, rot: n.rot, uid: n.uid }; Object.assign(n, it, keep); } else overflowScrap += Math.round(PR.ITEMS[it.id].v * 0.6); return n; };
     const gunItem = (w) => ({ id: 'g:' + w.base.id, tier: w.tier, att: Object.assign({}, w.att), insured: !!w.insured, fir: !!w.fir });
     const packItems = G.pack.items.slice(), guns = G.guns.filter(Boolean);
     let kept = [], lost = [], returned = [];
@@ -1538,8 +1540,8 @@
       }
     }
     // the lockbox always comes home
-    lo.box = G.scav ? lo.box : G.box.items.map(it => Object.assign({}, it));
-    const value = packItems.reduce((a, it) => a + PR.ITEMS[it.id].v, 0);
+    if (G.box.slots) { const b = new PR.Grid(2, 2); for (const it of G.box.items) for (let i = 0; i < (it.n || 1); i++) { const n = !PR.ITEMS[it.id].surv && b.place(it.id); if (n) { const keep = { x: n.x, y: n.y, rot: n.rot, uid: n.uid }; Object.assign(n, it, keep); delete n.n; } else toStash(Object.assign({}, it, { n: 1 })); } if (!G.scav) lo.box = b.items; } else lo.box = G.scav ? lo.box : G.box.items.map(it => Object.assign({}, it));
+    const value = packItems.reduce((a, it) => a + PR.ITEMS[it.id].v * (it.n || 1), 0);
     const runScrap = Math.round((extracted ? R.earned / 40 : R.earned / 160) + R.kills * (extracted ? 2 : 0.5));
     sv.stash = stash.items; sv.scrap += overflowScrap + runScrap;
     sv.stats.kills += R.kills; sv.stats.best = Math.max(sv.stats.best, R.t);

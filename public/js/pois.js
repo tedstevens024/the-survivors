@@ -231,7 +231,7 @@
       G.msg('Vault locked — find a HELIOS Keycard in Bio-Lab terminals, Supply Drops, or Scavenger Raiders');
       return false;
     }
-    G.pack.remove(card);
+    G.pack.take(card);
     vt.opened = true;
     if (vt.led && vt.led.material) vt.led.material = new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.3, 3.2, 0.8), toneMapped: false });
     Z.Audio && Z.Audio.buy && Z.Audio.buy();
