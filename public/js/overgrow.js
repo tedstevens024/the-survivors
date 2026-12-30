@@ -55,9 +55,15 @@
     return n;
   };
   const live = new Map(); // building record: { mesh, at, roof }
+  // a moment later: leaves near there that have nothing solid behind them any more fall too (over windows, along the storeys)
+  const SEE = [];
+  O.check = (dt, holds) => {
+    for (let i = SEE.length - 1; i >= 0; i--) { const q = SEE[i]; if ((q.t -= dt) > 0) continue; SEE.splice(i, 1); const m = q.g.mesh, A = q.g.at; if (!m || !m.parent) continue; const ix = m.geometry.index; let n = 0;
+      for (let k = 0; k < A.length / 3; k++) { if (!ix.array[k * 6] && !ix.array[k * 6 + 1]) continue; const x = A[k * 3], y = A[k * 3 + 1], z = A[k * 3 + 2]; if (Math.hypot(x - q.x, z - q.z) > q.r || Math.abs(y - q.y) > q.r || holds(x, y, z, 0.22)) continue; for (let j = 0; j < 6; j++) ix.array[k * 6 + j] = 0; n++; } if (n) ix.needsUpdate = true; if (SEE.length > 6) continue; return; }
+  };
   // a wall, a roof or a floor went: what grew on it goes too
   O.cut = (d, gone) => { // gone(x, y, z): is the wall away there? Without it all of the wall is
-    const g = d && d.building && live.get(d.building); if (!g) return; const c = Math.cos(-(d.yaw || 0)), s = Math.sin(-(d.yaw || 0)), hw = d.w / 2 + 0.25, hh = d.h / 2 + 0.25, hd = d.d / 2 + 0.45, roof = d.kind === 'roof';
+    const g = d && d.building && live.get(d.building); if (!g) return; { const q = SEE.find(s => s.g === g && Math.hypot(s.x - d.x, s.z - d.z) < 2 && Math.abs(s.y - d.y) < 2); if (q) q.t = 0.35; else if (g.mesh) SEE.push({ g, x: d.x, y: d.y, z: d.z, r: Math.hypot(d.w || 1, d.h || 1) / 2 + 1.6, t: 0.35 }); } const c = Math.cos(-(d.yaw || 0)), s = Math.sin(-(d.yaw || 0)), hw = d.w / 2 + 0.25, hh = d.h / 2 + 0.25, hd = d.d / 2 + 0.45, roof = d.kind === 'roof';
     const inside = (x, y, z, up) => { const dx = x - d.x, dz = z - d.z, a = dx * c + dz * s, b = -dx * s + dz * c; return Math.abs(a) < hw && Math.abs(b) < hd && y > d.y - hh && y < d.y + hh + up; };
     if (g.mesh && !roof) { const ix = g.mesh.geometry.index, A = g.at; let n = 0; for (let k = 0; k < A.length / 3; k++) if (inside(A[k * 3], A[k * 3 + 1], A[k * 3 + 2], 0) && (!gone || gone(A[k * 3], A[k * 3 + 1], A[k * 3 + 2]))) { for (let j = 0; j < 6; j++) ix.array[k * 6 + j] = 0; n++; } if (n) ix.needsUpdate = true; }
     if (roof && g.roof) g.roof = g.roof.filter(it => { if (!inside(it.x, it.y, it.z, 1.5)) return true; Z.Trees.dropItem(it); return false; });

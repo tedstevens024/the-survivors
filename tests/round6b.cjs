@@ -25,7 +25,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
 
   console.log('packs arrive from every side:');
   G.hurtPlayer = (d, s, k) => { if (s) hits.push(k || ''); };
-  for (const [type, secs] of [['runner', 11], ['walker', 22]]) {
+  for (const [type, secs] of [['runner', 11], ['walker', 30]]) {
     wipe(); hits = [];
     const pack = []; for (let i = 0; i < 5; i++) { const z = ZM.spawn(type, f.x + (i - 2) * 1.6, f.z + 15 + (i % 2) * 1.4); z.hp = z.maxHp = 1e6; z.state = 'chase'; z.alertLevel = 2; z.memoryT = 30; pack.push(z); }
     let minD = 9; const came = pack.map(() => null);

@@ -610,7 +610,13 @@
       for (let i = 0; i < NB; i++) { _bq.set(sn[i * 4], sn[i * 4 + 1], sn[i * 4 + 2], sn[i * 4 + 3]).slerp(b[i].quaternion, k); b[i].quaternion.copy(_bq); }
       r.set(lerp(sn[NB * 4], r.x, k), lerp(sn[NB * 4 + 1], r.y, k), lerp(sn[NB * 4 + 2], r.z, k));
     }
-    if (mode === 2) armsBrace(zb, clamp((1 - zb.getupT / GETUP - 0.08) / 0.92, 0, 1), dt);
+    if (mode === 2) { armsBrace(zb, clamp((1 - zb.getupT / GETUP - 0.08) / 0.92, 0, 1), dt); armsSteady(zb, dt); } else if (zb.armQ) zb.armQ = null;
+  }
+  // getting up, an arm that lay the wrong way round comes over in a swing, never from one frame to the next
+  const ARMS = [B.lUA, B.lFA, B.rUA, B.rFA];
+  function armsSteady(zb, dt) {
+    const b = zb.bones, q = zb.armQ || (zb.armQ = ARMS.map((n) => (zb.poseSnap ? new Z.M.Quaternion(zb.poseSnap[n * 4], zb.poseSnap[n * 4 + 1], zb.poseSnap[n * 4 + 2], zb.poseSnap[n * 4 + 3]) : b[n].quaternion.clone()))), lim = 13 * dt;
+    ARMS.forEach((n, i) => { const c = b[n].quaternion, p = q[i], a = 2 * Math.acos(Math.min(1, Math.abs(p.x * c.x + p.y * c.y + p.z * c.z + p.w * c.w))); if (a > lim) { _bq.copy(p).slerp(c, lim / a); c.copy(_bq); } p.copy(c); });
   }
   // the ground under a hand or foot while getting up: the slope it lies on, not a table or a ledge beside it
   const upGround = (zb, x, z) => { const y0 = zb.mesh.position.y; if ((zb.lodD || 0) > 42) return y0; const g = Z.World.groundAt(x, z, y0 + 0.3); return Math.abs(g - y0) < 0.45 ? g : y0; };
