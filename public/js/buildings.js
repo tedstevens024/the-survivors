@@ -1419,7 +1419,7 @@
       lodShell.userData.cullRadius = Math.hypot(Wb, Db, topY) * 0.55;
       lodShell.userData.lodMin = 41;
       lodShell.userData.castFarOnly = true;
-      g.add(lodShell);
+      g.add(lodShell); Object.defineProperty(rec, 'lodShell', { value: lodShell, writable: true }); // (fracture.js cuts the holes into it)
       c.keep.push(lodShell);
     }
     if (!porch) doorSteps(frontDoorX, -1, 1.4);

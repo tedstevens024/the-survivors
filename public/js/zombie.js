@@ -66,6 +66,7 @@
         blocked[i + j * S] = 1;
       }
     });
+    if (Z.Frac) for (const w of Z.Frac.ways) { const i0 = w.x - ox, j0 = w.z - oz; if (i0 < 2 || j0 < 2 || i0 > S - 3 || j0 > S - 3) continue; for (let k = -1.4; k <= 1.41; k += 0.35) { const i = Math.floor(i0 + w.nx * k), j = Math.floor(j0 + w.nz * k); if (Math.abs((layerY == null ? navHeight(ox + i, oz + j) : layerY) - w.y) < 1.3) blocked[i + j * S] = 0; } } // through a hole in a wall
     if (inBuilding) { // upper floor: only cells inside the building footprint are walkable
       for (let i = 0; i < S; i++) for (let j = 0; j < S; j++) { const cx = ox + i + 0.5, cz = oz + j + 0.5; if (!(cx > inBuilding.x0 && cx < inBuilding.x1 && cz > inBuilding.z0 && cz < inBuilding.z1)) blocked[i + j * S] = 1; }
     }

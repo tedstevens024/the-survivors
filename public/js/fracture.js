@@ -108,14 +108,18 @@
     // bars bent out of broken concrete, laths and studs in plaster
     if (list.length && (fr.kind === 'concrete' || fr.kind === 'plaster')) bones(fr, has);
     // solid: a grid of small squares, those still mostly there gathered into boxes
-    const q = 0.12, nu = Math.max(1, Math.round(fr.L / q)), nv = fr.pat.rows || Math.max(1, Math.round(fr.H / q)), full = new Uint8Array(nu * nv); for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const c = fr.pat.at((i + 0.5) / nu * fr.L, (j + 0.5) / nv * fr.H); if (c >= 0 && !fr.gone[c]) full[j * nu + i] = 1; }
+    const q = 0.12, nu = Math.max(1, Math.round(fr.L / q)), nv = fr.pat.rows || Math.max(1, Math.round(fr.H / q)), full = new Uint8Array(nu * nv); fr.grid = [nu, nv]; for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const c = fr.pat.at((i + 0.5) / nu * fr.L, (j + 0.5) / nv * fr.H); if (c >= 0 && !fr.gone[c]) full[j * nu + i] = 1; }
     const was = d.cols[0] || fr.col0; if (!fr.col0) fr.col0 = was; for (const c of d.cols) if (c) w.removeCol(c); if (d.chunk && d.chunk.cols) d.chunk.cols = d.chunk.cols.filter(c => !d.cols.includes(c)); d.cols = [];
+    { const lo = Math.ceil(0.42 / fr.H * nv), hi = Math.min(nv, Math.floor(1.72 / fr.H * nv)); let best = 0, at = 0, run = 0; if (fr.H > 1.9) for (let i = 0; i <= nu; i++) { let clear = i < nu; for (let j = lo; j < hi && clear; j++) if (full[j * nu + i]) clear = false; if (clear) run++; else { if (run > best) { best = run; at = i - run / 2; } run = 0; } } way(fr, best * fr.L / nu > 0.66 ? at / nu * fr.L : -1); }
     const done = new Uint8Array(nu * nv); for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { if (!full[j * nu + i] || done[j * nu + i]) continue; let a = 1, b = 1; while (i + a < nu && full[j * nu + i + a] && !done[j * nu + i + a]) a++; grow: while (j + b < nv) { for (let k = 0; k < a; k++) if (!full[(j + b) * nu + i + k] || done[(j + b) * nu + i + k]) break grow; b++; } for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) done[(j + y) * nu + i + x] = 1;
       const u0 = i / nu * fr.L, u1 = (i + a) / nu * fr.L, v0 = j / nv * fr.H, v1 = (j + b) / nv * fr.H, t = fr.T / 2, A = toWorld(fr, u0, v0, -t, _p.clone()), B = toWorld(fr, u1, v1, t, _q2.clone()); let c;
       if (was && was.t === 'b') c = { t: 'b', x0: Math.min(A.x, B.x), x1: Math.max(A.x, B.x), z0: Math.min(A.z, B.z), z1: Math.max(A.z, B.z), y0: A.y, y1: B.y, mat: was.mat }; else c = w.makeOBB((A.x + B.x) / 2, (A.z + B.z) / 2, u1 - u0, fr.T, d.yaw || 0, A.y, B.y, was ? was.mat : d.mat);
       c.destruct = d; w.addCol(c, d.chunk ? d.chunk.cols : null); d.cols.push(c); }
     g.userData.live = true; g.updateMatrixWorld(true); if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav();
   }
+  // holes someone fits through: the dead find their way through them (zombie.js)
+  F.ways = new Set();
+  const way = (fr, u) => { if (fr.way) { F.ways.delete(fr.way); fr.way = null; } if (u < 0) return; const p = toWorld(fr, u, 0.1, 0, new V3()), nx = Math.sin(fr.d.yaw || 0), nz = Math.cos(fr.d.yaw || 0); F.ways.add(fr.way = { x: p.x, y: p.y, z: p.z, nx, nz, chunk: fr.d.chunk }); };
   // steel in concrete and laths behind plaster, standing out of the edge of a hole
   function bones(fr, has) {
     const w = W(), M = w.M, P = [], steel = fr.kind === 'concrete', step = steel ? 0.42 : 0.4, r = steel ? 0.008 : 0.02;
@@ -131,9 +135,11 @@
     const { cells } = fr.pat, S = fr.S;
     if (o.blast) { for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const c = cells[i], q = toWorld(fr, c.u, c.v, 0, _q2), l = hypot(q.x - at.x, q.y - at.y, q.z - at.z); if (l > r) continue; fr.hp[i] -= dmg * (1 - l / r) * (0.85 + hash(i, 21) * 0.3); if (fr.hp[i] <= 0) lost.push(i); } }
     else {
-      const near = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const c = cells[i], du = Math.max(c.u0 - u, 0, u - c.u1), dv = Math.max(c.v0 - v, 0, v - c.v1), l = hypot(du, dv); if (l < r) near.push([i, l]); }
+      // the solid squares round a hole don't follow its edge exactly: a shot that meets one works on the piece that square stands for
+      let aim = fr.pat.at(u, v); if (fr.grid && (aim < 0 || fr.gone[aim])) { const [nu, nv] = fr.grid, i = clamp(Math.floor(u / fr.L * nu), 0, nu - 1), j = clamp(Math.floor(v / fr.H * nv), 0, nv - 1); aim = -1; for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { if (i + a < 0 || i + a >= nu || j + b < 0 || j + b >= nv) continue; const c = fr.pat.at((i + a + 0.5) / nu * fr.L, (j + b + 0.5) / nv * fr.H); if (c >= 0 && !fr.gone[c]) { aim = c; break; } } }
+      const near = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const c = cells[i], du = Math.max(c.u0 - u, 0, u - c.u1), dv = Math.max(c.v0 - v, 0, v - c.v1), l = hypot(du, dv); if (l < r || i === aim) near.push([i, Math.min(l, r * 0.99)]); }
       if (!near.length) { let b = -1, bd = 1e9; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const c = cells[i], l = hypot(c.u - u, c.v - v); if (l < bd) { bd = l; b = i; } } if (b >= 0 && bd < 0.7) near.push([b, 0]); }
-      const first = fr.pat.at(u, v), many = Math.max(1, near.length * 0.45); for (const [i, l] of near) { const k = i === first ? 1 : r > 0.3 ? 1 - 0.6 * l / r : (1 - l / r) * 0.75 / many; fr.hp[i] -= dmg * k; for (const j of cells[i].near) if (!fr.gone[j]) fr.hp[j] -= dmg * k * S.spread / cells[i].near.length; }
+      const first = aim >= 0 ? aim : fr.pat.at(u, v), many = Math.max(1, near.length * 0.45); for (const [i, l] of near) { const k = i === first ? 1 : r > 0.3 ? 1 - 0.6 * l / r : (1 - l / r) * 0.75 / many; fr.hp[i] -= dmg * k; for (const j of cells[i].near) if (!fr.gone[j]) fr.hp[j] -= dmg * k * S.spread / cells[i].near.length; }
       for (let i = 0; i < fr.n; i++) if (!fr.gone[i] && fr.hp[i] <= 0) lost.push(i);
     }
     if (lost.length) { for (const i of lost) fr.gone[i] = 1; const loose = unheld(fr); for (const L of loose) for (const i of L) fr.gone[i] = 1; fr.left = 0; let a = 0; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { fr.left++; a += cells[i].area; } fr.keep = a / fr.area; F.stats.breaks++;
@@ -159,7 +165,13 @@
   const goneAt = (fr, x, y, z, k = 0.06) => { _p.set(x, y, z).applyMatrix4(fr.inv); const t = fr.ax === 'x' ? _p.z : _p.x, u = (fr.ax === 'x' ? _p.x : _p.z) + fr.L / 2, v = _p.y + fr.H / 2; if (Math.abs(t) > fr.T / 2 + 0.5) return false; const c = fr.pat.at(u, v); if (c >= 0) return !!fr.gone[c]; if (u < -k || v < -k || u > fr.L + k || v > fr.H + k) return false; const q = fr.pat.at(clamp(u, 0.01, fr.L - 0.01), clamp(v, 0.01, fr.H - 0.01)); return q >= 0 && !!fr.gone[q]; };
   function bare(fr) {
     const d = fr.d; if (!fr.inv) { fr.g.updateWorldMatrix(true, false); fr.inv = new Z.M.Matrix4().copy(fr.g.matrixWorld).invert(); } const at = (x, y, z) => goneAt(fr, x, y, z), R = hypot(fr.L, fr.H) / 2 + 0.4; toWorld(fr, fr.L / 2, fr.H / 2, 0, _q2);
-    if (Z.FX && Z.FX.wipe) Z.FX.wipe(_q2.x, _q2.y, _q2.z, R, at); if (d.building && Z.Overgrow && Z.Overgrow.cut) Z.Overgrow.cut(d, at); if (d.chunk && !STRIP.includes(fr)) STRIP.push(fr);
+    if (Z.FX && Z.FX.wipe) Z.FX.wipe(_q2.x, _q2.y, _q2.z, R, at); if (d.building && Z.Overgrow && Z.Overgrow.cut) Z.Overgrow.cut(d, at); if (d.chunk && !STRIP.includes(fr)) STRIP.push(fr); if (d.building && d.building.lodShell) AFAR.set(d.building, 0.8);
+  }
+  // From 45 m on a building is drawn as one plain shape. Once broken that is what is left of its outer walls, holes and all.
+  const AFAR = new Map();
+  function afar(b) {
+    const o = b.lodShell; if (!o || !o.parent) return; o.updateWorldMatrix(true, false); const inv = o.matrixWorld.clone().invert(), L = []; for (const d of b.destructWalls || []) if (d.alive && d.loadBearing && d.meshes[0] && d.meshes[0].parent) { const m = d.frac && d.frac.meshes ? d.frac.meshes[0] : d.meshes[0].children[0]; if (!m || !m.geometry) continue; m.updateWorldMatrix(true, false); let g = m.geometry; g = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k); g.applyMatrix4(_mm.multiplyMatrices(inv, m.matrixWorld)); L.push(g); }
+    if (Z.Batch) Z.Batch.wake(o); if (!L.length) { o.parent.remove(o); b.lodShell = null; return; } const old = o.geometry; o.geometry = W().merge(L); if (b.shellOwn) old.dispose(); else Object.defineProperty(b, 'shellOwn', { value: true }); F.stats.shells = (F.stats.shells || 0) + 1;
   }
   const boxOf = () => [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], meet = (a, b, e) => a[0] - e < b[3] && b[0] - e < a[3] && a[1] - e < b[4] && b[1] - e < a[4] && a[2] - e < b[5] && b[2] - e < a[5];
   const holds = (x, y, z, e) => { const cs = W().colsAt(x, z); if (cs) for (const c of cs) { if (c.off || c.body || (c.destruct && !c.destruct.kind.startsWith('wall') && c.destruct.kind !== 'roof')) continue; if (c.t === 'f') { if (Math.abs(c.y - y) < 0.3 && x > c.x0 - e && x < c.x1 + e && z > c.z0 - e && z < c.z1 + e) return true; continue; } if (c.t === 'r' || y < c.y0 - e || y > c.y1 + e) continue; if (c.t === 'c') { if (hypot(x - c.x, z - c.z) < c.r + e) return true; } else if (c.t === 'obb') { const dx = x - c.x, dz = z - c.z; if (Math.abs(dx * c.cos - dz * c.sin) < c.hx + e && Math.abs(dx * c.sin + dz * c.cos) < c.hz + e) return true; } else if (x > c.x0 - e && x < c.x1 + e && z > c.z0 - e && z < c.z1 + e) return true; } return y < W().heightAt(x, z) + 0.06; };
@@ -226,7 +238,7 @@
       const b = piece(fr, L); b.v.set(dir ? dir.x * 0.5 : 0, 0, dir ? dir.z * 0.5 : 0); b.w.set((hash(i, 1) - 0.5) * 0.8, 0, (hash(i, 2) - 0.5) * 0.8); }
   }
   // the rest of a wall gives way at once
-  F.fell = (d, dir) => { const fr = prepare(d); if (!fr) return false; const L = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { L.push(i); fr.gone[i] = 1; } fr.left = 0; for (const s of fr.skins) if (s.m.parent) s.m.parent.remove(s.m); if (L.length) drop(fr, L, dir); bare(fr); return true; };
+  F.fell = (d, dir) => { const fr = prepare(d); if (!fr) return false; const L = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { L.push(i); fr.gone[i] = 1; } fr.left = 0; for (const s of fr.skins) if (s.m.parent) s.m.parent.remove(s.m); if (fr.H > 1.9) way(fr, fr.L > 0.66 ? fr.L / 2 : -1); if (L.length) drop(fr, L, dir); bare(fr); return true; };
 
   // ---------------------------------------------------------------- how pieces move
   const RC = [...Array(8)].map(() => new V3()), _r = new V3(), _j = new V3(), _t = new V3(), _u = new V3(), _qi = new Z.M.Quaternion(), _dq = new Z.M.Quaternion();
@@ -276,7 +288,7 @@
   }
   const gone = (H) => { W().scene.remove(H.g); for (const m of H.g.children) m.geometry.dispose(); for (const p of H.parts) p[0].dispose(); lying -= H.parts.length; F.heaps.splice(F.heaps.indexOf(H), 1); HEAP.delete(H.key); };
   function bake(H) { H.dirty = false; for (const m of H.g.children.slice()) { H.g.remove(m); m.geometry.dispose(); } const by = new Map(); for (const [g, m] of H.parts) { let L = by.get(m); if (!L) by.set(m, L = []); L.push(g); } for (const [m, L] of by) { const o = new Z.S.Mesh(W().merge(L.map(g => g.clone())), m); o.castShadow = true; o.receiveShadow = true; o.userData.noFarShadow = true; H.g.add(o); } }
-  F.settle = (dt) => { F.dress(); if (F._bake > 0 || F._bake < 0) { F._bake -= dt; } for (const H of F.heaps) if (H.dirty) { bake(H); break; } };
-  F.unloadChunk = (c) => { for (const H of F.heaps.slice()) if (H.chunk === c) gone(H); for (let i = F.bodies.length - 1; i >= 0; i--) if (F.bodies[i].chunk === c) { W().scene.remove(F.bodies[i].g); F.bodies.splice(i, 1); } };
-  F.clear = () => { for (const H of F.heaps.slice()) gone(H); for (const b of F.bodies) W().scene && W().scene.remove(b.g); F.bodies.length = 0; pile.clear(); lying = 0; STRIP.length = 0; job = null; };
+  F.settle = (dt) => { F.dress(); if (AFAR.size) for (const [b, t] of AFAR) { if (t > dt) { AFAR.set(b, t - dt); continue; } AFAR.delete(b); afar(b); break; } if (F._bake > 0 || F._bake < 0) { F._bake -= dt; } for (const H of F.heaps) if (H.dirty) { bake(H); break; } };
+  F.unloadChunk = (c) => { for (const w of F.ways) if (w.chunk === c) F.ways.delete(w); for (const H of F.heaps.slice()) if (H.chunk === c) gone(H); for (let i = F.bodies.length - 1; i >= 0; i--) if (F.bodies[i].chunk === c) { W().scene.remove(F.bodies[i].g); F.bodies.splice(i, 1); } };
+  F.clear = () => { for (const H of F.heaps.slice()) gone(H); for (const b of F.bodies) W().scene && W().scene.remove(b.g); F.bodies.length = 0; pile.clear(); lying = 0; F.ways.clear(); STRIP.length = 0; AFAR.clear(); job = null; };
 })();
