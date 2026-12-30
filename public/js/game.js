@@ -635,6 +635,7 @@
     if (d.splint) { if (!P.leg && !P.arm && !(P.limp > 0)) { G.msg('Your arms and legs are fine'); return false; } P.leg = false; P.arm = false; P.limp = 0; used = true; }
     if (it.id === 'medkit' && (P.arm || P.limp > 0)) { P.arm = false; P.limp = 0; used = true; }
     if (!used) { G.msg(`${d.name} is for trading or crafting`); return false; }
+    if (vm && vm.startUse) vm.startUse(it.id);
     G.pack.remove(it); Z.Audio.pickup(); G.msg(`Used ${d.name}`);
     return true;
   };
@@ -1670,11 +1671,12 @@
       }
       if (G.laserOn === undefined) G.laserOn = true;
       const strafeIn = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-      vm.root.visible = !G._hideVm && !drivingNow && !heliNow;
+      const atWheel = drivingNow && Z.Vehicles.camMode === 1; vm.root.visible = !G._hideVm && (!drivingNow || atWheel) && !heliNow;
       const vaultK = P.vault ? clamp(P.vault.t / Math.max(0.05, P.vault.dur), 0, 1) : 0;
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);
       _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul * armK(1.3), hurt: G.armShake || 0, ads: mouse.r && !P.sprinting && !P.swimming && reloadT <= 0 && !build.on && live, sprint: P.sprinting || P.swimming, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
     }
+    if (Z.Vehicles && Z.Vehicles.active && vm.root.visible) vm.drive(dt, Z.Vehicles.active);
     Z.Perf.t('camera and hands'); render(dt, t); Z.Perf.t('drawing');
     hitmarkT = Math.max(0, hitmarkT - dt);
     G.hitmark = hitmarkT; G.hitmarkKill = hitmarkKill;
@@ -1715,7 +1717,7 @@
   G.renderScope = renderScope;
   function render(dt, t) {
     const W = Z.World;
-    if (R && G.state !== 'title') { if (G.state === 'play') updateSky(dt); vm.root.visible = !G._hideVm && !(Z.Vehicles && Z.Vehicles.active) && !(Z.Heli && Z.Heli.inCabin()); if (vm.laserBeam && (!vm.root.visible || G.state !== 'play')) { vm.laserBeam.visible = false; vm.laserDot.visible = false; } }
+    if (R && G.state !== 'title') { if (G.state === 'play') updateSky(dt); vm.root.visible = !G._hideVm && !(Z.Vehicles && Z.Vehicles.active && Z.Vehicles.camMode !== 1) && !(Z.Heli && Z.Heli.inCabin()); if (vm.laserBeam && (!vm.root.visible || G.state !== 'play')) { vm.laserBeam.visible = false; vm.laserDot.visible = false; } }
     const cp = camera.position;
     W.moon.position.copy(cp).addScaledVector(W.lightDir, 90); W.moon.target.position.copy(cp); W.moon.target.updateMatrixWorld();
     W.sky.position.copy(cp); W.treeline.position.copy(cp); W.skyline.position.copy(cp);

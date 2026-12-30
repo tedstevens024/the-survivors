@@ -110,13 +110,13 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
     st.ads = false; step(60);
     vm.startReload(2.2); const gap = [], hand = []; let prev = null, held = 0;
     step(150, () => {
-      const g = vm.gun, m = g.moving.mag; const mp = g.magGrip.clone().add(m.position);
+      const g = vm.gun, m = g.moving.mag; const mp = g.holds.mag.at.clone().add(m.position);
       if (m.visible && m.position.length() > 0.02) { gap.push(vm.lh.distanceTo(mp)); held++; }
       if (prev) hand.push(vm.armL.position.distanceTo(prev)); prev = vm.armL.position.clone();
     });
     ok(held > 25 && Math.max(...gap) < 0.01, `${cls}: the magazine stays in the hand while it is out of the gun (${held} frames, at most ${(Math.max(...gap) * 1000).toFixed(0)} mm apart)`);
     ok(Math.max(...hand) < 0.075, `${cls}: the off hand never jumps (most in a frame ${(Math.max(...hand) * 100).toFixed(1)} cm)`);
-    ok(vm.lh.distanceTo(vm.gun.handL) < 0.01 && vm.gun.moving.mag.position.length() === 0, `${cls}: and ends back on the gun, the magazine home`);
+    ok(vm.lh.distanceTo(vm.gun.holds.L.at) < 0.01 && vm.gun.moving.mag.position.length() === 0, `${cls}: and ends back on the gun, the magazine home`);
   }
   ok(H.errors.length === 0, `no script errors (${H.errors.slice(0, 3).join(' | ')})`);
   console.log(fails ? `FAIL round12b (${fails})` : 'PASS round12b');

@@ -499,7 +499,7 @@
     }
     init() {
       const b = this.bones, inv = this.boneInverses;
-      this.boneMatrices = new Float32Array(b.length * 16);
+      this.boneMatrices = new Float32Array((b.length + (this.fingers ? this.fingers.hands.length * 15 : 0)) * 16);
       if (inv.length === 0) this.calculateInverses();
       else if (b.length !== inv.length) { console.warn('Z.S.Skeleton: bone and inverse counts differ'); this.boneInverses = []; for (let i = 0; i < b.length; i++) this.boneInverses.push(new Matrix4()); }
     }
@@ -515,6 +515,7 @@
     update() {
       const b = this.bones, inv = this.boneInverses, out = this.boneMatrices;
       for (let i = 0; i < b.length; i++) { _sk.multiplyMatrices(b[i] ? b[i].matrixWorld : _id, inv[i]); _sk.toArray(out, i * 16); }
+      if (this.fingers) Z.Hands.write(this); // the finger joints (hands.js)
       if (this.boneTexture !== null) this.boneTexture.needsUpdate = true;
     }
     clone() { return new Skeleton(this.bones, this.boneInverses); }
@@ -550,6 +551,7 @@
       _bs.fromBufferAttribute(g.attributes.position, i).applyMatrix4(this.bindMatrix);
       const si = g.attributes.skinIndex, sw = g.attributes.skinWeight; out.set(0, 0, 0);
       const idx = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)], wt = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
+      if (sk.fingers) for (let k = 0; k < 4; k++) if (idx[k] >= sk.fingers.base) idx[k] = sk.fingers.hands[((idx[k] - sk.fingers.base) / 15) | 0].bone; // a finger joint follows its hand here
       for (let k = 0; k < 4; k++) if (wt[k] !== 0) { _sk.multiplyMatrices(sk.bones[idx[k]].matrixWorld, sk.boneInverses[idx[k]]); out.addScaledVector(_bt.copy(_bs).applyMatrix4(_sk), wt[k]); }
       return out.applyMatrix4(this.bindMatrixInverse);
     }

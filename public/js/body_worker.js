@@ -4,7 +4,7 @@
 self.window = self;
 self.document = { createElement: () => new OffscreenCanvas(1, 1) };
 self.THREE = {};
-importScripts('math.js', 'util.js', 'sculpt.js', 'human.js', 'dress.js', 'carbody.js', 'zombie_body.js');
+importScripts('math.js', 'util.js', 'sculpt.js', 'human.js', 'hands.js', 'dress.js', 'carbody.js', 'zombie_body.js');
 self.onmessage = (ev) => {
   try {
     if (ev.data.car) { // a car's shell (carbody.js)
