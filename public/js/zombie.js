@@ -1404,7 +1404,7 @@
       }
       if (Z.POIs && Z.POIs.wildlife) {
         for (const a of Z.POIs.wildlife) {
-          if (!a.alive || a.infected || a.turningT > 0) continue;
+          if (!a.alive || a.infected || a.turningT > 0 || a.def.role === 'fish' || (a.def.role === 'bird' && a.pos.y > zb.pos.y + 1.4)) continue;
           const da = Math.hypot(a.pos.x - zb.pos.x, a.pos.z - zb.pos.z);
           if (da < Math.min(16, altD)) { altD = da; altTgt = { kind: 'wildlife', obj: a, pos: a.pos, dist: da }; }
         }

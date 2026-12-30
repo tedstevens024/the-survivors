@@ -283,12 +283,24 @@
 
   // ================================================================ one animal
   const _q = new Z.M.Quaternion(), _q2 = new Z.M.Quaternion(), _q3 = new Z.M.Quaternion(), _e = new Z.M.Euler(), _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _a = new Z.M.Vector3(), _b = new Z.M.Vector3();
+  // No two look the same: each one has a size and a coat of its own. LOOKS: what the coat is multiplied by (r, g, b), how
+  // often it turns up, and how far the size goes either way. The pattern of the kind stays; white is a clean light coat.
+  const LOOKS = {
+    deer: [0.13, [1, 1, 1, 5], [0.74, 0.66, 0.62, 3], [1.22, 1.04, 0.84, 3], [0.62, 0.60, 0.62, 1], [1.9, 1.95, 2.05, 0.25]], rabbit: [0.16, [1, 1, 1, 5], [0.58, 0.52, 0.50, 2], [1.35, 1.10, 0.78, 2], [0.34, 0.34, 0.38, 1], [2.0, 2.0, 2.1, 0.8]], boar: [0.17, [1, 1, 1, 4], [0.62, 0.58, 0.60, 3], [1.45, 1.05, 0.72, 2], [1.3, 1.25, 1.2, 1]],
+    wolf: [0.12, [1, 1, 1, 4], [0.42, 0.42, 0.46, 2], [1.5, 1.48, 1.45, 1.4], [1.18, 0.96, 0.74, 2]], bear: [0.15, [1, 1, 1, 4], [0.42, 0.40, 0.44, 3], [1.45, 1.18, 0.82, 2]], fox: [0.11, [1, 1, 1, 6], [0.72, 0.60, 0.55, 2], [0.40, 0.44, 0.56, 1.2], [1.25, 1.12, 0.95, 1.5]],
+    dog: [0.20, [1, 1, 1, 3], [0.26, 0.27, 0.31, 3], [1.75, 1.85, 2.0, 2], [0.62, 0.42, 0.34, 2.5], [1.35, 1.12, 0.72, 2], [0.72, 0.80, 0.98, 1.5]], cow: [0.09, [1, 1, 1, 4], [1.05, 0.66, 0.48, 3], [0.62, 0.52, 0.48, 2], [1.12, 1.02, 0.84, 2]], goat: [0.14, [1, 1, 1, 4], [0.62, 0.48, 0.38, 3], [0.36, 0.36, 0.40, 2], [1.25, 1.22, 1.15, 2]],
+    moose: [0.10, [1, 1, 1, 4], [0.70, 0.66, 0.66, 3], [1.3, 1.12, 0.92, 2]], raven: [0.10, [1, 1, 1, 4], [1.5, 1.35, 1.15, 1], [0.8, 0.9, 1.2, 2]], vulture: [0.09, [1, 1, 1, 4], [0.76, 0.72, 0.74, 3], [1.25, 1.12, 0.98, 2]], owl: [0.12, [1, 1, 1, 4], [0.72, 0.70, 0.72, 2], [1.32, 1.22, 1.08, 2], [1.15, 0.94, 0.72, 2]], goose: [0.09, [1, 1, 1, 5], [0.82, 0.80, 0.80, 2], [1.18, 1.12, 1.04, 2]],
+    trout: [0.20, [1, 1, 1, 4], [1.25, 0.92, 0.66, 2], [0.78, 0.90, 0.72, 2], [0.86, 0.96, 1.2, 2]], catfish: [0.24, [1, 1, 1, 4], [0.68, 0.70, 0.76, 2], [1.2, 1.12, 0.80, 2]], pike: [0.18, [1, 1, 1, 4], [1.2, 1.1, 0.72, 2], [0.72, 0.86, 0.74, 2]], turtle: [0.22, [1, 1, 1, 4], [0.70, 0.78, 0.60, 2], [1.22, 1.06, 0.80, 2]], otter: [0.11, [1, 1, 1, 4], [0.70, 0.66, 0.66, 3], [1.25, 1.12, 1.0, 1.5]], alligator: [0.18, [1, 1, 1, 4], [0.66, 0.72, 0.66, 3], [1.16, 1.14, 0.82, 2]],
+  };
+  BE.LOOKS = LOOKS; BE.vary = true; let lastLook = -1;
+  const lookFor = (kind) => { const L = LOOKS[baseOf(kind)]; if (!L || !BE.vary) return { sz: 1, c: 0, n: 1 }; let s = 0, c = 1; for (let i = 1; i < L.length; i++) s += i === lastLook ? L[i][3] * 0.3 : L[i][3]; let q = Math.random() * s; for (; c < L.length - 1; c++) if ((q -= c === lastLook ? L[c][3] * 0.3 : L[c][3]) <= 0) break; lastLook = c; return { sz: 1 + L[0] * (Math.random() + Math.random() - 1), c: c - 1, n: L.length - 1 }; };
+  const coats = new Map(), coatOf = (m, M, c) => { const h = hideOf(m, M); if (!c) return h; const own = baseOf(m.kind), key = own + c + (m.inf ? 'i' : ''); let q = coats.get(key); if (!q) { q = h.clone(); q._shared = true; q._body = h._body; const L = LOOKS[own][c + 1], k = m.inf ? 0.65 : 1; q.color.setRGB(h.color.r * lerp(1, L[0], k), h.color.g * lerp(1, L[1], k), h.color.b * lerp(1, L[2], k)); coats.set(key, q); } return q; };
   const hideOf = (m, M) => m.k.slick ? (m.k.slick > 1 ? (m.inf ? M.hornSick : M.horny) : m.inf ? M.slickSick : M.slick) : m.inf ? M.sick : M.hide; // scales and wet skin have no coat
   BE.make = (kind) => {
-    const m = BE.kind(kind), M = mats(), bones = m.jt.map(() => new Z.S.Bone()); m.jt.forEach((p, i) => { const q = m.par[i]; if (q < 0) bones[i].position.set(p[0], p[1], p[2]); else { const o = m.jt[q]; bones[q].add(bones[i]); bones[i].position.set(p[0] - o[0], p[1] - o[1], p[2] - o[2]); } });
-    const inv = m.jt.map(p => new Z.M.Matrix4().makeTranslation(-p[0], -p[1], -p[2])), mesh = new Z.S.SkinnedMesh(m.near, m.near.userData.groups.map(g => g === 'hide' ? hideOf(m, M) : M[g])); mesh.add(bones[0]); mesh.bind(new Z.S.Skeleton(bones, inv), new Z.M.Matrix4()); mesh.castShadow = mesh.receiveShadow = true;
-    const g = new Z.S.Group(); g.add(mesh); g.userData.cullRadius = m.L * 1.9 + 0.4;
-    return { g, legs: [], wings: [], rig: { m, mesh, bones, ph: Math.random(), v: 0, k: 0, turn: 0, pitch: 0, roll: 0, neck: 0, look: 0, jaw: 0, ear: [0, 0], tail: 0, biteT: 9, drop: 0, flex: 0, t: Math.random() * 60, feet: null, off: [0, 0, 0, 0], duty: 0.64, lod: 0 } };
+    const look = BE.like || lookFor(kind), m = BE.kind(kind), M = mats(), bones = m.jt.map(() => new Z.S.Bone()); m.jt.forEach((p, i) => { const q = m.par[i]; if (q < 0) bones[i].position.set(p[0], p[1], p[2]); else { const o = m.jt[q]; bones[q].add(bones[i]); bones[i].position.set(p[0] - o[0], p[1] - o[1], p[2] - o[2]); } });
+    BE.like = null; const inv = m.jt.map(p => new Z.M.Matrix4().makeTranslation(-p[0], -p[1], -p[2])), mesh = new Z.S.SkinnedMesh(m.near, m.near.userData.groups.map(g => g === 'hide' ? coatOf(m, M, look.c) : M[g])); mesh.add(bones[0]); mesh.bind(new Z.S.Skeleton(bones, inv), new Z.M.Matrix4()); mesh.castShadow = mesh.receiveShadow = true;
+    const g = new Z.S.Group(); g.add(mesh); g.userData.cullRadius = (m.L * 1.9 + 0.4) * look.sz; g.scale.setScalar(look.sz);
+    return { g, legs: [], wings: [], rig: { m, sz: look.sz, coat: look.c, mesh, bones, ph: Math.random(), v: 0, k: 0, turn: 0, pitch: 0, roll: 0, neck: 0, look: 0, jaw: 0, ear: [0, 0], tail: 0, biteT: 9, drop: 0, flex: 0, t: Math.random() * 60, feet: null, off: [0, 0, 0, 0], duty: 0.64, lod: 0 } };
   };
   const setX = (b, x) => { const h = x * 0.5; b.quaternion.set(sin(h), 0, 0, cos(h)); };
   const ang2 = (y, z) => atan2(-z, -y);
@@ -312,12 +324,19 @@
     if (c.k === 'crouch') { const e = ease(min(1, u * 1.9)), q = 0.012 * sin(c.t * 46) * e; A.up = -0.20 * Lh * e; A.fwd = -0.16 * Lh * e; A.nose = 0.10 * e; A.hx = 0.20 * e; A.head = q; A.roll = q; A.jaw = 0.20 * e; }
     else if (c.k === 'leap') { const h = sin(PI * u), o2 = 1 - ease(min(1, u / 0.18)); A.up = 0.40 * Lh * h - 0.20 * Lh * o2; A.fwd = 0.10 * Lh * h - 0.16 * Lh * o2; A.nose = -0.42 * cos(PI * min(1, u * 1.05)) * min(1, u * 7) * 0.8; A.hx = 0.18 * (1 - u) + 0.10 * h; A.jaw = u < 0.70 ? 0.80 * ease(min(1, u / 0.35)) : u < 0.80 ? 0.02 : 0.10; A.fore = u < 0.86 ? sin(PI * min(1, u / 0.86)) : 0; A.hind = u < 0.9 ? h : 0; A.tuck = u; }
     else if (c.k === 'rear' || c.k === 'maul') { const e = c.k === 'rear' ? ease(min(1, u * 1.5)) : 1 - ease(min(1, max(0, u - 0.12) / 0.38)); A.nose = -0.80 * e; A.up = 0.20 * Lh * e - (c.k === 'maul' && u > 0.45 ? 0.10 * Lh * sin(PI * min(1, (u - 0.45) / 0.55)) : 0); A.fwd = -0.22 * Lh * e + (c.k === 'maul' ? 0.16 * Lh * sin(PI * u) : 0); A.paw = e; A.hx = 0.45 * e; A.jaw = 0.55; }
+    else if (c.k === 'snap') { const e = u < 0.42 ? ease(u / 0.42) : 1 - ease((u - 0.42) / 0.58); A.jaw = u < 0.40 ? 0.95 * ease(min(1, u / 0.25)) : 0.02; A.fwd = 0.22 * Lh * e; A.head = (c.side || 1) * 0.30 * e; A.hx = -0.10 * e; A.up = 0.05 * Lh * e; }
     else if (c.k === 'scrape') { const e = ease(min(1, u * 3)); A.hx = 0.42 * e; A.up = -0.05 * Lh * e; A.nose = 0.07 * e; A.paw = max(0, sin(c.t * 15)) * 0.32 * e; A.jaw = 0.15; }
     else if (c.k === 'rush') { const e = sin(PI * u); A.hx = 0.50 - 0.75 * st(0.45, 0.62, u) * e; A.nose = 0.05; A.jaw = 0.2; }
     else if (c.k === 'flinch') { const e = sin(PI * Math.pow(u, 0.55)), q = c.side || 1; A.yaw = 0.42 * e * q; A.roll = -0.30 * e * q; A.up = -0.14 * Lh * e; A.fwd = -0.10 * Lh * e; A.head = -0.62 * e * q; A.hx = -0.25 * e; A.jaw = 0.55 * e; }
     if (c.t >= c.d) r.act = c.k === 'crouch' || c.k === 'rear' || c.k === 'scrape' ? (c.t > c.d + 0.12 ? null : c) : null; return A;
   }
+  // (one that is bigger or smaller than its kind walks in a world made smaller or bigger by as much, so its feet still find the ground)
+  const small = { pos: new Z.M.Vector3(), rig: null }, so = {}; let sAt = null, sK = 1; const sGround = (x, z) => sAt(x * sK, z * sK) / sK;
   BE.pose = (a, yaw, speed, dt, o = {}) => {
+    const s = a.rig.sz || 1; if (s === 1) return poseIt(a, yaw, speed, dt, o); const W2 = W(); sK = s; sAt = o.ground || ((x, z) => W2.heightAt(x, z)); small.pos.copy(a.pos).multiplyScalar(1 / s); small.rig = a.rig; Object.assign(so, { swim: 0, graze: 0, stalk: 0, attack: 0, look: 0, alert: 0 }, o); so.ground = sGround;
+    poseIt(small, yaw, speed / s, dt, so); a.rig.mesh.parent.position.multiplyScalar(s); a.rig.base *= s; detail(a.rig, a.pos);
+  };
+  const poseIt = (a, yaw, speed, dt, o = {}) => {
     const r = a.rig, m = r.m, W2 = W(), bones = r.bones, J = m.jt, Lh = m.L, at = o.ground || ((x, z) => W2.heightAt(x, z)); r.t += dt; if (dt > 0.1) dt = 0.1;
     const sy = sin(yaw), cy = cos(yaw), X = a.pos.x, Zz = a.pos.z, swim = !!o.swim;
     const turn = r.yaw == null ? 0 : wrapA(yaw - r.yaw) / max(dt, 1e-3); r.yaw = yaw; r.turn = damp(r.turn, clamp(turn, -4, 4), 6, dt); r.v = damp(r.v, speed, 10, dt); const v = r.v;
@@ -364,10 +383,10 @@
       if (L.front) { _v2.applyQuaternion(_q3b.copy(q0).invert()); _v2.sub(bones[1].position); _v2.applyQuaternion(_q3b.copy(q1).invert()); ax = J[L.b][0] - J[1][0]; ay = J[L.b][1] - J[1][1]; az = J[L.b][2] - J[1][2]; } else { _v2.applyQuaternion(_q3b.copy(q0).invert()); ax = J[L.b][0] - J[0][0]; ay = J[L.b][1] - J[0][1]; az = J[L.b][2] - J[0][2]; }
       const par = L.front ? pit + r.flex * 0.5 : pit - r.flex * 0.5; leg(r, L, _v2.x - ax, _v2.y - ay, _v2.z - az, up * (L.front ? 1.15 : -0.55) * (move || swim ? 1 : 0.6), -par + slope + up * (L.front ? 0.9 : 0.7) * (move ? 1 : 0.4));
     }
-    detail(r, a.pos);
+    if (a !== small) detail(r, a.pos);
   };
   const _q3b = new Z.M.Quaternion();
-  const detail = (r, p) => { const G = Z.Game && Z.Game.P, d = G ? hypot(G.pos.x - p.x, G.pos.z - p.z) : 0, far = r.lod ? d > 21 : d > 25; if (far !== !!r.lod) { r.lod = far ? 1 : 0; r.mesh.geometry = far ? r.m.far : r.m.near; r.mesh.material = r.mesh.geometry.userData.groups.map(g => g === 'hide' ? hideOf(r.m, mats()) : mats()[g]); } };
+  const detail = (r, p) => { const G = Z.Game && Z.Game.P, d = G ? hypot(G.pos.x - p.x, G.pos.z - p.z) : 0, far = r.lod ? d > 21 : d > 25; if (far !== !!r.lod) { r.lod = far ? 1 : 0; r.mesh.geometry = far ? r.m.far : r.m.near; r.mesh.material = r.mesh.geometry.userData.groups.map(g => g === 'hide' ? coatOf(r.m, mats(), r.coat) : mats()[g]); } };
   BE.bite = (a) => { if (a.rig) { a.rig.biteT = 0; a.rig.pawI = Math.random() < 0.5 ? 0 : 1; } };
 
   // ================================================================ hits
@@ -375,7 +394,7 @@
     const r = a.rig, C = r.m.caps; if (!C) return null; const cx = a.pos.x - o.x, cyy = a.pos.y + r.m.L * 0.8 - o.y, cz = a.pos.z - o.z, tc = cx * d.x + cyy * d.y + cz * d.z, R = r.m.L * 1.7; if (tc < -R || tc > maxD + R || cx * cx + cyy * cyy + cz * cz - tc * tc > R * R) return null;
     r.mesh.updateMatrixWorld(true); const J = r.m.jt; let best = null; const pt = (b, p, out) => out.set(p[0] - J[b][0], p[1] - J[b][1], p[2] - J[b][2]).applyMatrix4(r.bones[b].matrixWorld);
     const by = max(0, 1 - tc / 7) * 0.05; // point blank, a hand's breadth is not a miss
-    for (const [b0, p0, b1, p1, rad0, region] of C) { const rad = rad0 + by; pt(b0, p0, _a); pt(b1, p1, _b); const [dd, t] = Z.Zombies.raySeg(o, d, _a, _b, _v2); if (dd < rad && t < maxD && (!best || t < best.t)) best = { t: max(0.01, t - sqrt(rad * rad - dd * dd)), region }; }
+    for (const [b0, p0, b1, p1, rad0, region] of C) { const rad = rad0 * (r.sz || 1) + by; pt(b0, p0, _a); pt(b1, p1, _b); const [dd, t] = Z.Zombies.raySeg(o, d, _a, _b, _v2); if (dd < rad && t < maxD && (!best || t < best.t)) best = { t: max(0.01, t - sqrt(rad * rad - dd * dd)), region }; }
     return best;
   };
 

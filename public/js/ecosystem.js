@@ -178,7 +178,7 @@
   // ---------------------------------------------------------------- 3. CORE 80 / 15 / 5 POPULATION & THREAT BUDGET
   Eco.getCounts = () => {
     const zN = (Z.Zombies && Z.Zombies.list) ? Z.Zombies.list.filter(z => z.alive).length : 0;
-    const wList = (Z.POIs && Z.POIs.wildlife) ? Z.POIs.wildlife.filter(a => a.alive) : [];
+    const wList = (Z.POIs && Z.POIs.wildlife) ? Z.POIs.wildlife.filter(a => a.alive && a.def.role !== 'bird' && a.def.role !== 'fish') : [];
     const wHealthy = wList.filter(a => !a.infected).length;
     const wInfected = wList.filter(a => a.infected).length;
     const wN = wList.length;

@@ -488,8 +488,14 @@
     bear: { from: 1.75, wind: 0.62, go: 0.42, jaws: 0.18, reach: 1.45, act: 'maul', off: [1.0, 1.6], ring: 3.0, far: 1.4 },
     boar: { from: 4.2, wind: 0.5, go: 0.85, jaws: 0, reach: 0.8, act: 'rush', off: [1.3, 2.0], ring: 5.5, far: 7 },
   };
+  Object.assign(MOVES, {
+    fox: { from: 1.9, wind: 0.32, go: 0.34, jaws: 0.25, reach: 0.95, act: 'leap', off: [1.2, 2.2], ring: 3.4, far: 2.4 }, rabbit: { from: 1.5, wind: 0.26, go: 0.32, jaws: 0.24, reach: 0.8, act: 'leap', off: [1.0, 2.0], ring: 2.6, far: 1.8 }, otter: { from: 1.5, wind: 0.30, go: 0.32, jaws: 0.24, reach: 0.85, act: 'leap', off: [1.0, 1.8], ring: 2.6, far: 1.9 },
+    moose: { from: 6.0, wind: 0.75, go: 1.05, jaws: 0, reach: 1.15, act: 'rush', off: [1.8, 2.8], ring: 7.5, far: 10 }, deer: { from: 4.4, wind: 0.5, go: 0.85, jaws: 0, reach: 0.9, act: 'rush', off: [1.3, 2.1], ring: 5.5, far: 7.5 }, goat: { from: 3.8, wind: 0.42, go: 0.7, jaws: 0, reach: 0.75, act: 'rush', off: [1.2, 2.0], ring: 4.6, far: 6 }, cow: { from: 3.6, wind: 0.7, go: 0.9, jaws: 0, reach: 1.0, act: 'rush', off: [1.6, 2.6], ring: 5, far: 5.5 },
+    alligator: { from: 2.6, wind: 0.55, go: 0.42, jaws: 0.18, reach: 1.35, act: 'snap', off: [1.4, 2.2], ring: 3.4, far: 2.8 }, turtle: { from: 1.0, wind: 0.5, go: 0.26, jaws: 0.12, reach: 0.95, act: 'snap', off: [1.2, 2.0], ring: 1.6, far: 0.5 },
+  });
   const move = (a) => MOVES[a.kind.replace('infected_', '')] || MOVES.wolf, GAP = 0.8; // seconds between bites on you
-  const inReach = (a, tg, d) => Math.hypot(tg.pos.x - a.pos.x, tg.pos.z - a.pos.z) < a.def.rad + d && Math.abs(tg.pos.y - a.pos.y) < (a.def.role === 'flyer' ? 3 : 1.1 + a.def.h * 0.5);
+  const under = (a, tg) => a.wet && a.wet.swim && tg.pos.y < a.pos.y ? Math.min(1.4, a.wet.dep) : 0; // from the surface it reaches whoever is in the water below
+  const inReach = (a, tg, d) => Math.hypot(tg.pos.x - a.pos.x, tg.pos.z - a.pos.z) < a.def.rad + d && Math.abs(tg.pos.y - a.pos.y) < (a.def.role === 'flyer' ? 3 : 1.1 + a.def.h * 0.5 + under(a, tg));
   const act = (a, k, d) => { if (a.rig) a.rig.act = { k, t: 0, d }; };
   function closeJaws(a, dt, P, G, inCar) {
     const j = a.jaws; if (!j) return; if (j.t0 == null) j.t0 = j.t; j.t -= dt; const tg = j.tg; if (j.bite != null && j.t <= j.t0 - j.bite) { j.bite = null; if (a.rig) Z.Beasts.bite(a); } if (j.t > 0) return;
@@ -517,7 +523,7 @@
         const r = M.ring + a.def.rad * 0.3, an = Math.atan2(-dx, -dz) + s.side * (d < r - 0.5 ? 0.55 : 0.75), sx = tg.pos.x + Math.sin(an) * r - a.pos.x, sz = tg.pos.z + Math.cos(an) * r - a.pos.z; a.yaw = Math.atan2(sx, sz); return top * (d < r - 0.6 ? 0.62 : 0.4);
       }
     }
-    a.yaw = to; const wait = tg === P && (inCar || now - POIs.struckAt < GAP), level = Math.abs(tg.pos.y - a.pos.y) < 1.1 + a.def.h * 0.5;
+    a.yaw = to; const wait = tg === P && (inCar || now - POIs.struckAt < GAP), level = Math.abs(tg.pos.y - a.pos.y) < 1.1 + a.def.h * 0.5 + under(a, tg);
     if (d < a.def.rad + M.from) {
       if (wait || !level || a.atkCd > 0) { s.m = 'off'; s.t = 0; s.for = 0.5; s.side = s.side || (a.aiId & 1 ? 1 : -1); return top * 0.4; }
       if (tg === P) POIs.struckAt = now - GAP + M.wind + 0.15; // (nobody else starts while this one gathers itself)
@@ -527,8 +533,8 @@
   }
   // a hit that hurts throws it off its attack
   function thrown(a, dmg, region) {
-    if (!a.rig || a.def.role === 'flyer') return; const big = dmg > a.maxHp * (region === 'head' ? 0.08 : 0.13); if (!big) return; const s = a.at;
-    if (s && (s.m === 'wind' || s.m === 'go') && (a.kind !== 'bear' && a.kind !== 'infected_bear' || dmg > a.maxHp * 0.2)) { a.jaws = null; s.m = 'off'; s.t = 0; s.for = 0.9 + Math.random() * 0.5; s.side = Math.random() < 0.5 ? 1 : -1; a.v = 0; }
+    if (!a.rig || a.rig.m.bird || a.rig.m.fish) return; const big = dmg > a.maxHp * (region === 'head' ? 0.08 : 0.13); if (!big) return; const s = a.at;
+    if (s && (s.m === 'wind' || s.m === 'go') && (!/bear|moose|cow|alligator/.test(a.kind) || dmg > a.maxHp * 0.2)) { a.jaws = null; s.m = 'off'; s.t = 0; s.for = 0.9 + Math.random() * 0.5; s.side = Math.random() < 0.5 ? 1 : -1; a.v = 0; }
     if (!a.rig.act || a.rig.act.k !== 'flinch' || a.rig.act.t > 0.2) { act(a, 'flinch', 0.42); a.rig.act.side = Math.random() < 0.5 ? 1 : -1; if (Z.Audio && Z.Audio.yelp) Z.Audio.yelp(a.pos, a.def.rad, a.infected); }
   }
   // the raven comes down at you, strikes as it passes, climbs away and wheels round
@@ -540,6 +546,7 @@
     return a.def.spd;
   }
 
+  POIs.attackStep = attack;
   POIs.spawnWildlife = (kind, x, z) => {
     const W = Z.World;
     const def = WILD_DEFS[kind] || WILD_DEFS.deer;
@@ -560,7 +567,8 @@
       phase: Math.random() * 6, timer: 2 + Math.random() * 4, atkCd: 0, alt: def.role === 'flyer' ? 5.2 : 0,
       homeX: x, homeZ: z, goal: null, // round 10b: where it lives, and what its brain chose
     };
-    Z.Levels.give(a, 'beast', def.hp);
+    if (a.rig && a.rig.sz !== 1) { const k = a.rig.sz; a.hp = a.maxHp = Math.round(def.hp * k * k); a.sz = k; } // a big one takes more
+    Z.Levels.give(a, 'beast', a.maxHp);
     Z.AI && Z.AI.id(a);
     POIs.wildlife.push(a);
     return a;
@@ -583,7 +591,7 @@
     const W = Z.World;
     const nextKind = a.def && a.def.infectsTo;
     if (!nextKind || !WILD_DEFS[nextKind]) return;
-    const def = WILD_DEFS[nextKind];
+    const def = WILD_DEFS[nextKind]; if (a.rig && Z.Beasts) Z.Beasts.like = { sz: a.rig.sz || 1, c: a.rig.coat || 0 }; // still the same animal
     if (W && W.scene) W.scene.remove(a.mesh);
     Z.disposeObj && Z.disposeObj(a.mesh);
     const built = buildAnimalMesh(nextKind);
@@ -663,15 +671,15 @@
         obj.alive = false;
         if (!(obj.rig && Z.Beasts.fall(obj, dir))) { Z.World && Z.World.scene && Z.World.scene.remove(obj.mesh); Z.disposeObj && Z.disposeObj(obj.mesh); } // it falls and lies there
         Z.FX && Z.FX.bloodPool && Z.FX.bloodPool(obj.pos);
-        if (G && G.pack && !obj.infected) {
-          for (let i = 0; i < (obj.def.meat || 1); i++) G.pack.place('rawmeat');
+        if (G && G.pack && !obj.infected && obj.def.meat + obj.def.pelt > 0) {
+          for (let i = 0; i < obj.def.meat; i++) G.pack.place('rawmeat');
           for (let i = 0; i < (obj.def.pelt || 0); i++) if (Math.random() < 0.85) G.pack.place('cloth');
         }
         if (G) {
           G.addXP && G.addXP(obj.infected ? 55 : 35);
           G.msg && G.msg(obj.infected
             ? `Eliminated ${obj.name}! (Tainted carcass — inedible)`
-            : `Hunted ${obj.name}! Harvested Raw Meat & Pelt`);
+            : `Hunted ${obj.name}!${obj.def.meat ? ` Harvested Raw Meat${obj.def.pelt ? ' & Pelt' : ''}` : ''}`);
         }
       }
     }
@@ -692,23 +700,22 @@
       const ill = sick && (!well || Math.random() < 0.72), ang = Math.random() * 6.28, d = ill ? 38 + Math.random() * 26 : 26 + Math.random() * 28;
       const sx = P.pos.x + Math.cos(ang) * d, sz = P.pos.z + Math.sin(ang) * d;
       if ((!W.riverInfo || !W.riverInfo(sx, sz).inWater) && !(Z.Water && Z.Water.deeper(sx, sz, 0.05))) {
-        const r = Math.random();
-        const sp = ill ? (r < 0.6 ? 'infected_wolf' : r < 0.9 ? 'infected_raven' : 'infected_bear')
-          : r < 0.38 ? 'deer' : r < 0.6 ? 'rabbit' : r < 0.76 ? 'boar' : r < 0.92 ? 'wolf' : 'bear';
+        const sp = Z.WildLife.pick(ill, sx, sz, Z.Levels ? Z.Levels.yours() : 1), herd = WILD_DEFS[sp].herd || (/wolf/.test(sp) ? 3 : 1);
         const lead = POIs.spawnWildlife(sp, sx, sz);
         // round 10b: wolves run in packs of two or three that share one target, if the world has room for them
-        if (sp === 'wolf' || sp === 'infected_wolf') {
-          lead.pack = 'pack' + lead.aiId;
-          const more = 1 + (Math.random() < 0.5 ? 1 : 0), room = ill ? 'infected' : 'healthy';
+        if (herd > 1) { // (and deer, cows and goats in small herds, stray dogs in twos)
+          if (WILD_DEFS[sp].role !== 'prey') lead.pack = 'pack' + lead.aiId;
+          const more = 1 + (Math.random() * (herd - 1) | 0), room = ill ? 'infected' : 'healthy';
           for (let k = 0; k < more && (!E || E.canSpawn(room)); k++) {
             const px = sx + (Math.random() - 0.5) * 5, pz = sz + (Math.random() - 0.5) * 5;
             if (Z.Water && Z.Water.deeper(px, pz, 0.05)) continue;
-            POIs.spawnWildlife(sp, px, pz).pack = lead.pack;
+            const o = POIs.spawnWildlife(sp, px, pz); if (lead.pack) o.pack = lead.pack;
           }
         }
       }
     }
 
+    if (Z.Water && W.waterAt) Z.WildLife.spawn(dt, P, G, E);
     for (let i = POIs.wildlife.length - 1; i >= 0; i--) {
       const a = POIs.wildlife[i];
       if (!a.alive) { POIs.wildlife.splice(i, 1); continue; }
@@ -732,10 +739,13 @@
       // Round 10b: one brain for every animal (ai/ai_core.js, profiles in ai/ai_profiles.js). Senses run a few
       // times a second and write what the animal knows; the profile's goals are scored from that; the code below
       // only carries the chosen goal out (steering, speed, attacks), every frame.
-      const AI = Z.AI, prof = AI.profiles[a.kind] || AI.profiles[role === 'prey' ? 'deer' : 'wolf'];
+      const AI = Z.AI, prof = AI.profiles[a.kind] || AI.profiles[role === 'prey' ? 'deer' : role === 'defend' ? 'boar' : role === 'flyer' ? 'infected_raven' : a.infected ? 'infected_wolf' : 'wolf'];
       const homeD = Math.hypot(a.pos.x - a.homeX, a.pos.z - a.homeZ);
       const inCar = !!(Z.Vehicles && Z.Vehicles.active);
       closeJaws(a, dt, P, G, inCar);
+      if (role === 'bird') { Z.WildLife.bird(a, dt, P, G, t, distP); continue; } if (role === 'fish') { Z.WildLife.fish(a, dt, P, G, t, distP); continue; }
+      if (Math.random() < dt * 0.02 && distP < 50 && a.state !== 'attack' && Z.Audio && Z.Audio.call) Z.Audio.call(a.pos, a.kind, 0.6);
+      const lurk = a.kind === 'alligator' ? Z.WildLife.lurk(a, dt, P, G, t, distP) : undefined; if (lurk !== undefined) { spd = lurk == null ? attack(a, a.tgt, dt, P, inCar, 0.3) : lurk; } else
       if (role === 'prey' || role === 'defend') {
         if (AI.due(a, distP, dt)) {
           // the nearest threat: you, zombies, infected animals and healthy predators
@@ -745,7 +755,7 @@
           for (const o of POIs.wildlife) {
             if (!o.alive || o === a) continue;
             if (o.kind === a.kind && !o.infected) { if (Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) < 25) friends++; continue; }
-            if (!o.infected && o.def.role !== 'predator') continue;
+            if (!o.infected && o.def.role !== 'predator' || o.def.role === 'fish') continue;
             const d = near(o.pos.x, o.pos.z); if (d < threatD) { threatD = d; threatX = o.pos.x; threatZ = o.pos.z; }
           }
           const comfort = role === 'prey' ? 15 : 10;
@@ -805,7 +815,7 @@
             if (!o.alive || o === a) continue;
             const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z);
             if (o.kind === a.kind && d < 25) friends++;
-            if (o.infected || o.def.role === 'predator' || o.def.role === 'flyer') continue;
+            if (o.infected || o.def.role === 'predator' || o.def.role === 'flyer' || o.def.role === 'fish' || o.def.role === 'bird') continue;
             if (d < bestD) { bestObj = o; bestD = d; }
           }
           // whatever hurt it becomes its target while it is close
@@ -857,7 +867,7 @@
         // but deer, boar, wolves and bears swim across when fleeing or chasing.
         const hurry = a.state === 'flee' || a.state === 'attack';
         const avoid = a.kind === 'rabbit' ? 0.08 : hurry ? null : a.def.h * 0.6;
-        if (avoid != null) {
+        if (avoid != null && a.def.zone !== 'bank') {
           // look ahead every few frames; a turn it finds holds for half a second on top of whatever
           // heading the animal wants (fleeing resets its heading every frame)
           if ((a.wChk = (a.wChk || 0) + 1) % 4 === 0) {
@@ -905,7 +915,7 @@
       } else {
         { // bodies keep apart: an animal never stands in you, in what it attacks or in its own pack
           const tg = a.tgt && a.tgt !== P && a.tgt.pos && a.state === 'attack' ? a.tgt : null; const apart = (o, min) => { const x = a.pos.x - o.x, z = a.pos.z - o.z, d2 = x * x + z * z; if (d2 >= min * min || Math.abs(o.y - a.pos.y) > 1.3) return; const d = Math.sqrt(d2), k = d > 0.01 ? (min - d) / d : 0; if (k) { a.pos.x += x * k; a.pos.z += z * k; } else a.pos.x += min; };
-          if (distP < 4 && !inCar && !P.dead) apart(P.pos, a.def.rad + (a.def.dmg ? 0.46 : 0.3)); if (tg) apart(tg.pos, a.def.rad + 0.35); if (distP < 30) for (const o of POIs.wildlife) if (o !== a && o.alive && o.def.role !== 'flyer') apart(o.pos, (a.def.rad + o.def.rad) * 0.62);
+          if (distP < 4 && !inCar && !P.dead) apart(P.pos, a.def.rad + (a.def.dmg ? 0.46 : 0.3)); if (tg) apart(tg.pos, a.def.rad + 0.35); if (distP < 30) for (const o of POIs.wildlife) if (o !== a && o.alive && o.def.role !== 'flyer' && o.def.role !== 'bird' && o.def.role !== 'fish') apart(o.pos, (a.def.rad + o.def.rad) * 0.62);
         }
         W.pushOut(a.pos, a.def.rad * 0.8, a.pos.y, 1.0);
         const gy = W.heightAt(a.pos.x, a.pos.z), hh = a.def.h;

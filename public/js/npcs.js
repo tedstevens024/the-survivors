@@ -584,11 +584,11 @@
     }
     // 2. Infected Wildlife (Infected Wolves, Bears, Ravens)
     for (const a of WL) {
-      if (!a.alive || !a.infected) continue;
+      if (!a.alive || !a.infected || a.def.role === 'fish') continue;
       const d = Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z);
       if (d > 28) continue;
       let sc = (1 - d / 28) * 1.15 + (d < 10 ? 1.15 : d < 14 ? 0.90 : 0);
-      if (sc > bestScore) { bestScore = sc; best = { kind: 'wildlife', obj: a, x: a.pos.x, y: a.pos.y + 0.75, z: a.pos.z, dist: d, isHorde: d < 14 }; }
+      if (sc > bestScore) { bestScore = sc; best = { kind: 'wildlife', obj: a, x: a.pos.x, y: a.pos.y + Math.min(0.75, (a.def.h || 1.2) * 0.55), z: a.pos.z, dist: d, isHorde: d < 14 }; }
     }
     // 3. Rival Human Factions (via Universal Faction Matrix)
     for (const o of NPCs.units) {
