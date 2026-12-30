@@ -166,7 +166,7 @@
       <div class="h-scope"><div class="ret"></div></div>
       <div class="h-build"></div>
       <div class="h-destr"><div class="dn"><span></span><em></em></div><div class="db"><i></i></div><div class="dy"></div></div>
-      <div class="h-veh"><div class="vspd"><span>0</span><small>KM/H</small></div><div class="vbars"><label>FUEL <em class="vft">100%</em></label><div class="bar vf"><i></i></div><label>HULL <em class="vht">100%</em></label><div class="bar vh"><i></i></div></div><div class="vmeta"><b></b><span>WASD drive · Space drift · L lights · C cam · H horn · F exit</span></div></div>
+      <div class="h-veh"><div class="vspd"><span>0</span><small>MPH</small></div><div class="vbars"><label>FUEL <em class="vft">100%</em></label><div class="bar vf"><i></i></div><label>CONDITION <em class="vht">100%</em></label><div class="bar vh"><i></i></div></div><div class="vmeta"><b></b><span class="vkeys"></span></div></div>
       <div class="h-reload"><i></i></div>
       <div class="h-perf"></div>
       <div class="h-hint">P/N: tactical map · F4: factions/nemesis · Tab: pack/3D mod · B: build · V/M: 3D melee · F: use/orders · H/U: stability/upgrade · T: laser · L: shadow light · K: skills</div>`;
@@ -188,7 +188,7 @@
     H.mag = $('.mag', H.ammo); H.res = $('.res', H.ammo);
     H.destrNm = $('.dn span', H.destr); H.destrEm = $('.dn em', H.destr); H.destrBar = $('.db i', H.destr); H.destrY = $('.dy', H.destr);
     H.vehSpd = $('.vspd span', H.veh); H.vehFt = $('.vft', H.veh); H.vehFBar = $('.vf i', H.veh);
-    H.vehHt = $('.vht', H.veh); H.vehHBar = $('.vh i', H.veh); H.vehMeta = $('.vmeta b', H.veh);
+    H.vehHt = $('.vht', H.veh); H.vehHBar = $('.vh i', H.veh); H.vehMeta = $('.vmeta b', H.veh); H.vehKeys = $('.vkeys', H.veh);
     H.bannerT = $('.t', H.banner); H.bannerS = $('.s', H.banner);
     compassGrad = cctx.createLinearGradient(0, 0, compass.width, 0);
     compassGrad.addColorStop(0, 'rgba(0,0,0,0)'); compassGrad.addColorStop(0.15, 'rgba(0,0,0,0.45)');
@@ -433,11 +433,11 @@
     const veh = Z.Vehicles && Z.Vehicles.active;
     if (veh && H.veh) {
       H.veh.style.display = 'flex';
-      H.vehSpd.textContent = Math.round(Math.abs(veh.speed) * 3.6);
+      H.vehSpd.textContent = Math.round(Math.abs(veh.speed) * 2.237);
       const fp = Math.round(veh.fuel / veh.maxFuel * 100), hp = Math.round(veh.hp / veh.maxHp * 100);
       H.vehFt.textContent = fp + '%'; H.vehFBar.style.width = fp + '%';
       H.vehHt.textContent = hp + '%'; H.vehHBar.style.width = hp + '%';
-      H.vehMeta.textContent = `${veh.name.toUpperCase()} · ${veh.lights ? 'LIGHTS ON' : 'LIGHTS OFF'} · ${Z.Vehicles.camMode ? 'CAB CAM' : 'CHASE CAM'}`;
+      H.vehMeta.textContent = `${veh.name.toUpperCase()} · ${veh.lights ? 'LIGHTS ON' : 'LIGHTS OFF'}`; const vk = `C ${Z.Vehicles.camMode ? 'outside view' : veh.kind === 'atv' ? 'first person view' : 'cabin view'} · Mouse look round · Space handbrake · L lights · H horn · F get out`; if (H.vehKeys.textContent !== vk) H.vehKeys.textContent = vk;
     } else if (H.veh) H.veh.style.display = 'none';
     if (G.showPerf && H.perf) {
       H.perf.style.display = 'block'; H.perf.style.whiteSpace = 'pre-line';

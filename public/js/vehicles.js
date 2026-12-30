@@ -490,7 +490,7 @@
     VH.camPos.set(v.pos.x - cc * 6.4, v.pos.y + 3.0, v.pos.z + ss * 6.4);
     { const o = game.save && game.save.settings; if (o && o.cabView != null) VH.camMode = o.cabView ? 1 : 0; } v._seq = null;
     Z.Audio && Z.Audio.engineStart && Z.Audio.engineStart(v.kind === 'truck');
-    game.msg(`Driving ${v.name} · WASD drive · Space drift · Mouse look round · C cabin view · L lights · H horn · F get out`);
+    game.msg(`${v.name} · Press C for the ${VH.camMode ? 'outside' : v.kind === 'atv' ? 'first person' : 'cabin'} view`);
   };
 
   // getting in and out as you see it: the door opens, they climb in, pull it shut and start her up (driver.js). A moving car,
@@ -568,9 +568,9 @@
   function gears(v, throttle, dt) {
     const k = Math.abs(v.speed) / v.topSpeed; let g = v.gear == null ? 1 : v.gear; v.shiftT = Math.max(0, (v.shiftT || 0) - dt);
     if (v.speed < -0.2) g = -1; else if (g < 1) g = 1; else if (g < 5 && k > GEAR[g] * 0.97) g++; else if (g > 1 && k < GEAR[g - 1] * 0.80) g--;
-    if (g !== v.gear) { if (v.gear != null) v.shiftT = 0.42; v.gear = g; }
+    if (g !== v.gear) { if (v.gear != null) v.shiftT = 0.62; v.gear = g; }
     const lo = g > 0 ? GEAR[g - 1] * 0.55 : 0, hi = g > 0 ? GEAR[g] : 0.36, f = clamp((k - lo) / (hi - lo), 0, 1), want = Math.abs(v.speed) < 0.4 ? (throttle ? 0.35 : 0) : 0.12 + f * 0.88;
-    v.rpm = damp(v.rpm || 0, want * (v.shiftT > 0.1 ? 0.6 : 1), 9, dt); // 0 ticking over, 1 as fast as it goes
+    v.rpm = damp(v.rpm || 0, want * (v.shiftT > 0.22 && v.shiftT < 0.5 ? 0.6 : 1), 9, dt); // 0 ticking over, 1 as fast as it goes
   }
 
   // Per-frame physics simulation for all vehicles + active driver input + collisions
@@ -855,7 +855,7 @@
         game.P.yaw = v.yaw - Math.PI / 2;
         game.noise = Math.max(game.noise || 0, 0.35 + clamp(absSpd / 20, 0, 0.55));
         gears(v, throttle, dt); v._push = v.braking ? -1 : v.speed < -0.3 ? -Math.abs(throttle) * 0.5 : Math.max(0, throttle);
-        if (!v._seq || v._seq.run) Z.Audio && Z.Audio.engineUpdate && Z.Audio.engineUpdate(v.rpm, Math.abs(throttle) * (v.shiftT > 0 ? 0.1 : 1));
+        if (!v._seq || v._seq.run) Z.Audio && Z.Audio.engineUpdate && Z.Audio.engineUpdate(v.rpm, Math.abs(throttle) * (v.shiftT > 0.22 && v.shiftT < 0.5 ? 0.1 : 1));
         const M = game.test && game.test.mouse, st = game.save && game.save.settings; if (M) { const sens = 0.0022 * ((st && st.sens) || 1), iv = st && st.invert ? -1 : 1; Z.Driver.steerLook(M.dx * sens, M.dy * sens * iv, dt, v, VH.camMode === 1); M.dx = M.dy = 0; }
         v._ax = damp(v._ax || 0, dt > 0 ? (v.speed - (v._was || 0)) / dt : 0, 12, dt); v._was = v.speed; v._hand = handbrake;
         const at = seqStep(v, dt, game); if (VH.active === v) { Z.Driver.pose(v, dt, VH.camMode === 1, at); Z.Cabin.update(v, dt, game); }

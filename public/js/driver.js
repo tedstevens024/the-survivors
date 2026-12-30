@@ -8,6 +8,8 @@
   const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _q = new Q(), _q2 = new Q(), _q3 = new Q(), _m = new M4(), _m2 = new M4(), _s = new V(1, 1, 1);
   let fig = null; // { mesh, bones, dims, fingers, at }: made the first time you get into something
 
+  const ease = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+
   // where they sit: the hips, how far they lean back (under 0) or forward, both feet and what they steer with
   DR.seat = (v) => {
     if (v._seat) return v._seat;
@@ -26,6 +28,10 @@
     }
     return H;
   };
+
+  // the right hand leaves the wheel for the gear lever while they change gear: how much of it is there, and how it lies on the knob
+  DR.shifting = (v) => { const K = v.cabin; if (!K || !K.lever || !(v.shiftT > 0) || v._seq) return 0; const p = 1 - v.shiftT / 0.62; return ease(0, 0.28, p) * (1 - ease(0.66, 1, p)); };
+  let KNOB = null; DR.knob = () => { if (!KNOB) { const HD = Z.Hands, mk = (sc) => HD.hold({ sc, at: [0, 0.018, 0], thumbSide: [0.10, 0.12, -1], fingers: [0.86, -0.50, 0.08], tris: new Float64Array(0), loose: HD.POSES.grip, lift: 0.014 }); KNOB = { own: mk(HD.OWN), mk }; } return KNOB; };
 
   function figure() {
     if (fig) return fig; const own = Z.Game && Z.Game._in && Z.Game._in.body ? Z.Game._in.body() : null, b = own ? Z.Zombies.clone(own) : Z.Zombies.build('player', 4242), F = b.skeleton.fingers, h = F.hands, e = h[0].H;
@@ -49,7 +55,6 @@
   DR.hide = () => { if (fig) { if (fig.mesh.parent) fig.mesh.parent.remove(fig.mesh); fig.v = null; } };
 
   // ---- getting in and out. `u` runs from 0, stood beside it, to 1, sat at the wheel; getting out is the same thing backwards
-  const ease = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   DR.stance = (v) => { const S = DR.seat(v); return S.atv ? [S.hip[0] + 0.10, -0.80] : [S.hip[0] + 0.12, -(S.P.half + 0.46)]; }; // where they stand to get in, across from the wheel
   DR.doorAt = (u) => ease(0.02, 0.24, u) - ease(0.74, 0.95, u);
   const _o = new V(), _r = [new V(), new V()], legs = (f, S, u, b0) => { // where the hips and feet are on the way
@@ -90,8 +95,11 @@
     const W = v.wheelPivot; if (!noArms && W && f.fingers.all.near !== false) {
       const atv = !!S.atv, H = holdsOn(atv ? 'atv' : 'car', W, f.fingers.size); v.chassis.updateWorldMatrix(true, false); f.mesh.updateMatrixWorld(true);
       const a = atv ? W.rotation.y : 1.15 * Math.tanh(W.rotation.x / 1.15); _q.setFromEuler(new Z.M.Euler(atv ? W.rotation.x : a, atv ? a : W.rotation.y, W.rotation.z)); _m.compose(W.position, _q, _s).premultiply(v.chassis.matrixWorld).premultiply(_m2.copy(b[B.chest].matrixWorld).invert());
-      _m.decompose(f.pivot.position, f.pivot.quaternion, _b); f.riflePivot = f.pivot; f.holds = H; Z.NPCs.holdRifle(f, b, B, d);
-      const e = 1 - Math.exp(-dt * 18); Z.Hands.ease(f.fingers.R, H.R.pose, e); Z.Hands.ease(f.fingers.L, H.L.pose, e);
+      _m.decompose(f.pivot.position, f.pivot.quaternion, _b); f.riflePivot = f.pivot; f.holds = H; const sh = DR.shifting(v); if (sh > 0) { // the knob, as the wheel sees it
+        const kh = f.knob || (f.knob = (() => { const h = DR.knob().mk(f.fingers.size), e = h.m.elements; return { at: h.at.clone(), off: h.p.clone().sub(h.at), f: new V(-e[4], -e[5], -e[6]), b: new V(e[8], e[9], e[10]), pose: h.pose }; })()), Kb = v.cabin, inv = _q3.copy(W.quaternion).setFromEuler(new Z.M.Euler(a, W.rotation.y, W.rotation.z)).invert(); Kb.lever.updateMatrix(); _a.set(...Kb.knob).applyMatrix4(Kb.lever.matrix).sub(W.position).applyQuaternion(inv);
+        const R = H.R, mix = (x, y, m) => x.clone().lerp(y.clone().applyQuaternion(inv), m), S1 = { at: R.at.clone().add(R.off).lerp(kh.off.clone().add(kh.at).applyQuaternion(inv).add(_a), sh), off: new V(), f: mix(R.f, kh.f, sh).normalize(), b: mix(R.b, kh.b, sh).normalize(), pose: sh > 0.5 ? kh.pose : R.pose, sc: R.sc, e: R.e }; f.holds = { L: H.L, R: S1 };
+      } Z.NPCs.holdRifle(f, b, B, d);
+      const e = 1 - Math.exp(-dt * 18); Z.Hands.ease(f.fingers.R, f.holds.R.pose, e); Z.Hands.ease(f.fingers.L, H.L.pose, e);
       if (going) for (const s of [1, -1]) { // the arms swing, find the wheel, and the left one pulls the door to on the way
         const ua = b[s > 0 ? B.lUA : B.rUA], fa = b[s > 0 ? B.lFA : B.rFA], hb = b[s > 0 ? B.lH : B.rH], k = s > 0 ? ease(0.90, 1, u) : ease(0.30, 0.85, wb), pull = s > 0 && !atv ? ease(0.60, 0.74, u) * (1 - ease(0.88, 0.98, u)) : 0, grab = s > 0 && !atv ? ease(0, 0.08, u) * (1 - ease(0.12, 0.26, u)) : 0;
         _q.setFromEuler(new Z.M.Euler(-0.25 - pull * 0.75 - grab * 0.9 - duck * 0.5, 0, s * (0.10 + pull * 0.62))); ua.quaternion.slerp(_q, 1 - k); _q.setFromEuler(new Z.M.Euler(-0.45 - pull * 0.35 - grab * 0.3 - duck * 0.4, 0, 0)); fa.quaternion.slerp(_q, 1 - k); hb.quaternion.slerp(_q2.set(0, 0, 0, 1), 1 - k); if (k < 0.6) Z.Hands.ease(s > 0 ? f.fingers.L : f.fingers.R, Z.Hands.POSES[pull > 0.4 || grab > 0.4 ? 'grip' : 'rest'], 1);
