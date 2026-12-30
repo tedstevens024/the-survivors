@@ -1578,7 +1578,7 @@
             {
               // round 15: the more of them throw themselves at it together, the sooner it gives
               let crowd = 0; for (const o of ZM.list) if (o !== zb && o.alive && o.state === 'chase' && Math.abs(o.pos.y - zb.pos.y) < 1.5 && Math.hypot(o.pos.x - pa.pt.x, o.pos.z - pa.pt.z) < 1.9) crowd++;
-              zb.bashers = crowd; Z.Destruct.damage(pa.wd, pa.dmg * (1 + Math.min(6, crowd) * 0.35), pa.pt, pa.dir, { player: false });
+              zb.bashers = crowd; Z.Destruct.damage(pa.wd, pa.dmg * (1 + Math.min(6, crowd) * 0.35), pa.pt, pa.dir, { player: false, wide: true });
             }
           }
         }

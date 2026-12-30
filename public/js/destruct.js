@@ -130,7 +130,7 @@
   };
 
   DS.unloadChunk = (c) => {
-    if (!c) return;
+    if (!c) return; if (Z.Frac) Z.Frac.unloadChunk(c);
     const W = Z.World;
     if (c.destructs) {
       for (const d of c.destructs) d.alive = false;
@@ -490,9 +490,34 @@
     }
   }
 
+  // Destruction X1: a wall breaks where it is hit (fracture.js). What it stands comes from its cells; once less than a third
+  // is left the rest comes down, and only then does the storey above miss it.
+  function breakWall(d, dmg, at, dir, o) {
+    const F = Z.Frac, fr = d.frac, game = Z.Game, pt = at || new Z.M.Vector3(d.x, d.y + Math.min(1.4, d.h * 0.5), d.z);
+    if (Z.Batch) Z.Batch.wake(d.meshes);
+    const eff = dmg * (o.harvest ? 1.5 : o.vehicle ? 2.4 : o.blast ? 2.0 : 0.72), before = fr.left; let gone = 0;
+    if (!o.cascade) {
+      const nrm = dir ? dir.clone().negate() : new Z.M.Vector3(0, 1, 0); if (!o.blast) { if (Z.FX && Z.FX.impact) Z.FX.impact(pt, nrm, d.mat, { dmg: eff }); if (Z.Audio && Z.Audio.impact) Z.Audio.impact(pt, d.mat); }
+      // a shot works on the piece it meets; fists, tools, cars and blasts on all within their reach, for what the whole wall used to stand
+      const wide = o.blast || o.vehicle || o.harvest || o.wide; gone = F.hit(d, pt, wide ? eff * fr.unit * (o.harvest ? 1.35 : 1) : eff, { dir, blast: o.blast, vehicle: o.vehicle, r: o.blast ? o.r || 3 : o.vehicle ? 1.15 : o.harvest ? 0.42 : o.wide ? 0.62 : 0.05 });
+    }
+    d.hp = o.cascade ? 0 : d.maxHp * fr.health(); const done = o.cascade || fr.left === 0 || fr.keep < 0.34; let text = '';
+    const lost = 1 - (fr.keep == null ? 1 : fr.keep), step = Math.floor(lost * 4); if (step > d.harvestStep && !done && (o.harvest || o.player)) { const n = step - d.harvestStep; d.harvestStep = step; text = giveHarvest(d, game, n, false); if (text && Z.Audio && Z.Audio.pickup) Z.Audio.pickup(); }
+    if (gone > 0 && fr.left < before && !d.opened) { d.opened = true; if (d.building && Z.Overgrow) Z.Overgrow.cut(d); }
+    if (done) {
+      d.alive = false; d.hp = 0; F.fell(d, dir); for (const c of d.cols) if (c) Z.World.removeCol(c); if (d.building && Z.Overgrow && !d.opened) Z.Overgrow.cut(d);
+      if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav(); if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(d.x, d.z, Math.max(d.w || 1, d.d || 1) * 0.75 + 0.3, d.y, (d.y || 0) + (d.h || 3) + 0.5);
+      if (o.harvest || o.player || o.vehicle || o.blast) { const y = giveHarvest(d, game, 1, true); if (y) text = y; if (game && game.questProgress) game.questProgress('salvage', 1); }
+      if (d.loadBearing) checkBuildingCollapse(d); if (Z.Audio && Z.Audio.collapse) Z.Audio.collapse(pt); if (Z.FX && Z.FX.demolitionPlume) Z.FX.demolitionPlume(new Z.M.Vector3(d.x, d.y + Math.min(1.4, d.h * 0.5), d.z), dir, d.mat, 1.2);
+      if (game && game.P) { const l = Math.hypot(game.P.pos.x - d.x, game.P.pos.z - d.z); if (l < 22) game.shake((o.cascade ? 0.55 : 0.32) * (1 - l / 22)); } if (game && game.msg && (o.harvest || o.player) && !o.cascade) game.msg(`Breached ${d.name}${text ? ' (' + text + ')' : ''}`);
+    }
+    if (!o.cascade) DS.lastHit = { name: d.name, hp: Math.ceil(d.hp), maxHp: d.maxHp, mat: d.mat, t: 2.4, yieldText: text }; return true;
+  }
+
   DS.damage = (d, dmg, hitPoint, hitDir, opts = {}) => {
     if (!d || !d.alive) return false;
     if (d.wake) { const wake = d.wake; d.wake = null; wake(); } // a baked prop becomes a live object on its first hit
+    if (Z.Frac && d.kind.startsWith('wall') && Z.Frac.prepare(d)) return breakWall(d, dmg, hitPoint, hitDir, opts);
     const game = Z.Game, W = Z.World;
     const effDmg = dmg * (opts.harvest ? 1.5 : opts.vehicle ? 2.4 : opts.blast ? 2.0 : opts.cascade ? 99 : 0.72);
     d.hp = Math.max(0, d.hp - effDmg);
@@ -598,17 +623,22 @@
     return true;
   };
 
+  // walls feel a blast nearest first, a few milliseconds of them a frame, so a big one doesn't stop the picture
+  const WAVE = DS.wave = [], wave = () => { const t0 = performance.now(); let n = 0; while (WAVE.length && (n < 1 || performance.now() - t0 < 4)) { const [d, dmg, p, r] = WAVE.shift(); if (!d.alive) continue; n++; DS.damage(d, dmg, p, null, { blast: true, player: true, r }); } };
+
   DS.explode = (pos, radius, dmg) => {
     const dir = new Z.M.Vector3();
     for (const d of DS.list.slice()) {
       if (!d.alive) continue;
       const dist = Math.hypot(d.x - pos.x, d.z - pos.z);
+      if (Z.Frac && d.kind.startsWith('wall') && dist < radius * 1.32 + d.w * 0.5 && pos.y > d.y - radius && pos.y < d.y + d.h + radius && Z.Frac.reach(d, pos) < radius * 1.1 && Z.Frac.prepare(d)) { WAVE.push([d, dmg * (d.kind === 'wallInterior' ? 2.35 : 1.75), pos.clone(), radius * 1.32, Z.Frac.reach(d, pos)]); continue; } // by how far each part of it is
       if (dist > radius * 1.32 || Math.abs((d.y + d.h * 0.5) - pos.y) > radius + 3.2) continue;
       const k = clamp(1 - dist / (radius * 1.32), 0.18, 1);
       const shockMul = (d.kind === 'furniture' || d.kind === 'crate' || d.kind === 'wallInterior' || d.kind === 'barrier' || d.kind === 'lamp') ? 2.35 : 1.75;
       dir.set(d.x - pos.x, 0.32, d.z - pos.z).normalize();
       DS.damage(d, dmg * k * shockMul, new Z.M.Vector3(d.x, d.y + Math.min(0.9, d.h * 0.5), d.z), dir, { blast: true, player: true });
     }
+    WAVE.sort((a, b) => a[4] - b[4]); wave();
   };
 
   DS.harvestSwing = (eye, fwd, dmg = 58, tool = null) => {
@@ -625,7 +655,7 @@
   };
 
   DS.update = (dt) => {
-    const W = Z.World;
+    const W = Z.World; if (Z.Frac) { if (WAVE.length) wave(); Z.Frac.update(dt); Z.Frac.settle(dt); }
     if (DS.lastHit) {
       DS.lastHit.t -= dt;
       if (DS.lastHit.t <= 0) DS.lastHit = null;
@@ -754,7 +784,7 @@
   };
 
   DS.clear = () => {
-    const W = Z.World;
+    const W = Z.World; if (Z.Frac) Z.Frac.clear();
     for (const f of DS.falling) { if (f.parent) f.parent.remove(f.obj); Z.disposeObj && Z.disposeObj(f.obj); }
     for (const s of DS.slabs) { W && W.scene && W.scene.remove(s.mesh); s.mesh.geometry && s.mesh.geometry.dispose(); }
     for (const sc of DS.scars) {
@@ -764,7 +794,7 @@
     DS.falling.length = 0;
     DS.slabs.length = 0;
     DS.scars.length = 0;
-    DS.collapseWave.length = 0;
+    DS.collapseWave.length = 0; WAVE.length = 0;
     DS.shaking.length = 0;
     DS.list.length = 0;
     DS.lastHit = null;
