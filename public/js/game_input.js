@@ -43,7 +43,7 @@
       }
       // Active vehicle driving keybinds (WASD + Space handled smoothly in Z.Vehicles.update)
       if (Z.Vehicles && Z.Vehicles.active) {
-        if (km('use', e.code) || e.code === 'KeyF') { Z.Vehicles.exit(G); return; }
+        if (km('use', e.code) || e.code === 'KeyF') { Z.Vehicles.leave(G); return; }
         if (km('flashlight', e.code) || e.code === 'KeyL') { Z.Vehicles.toggleLights(); return; }
         if (km('crouch', e.code) || e.code === 'KeyC') { Z.Vehicles.toggleCam(); return; }
         if (e.code === 'KeyH') { Z.Vehicles.honk(G); return; }

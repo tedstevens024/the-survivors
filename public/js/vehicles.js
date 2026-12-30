@@ -17,7 +17,7 @@
     camYaw: 0,
   });
 
-  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3();
+  const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _cq = new Z.M.Quaternion(), _cl = new Z.M.Quaternion(), _ce = new Z.M.Euler(), _up = new Z.M.Vector3(0, 1, 0);
 
   let lampOnMat = null, brakeOnMat = null, tailOnMat = null;
   function getLampMats() {
@@ -32,16 +32,6 @@
   // Build an articulated high-poly vehicle with beveled body lines, wheel-arch flares,
   // slatted radiator grille, rollbars, side mirrors, cab interior/steering wheel, and
   // 28-segment torus-sidewall tires with 6-spoke metallic alloy rims. Local +X is forward.
-  // the clocks on the dash: a black face with pale lit marks, 0 to 80 and empty to full
-  let faces = null;
-  function dialFaces() {
-    if (faces) return faces; const draw = (f) => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#0a0c0b'; g.fillRect(0, 0, 256, 256); g.translate(128, 128); g.strokeStyle = '#3c4642'; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, 122, 0, 7); g.stroke(); g.textAlign = 'center'; g.textBaseline = 'middle'; f(g); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t, color: new Z.M.Color(0.55, 0.62, 0.55), toneMapped: false }); };
-    const tick = (g, a, r0, r1, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); g.lineTo(Math.sin(a) * r1, -Math.cos(a) * r1); g.stroke(); };
-    return (faces = {
-      speed: draw(g => { for (let i = 0; i <= 16; i++) { const a = -2.2 + i / 16 * 4.4, big = !(i % 2); tick(g, a, big ? 92 : 102, 113, big ? 6 : 3, '#cfe0d2'); if (big) { g.fillStyle = '#cfe0d2'; g.font = 'bold 24px sans-serif'; g.fillText(String(i * 5), Math.sin(a) * 72, -Math.cos(a) * 72); } } g.font = '19px sans-serif'; g.fillStyle = '#8fa596'; g.fillText('MPH', 0, 58); }),
-      fuel: draw(g => { for (let i = 0; i <= 8; i++) { const a = -1.3 + i / 8 * 2.6, big = !(i % 4); tick(g, a, big ? 82 : 96, 110, big ? 9 : 4, i < 2 ? '#e0523a' : '#cfe0d2'); } g.fillStyle = '#cfe0d2'; g.font = 'bold 34px sans-serif'; g.fillText('E', -70, 14); g.fillText('F', 70, 14); g.font = '24px sans-serif'; g.fillStyle = '#8fa596'; g.fillText('FUEL', 0, 62); }) });
-  }
-
   function buildVehicleMesh(kind, state, r, q) {
     const W = Z.World, M = W.M;
     const root = new Z.S.Group();
@@ -73,37 +63,14 @@
     const liveParts = new Set();
     const part = (geo, mat, name) => { const o = new Z.S.Mesh(geo, mat); o.castShadow = mat !== M.carGlass; o.receiveShadow = true; o.userData.part = name; chassis.add(o); liveParts.add(o); return o; };
     const shell = () => { const G = CB.geos(model, 1, state === 'broken' ? 2 : -1); part(G.paint, paint, 'paint'); part(G.trim, M.carTrim, 'trim'); part(G.glass, M.carGlass, 'glass'); heads.push(part(G.head, M.carTrim, 'head')); tails.push(part(G.tail, M.carTrim, 'tail')); };
-    const dials = dialFaces();
     const needleMat = new THREE.MeshBasicMaterial({ color: new Z.M.Color(3.2, 0.45, 0.18), toneMapped: false });
-    const buildCockpit = (swX, swY, swZ, dashX, dashY, dashZ, wiperX, wiperY) => {
-      // Live articulated steering wheel pivot (24-seg rim + central airbag boss + 3 spokes)
-      wheelPivot = new Z.S.Group();
-      wheelPivot.position.set(swX, swY, swZ);
-      wheelPivot.rotation.set(0, 0, 0.42);
-      const rimG = Z.Geo.torus(0.175, 0.016, 12, 32); rimG.rotateY(Math.PI / 2);
-      wheelPivot.add(new Z.S.Mesh(rimG, M.rubber));
-      const boss = new Z.S.Mesh(Z.Geo.cylinder(0.040, 0.047, 0.05, 20), M.iron); boss.rotation.z = Math.PI / 2;
-      wheelPivot.add(boss);
-      wheelPivot.add(new Z.S.Mesh(Z.Geo.bevelBox(0.032, 0.036, 0.30, 0.008, 1), M.iron));
-      wheelPivot.add(new Z.S.Mesh(Z.Geo.bevelBox(0.032, 0.15, 0.036, 0.008, 1), M.iron).translateY(-0.07));
+    const buildCockpit = (swX, swY, swZ, wiperX, wiperY) => {
+      // the wheel turns on its column, tipped away from the driver at the top; the clocks and the rest are in cabin.js
+      wheelPivot = new Z.S.Group(); wheelPivot.position.set(swX, swY, swZ); wheelPivot.rotation.set(0, 0, -0.42); Z.Cabin.wheel(wheelPivot);
       chassis.add(wheelPivot); liveParts.add(wheelPivot);
-      dashY += 0.055; const hood = new Z.S.Mesh(Z.Geo.bevelBox(0.07, 0.115, 0.225, 0.022, 2), M.rubber); hood.position.set(dashX + 0.038, dashY - 0.004, dashZ + 0.007); chassis.add(hood); // the clocks sit in a hump on the dash, seen through the top of the wheel
-      // Glowing Instrument Cluster (Speedometer & Fuel Gauge with live rotating needles!)
-      const spDial = new Z.S.Mesh(Z.Geo.circle(0.044, 32), dials.speed);
-      spDial.rotation.y = -Math.PI / 2; spDial.position.set(dashX, dashY, dashZ + 0.055);
-      chassis.add(spDial); liveParts.add(spDial);
-      speedNeedle = new Z.S.Group(); speedNeedle.position.set(dashX - 0.008, dashY, dashZ + 0.055);
-      const sn = new Z.S.Mesh(Z.Geo.box(0.004, 0.036, 0.004), needleMat); sn.position.y = 0.016;
-      speedNeedle.add(sn); chassis.add(speedNeedle); liveParts.add(speedNeedle);
-      const flDial = new Z.S.Mesh(Z.Geo.circle(0.036, 28), dials.fuel);
-      flDial.rotation.y = -Math.PI / 2; flDial.position.set(dashX, dashY, dashZ - 0.045);
-      chassis.add(flDial); liveParts.add(flDial);
-      fuelNeedle = new Z.S.Group(); fuelNeedle.position.set(dashX - 0.008, dashY, dashZ - 0.045);
-      const fn = new Z.S.Mesh(Z.Geo.box(0.004, 0.030, 0.004), needleMat); fn.position.y = 0.013;
-      fuelNeedle.add(fn); chassis.add(fuelNeedle); liveParts.add(fuelNeedle);
       if (wiperX != null) {
         const lean = new Z.S.Group(); lean.position.set(wiperX, wiperY, 0); lean.rotation.z = Math.atan2(P.fw[0] - P.fw[1], P.roof - P.belt); chassis.add(lean); liveParts.add(lean); // they lie on the screen
-        for (const wz of [0.52, -0.10]) {
+        for (const wz of [0.10, -0.52]) {
           const wp = new Z.S.Group(); wp.position.set(0, 0, wz);
           const arm = new Z.S.Mesh(Z.Geo.box(0.015, 0.44, 0.018), M.iron); arm.position.y = 0.22;
           wp.add(arm); lean.add(wp); wipers.push(wp);
@@ -141,20 +108,15 @@
       turretPivot.add(bbl, shroud, ammoBox, shield);
       turretMuzzle = new Z.S.Object3D(); turretMuzzle.position.set(1.38, 0.03, 0); turretPivot.add(turretMuzzle);
       chassis.add(turretPivot); liveParts.add(turretPivot);
-      buildCockpit(0.10, 1.43, 0.40, 0.185, 1.40, 0.40, P.fw[0] + 0.02, P.belt + 0.06);
+      buildCockpit(Z.Cabin.hubX(P), P.belt + 0.055, Z.Cabin.DZ, P.fw[0] + 0.02, P.belt + 0.06);
     } else if (isAtv) {
       const Q = CB.quad(); part(Q.paint, paint, 'q1'); part(Q.trim, M.carTrim, 'q2');
       // Live turning handlebars + grips + handguards
       wheelPivot = new Z.S.Group(); wheelPivot.position.set(0.32, 1.08, 0);
-      const hb = new Z.S.Mesh(Z.Geo.cylinder(0.022, 0.022, 0.84, 16), M.steel); hb.rotation.x = Math.PI / 2;
-      wheelPivot.add(hb);
-      for (const gz of [-0.36, 0.36]) {
-        const gr = new Z.S.Mesh(Z.Geo.cylinder(0.030, 0.030, 0.16, 16), M.rubber); gr.rotation.x = Math.PI / 2; gr.position.z = gz;
-        wheelPivot.add(gr);
-      }
+      Z.Cabin.bars(wheelPivot);
       chassis.add(wheelPivot); liveParts.add(wheelPivot);
       const pod = new Z.S.Group(); pod.position.set(0.36, 1.115, 0); pod.rotation.z = -0.55; const cup = new Z.S.Mesh(Z.Geo.cylinder(0.066, 0.055, 0.05, 28), M.rubber); cup.rotation.z = Math.PI / 2; cup.position.x = 0.026; pod.add(cup); // the clock sits in a cup, tipped back at the rider
-      const spDial = new Z.S.Mesh(Z.Geo.circle(0.06, 32), dials.speed); spDial.rotation.y = -Math.PI / 2; pod.add(spDial);
+      const spDial = new Z.S.Mesh(Z.Geo.circle(0.06, 32), Z.Cabin.plates().pod); spDial.rotation.y = -Math.PI / 2; pod.add(spDial);
       chassis.add(pod); liveParts.add(pod);
       speedNeedle = new Z.S.Group(); speedNeedle.position.set(-0.008, 0, 0);
       const sn = new Z.S.Mesh(Z.Geo.box(0.006, 0.048, 0.007), needleMat); sn.position.y = 0.02; speedNeedle.add(sn);
@@ -163,14 +125,14 @@
       tails.push(box(0.04, 0.05, 0.26, M.lampOff, -0.90, 0.80, 0, 0, 0, 0, 0));
     } else if (isTruck) {
       shell();
-      buildCockpit(0.27, 1.37, 0.40, 0.365, 1.33, 0.40, P.fw[0] + 0.015, P.belt + 0.05);
+      buildCockpit(Z.Cabin.hubX(P), P.belt + 0.055, Z.Cabin.DZ, P.fw[0] + 0.015, P.belt + 0.05);
       const tyre = Z.Geo.torus(0.30, 0.12, 12, 28); addMesh(tyre, M.rubber, -2.95, 0.90, 0.15, Math.PI / 2); // the spare, thrown in the bed
       const top = Z.Geo.cylinder(0.036, 0.036, 1.52, 16); top.rotateX(Math.PI / 2); addMesh(top, M.iron, -1.30, 2.02, 0); // roll bar with work lamps
       for (const sz of [-0.76, 0.76]) { addMesh(Z.Geo.cylinder(0.036, 0.036, 0.80, 14), M.iron, -1.30, 1.63, sz); addMesh(Z.Geo.cylinder(0.030, 0.030, 1.02, 14), M.iron, -1.62, 1.60, sz, 0, 0, -0.68); }
       for (const sz of [-0.42, 0.42]) { addMesh(Z.Geo.cylinder(0.085, 0.060, 0.09, 18), M.iron, -1.28, 2.13, sz, 0, 0, -Math.PI / 2); addMesh(Z.Geo.cylinder(0.076, 0.076, 0.012, 18), M.steel, -1.232, 2.13, sz, 0, 0, Math.PI / 2); }
     } else {
       shell();
-      buildCockpit(P.fw[0] - 0.61, P.belt + 0.055, 0.39, P.fw[0] - 0.525, P.belt + 0.03, 0.39, P.fw[0] + 0.015, P.belt + 0.05);
+      buildCockpit(Z.Cabin.hubX(P), P.belt + 0.055, Z.Cabin.DZ, P.fw[0] + 0.015, P.belt + 0.05);
       addMesh(Z.Geo.cylinder(0.003, 0.004, 0.55, 6), M.iron, 0.62, P.belt + 0.20, -0.74, 0.1, 0, 0.5); // aerial
     }
 
@@ -519,16 +481,38 @@
   VH.enter = (v, game) => {
     if (!v || !v.alive || v.state !== 'drivable' || VH.active) return;
     VH.active = v;
-    VH.camYaw = v.yaw;
+    VH.camYaw = v.yaw; Object.assign(Z.Driver.look, { yaw: 0, pitch: 0, idle: 9 }); { const M = game.test && game.test.mouse; if (M) M.dx = M.dy = 0; }
     { const w = v.mesh.userData.wreck; if (w && w.how < 0) for (const h of [4, 5]) setTimeout(() => { if (v.alive) Z.CarBody.geos(w.model, 1, h); }, 300 * h); } // its dents, ready before they are needed
     v.lights = (Z.World.dayness || 0) < 0.55;
     if (game.build && game.build.on) game.toggleBuild(false);
     // Snap chase camera cleanly behind vehicle
     const cc = Math.cos(v.yaw), ss = Math.sin(v.yaw);
     VH.camPos.set(v.pos.x - cc * 6.4, v.pos.y + 3.0, v.pos.z + ss * 6.4);
+    { const o = game.save && game.save.settings; if (o && o.cabView != null) VH.camMode = o.cabView ? 1 : 0; } v._seq = null;
     Z.Audio && Z.Audio.engineStart && Z.Audio.engineStart(v.kind === 'truck');
-    game.msg(`Driving ${v.name} · WASD drive · Space drift · L lights · C cam · H horn · F exit`);
+    game.msg(`${v.name} · Press C for the ${VH.camMode ? 'outside' : v.kind === 'atv' ? 'first person' : 'cabin'} view`);
   };
+
+  // getting in and out as you see it: the door opens, they climb in, pull it shut and start her up (driver.js). A moving car,
+  // or one with no room beside the door, is left the quick way
+  const beside = (v) => { const st = Z.Driver.stance(v), c = Math.cos(v.yaw), s = Math.sin(v.yaw); return [v.pos.x + c * st[0] + s * st[1], v.pos.z - s * st[0] + c * st[1]]; };
+  const roomBeside = (v) => { const W = Z.World, [x, z] = beside(v), y = W.groundAt(x, z, v.pos.y + 1.0); for (const c of v.cols || []) c.off = true; const no = W.blocked(x, z, 0.34, y + 0.05, 1.6, 0.3); for (const c of v.cols || []) c.off = false; return !no && Math.abs(y - v.pos.y) < 0.45; };
+  VH.board = (v, game) => {
+    const cam = game.camera, from = cam ? { p: cam.position.clone(), q: cam.quaternion.clone() } : null; VH.enter(v, game); if (VH.active !== v) return;
+    if (Math.abs(v.speed) > 1 || !roomBeside(v)) return; Z.Audio.engineStop && Z.Audio.engineStop(); v._seq = { t: 0, dur: v.kind === 'atv' ? 1.0 : 1.75, out: false, from, said: 0 };
+  };
+  VH.leave = (game) => {
+    const v = VH.active; if (!v || (v._seq && v._seq.out)) return; if (v._seq || Math.abs(v.speed) > 2.2 || !roomBeside(v)) return VH.exit(game);
+    Z.Audio.engineStop && Z.Audio.engineStop(); v._seq = { t: 0, dur: v.kind === 'atv' ? 0.8 : 1.35, out: true, said: 0 };
+  };
+  const seqStep = (v, dt, game) => { // how far in they are: 1 is sat at the wheel
+    const q = v._seq; if (!q) return 1; q.t += dt; const u = clamp(q.t / q.dur, 0, 1), at = q.out ? 1 - u : u, A = Z.Audio, atv = v.kind === 'atv', shut = q.out ? 0.02 : 0.95, open = q.out ? 0.90 : 0.06;
+    if (!atv && q.said < 1 && u > (q.out ? 0.05 : 0.03)) { q.said = 1; A.clink && A.clink(v.pos, 'metal', 0.35); } if (!atv && q.said < 2 && u > (q.out ? 0.93 : 0.94)) { q.said = 2; A.thud && A.thud(v.pos, 0.9); A.clink && A.clink(v.pos, 'metal', 0.25); } void shut; void open;
+    if (!q.out && !q.run && u > 0.9) { q.run = true; A.engineStart && A.engineStart(v.kind === 'truck'); }
+    Z.Cabin.door(v, atv ? 0 : Z.Driver.doorAt(at)); if (u >= 1) { if (q.out) { const [x, z] = beside(v), W = Z.World, P = game.P, look = Z.Driver.look.yaw; VH.exit(game); P.pos.set(x, W.groundAt(x, z, v.pos.y + 1.0), z); P.yaw = v.yaw - Math.PI / 2 + (VH.camMode ? look * 0.5 : 0); return 0; } v._seq = null; return 1; } return at;
+  };
+
+  VH.atWheel = () => { const v = VH.active, q = v && v._seq; return !!v && VH.camMode === 1 && (!q || (Z.Driver.figure() && Z.Driver.figure().way >= 0.93)); }; // your own arms are on the wheel
 
   VH.exit = (game) => {
     const v = VH.active;
@@ -558,8 +542,9 @@
     P.vel.set(0, 0, 0);
     P.yaw = v.yaw - Math.PI / 2;
     P.pitch = 0;
+    v._seq = null; if (v.cabin) Z.Cabin.door(v, 0); Z.Driver.hide();
     Z.Audio && Z.Audio.engineStop && Z.Audio.engineStop();
-    game.msg(`Exited ${v.name}`);
+    
   };
 
   VH.toggleLights = () => {
@@ -567,7 +552,7 @@
     VH.active.lights = !VH.active.lights;
     Z.Audio && Z.Audio.reload && Z.Audio.reload({ snd: {} }, 'empty');
   };
-  VH.toggleCam = () => { VH.camMode = VH.camMode ? 0 : 1; };
+  VH.toggleCam = () => { VH.camMode = VH.camMode ? 0 : 1; Object.assign(Z.Driver.look, { yaw: 0, pitch: 0, idle: 9 }); if (VH.active) { const v = VH.active; VH.camYaw = v.yaw; } const G = Z.Game; if (G && G.save && G.save.settings) { G.save.settings.cabView = VH.camMode; G.persist && G.persist(); } }; // kept for the next time you drive
   VH.honk = (game) => {
     const v = VH.active;
     if (!v || v.hornCd > 0) return;
@@ -577,10 +562,22 @@
     if (game) game.noise = Math.max(game.noise || 0, 0.95);
   };
 
+  // the gearbox: five forward and reverse, or none on the quad. It only says how the engine sounds, where the needle
+  // stands and when the lever moves; the pull of the engine is worked out in VH.update
+  const GEAR = [0, 0.17, 0.35, 0.56, 0.78, 1.02];
+  function gears(v, throttle, dt) {
+    const k = Math.abs(v.speed) / v.topSpeed; let g = v.gear == null ? 1 : v.gear; v.shiftT = Math.max(0, (v.shiftT || 0) - dt);
+    if (v.speed < -0.2) g = -1; else if (g < 1) g = 1; else if (g < 5 && k > GEAR[g] * 0.97) g++; else if (g > 1 && k < GEAR[g - 1] * 0.80) g--;
+    if (g !== v.gear) { if (v.gear != null) v.shiftT = 0.62; v.gear = g; }
+    const lo = g > 0 ? GEAR[g - 1] * 0.55 : 0, hi = g > 0 ? GEAR[g] : 0.36, f = clamp((k - lo) / (hi - lo), 0, 1), want = Math.abs(v.speed) < 0.4 ? (throttle ? 0.35 : 0) : 0.12 + f * 0.88;
+    v.rpm = damp(v.rpm || 0, want * (v.shiftT > 0.22 && v.shiftT < 0.5 ? 0.6 : 1), 9, dt); // 0 ticking over, 1 as fast as it goes
+  }
+
   // Per-frame physics simulation for all vehicles + active driver input + collisions
   VH.update = (dt, keys, game, t) => {
     const W = Z.World, LM = getLampMats();
     if (VH.skids.size) updateSkids(dt);
+    if (game && game.P) Z.Cabin.near(VH.list, game.P.pos, VH.active);
 
     for (let vi = VH.list.length - 1; vi >= 0; vi--) {
       const v = VH.list[vi];
@@ -604,6 +601,7 @@
         steerIn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
         handbrake = !!keys.Space;
         if (v.fuel <= 0) throttle = 0;
+        if (v._seq) { if (v._seq.out || v._seq.t < v._seq.dur * 0.9) throttle = 0; if (v._seq.out) handbrake = true; }
       }
 
       // Skip sleeping parked vehicles to keep CPU overhead near zero
@@ -807,11 +805,11 @@
         if (v.kind === 'atv') v.wheelPivot.rotation.y = v.steer * 0.85;
         else v.wheelPivot.rotation.x = -v.steer * 2.6;
       }
-      if (v.speedNeedle) v.speedNeedle.rotation.x = -2.2 + clamp(absSpd * 2.237 / 80, 0, 1) * 4.4; // miles an hour, clockwise
+      if (v.speedNeedle) v.speedNeedle.rotation.x = -2.2 + clamp(absSpd * 2.237 / 60, 0, 1) * 4.4; // miles an hour, clockwise
       if (v.fuelNeedle) v.fuelNeedle.rotation.x = -1.3 + clamp(v.fuel / v.maxFuel, 0, 1) * 2.6;
       const raining = game && game.run && game.run.wx && game.run.wx.rain > 0.1;
       for (const wp of v.wipers) {
-        wp.rotation.x = raining ? Math.sin(t * 4.5) * 0.65 - 0.15 : -0.78;
+        wp.rotation.x = damp(wp.rotation.x, raining ? -0.55 - Math.cos((v.wipeT = (v.wipeT || 0) + dt / v.wipers.length) * 4.2) * 0.82 : -1.40, 14, dt);
       }
       // Armored Humvee Roof .50-Cal Turret: auto-tracks closest zombie ahead OR fires bursts on LMB/Space!
       if (v.turretPivot && driven) {
@@ -856,7 +854,11 @@
         game.P.vel.set(vx, v.vel.y, vz);
         game.P.yaw = v.yaw - Math.PI / 2;
         game.noise = Math.max(game.noise || 0, 0.35 + clamp(absSpd / 20, 0, 0.55));
-        Z.Audio && Z.Audio.engineUpdate && Z.Audio.engineUpdate(absSpd / v.topSpeed, Math.abs(throttle));
+        gears(v, throttle, dt); v._push = v.braking ? -1 : v.speed < -0.3 ? -Math.abs(throttle) * 0.5 : Math.max(0, throttle);
+        if (!v._seq || v._seq.run) Z.Audio && Z.Audio.engineUpdate && Z.Audio.engineUpdate(v.rpm, Math.abs(throttle) * (v.shiftT > 0.22 && v.shiftT < 0.5 ? 0.1 : 1));
+        const M = game.test && game.test.mouse, st = game.save && game.save.settings; if (M) { const sens = 0.0022 * ((st && st.sens) || 1), iv = st && st.invert ? -1 : 1; Z.Driver.steerLook(M.dx * sens, M.dy * sens * iv, dt, v, VH.camMode === 1); M.dx = M.dy = 0; }
+        v._ax = damp(v._ax || 0, dt > 0 ? (v.speed - (v._was || 0)) / dt : 0, 12, dt); v._was = v.speed; v._hand = handbrake;
+        const at = seqStep(v, dt, game); if (VH.active === v) { Z.Driver.pose(v, dt, VH.camMode === 1, at); Z.Cabin.update(v, dt, game); }
       }
     }
   };
@@ -866,28 +868,27 @@
     const v = VH.active;
     if (!v) return false;
     const cc = Math.cos(v.yaw), ss = Math.sin(v.yaw);
-    if (VH.camMode === 1) {
-      // True 1st-Person Driver Cockpit View (sees live turning steering wheel, glowing gauges & animated wipers!)
-      const seatFwd = v.kind === 'atv' ? -0.18 : v.kind === 'humvee' ? -0.22 : v.kind === 'truck' ? -0.28 : -0.08;
-      const seatSide = v.kind === 'atv' ? 0 : v.kind === 'humvee' ? 0.48 : v.kind === 'truck' ? 0.42 : 0.38;
-      const seatH = v.kind === 'atv' ? 1.44 : v.kind === 'humvee' ? 1.72 : v.kind === 'truck' ? 1.60 : 1.28;
-      const cabX = v.pos.x + cc * seatFwd + ss * seatSide;
-      const cabZ = v.pos.z - ss * seatFwd + cc * seatSide;
-      camera.position.set(cabX, v.pos.y + seatH, cabZ);
-      camera.lookAt(v.pos.x + cc * 24 + ss * seatSide * 0.4, v.pos.y + seatH - 0.14 + Math.sin(v.pitch) * 16, v.pos.z - ss * 24 + cc * seatSide * 0.4);
-    } else {
-      // Smooth spring-damped 3rd-person chase camera
+    const DR = Z.Driver, L = DR.look;
+    if (VH.camMode === 1) { // from the driver's own eyes: the head sits in the car, so it leans and shakes with it, but holds itself a little steadier
+      const e = DR.eye(v, _v), G = Z.Game, calm = G && G.opt && G.opt.reduceMotion, sway = calm ? 0 : 1, sd = clamp((v.yawV || 0) * v.speed / 9, -1, 1), k = Math.min(1, Math.abs(v.speed) / 16);
+      VH.eyeSway = damp(VH.eyeSway || 0, sd, 4, dt); VH.eyePush = damp(VH.eyePush || 0, v._push || 0, 4, dt); VH.eyeT = (VH.eyeT || 0) + dt;
+      e.x += (-0.022 * VH.eyePush - (L.yaw ? Math.sin(Math.min(1.2, Math.abs(L.yaw))) * -0.03 : 0)) * 1; e.z += sway * -0.028 * VH.eyeSway - Math.sin(L.yaw) * 0.07; e.y += sway * k * (Math.sin(VH.eyeT * 21) * 0.0011 + Math.sin(VH.eyeT * 34 + 1) * 0.0008);
+      v.chassis.updateWorldMatrix(true, false); camera.position.copy(e).applyMatrix4(v.chassis.matrixWorld);
+      v.chassis.getWorldQuaternion(_cq); _cl.setFromAxisAngle(_up, v.yaw); _cq.slerp(_cl, calm ? 0.8 : 0.35);
+      VH.eyeTurn = damp(VH.eyeTurn || 0, v.steer * 0.30, 4, dt); _ce.set((v.kind === 'humvee' ? -0.135 : v.kind === 'atv' ? -0.30 : -0.095) + L.pitch, -Math.PI / 2 + L.yaw + VH.eyeTurn, 0, 'YXZ'); camera.quaternion.copy(_cq).multiply(_cl.setFromEuler(_ce));
+    } else { // behind it, on a spring; the mouse swings it round
       VH.camYaw += Z.angDiff(VH.camYaw, v.yaw) * Math.min(1, dt * 6.5);
-      const cy = Math.cos(VH.camYaw), sy = Math.sin(VH.camYaw);
-      const wantX = v.pos.x - cy * 6.6;
-      const wantZ = v.pos.z + sy * 6.6;
-      const groundAtCam = Z.World.heightAt(wantX, wantZ);
-      const wantY = Math.max(v.pos.y + 2.9, groundAtCam + 1.4);
-      VH.camPos.x = damp(VH.camPos.x, wantX, 10, dt);
-      VH.camPos.y = damp(VH.camPos.y, wantY, 10, dt);
-      VH.camPos.z = damp(VH.camPos.z, wantZ, 10, dt);
-      camera.position.copy(VH.camPos);
-      camera.lookAt(v.pos.x + cc * 3.0, v.pos.y + 1.35, v.pos.z - ss * 3.0);
+      const big = v.kind === 'humvee' ? 1.18 : v.kind === 'truck' ? 1.10 : v.kind === 'atv' ? 0.74 : 0.95, a = VH.camYaw + L.yaw, cy = Math.cos(a), sy = Math.sin(a), R = 6.4 * big, up = Math.max(0.5, 2.25 * big - L.pitch * 5.2), tx = v.pos.x + cc * 0.9, ty = v.pos.y + 1.25 * big, tz = v.pos.z - ss * 0.9;
+      const wantX = v.pos.x - cy * R, wantZ = v.pos.z + sy * R, wantY = Math.max(v.pos.y + up, Z.World.heightAt(wantX, wantZ) + 0.7), m = 1 - Math.exp(-dt * (L.idle < 0.4 ? 22 : 10));
+      VH.camPos.x += (wantX - VH.camPos.x) * m; VH.camPos.y += (wantY - VH.camPos.y) * m; VH.camPos.z += (wantZ - VH.camPos.z) * m; camera.position.copy(VH.camPos);
+      _v.set(tx, ty, tz); _v2.copy(VH.camPos).sub(_v); const far = _v2.length(); _v2.multiplyScalar(1 / far); for (const c of v.cols || []) c.off = true; const h = Z.World.ray(_v, _v2, far + 0.3); for (const c of v.cols || []) c.off = false; // a wall between you and the car: come in front of it
+      if (h && h.t < far + 0.3) camera.position.copy(_v).addScaledVector(_v2, Math.max(1.6, h.t - 0.3));
+      camera.lookAt(v.pos.x + cc * 2.4 * Math.cos(L.yaw), v.pos.y + 1.25 * big, v.pos.z - ss * 2.4 * Math.cos(L.yaw));
+    }
+    if (v._seq) { // getting in or out: from their eyes as they climb, or from where you stood back to behind the car
+      const q = v._seq, u = clamp(q.t / q.dur, 0, 1), k = q.out ? 1 - u : u, sm = (a, b, x) => { const y = clamp((x - a) / (b - a), 0, 1); return y * y * (3 - 2 * y); };
+      if (VH.camMode === 1) { Z.Driver.headAt(_v); const n = sm(0.72, 0.98, k); camera.position.lerpVectors(_v, _v2.copy(camera.position), n); const f = Z.Driver.figure(); _ce.set(-0.30 * Math.sin(Math.PI * f.way), (f.mesh.rotation.y - Math.PI / 2) * 0.85, 0, 'YXZ'); camera.quaternion.multiply(_cl.setFromEuler(_ce)); }
+      if (!q.out && q.from) { const n = sm(0, VH.camMode ? 0.42 : 0.45, u); camera.position.lerpVectors(q.from.p, _v2.copy(camera.position), n); _cq.copy(camera.quaternion); camera.quaternion.copy(q.from.q).slerp(_cq, n); }
     }
     camera.fov = damp(camera.fov, 76 + clamp(Math.abs(v.speed) * 0.48, 0, 14), 7, dt);
     camera.updateProjectionMatrix();
@@ -896,7 +897,7 @@
   };
 
   VH.clear = () => {
-    VH.active = null; VH.skids.clear();
+    VH.active = null; VH.skids.clear(); Z.Driver && Z.Driver.reset();
     Z.Audio && Z.Audio.engineStop && Z.Audio.engineStop();
     for (let i = VH.list.length - 1; i >= 0; i--) removeVehicle(VH.list[i], i);
   };

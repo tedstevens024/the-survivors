@@ -85,6 +85,7 @@
   // round the receiver just ahead of the magazine, as far as their arms comfortably reach
   const GUN = 0.82, carried = {};
   NPCs.gripsOf = (npc) => {
+    if (npc.holds) return npc.holds;
     const q = npc.rifle; if (!q || !q.gun) return NPCs.rifleHold(npc.faction || 'raiders', npc.riflePivot.children[0]);
     let C = carried[q.id]; if (!C) {
       const HD = Z.Hands, g = q.gun, sc = 0.98 / GUN, R = Object.assign({ sc }, Z.Guns.gripPlan(g).R), L = { sc, at: [-0.012, g.boreY - 0.055, Math.min(g.recF * 0.80, g.recF * 0.45 - 0.085)], thumbSide: [-0.50, 0.30, -0.80], fingers: [0.72, -0.42, -0.56], left: true }, o = g.group.position.clone();

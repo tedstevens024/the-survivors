@@ -807,7 +807,7 @@
   };
 
   // ---------------------------------------------------------------- viewmodel controller
-  const _t1 = new Z.M.Vector3(), _px = new Z.M.Vector3(), _py = new Z.M.Vector3(), _pz = new Z.M.Vector3(), _pm = new Z.M.Matrix4(), _pe = new Z.M.Euler(), _pq = new Z.M.Quaternion();
+  const _t1 = new Z.M.Vector3(), _t2 = new Z.M.Vector3(), _px = new Z.M.Vector3(), _py = new Z.M.Vector3(), _pz = new Z.M.Vector3(), _pm = new Z.M.Matrix4(), _pe = new Z.M.Euler(), _pq = new Z.M.Quaternion();
   // Puts an arm in place: the hand exactly where its hold says (wrist p, turned q), the forearm from the wrist toward the
   // elbow, rolled with the hand. A wrist only bends so far; past that the elbow swings out instead.
   const lerpN = (a, b, t) => a + (b - a) * t;
@@ -838,13 +838,13 @@
   };
   // hands on a steering wheel or a quad's handlebars (vehicles.js: forward is x, the driver's right z), in the wheel's own
   // space: a hand either side just above the middle, palms from behind, fingers round the rim
+  GN.wheelGrip = (kind) => (k) => {
+    if (kind === 'atv') return { at: [-0.016, 0.042, k * 0.365], thumbSide: [0, 0, -k], fingers: [0.93, 0.36, 0] };
+    const c = Math.cos(0.38), n = Math.sin(0.38), R = 0.175, q = [0, n, k * c]; return { at: [-0.0096, R * n + 0.0128 * n, k * (R * c + 0.0128 * c)], thumbSide: [0, c, -k * n], fingers: [0.80, 0.6 * q[1], 0.6 * q[2]] };
+  };
   GN.wheelHold = (kind, pivot) => {
-    let H = toolHolds['w' + kind]; if (H) return H; const HD = Z.Hands, all = shapesOf(pivot); H = toolHolds['w' + kind] = {};
-    for (const k of [1, -1]) {
-      let o; if (kind === 'atv') o = { at: [-0.010, 0.029, k * 0.355], thumbSide: [0, 0, -k], fingers: [0.93, 0.36, 0] };
-      else { const c = Math.cos(0.38), n = Math.sin(0.38), R = 0.175, q = [0, n, k * c]; o = { at: [-0.0096, R * n + 0.0128 * n, k * (R * c + 0.0128 * c)], thumbSide: [0, c, -k * n], fingers: [0.80, 0.6 * q[1], 0.6 * q[2]] }; }
-      o.left = k < 0; o.tris = HD.triangles(all, new Z.M.Vector3(...o.at), 0.13); const h = asHold(HD.hold(o)); h.tris = o.tris; H[k > 0 ? 'R' : 'L'] = h;
-    }
+    let H = toolHolds['w' + kind]; if (H) return H; const HD = Z.Hands, all = shapesOf(pivot), G = GN.wheelGrip(kind); H = toolHolds['w' + kind] = {};
+    for (const k of [1, -1]) { const o = G(k); o.left = k < 0; o.tris = HD.triangles(all, new Z.M.Vector3(...o.at), 0.13); const h = asHold(HD.hold(o)); h.tris = o.tris; H[k > 0 ? 'R' : 'L'] = h; }
     return H;
   };
   // what you eat, drink and patch yourself up with, in the hand for the moment it takes
@@ -966,7 +966,8 @@
       this.armR.visible = this.armL.visible = !!W; if (!W || !W.parent) return; const H = GN.wheelHold(v.kind === 'atv' ? 'atv' : 'car', W), atv = v.kind === 'atv'; W.parent.updateWorldMatrix(true, false); this.root.updateWorldMatrix(true, false);
       const a = atv ? W.rotation.y : 1.15 * Math.tanh(W.rotation.x / 1.15), M = this._dm || (this._dm = new Z.M.Matrix4()), Q = this._dq || (this._dq = new Z.M.Quaternion()), O = this._do || (this._do = new Z.M.Vector3(1, 1, 1)), hq = this._dh || (this._dh = new Z.M.Quaternion()), hp = this._hp || (this._hp = new Z.M.Vector3());
       _pe.set(atv ? W.rotation.x : a, atv ? a : W.rotation.y, W.rotation.z); Q.setFromEuler(_pe); M.compose(W.position, Q, O).premultiply(W.parent.matrixWorld).premultiply(_pm.copy(this.root.matrixWorld).invert()); Q.setFromRotationMatrix(M);
-      for (const [arm, h, k] of [[this.armR, H.R, 1], [this.armL, H.L, -1]]) { hp.copy(h.p).applyMatrix4(M); hq.copy(Q).multiply(h.q); Z.Hands.ease(arm.pose, h.pose, 1 - Math.exp(-dt * 20)); placeArm(arm, hp, hq, _t1.set(k * 0.36, -0.62, 0.02)); }
+      const sh = Z.Driver.shifting(v), kn = sh > 0 ? Z.Driver.knob().own : null;
+      for (const [arm, h, k] of [[this.armR, H.R, 1], [this.armL, H.L, -1]]) { hp.copy(h.p).applyMatrix4(M); hq.copy(Q).multiply(h.q); if (kn && k > 0) { const K = v.cabin, car = this._dc || (this._dc = new Z.M.Matrix4()), kp = _t2.set(...K.knob), cq = this._dr || (this._dr = new Z.M.Quaternion()); K.lever.updateMatrix(); kp.applyMatrix4(K.lever.matrix).add(kn.p); car.copy(this.root.matrixWorld).invert().multiply(W.parent.matrixWorld); kp.applyMatrix4(car); cq.setFromRotationMatrix(car).multiply(kn.q); hp.lerp(kp, sh); hq.slerp(cq, sh); } Z.Hands.ease(arm.pose, kn && k > 0 && sh > 0.4 ? kn.pose : h.pose, 1 - Math.exp(-dt * 20)); placeArm(arm, hp, hq, _t1.set(k * 0.36, -0.62, 0.02)); }
       this.lh = null; this.lq = null;
     }
     // the blow met something that does not give: the tool springs back instead of going through

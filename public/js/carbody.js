@@ -118,7 +118,7 @@
       const dirt = st(P.belt - 0.1, P.sill, y) * 0.75 + (ny > 0.7 ? 0.22 : 0) + st(0.35, 0.0, d) * 0.2, well = hypot(x - (abs(x - P.wx[0]) < abs(x - P.wx[1]) ? P.wx[0] : P.wx[1]), y - P.wr) < F.arch + 0.012 && az < F.side(x, y) - 0.02;
       if (well || y < P.sill + 0.015) return [g3(0.10 * a), 0.35, 1, 3]; // underside: tar, not paint
       if (deep < -0.007 && y > P.belt + 0.02 && !inside) return [SEAL, 0, 0.2, 2]; // the cut edge round a window
-      if (inside) return [y > P.belt + 0.02 ? g3(0.62 * a) : y < P.floor + 0.05 ? [0.075 * a, 0.072 * a, 0.068 * a] : [0.13 * a, 0.125 * a, 0.118 * a], 0, 0.25, 2]; // headlining, carpet, door cards
+      if (inside) return [y > P.belt + 0.02 ? g3((y > P.roof - 0.13 ? 0.50 : 0.055) * a) : y > P.belt - 0.13 ? g3(0.05 * a) : y < P.floor + 0.05 ? [0.075 * a, 0.072 * a, 0.068 * a] : [0.13 * a, 0.125 * a, 0.118 * a], 0, 0.25, 2]; // headlining, carpet, door cards
       return [g3(0.35 + 0.65 * a), rust, dirt, 0];
     };
     pour(out.paint, yield* S.nets(f, [X0, P.sill - 0.06, -hw, X1, P.belt + 0.03, hw], h, ao), skin);
@@ -126,10 +126,11 @@
     // wheel arch lips and window seals hide where the shell was cut
     const T = out.trim, lip = (b, R, w, c, full) => { for (const s of [-1, 1]) for (const wx of P.wx) { const pts = []; const n = fine ? 26 : 12; for (let i = 0; i <= n; i++) { const a = -0.22 + (Math.PI + 0.44) * i / n, x = wx + Math.cos(a) * R, y = P.wr + Math.sin(a) * R; if (y < P.sill + 0.03) continue; pts.push([x, y, s * (F.side(x, y) + 0.001)]); } band(b, F.low, s > 0 ? pts : pts.reverse(), w, 0.010, c); } };
     lip(T, F.arch + 0.012, 0.045, PLASTIC);
-    const cabF = (x, y, z) => F.outer(x, y, z);
+    const cabF = (x, y, z) => F.outer(x, y, z), innF = (x, y, z) => -(F.cab(x, y, z) + P.thick + 0.004), lining = (pts) => band(T, innF, pts.map(p => { const N = nrm(F.cab, p[0], p[1], p[2]), k = P.thick + 0.005; return [p[0] - N[0] * k, p[1] - N[1] * k, p[2] - N[2] * k]; }).reverse(), 0.062, 0.006, SEAL, true);
     for (const s of [-1, 1]) for (const [a, b] of F.panes) {
       const e = 0.0, y0 = F.yb, y1 = F.yt, r = 0.035, xa = (y) => F.xAt(a, y), xb = (y) => F.xAt(b, y), loop = [[xa(y0) - r, y0 + e], [xa(y0 + r) - 0.004, y0 + r], [xa(y1 - r) - 0.004, y1 - r], [xa(y1) - r, y1], [xb(y1) + r, y1], [xb(y1 - r) + 0.004, y1 - r], [xb(y0 + r) + 0.004, y0 + r], [xb(y0) + r, y0], [xa(y0) - r, y0]];
       const pts = sideLine(cabF, loop, s, fine ? 0.05 * Q : 0.2); pts.pop(); band(T, cabF, pts, 0.052, 0.006, SEAL, true);
+      if (fine === 1) lining(pts); // and the same strip on the inside, where a driver sees it
       const n = fine ? 9 : 2, m = fine ? 5 : 1, G = out.glass, o = G.pos.length / 3; // the pane, just inside the shell, curved like it
       for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const y = y0 - 0.015 + (y1 - y0 + 0.03) * j / m, x0 = xa(y) + 0.02, x1 = xb(y) - 0.02, x = x0 + (x1 - x0) * i / n, p = cast(F.cab, [x, y, s * 1.3], [0, 0, -s]) || [x, y, s * F.wide(x, y)], N = nrm(F.cab, p[0], p[1], p[2]); put(G, p[0] - N[0] * 0.022, p[1] - N[1] * 0.022, p[2] - N[2] * 0.022, N[0], N[1], N[2], g3(1)); }
       for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const q = o + i + j * (n + 1), A = [q, q + 1, q + n + 2, q, q + n + 2, q + n + 1]; if (s > 0) A.reverse(); G.idx.push(...A); }
@@ -141,7 +142,7 @@
       for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const y = y0 - 0.02 + (y1 - y0 + 0.035) * j / m, z = (w(y) + 0.02) * (2 * i / n - 1), p = hit(y, z), N = nrm(F.cab, p[0], p[1], p[2]); put(G, p[0] - N[0] * 0.022, p[1] - N[1] * 0.022, p[2] - N[2] * 0.022, N[0], N[1], N[2], g3(1)); }
       for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const q = o + i + j * (n + 1), A = [q, q + 1, q + n + 2, q, q + n + 2, q + n + 1]; if (s > 0) A.reverse(); G.idx.push(...A); }
       const r = 0.05, loop = [[w(y0) - r, y0], [w(y0 + r), y0 + r], [w(y1 - r), y1 - r], [w(y1) - r, y1], [-w(y1) + r, y1], [-w(y1 - r), y1 - r], [-w(y0 + r), y0 + r], [-w(y0) + r, y0], [w(y0) - r, y0]];
-      const pts = steps(loop, fine ? 0.07 * Q : 0.3).map(([z, y]) => cast(cabF, [s > 0 ? P.fw[0] + 0.5 : P.rw[0] - 0.5, y, z], [-s, 0, 0], 2.2)).filter(Boolean); pts.pop(); band(T, cabF, pts, 0.058, 0.006, SEAL, true);
+      const pts = steps(loop, fine ? 0.07 * Q : 0.3).map(([z, y]) => cast(cabF, [s > 0 ? P.fw[0] + 0.5 : P.rw[0] - 0.5, y, z], [-s, 0, 0], 2.2)).filter(Boolean); pts.pop(); band(T, cabF, pts, 0.058, 0.006, SEAL, true); if (fine === 1) lining(pts);
     }
     // gaps between panels, handles, mirrors
     const D = P.doors, y0 = P.sill + 0.10, by = P.belt - 0.01;
@@ -187,7 +188,7 @@
       for (const q of [-1, 1]) { const a = at(P.belt - 0.02, q), m = at(P.belt + F.H * 0.5, q), c = at(P.roof - 0.055, q), pf = (x, y, z) => smin(scap(x, y, z, a[0], a[1], a[2], m[0], m[1], m[2], 0.044, 0.038), scap(x, y, z, m[0], m[1], m[2], c[0], c[1], c[2], 0.038, 0.040), 0.03);
         pour(T, yield* S.nets(pf, [c[0] - 0.07, P.belt - 0.08, min(a[2], c[2]) - 0.07, a[0] + 0.07, P.roof, max(a[2], c[2]) + 0.07], fine ? 0.026 * Q : 0.07), (x, y, z, nx, ny, nz, ao) => [g3(0.05 * ao), 0, 0.1, 0]); } }
     // inside: dashboard, seats, the ribs of a pickup's bed
-    const zd = P.cabHalf - 0.08, dash = (x, y, z) => { let d = sbox(x - (P.fw[0] - 0.36), y - (P.belt - 0.085), z, 0.20 - 0.02 * abs(z), 0.10, zd, 0.05); d = smin(d, sbox(x - (P.fw[0] - 0.40), y - (P.belt - 0.30), z, 0.13, 0.20, 0.13, 0.03), 0.05); return smin(d, sbox(x - (P.fw[0] - 0.44), y - (P.belt + 0.015), z - 0.40, 0.08, 0.035, 0.17, 0.03), 0.04); };
+    const zd = P.cabHalf - 0.08, dash = (x, y, z) => { let d = sbox(x - (P.fw[0] - 0.36), y - (P.belt - 0.085), z, 0.20 - 0.02 * abs(z), 0.10, zd, 0.05); d = smin(d, sbox(x - (P.fw[0] - 0.40), y - (P.belt - 0.30), z, 0.13, 0.20, 0.13, 0.03), 0.05); return smin(d, sbox(x - (P.fw[0] - 0.44), y - (P.belt + 0.015), z + 0.40, 0.08, 0.035, 0.17, 0.03), 0.04); };
     pour(T, yield* S.nets(dash, [P.fw[0] - 0.64, P.floor, -zd - 0.03, P.fw[0] - 0.08, P.belt + 0.09, zd + 0.03], fine ? 0.045 * Q : 0.10), (x, y, z, nx, ny, nz, a) => [g3(0.045 * a), 0, 0.25, 0]);
     const seatC = P.bed ? [0.16, 0.13, 0.10] : [0.12, 0.125, 0.135], sy = P.seatY, seat = (cx, cz, w) => (x, y, z) => { const X = x - cx, Yy = y - sy, W = z - cz, puff = 0.012 * Math.cos(W * 38) * st(0.0, 0.05, w - abs(W)); const lean = X + 0.25 + (Yy - 0.1) * 0.24; let d = sbox(X - 0.02, Yy - 0.02, W, 0.26, 0.075 + 0.02 * st(0.1, w, abs(W)), w, 0.05); d = smin(d, sbox(lean, Yy - 0.36, W, 0.065 + 0.03 * st(0.1, w, abs(W)), 0.31, w - 0.02, 0.05), 0.05); d = min(d, sbox(lean - 0.01, Yy - 0.74, W, 0.045, 0.075, 0.12, 0.035)); return d - puff * 0.5; };
     for (let i = 0; i < P.seat.length; i++) for (const cz of i || P.bed ? [0] : [0.38, -0.38]) { const w = i || P.bed ? zd - 0.10 : 0.235, sx = P.seat[i], sf0 = seat(sx, cz, w), sf = i ? (x, y, z) => max(sf0(x, y, z), 0.08 - F.wells(x, y, z)) : sf0; pour(T, yield* S.nets(sf, [sx - 0.62, sy - 0.12, cz - w - 0.03, sx + 0.33, sy + 0.86, cz + w + 0.03], fine ? 0.045 * Q : 0.10), (x, y, z, nx, ny, nz, a) => [[seatC[0] * a, seatC[1] * a, seatC[2] * a], 0, 0.35, 2]); }
@@ -268,6 +269,34 @@
     const key = name + fine + ':' + how; let g = GEO.get(key); if (g) return g; let r = CB.raw(name, fine); if (how >= 0) r = CB.crash(r, how, MODELS[name]); g = {};
     for (const k in r) if (r[k].idx.length) g[k] = wrap(r[k]);
     GEO.set(key, g); return g;
+  };
+  // The driver's door as a part of its own, for getting in and out: the finished shell is cut along the door's outline, and
+  // the cut is lined so you never look inside the sheet metal. Used only while the door moves; shut, the whole shell is back.
+  const SPLIT = new Map();
+  CB.doorway = (P) => { const F = shape(P), D = P.doors, y0 = max(P.sill + 0.10, P.floor + 0.025), by = P.belt - 0.01, top = F.yt + 0.028, w = P.win[0]; return { pts: [[D[1], y0], [D[0] - 0.02, y0], [D[0], by - 0.25], [D[0] + 0.05, by], [F.xAt(w, F.yt) + 0.04, top], [D[1], top]], hinge: [D[0] + 0.01, 0, -(F.side(D[0], P.mid) - 0.03)] }; };
+  CB.split = (name, how = -1) => {
+    const key = name + ':' + how; let R = SPLIT.get(key); if (R) return R; const P = MODELS[name], F = shape(P), { pts, hinge } = CB.doorway(P); let r = CB.raw(name, 1); if (how >= 0) r = CB.crash(r, how, P); R = { rest: {}, door: {}, hinge };
+    const E = pts.map((a, i) => { const b = pts[(i + 1) % pts.length], l = hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, a[0], a[1]]; }), S14 = 14, mx = P.fw[0] - (P.bed ? 0.22 : 0.27);
+    for (const k of ['paint', 'trim', 'glass']) {
+      const q = r[k], N = [q.pos, q.nor, q.uv, q.color, q.aBody], W = [3, 3, 2, 3, 3], out = [[], []], used = [[], []];
+      const vert = (i) => { const v = new Float32Array(S14); let o = 0; for (let a = 0; a < 5; a++) for (let c = 0; c < W[a]; c++) v[o++] = N[a][i * W[a] + c]; return v; };
+      const whole = [new Map(), new Map()], push = (d, v) => { out[d].push(v); return out[d].length - 1; }, tri = (d, i, j, l) => { for (const x of [i, j, l]) { let g = whole[d].get(x); if (g == null) whole[d].set(x, (g = push(d, vert(x)))); used[d].push(g); } }, fan = (d, L) => { if (L.length < 3) return; const b = L.map(v => push(d, v)); for (let i = 1; i + 1 < b.length; i++) used[d].push(b[0], b[i], b[i + 1]); };
+      for (let t = 0; t < q.idx.length; t += 3) {
+        const i = q.idx[t], j = q.idx[t + 1], l = q.idx[t + 2], cx = (q.pos[i * 3] + q.pos[j * 3] + q.pos[l * 3]) / 3, cy = (q.pos[i * 3 + 1] + q.pos[j * 3 + 1] + q.pos[l * 3 + 1]) / 3, cz = (q.pos[i * 3 + 2] + q.pos[j * 3 + 2] + q.pos[l * 3 + 2]) / 3;
+        if (cz > -0.45 || cx < pts[0][0] - 0.1 || cx > pts[3][0] + 0.15 || cy < pts[0][1] - 0.1 || (k === 'trim' && Math.abs(q.aBody[i * 3 + 1] - 0.1) < 1e-3)) { tri(0, i, j, l); continue; }
+        if (k === 'trim' && cz < -(P.cabHalf - 0.07) && abs(cx - mx) < 0.15 && cy > P.belt + 0.005 && cy < P.belt + 0.30) { tri(1, i, j, l); continue; } // the mirror goes with it
+        if (F.outer(cx, cy, cz) < (k === 'paint' ? -0.155 : -0.10)) { tri(0, i, j, l); continue; }
+        let inn = [i, j, l], all = true, none = false; const d = E.map(e => inn.map(v => (q.pos[v * 3] - e[2]) * e[0] + (q.pos[v * 3 + 1] - e[3]) * e[1])); for (const w of d) { if (w[0] < 0 || w[1] < 0 || w[2] < 0) all = false; if (w[0] <= 0 && w[1] <= 0 && w[2] <= 0) none = true; }
+        if (all) { tri(1, i, j, l); continue; } if (none) { tri(0, i, j, l); continue; }
+        inn = inn.map(vert); for (const e of E) { const a = [], b = []; for (let n = 0; n < inn.length; n++) { const u = inn[n], v = inn[(n + 1) % inn.length], du = (u[0] - e[2]) * e[0] + (u[1] - e[3]) * e[1], dv = (v[0] - e[2]) * e[0] + (v[1] - e[3]) * e[1]; (du >= 0 ? a : b).push(u); if (du >= 0 !== dv >= 0) { const f = du / (du - dv), m = new Float32Array(S14); for (let c = 0; c < S14; c++) m[c] = u[c] + (v[c] - u[c]) * f; a.push(m); b.push(m); } } fan(0, b); inn = a; if (inn.length < 3) break; } fan(1, inn);
+      }
+      for (const d of [0, 1]) { const n = out[d].length, g = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), uv: new Float32Array(n * 2), color: new Float32Array(n * 3), aBody: new Float32Array(n * 3), idx: n > 65535 ? new Uint32Array(used[d]) : new Uint16Array(used[d]) }, A = [g.pos, g.nor, g.uv, g.color, g.aBody]; for (let v = 0; v < n; v++) { let o = 0; for (let a = 0; a < 5; a++) for (let c = 0; c < W[a]; c++) A[a][v * W[a] + c] = out[d][v][o++]; } if (g.idx.length) (d ? R.door : R.rest)[k] = wrap(g); }
+    }
+    // the lining of the cut: from the outer skin to the inner one, all the way round, seen from both sides
+    const b = bag(), L = []; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length], n = max(1, Math.ceil(hypot(q[0] - p[0], q[1] - p[1]) / 0.035)); for (let j = 0; j < n; j++) L.push([p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]); }
+    const C = L.map(([x, y]) => { const o = cast(F.body, [x, y, -1.3], [0, 0, 1]); if (!o) return null; let z = o[2] + 0.006, n = 0; while (n++ < 60 && F.body(x, y, z) < 0) z += 0.004; return [x, y, o[2] + 0.001, min(z, o[2] + 0.20)]; });
+    for (let i = 0; i < C.length; i++) { const p = C[i], q = C[(i + 1) % C.length]; if (!p || !q) continue; const l = hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (q[1] - p[1]) / l, ny = -(q[0] - p[0]) / l; for (const s of [1, -1]) { const o = b.pos.length / 3; put(b, p[0], p[1], p[2], nx * s, ny * s, 0, DARK); put(b, q[0], q[1], q[2], nx * s, ny * s, 0, DARK); put(b, q[0], q[1], q[3], nx * s, ny * s, 0, DARK); put(b, p[0], p[1], p[3], nx * s, ny * s, 0, DARK); if (s > 0) b.idx.push(o, o + 2, o + 1, o, o + 3, o + 2); else b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); } }
+    R.lining = b.idx.length ? wrap(finish({ w: b }).w) : null; SPLIT.set(key, R); return R;
   };
   CB.jobs = () => { const J = []; for (const n of ['saloon', 'hatch', 'estate', 'pickup']) J.push([n, 1], [n, 0.5]); J.push(['truck4', 1]); for (const n in MODELS) J.push([n, 0]); return J; };
   // the same shape with its corners gathered into cells of `cell` metres: for cars far off, and for what casts a shadow

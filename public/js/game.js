@@ -121,7 +121,7 @@
     body.mesh.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; } });
     const B = Z.Zombies.B;
     for (const bi of [B.neck, B.head, B.jaw, B.lUA, B.rUA]) body.bones[bi].scale.setScalar(0.0001);
-    scene.add(body.mesh);
+    scene.add(body.mesh); Z.Driver && Z.Driver.reset();
   };
   // the 3D view always fills the window: the canvas, its drawing buffer, the post chain's buffers and the camera
   // all follow the window's size (and the pixel ratio from the settings)
@@ -1446,7 +1446,7 @@
         else if (target.veh) {
           if (target.veh.kind === 'repair') Z.Vehicles.repair(target.veh.veh, G);
           else if (target.veh.kind === 'refuel') Z.Vehicles.refuel(target.veh.veh, G);
-          else if (target.veh.kind === 'enter') Z.Vehicles.enter(target.veh.veh, G);
+          else if (target.veh.kind === 'enter') Z.Vehicles.board(target.veh.veh, G);
         }
         else if (target.repair) { const it = G.pack.items.find(x => x.id === target.need); if (it) { G.pack.take(it); target.repair.hp = Math.min(target.repair.maxHp, target.repair.hp + target.repair.maxHp * 0.5); Z.Audio.thud(P.pos, 0.6); } else { G.msg(`Need 1 ${Z.Prog.ITEMS[target.need].name}`); Z.Audio.deny(); } }
       }
@@ -1676,7 +1676,7 @@
       }
       if (G.laserOn === undefined) G.laserOn = true;
       const strafeIn = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-      const atWheel = drivingNow && Z.Vehicles.camMode === 1; vm.root.visible = !G._hideVm && (!drivingNow || atWheel) && !heliNow;
+      const atWheel = drivingNow && Z.Vehicles.atWheel(); vm.root.visible = !G._hideVm && (!drivingNow || atWheel) && !heliNow;
       const vaultK = P.vault ? clamp(P.vault.t / Math.max(0.05, P.vault.dur), 0, 1) : 0;
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);
       _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul * armK(1.3), hurt: G.armShake || 0, ads: mouse.r && !P.sprinting && !P.swimming && reloadT <= 0 && !build.on && live, sprint: P.sprinting || P.swimming, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
@@ -1722,7 +1722,7 @@
   G.renderScope = renderScope;
   function render(dt, t) {
     const W = Z.World;
-    if (R && G.state !== 'title') { if (G.state === 'play') updateSky(dt); vm.root.visible = !G._hideVm && !(Z.Vehicles && Z.Vehicles.active && Z.Vehicles.camMode !== 1) && !(Z.Heli && Z.Heli.inCabin()); if (vm.laserBeam && (!vm.root.visible || G.state !== 'play')) { vm.laserBeam.visible = false; vm.laserDot.visible = false; } }
+    if (R && G.state !== 'title') { if (G.state === 'play') updateSky(dt); vm.root.visible = !G._hideVm && !(Z.Vehicles && Z.Vehicles.active && !Z.Vehicles.atWheel()) && !(Z.Heli && Z.Heli.inCabin()); if (vm.laserBeam && (!vm.root.visible || G.state !== 'play')) { vm.laserBeam.visible = false; vm.laserDot.visible = false; } }
     const cp = camera.position;
     W.moon.position.copy(cp).addScaledVector(W.lightDir, 90); W.moon.target.position.copy(cp); W.moon.target.updateMatrixWorld();
     W.sky.position.copy(cp); W.treeline.position.copy(cp); W.skyline.position.copy(cp);
@@ -1850,7 +1850,7 @@
     Z.Perf.t('sky, weather, sound'); if (!G._skipDraw) {
       // Overhaul 5: dynamic resolution steps on real frame time
       const nowMs = performance.now(); composer.updateDynRes(nowMs - (G._lastFrameMs || nowMs)); G._lastFrameMs = nowMs;
-      renderScope(); composer.render();
+      renderScope(); if (Z.Cabin) Z.Cabin.reflect(Z.Vehicles && Z.Vehicles.active, renderer, scene, G, vm); composer.render();
     }
   }
 
@@ -1859,7 +1859,7 @@
     get R() { return R; }, set R(v) { R = v; },
     resetWeaponTimers() { reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0; swingT = -1; strike = null; meleeBuf = 0; throwT = 0; toss = null; },
     recomputeMods, applyGunMods, setupExfils, build,
-    keys, mouse, get vm() { return vm; }, surfaceAt, tryJump,
+    keys, mouse, get vm() { return vm; }, body: () => body, surfaceAt, tryJump,
   };
 
   // test hooks for the headless runner
