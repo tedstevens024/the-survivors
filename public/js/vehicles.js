@@ -695,6 +695,8 @@
                 continue;
               }
             }
+            if (into > 2.5 && absSpd > 3 && Z.Glass && Z.Glass.hit(col, impactPt, impactDir)) { smashed(0.95); continue; }
+            if (col.bit && into > 3 && absSpd > 3.6 && Z.Destruct) Z.Destruct.hitBit(col.bit, absSpd * 24, impactPt, impactDir, { vehicle: true, player: driven });
             if (col.struct && into > 4 && absSpd > 4.6 && Z.Base) {
               Z.Base.damage(col.struct, absSpd * 24);
               if (col.struct.hp <= 0) { smashed(0.68); continue; }

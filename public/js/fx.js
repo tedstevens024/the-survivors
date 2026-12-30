@@ -215,6 +215,8 @@
     if (mat === 'hay') for (let i = 0; i < 8; i++) emit(norm, { x: p.x, y: p.y, z: p.z, vx: n.x * 1.6 + R(1.6), vy: 1 + frand() * 1.5, vz: n.z * 1.6 + R(1.6), life: 1.4, s0: 0.03, s1: 0.025, r: 0.82, g: 0.7, b: 0.38, grav: 3, drag: 0.12, ground: true, vr: R(8) });
     if (!exit && !soft) FX.decal(p, n, 'hole', glass ? 0.08 : 0.055 + (w && w.dmg > 100 ? 0.035 : 0));
   };
+  // a pane goes: a glittering sheet of splinters and crumbs, falling
+  FX.glassSpray = (p, along, L, H, side, k = 1) => { const n = Math.min(70, Math.round(16 + L * H * 12)); for (let i = 0; i < n; i++) { const u = (frand() - 0.5) * L, y = (frand() - 0.5) * H, o = (0.4 + frand() * 1.8) * k; emit(i % 3 ? norm : add, { x: p.x + along.x * u, y: p.y + y, z: p.z + along.z * u, vx: side.x * o + R(0.7), vy: R(0.8) + 0.3 * k, vz: side.z * o + R(0.7), life: 0.7 + frand() * 0.7, s0: 0.03, s1: 0.012, r: i % 3 ? 0.72 : 0.9, g: i % 3 ? 0.84 : 1.1, b: i % 3 ? 0.84 : 1.2, a: 0.8, grav: 9.8, ground: true }); } };
   FX.electricArc = (p0, p1) => {
     for (let i = 0; i < 6; i++) {
       const t = (i + 0.5) / 6;

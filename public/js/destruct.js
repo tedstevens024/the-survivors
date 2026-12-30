@@ -94,6 +94,7 @@
       hp: maxHp,
       maxHp,
       x: opts.x,
+      at0: [opts.x, opts.y, opts.z],
       y: opts.y,
       z: opts.z,
       w: opts.w || 1.2,
@@ -130,7 +131,7 @@
   };
 
   DS.unloadChunk = (c) => {
-    if (!c) return; if (Z.Frac) Z.Frac.unloadChunk(c);
+    if (!c) return; if (Z.Wounds) Z.Wounds.unloadChunk(c); if (Z.Frac) Z.Frac.unloadChunk(c); if (Z.Glass) Z.Glass.unloadChunk(c);
     const W = Z.World;
     if (c.destructs) {
       for (const d of c.destructs) d.alive = false;
@@ -513,6 +514,9 @@
     if (!o.cascade) DS.lastHit = { name: d.name, hp: Math.ceil(d.hp), maxHp: d.maxHp, mat: d.mat, t: 2.4, yieldText: text }; return true;
   }
 
+  // gone since an earlier visit (wounds.js)
+  DS.vanish = (d) => { if (!d.alive) return; if (d.wake) { const wake = d.wake; d.wake = null; wake(); } if (Z.Batch) Z.Batch.wake(d.meshes); d.alive = false; d.hp = 0; for (const c of d.cols) if (c) Z.World.removeCol(c); if (d.emitter) { d.emitter.i = 0; d.emitter.dead = true; } for (const m of d.meshes) if (m && m.parent) { m.parent.remove(m); Z.disposeObj && Z.disposeObj(m); } if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(d.x, d.z, Math.max(d.w || 1, d.d || 1) * 0.75 + 0.3, d.y, (d.y || 0) + (d.h || 3) + 0.5); };
+
   DS.damage = (d, dmg, hitPoint, hitDir, opts = {}) => {
     if (!d || !d.alive) return false;
     if (d.wake) { const wake = d.wake; d.wake = null; wake(); } // a baked prop becomes a live object on its first hit
@@ -629,6 +633,7 @@
   // a bit of wall over or under a window: it can break from now on, and takes this blow as soon as it can
   DS.hitBit = (bit, dmg, at, dir, o) => { const p = at && at.clone(), v = dir && dir.clone(); Z.Frac.wakeBit(bit, (d) => DS.damage(d, dmg, p, v, o)); return true; };
 
+  const _bd = new Z.M.Vector3();
   DS.explode = (pos, radius, dmg) => {
     const dir = new Z.M.Vector3();
     for (const d of DS.list.slice()) {
@@ -641,7 +646,7 @@
       dir.set(d.x - pos.x, 0.32, d.z - pos.z).normalize();
       DS.damage(d, dmg * k * shockMul, new Z.M.Vector3(d.x, d.y + Math.min(0.9, d.h * 0.5), d.z), dir, { blast: true, player: true });
     }
-    if (Z.Frac && Z.World) { const seen = new Set(); Z.World.forColsInRect(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => { if (c.bit && !seen.has(c.bit)) { seen.add(c.bit); const t = c.bit; if (Math.hypot(t.x - pos.x, Math.max(t.y - pos.y, 0, pos.y - t.y - t.h), t.z - pos.z) < radius * 1.1 + t.w * 0.4) DS.hitBit(t, dmg * 1.75, pos, null, { blast: true, player: true, r: radius * 1.32 }); } }); }
+    if (Z.Frac && Z.World) { const seen = new Set(); const R2 = radius * 1.6; if (Z.Glass) Z.World.forColsInRect(pos.x - R2, pos.x + R2, pos.z - R2, pos.z + R2, (c) => { if (c.mat === 'glass' && c.y0 < pos.y + R2 && c.y1 > pos.y - R2) Z.Glass.hit(c, pos, _bd.set((c.x0 + c.x1) / 2 - pos.x, 0, (c.z0 + c.z1) / 2 - pos.z).normalize(), { blast: true }); }); Z.World.forColsInRect(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => { if (c.bit && !seen.has(c.bit)) { seen.add(c.bit); const t = c.bit; if (Math.hypot(t.x - pos.x, Math.max(t.y - pos.y, 0, pos.y - t.y - t.h), t.z - pos.z) < radius * 1.1 + t.w * 0.4) DS.hitBit(t, dmg * 1.75, pos, null, { blast: true, player: true, r: radius * 1.32 }); } }); }
     WAVE.sort((a, b) => a[4] - b[4]); wave();
   };
 
@@ -650,6 +655,7 @@
     const h = W.ray(eye, fwd, (tool && tool.reach ? tool.reach + 0.45 : 2.85));
     if (!h || !h.col) return false;
     const pt = eye.clone().addScaledVector(fwd, h.t);
+    if (h.col.mat === 'glass' && Z.Glass && Z.Glass.hit(h.col, pt, fwd)) return true;
     if (h.col.bit && Z.Frac) return DS.hitBit(h.col.bit, dmg * (!tool ? 1 : tool.stoneMul || 1), pt, fwd, { harvest: true, player: true });
     if (h.col.destruct && h.col.destruct.alive) {
       const m = h.col.destruct.mat;
@@ -660,7 +666,7 @@
   };
 
   DS.update = (dt) => {
-    const W = Z.World; if (Z.Frac) { if (WAVE.length) wave(); Z.Frac.update(dt); Z.Frac.settle(dt); }
+    const W = Z.World; if (Z.Frac) { if (WAVE.length) wave(); Z.Frac.update(dt); Z.Frac.settle(dt); if (Z.Glass) Z.Glass.update(dt); if (Z.Wounds) Z.Wounds.update(dt); }
     if (DS.lastHit) {
       DS.lastHit.t -= dt;
       if (DS.lastHit.t <= 0) DS.lastHit = null;
@@ -789,7 +795,7 @@
   };
 
   DS.clear = () => {
-    const W = Z.World; if (Z.Frac) Z.Frac.clear();
+    const W = Z.World; if (Z.Frac) Z.Frac.clear(); if (Z.Glass) Z.Glass.clear();
     for (const f of DS.falling) { if (f.parent) f.parent.remove(f.obj); Z.disposeObj && Z.disposeObj(f.obj); }
     for (const s of DS.slabs) { W && W.scene && W.scene.remove(s.mesh); s.mesh.geometry && s.mesh.geometry.dispose(); }
     for (const sc of DS.scars) {

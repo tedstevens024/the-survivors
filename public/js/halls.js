@@ -14,7 +14,7 @@
     g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, 128, 320);
     for (let y = 0; y < 20; y++) for (let x = 0; x < 6; x++) { const j = () => (r() - 0.5) * 5, x0 = x * 22 - 2, y0 = y * 16; g.fillStyle = pal[(r() * pal.length) | 0]; g.globalAlpha = 0.75 + r() * 0.25; g.beginPath(); g.moveTo(x0 + 1.5 + j(), y0 + 1.5); g.lineTo(x0 + 20.5, y0 + 1.5 + j() * 0.4); g.lineTo(x0 + 20.5 + j(), y0 + 14.5); g.lineTo(x0 + 1.5, y0 + 14.5); g.closePath(); g.fill(); }
     g.globalAlpha = 1; g.lineWidth = 5; g.strokeStyle = '#0b0b0d'; for (const R of [40, 26]) { g.fillStyle = pal[R === 40 ? 2 : 4]; g.beginPath(); g.arc(64, 110, R, 0, 7); g.fill(); g.stroke(); } g.beginPath(); g.moveTo(64, 60); g.lineTo(64, 250); g.moveTo(34, 110); g.lineTo(94, 110); g.stroke();
-    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new Z.M.Color(0.16, 0.16, 0.16), roughness: 0.25, side: THREE.DoubleSide, transparent: true, opacity: 0.88 });
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; const sm = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new Z.M.Color(0.16, 0.16, 0.16), roughness: 0.25, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }); sm.userData.glass = true; return sm;
   }
   H.mats = () => mats || (mats = {
     glass: [stained(0), stained(1), stained(2)], brass: W().std({ color: Z.lc(0x9a7430), roughness: 0.38, metalness: 0.75 }), wax: W().std({ color: Z.lc(0xe2d8bd), roughness: 0.6 }), orange: W().std({ color: Z.lc(0xb4561c), roughness: 0.6, metalness: 0.2 }), blue: W().std({ color: Z.lc(0x27466f), roughness: 0.55, metalness: 0.25 }),

@@ -41,6 +41,7 @@
       bossesKilled: I.R.bossesKilled || 0,
       structuresBuilt: I.R.structuresBuilt || 0,
       credits: G.credits || 0,
+      wounds: Z.Wounds ? Z.Wounds.save() : null,
       grenades: G.grenades || 0,
       fireGrens: G.fireGrens || 0,
       flashlight: !!G.flashlight,
@@ -92,11 +93,11 @@
     G.activeRuleset = 'survival';
     G.activeSaveSlot = slotIdx;
     const th = G.newWorld(snap.seed, false, snap.gen || 1);
-    const W = Z.World;
+    const W = Z.World; if (Z.Wounds) Z.Wounds.load(snap.wounds);
     // Stream chunks around the saved player position so terrain & structures load solidly before placing!
     const px = snap.player ? snap.player.x : 0, pz = snap.player ? snap.player.z : 0;
     let guard = 0;
-    while (W.stream(px, pz, 2) > 0 && guard < 35) guard++;
+    while (W.stream(px, pz, 2) > 0 && guard < 35) guard++; if (Z.Wounds) Z.Wounds.rush();
 
     const boons = (snap.boonIds || []).map(id => PR.BOONS.find(b => b.id === id)).filter(Boolean);
     I.R = G.run = {

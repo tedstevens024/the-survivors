@@ -1398,7 +1398,7 @@ void main(){
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
-    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset(); Z.Rail && Z.Rail.reset(); Z.Trees && Z.Trees.reset();
+    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Wounds && Z.Wounds.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset(); Z.Rail && Z.Rail.reset(); Z.Trees && Z.Trees.reset();
   };
 
   // road ribbon following the terrain (world coords in, local mesh out)
@@ -2153,6 +2153,7 @@ void main(){
     yield;
     Z.Physics && Z.Physics.populateChunk(c);
     Z.Litter && Z.Litter.populateChunk(c);
+    Z.Wounds && Z.Wounds.populateChunk(c);
     return c;
   }
   const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
