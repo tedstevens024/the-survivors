@@ -30,6 +30,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
     const stop = run('infected_wolf', 1, 12, (a, i, o) => { a.maxHp = 125; a.hp = 125; if (a.at && a.at.m === 'wind' && a.at.t > 0.1) PO.damageTarget({ kind: 'wildlife', target: a, region: 'torso', point: a.pos.clone() }, 30, new V(1, 0, 0), G); }); ok(stop.winds >= 2 && !stop.bites.length && stop.went === 0, `a good hit throws it off its leap (${stop.winds} tries, ${stop.went} leaps)`);
     P.pos.set(PX, Y0, PZ); G.hurtPlayer = was; Z.AI.director.reset(); }
   // shots
+  BE.vary = false;
   const hit = (a, o, t) => { const d = new V(t[0] - o[0], t[1] - o[1], t[2] - o[2]).normalize(); return PO.rayHit(new V(...o), d, 40); };
   { const a = PO.spawnWildlife('deer', X0, Z0); a.pos.set(X0, 50, Z0); const gr = () => 50; for (let i = 0; i < 90; i++) BE.pose(a, 0, 0, 1 / 60, { ground: gr }); a.mesh.updateMatrixWorld(true); const hd = new V(); a.rig.bones[BE.B.head].getWorldPosition(hd);
     const S = (y, z) => hit(a, [X0 + 12, 50 + y, Z0 + z], [X0, 50 + y, Z0 + z]), body = S(0.82, 0.1), head = hit(a, [X0 + 12, hd.y - 0.04, hd.z + 0.17], [X0, hd.y - 0.04, hd.z + 0.17]), legs = S(0.30, 0), above = S(1.25, -0.3), lg = S(0.25, a.rig.m.legs[0].z + 0.01);
