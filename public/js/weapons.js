@@ -838,13 +838,13 @@
   };
   // hands on a steering wheel or a quad's handlebars (vehicles.js: forward is x, the driver's right z), in the wheel's own
   // space: a hand either side just above the middle, palms from behind, fingers round the rim
+  GN.wheelGrip = (kind) => (k) => {
+    if (kind === 'atv') return { at: [-0.016, 0.042, k * 0.365], thumbSide: [0, 0, -k], fingers: [0.93, 0.36, 0] };
+    const c = Math.cos(0.38), n = Math.sin(0.38), R = 0.175, q = [0, n, k * c]; return { at: [-0.0096, R * n + 0.0128 * n, k * (R * c + 0.0128 * c)], thumbSide: [0, c, -k * n], fingers: [0.80, 0.6 * q[1], 0.6 * q[2]] };
+  };
   GN.wheelHold = (kind, pivot) => {
-    let H = toolHolds['w' + kind]; if (H) return H; const HD = Z.Hands, all = shapesOf(pivot); H = toolHolds['w' + kind] = {};
-    for (const k of [1, -1]) {
-      let o; if (kind === 'atv') o = { at: [-0.010, 0.029, k * 0.355], thumbSide: [0, 0, -k], fingers: [0.93, 0.36, 0] };
-      else { const c = Math.cos(0.38), n = Math.sin(0.38), R = 0.175, q = [0, n, k * c]; o = { at: [-0.0096, R * n + 0.0128 * n, k * (R * c + 0.0128 * c)], thumbSide: [0, c, -k * n], fingers: [0.80, 0.6 * q[1], 0.6 * q[2]] }; }
-      o.left = k < 0; o.tris = HD.triangles(all, new Z.M.Vector3(...o.at), 0.13); const h = asHold(HD.hold(o)); h.tris = o.tris; H[k > 0 ? 'R' : 'L'] = h;
-    }
+    let H = toolHolds['w' + kind]; if (H) return H; const HD = Z.Hands, all = shapesOf(pivot), G = GN.wheelGrip(kind); H = toolHolds['w' + kind] = {};
+    for (const k of [1, -1]) { const o = G(k); o.left = k < 0; o.tris = HD.triangles(all, new Z.M.Vector3(...o.at), 0.13); const h = asHold(HD.hold(o)); h.tris = o.tris; H[k > 0 ? 'R' : 'L'] = h; }
     return H;
   };
   // what you eat, drink and patch yourself up with, in the hand for the moment it takes

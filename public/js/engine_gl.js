@@ -2111,7 +2111,8 @@ ${ACES}void main() {
       // 1. 2-CASCADE SHADOW MAP PASS (CSM: Razor-sharp Near 0-22m + Far 22-96m with texel snapping!)
       const PF = Z.Perf; if (PF) { PF.t('draw: sorting out what is in view'); PF.gpu('shadows'); }
       let shadowDir = null;
-      if (this.shadowMap.enabled && (castersNear.length > 0 || castersFar.length > 0) && dirLights.length > 0 && dirLights[0].castShadow) {
+      if (this.keepShadows && this._shadowFbo && dirLights.length > 0 && dirLights[0].castShadow) shadowDir = dirLights[0]; // a second look at the same moment (a scope, a mirror): the shadows are already drawn
+      else if (this.shadowMap.enabled && (castersNear.length > 0 || castersFar.length > 0) && dirLights.length > 0 && dirLights[0].castShadow) {
         shadowDir = dirLights[0];
         const sSize = Math.max(512, shadowDir.shadow.mapSize.x | 0);
         this._ensureShadowMap(sSize);
@@ -2174,7 +2175,7 @@ ${ACES}void main() {
 
       // Round 13: one more direction of the sky for the grid of open sky round the player (skylight.js)
       if (PF) { PF.t('draw: shadows'); PF.gpu('sky light'); }
-      if (this.skylight && this._skylightNow) {
+      if (this.skylight && this._skylightNow && !this.keepShadows) {
         let sd = null; if (dirLights.length) { const a = dirLights[0].getWorldPosition(this._v3A), b = dirLights[0].target ? dirLights[0].target.getWorldPosition(this._v3B) : this._v3B.set(0, 0, 0), l = a.distanceTo(b) || 1; sd = [(a.x - b.x) / l, (a.y - b.y) / l, (a.z - b.z) / l]; }
         this.skylight.step(scene, camPos, sd);
       }

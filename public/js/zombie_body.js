@@ -272,6 +272,8 @@
     mesh.userData.sharedGeo = true; mesh.userData.near = p.mesh.userData.near; mesh.userData.far = p.mesh.userData.far;
     return { mesh, bones, skeleton, fingers: skeleton.fingers, spec: Object.assign({}, p.spec), dims: p.dims, rest: p.rest.map(q => q.clone()), mats: p.mats.map(cl), variant: p };
   }
+  // another of the same body, stood up straight, whatever the first one is doing
+  ZM.clone = (built) => { const c = instanceOf(Object.assign({}, built, { rest: built.rest })); c.bones.forEach((b, i) => { b.scale.set(1, 1, 1); b.quaternion.copy(built.rest[i]); }); return c; };
   ZM.instance = (type, seed) => instanceOf(protoFor(type, ((seed >>> 0) % many(type))));
   const PEOPLE = Z.Kinds ? Z.Kinds.ids : ['raider', 'ally', 'militia'], WARM = ['walker', 'runner', 'raider_gunner', 'ally_hunter', 'militia_trooper', 'crawler', 'brute', 'screamer', 'spitter', 'stalker', 'bloater', 'climber', 'drowned', 'riot', 'juggernaut', 'demolisher', 'boss', 'apex']; for (const k of PEOPLE) if (!WARM.includes(k)) WARM.push(k);
   const _made = new Map(); let todo = null, crew = null; // shapes back from the workers, still without bones and materials
