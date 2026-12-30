@@ -265,6 +265,18 @@
     infected_bear:  { name: 'Infected Bear',     hp: 340, spd: 5.9, dmg: 32, infected: true,  role: 'infected', rad: 0.92, h: 1.20, meat: 0, pelt: 0 },
     infected_raven: { name: 'Infected Raven',    hp: 45,  spd: 8.8, dmg: 7, infected: true,  role: 'flyer',    rad: 0.48, h: 0.35, meat: 0, pelt: 0 },
   };
+  // Overhaul V1: ten land animals, four birds and six in the water, every one of them healthy or infected. zone: where one
+  // lives (country, town, any, bank, water); herd: how many keep together; ill: how it goes for you once it is infected.
+  const more = (kind, name, hp, spd, dmg, role, rad, h, meat, pelt, o = {}, ill = {}) => {
+    WILD_DEFS[kind] = Object.assign({ name, hp, spd, dmg, infected: false, role, rad, h, meat, pelt, infectsTo: 'infected_' + kind }, o); if (WILD_DEFS['infected_' + kind]) return;
+    WILD_DEFS['infected_' + kind] = Object.assign({ name: 'Infected ' + (ill.name || name), hp: Math.round(hp * 1.2 + 12), spd: +(spd * 1.03).toFixed(2), dmg: Math.max(5, Math.round(dmg * 1.25)), infected: true, role: role === 'bird' ? 'flyer' : role === 'fish' ? 'fish' : 'infected', rad, h, meat: 0, pelt: 0, zone: o.zone, herd: o.herd, tier: o.tier }, ill);
+  };
+  more('deer', 'Whitetail Deer', 75, 7.4, 0, 'prey', 0.68, 1.00, 2, 1, { herd: 3 }, { name: 'Deer', dmg: 13 }); more('rabbit', 'Cottontail Rabbit', 30, 8.2, 0, 'prey', 0.36, 0.32, 1, 1, { herd: 2 }, { name: 'Rabbit', dmg: 5, spd: 7.4, herd: 4 }); more('boar', 'Wild Boar', 115, 6.4, 13, 'defend', 0.56, 0.58, 2, 1, { herd: 2 }, { name: 'Boar' });
+  more('fox', 'Red Fox', 48, 7.4, 5, 'prey', 0.36, 0.38, 1, 1, {}, { dmg: 8 }); more('dog', 'Stray Dog', 78, 6.9, 8, 'defend', 0.48, 0.56, 1, 0, { herd: 2, zone: 'town' }, { name: 'Dog', dmg: 11, herd: 3 });
+  more('moose', 'Bull Moose', 330, 6.4, 24, 'defend', 0.98, 1.75, 4, 2, { zone: 'country', tier: 2 }, { name: 'Moose' }); more('cow', 'Cow', 240, 5.0, 0, 'prey', 0.90, 1.30, 5, 2, { herd: 3, zone: 'country' }, { dmg: 18, spd: 4.7 }); more('goat', 'Goat', 70, 6.6, 8, 'defend', 0.45, 0.72, 2, 1, { herd: 3, zone: 'country' }, {});
+  more('raven', 'Raven', 26, 8.0, 0, 'bird', 0.48, 0.35, 0, 0, { herd: 3 }); more('vulture', 'Turkey Vulture', 46, 7.4, 0, 'bird', 0.62, 0.55, 1, 0, { herd: 2 }, { name: 'Vulture', dmg: 11 }); more('owl', 'Great Horned Owl', 36, 7.0, 0, 'bird', 0.50, 0.45, 0, 0, { night: true }, { name: 'Owl', dmg: 9 }); more('goose', 'Wild Goose', 40, 7.6, 0, 'bird', 0.55, 0.60, 2, 0, { herd: 5, zone: 'water' }, { name: 'Goose', dmg: 8, herd: 3 });
+  more('trout', 'Brook Trout', 18, 2.6, 0, 'fish', 0.30, 0.20, 1, 0, { herd: 5, zone: 'water' }, { name: 'Trout', dmg: 5, herd: 4 }); more('catfish', 'Channel Catfish', 55, 1.9, 0, 'fish', 0.42, 0.30, 2, 0, { zone: 'water' }, { name: 'Catfish', dmg: 11 }); more('pike', 'Northern Pike', 50, 3.6, 7, 'fish', 0.42, 0.28, 2, 0, { zone: 'water' }, { name: 'Pike', dmg: 13 });
+  more('turtle', 'Snapping Turtle', 130, 1.2, 12, 'defend', 0.42, 0.35, 1, 0, { zone: 'bank' }, { dmg: 16, spd: 1.8 }); more('otter', 'River Otter', 45, 4.6, 0, 'prey', 0.36, 0.34, 1, 1, { herd: 2, zone: 'bank' }, { name: 'Otter', dmg: 7, herd: 3 }); more('alligator', 'Alligator', 250, 4.8, 26, 'predator', 0.85, 0.45, 3, 2, { zone: 'bank', tier: 2 }, {});
   POIs.WILD_DEFS = WILD_DEFS;
 
   function buildAnimalMesh(kind) {

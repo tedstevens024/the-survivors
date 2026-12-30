@@ -84,7 +84,7 @@
       else { const l = hypot(q[3] - q[0], q[4] - q[1], q[5] - q[2]) / 2; P.push({ x: (q[0] + q[3]) / 2, y: (q[1] + q[4]) / 2, z: (q[2] + q[5]) / 2, r: l + max(q[6], q[7]), soft, k: q, sq: q[8] || 1 }); }
     };
     const u = k.L, thin = inf ? 0.92 : 1, J = k.J;
-    for (const q of k.e) { const t = q.slice(); if (inf && t[1] < J.neck1[0] && t[0] === 0) { t[3] *= 0.88; t[4] *= 0.93; } add('e', t, 0.050 * u); }
+    for (const q of k.e) { const t = q.slice(); if (inf && t[1] < J.neck1[0] && t[0] === 0) { t[3] *= 0.88; t[4] *= 0.93; } add('e', t, t[7] != null ? t[7] : 0.050 * u); }
     for (const q of k.c) add('c', q, 0.055 * u);
     for (const [L, R] of [[k.F, k.legR.F], [k.H, k.legR.H]]) {
       const [A, Bq, C, D, T] = L, soft = 0.020 * u; void A;
@@ -278,14 +278,15 @@
     const T = Z.T || (W() && W().T) || {}; if (MT) return MT;
     const std = (body, o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, skinning: true, metalness: 0 }, o)); m._body = body; m._shared = true; return m; };
     const fur = (body, r) => std(body, { map: T.w_fur || T.w_hair, normalMap: T.w_furN || T.w_hairN, normalScale: new Z.M.Vector2(1.5, 1.5), roughness: r, color: new Z.M.Color(1.75, 1.75, 1.75) }); // (the coat picture is a middle grey)
-    return (MT = { hide: fur(3, 0.93), sick: fur(2, 0.88), hard: std(5, { color: 0xffffff, roughness: 0.30 }), glow: (() => { const m = new THREE.MeshBasicMaterial({ color: new Z.M.Color(1, 1, 1), vertexColors: true, skinning: true, toneMapped: false }); m._shared = true; return m; })() });
+    return (MT = { hide: fur(3, 0.93), sick: fur(2, 0.88), slick: std(3, { roughness: 0.40, envMapIntensity: 0.9 }), horny: std(3, { roughness: 0.74, envMapIntensity: 0.6 }), hornSick: std(2, { roughness: 0.78, envMapIntensity: 0.6 }), slickSick: std(2, { roughness: 0.52, envMapIntensity: 0.8 }), hard: std(5, { color: 0xffffff, roughness: 0.30 }), glow: (() => { const m = new THREE.MeshBasicMaterial({ color: new Z.M.Color(1, 1, 1), vertexColors: true, skinning: true, toneMapped: false }); m._shared = true; return m; })() });
   };
 
   // ================================================================ one animal
   const _q = new Z.M.Quaternion(), _q2 = new Z.M.Quaternion(), _q3 = new Z.M.Quaternion(), _e = new Z.M.Euler(), _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3(), _a = new Z.M.Vector3(), _b = new Z.M.Vector3();
+  const hideOf = (m, M) => m.k.slick ? (m.k.slick > 1 ? (m.inf ? M.hornSick : M.horny) : m.inf ? M.slickSick : M.slick) : m.inf ? M.sick : M.hide; // scales and wet skin have no coat
   BE.make = (kind) => {
     const m = BE.kind(kind), M = mats(), bones = m.jt.map(() => new Z.S.Bone()); m.jt.forEach((p, i) => { const q = m.par[i]; if (q < 0) bones[i].position.set(p[0], p[1], p[2]); else { const o = m.jt[q]; bones[q].add(bones[i]); bones[i].position.set(p[0] - o[0], p[1] - o[1], p[2] - o[2]); } });
-    const inv = m.jt.map(p => new Z.M.Matrix4().makeTranslation(-p[0], -p[1], -p[2])), mesh = new Z.S.SkinnedMesh(m.near, m.near.userData.groups.map(g => g === 'hide' ? (m.inf ? M.sick : M.hide) : M[g])); mesh.add(bones[0]); mesh.bind(new Z.S.Skeleton(bones, inv), new Z.M.Matrix4()); mesh.castShadow = mesh.receiveShadow = true;
+    const inv = m.jt.map(p => new Z.M.Matrix4().makeTranslation(-p[0], -p[1], -p[2])), mesh = new Z.S.SkinnedMesh(m.near, m.near.userData.groups.map(g => g === 'hide' ? hideOf(m, M) : M[g])); mesh.add(bones[0]); mesh.bind(new Z.S.Skeleton(bones, inv), new Z.M.Matrix4()); mesh.castShadow = mesh.receiveShadow = true;
     const g = new Z.S.Group(); g.add(mesh); g.userData.cullRadius = m.L * 1.9 + 0.4;
     return { g, legs: [], wings: [], rig: { m, mesh, bones, ph: Math.random(), v: 0, k: 0, turn: 0, pitch: 0, roll: 0, neck: 0, look: 0, jaw: 0, ear: [0, 0], tail: 0, biteT: 9, drop: 0, flex: 0, t: Math.random() * 60, feet: null, off: [0, 0, 0, 0], duty: 0.64, lod: 0 } };
   };
@@ -366,7 +367,7 @@
     detail(r, a.pos);
   };
   const _q3b = new Z.M.Quaternion();
-  const detail = (r, p) => { const G = Z.Game && Z.Game.P, d = G ? hypot(G.pos.x - p.x, G.pos.z - p.z) : 0, far = r.lod ? d > 21 : d > 25; if (far !== !!r.lod) { r.lod = far ? 1 : 0; r.mesh.geometry = far ? r.m.far : r.m.near; r.mesh.material = r.mesh.geometry.userData.groups.map(g => g === 'hide' ? (r.m.inf ? mats().sick : mats().hide) : mats()[g]); } };
+  const detail = (r, p) => { const G = Z.Game && Z.Game.P, d = G ? hypot(G.pos.x - p.x, G.pos.z - p.z) : 0, far = r.lod ? d > 21 : d > 25; if (far !== !!r.lod) { r.lod = far ? 1 : 0; r.mesh.geometry = far ? r.m.far : r.m.near; r.mesh.material = r.mesh.geometry.userData.groups.map(g => g === 'hide' ? hideOf(r.m, mats()) : mats()[g]); } };
   BE.bite = (a) => { if (a.rig) { a.rig.biteT = 0; a.rig.pawI = Math.random() < 0.5 ? 0 : 1; } };
 
   // ================================================================ hits
