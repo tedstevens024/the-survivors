@@ -89,6 +89,9 @@
     D.m.count = D.full ? D.max : D.i; D.m.instanceMatrix.needsUpdate = true;
   };
 
+  // marks on a piece of wall that is no longer there go with it
+  FX.wipe = (x, y, z, r, gone) => { for (const k in decals) { const D = decals[k], M = D.m.instanceMatrix.array, n = D.m.count; let any = false; for (let i = 0; i < n; i++) { const o = i * 16; if (Math.abs(M[o + 12] - x) > r || Math.abs(M[o + 13] - y) > r || Math.abs(M[o + 14] - z) > r || !gone(M[o + 12], M[o + 13], M[o + 14])) continue; for (let j = 0; j < 11; j++) M[o + j] = 0; any = true; } if (any) D.m.instanceMatrix.needsUpdate = true; } };
+
   // ---------------------------------------------------------------- tracers
   let tracerPool = [];
   function makeTracers() {

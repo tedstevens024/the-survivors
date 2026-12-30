@@ -503,9 +503,8 @@
     }
     d.hp = o.cascade ? 0 : d.maxHp * fr.health(); const done = o.cascade || fr.left === 0 || fr.keep < 0.34; let text = '';
     const lost = 1 - (fr.keep == null ? 1 : fr.keep), step = Math.floor(lost * 4); if (step > d.harvestStep && !done && (o.harvest || o.player)) { const n = step - d.harvestStep; d.harvestStep = step; text = giveHarvest(d, game, n, false); if (text && Z.Audio && Z.Audio.pickup) Z.Audio.pickup(); }
-    if (gone > 0 && fr.left < before && !d.opened) { d.opened = true; if (d.building && Z.Overgrow) Z.Overgrow.cut(d); }
     if (done) {
-      d.alive = false; d.hp = 0; F.fell(d, dir); for (const c of d.cols) if (c) Z.World.removeCol(c); if (d.building && Z.Overgrow && !d.opened) Z.Overgrow.cut(d);
+      d.alive = false; d.hp = 0; F.fell(d, dir); for (const c of d.cols) if (c) Z.World.removeCol(c); 
       if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav(); if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(d.x, d.z, Math.max(d.w || 1, d.d || 1) * 0.75 + 0.3, d.y, (d.y || 0) + (d.h || 3) + 0.5);
       if (o.harvest || o.player || o.vehicle || o.blast) { const y = giveHarvest(d, game, 1, true); if (y) text = y; if (game && game.questProgress) game.questProgress('salvage', 1); }
       if (d.loadBearing) checkBuildingCollapse(d); if (Z.Audio && Z.Audio.collapse) Z.Audio.collapse(pt); if (Z.FX && Z.FX.demolitionPlume) Z.FX.demolitionPlume(new Z.M.Vector3(d.x, d.y + Math.min(1.4, d.h * 0.5), d.z), dir, d.mat, 1.2);

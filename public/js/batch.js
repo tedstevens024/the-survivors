@@ -143,13 +143,19 @@
 
   // cuts one mesh's corners out of its joined mesh
   const cut = (r) => { const M = r.mesh; if (!M) return; const ix = M.geometry.index; ix.array.fill(0, r.start, r.start + r.count); (ix.parts || (ix.parts = [])).push([r.start, r.count]); ix.version++; };
+  // some triangles of a mesh go for good (what hung on a wall that broke): from its own shape and from the joined one it is part of
+  B.drop = (o, tris) => {
+    const g = o.geometry, ix = g.index, P = g.attributes.position, r = o._bk, M = r && r.mesh, J = M && M.geometry.index;
+    for (const t of tris) { const i = t * 3; if (ix) ix.array[i] = ix.array[i + 1] = ix.array[i + 2] = 0; else { const a = P.array; for (let k = 3; k < 9; k++) a[i * 3 + k] = a[i * 3 + (k % 3)]; } if (J) { const q = r.start + i; J.array[q] = J.array[q + 1] = J.array[q + 2] = 0; } }
+    if (J && tris.length) { let a = 1e12, b = 0; for (const t of tris) { if (t < a) a = t; if (t > b) b = t; } (J.parts || (J.parts = [])).push([r.start + a * 3, (b - a + 1) * 3]); J.version++; o._stale = true; } else if (ix) ix.version++; else P.version++;
+  };
   // this object (and what it holds) draws itself again from now on
   const up = (o) => { for (let n = o, p = o.parent; p; n = p, p = p.parent) { if (p._walk && !p._walk.includes(n)) p._walk.push(n); if (p._move) { loose(o, p); break; } } };
   // it can move from now on: its place is worked out every frame again
   const loose = (o, root) => { o.traverse(q => { q._fix = false; q.matrixAutoUpdate = true; }); if (!root._move.includes(o)) root._move.push(o); };
   B.wake = (o) => {
     if (!o) return; if (Array.isArray(o)) { for (const q of o) B.wake(q); return; }
-    let any = false; o.traverse(q => { const r = q._bk; if (r) { q._bk = null; cut(r); any = true; B.woken++; if (q.parent && q !== o && q.parent._walk && !q.parent._walk.includes(q)) q.parent._walk.push(q); } if (q._bk0) { q._bk0 = false; any = true; } if (q._fix) any = true; });
+    let any = false; o.traverse(q => { const r = q._bk; if (r) { q._bk = null; cut(r); any = true; if (q._stale) { q._stale = false; if (q.geometry.index) q.geometry.index.version++; else q.geometry.attributes.position.version++; } B.woken++; if (q.parent && q !== o && q.parent._walk && !q.parent._walk.includes(q)) q.parent._walk.push(q); } if (q._bk0) { q._bk0 = false; any = true; } if (q._fix) any = true; });
     if (any) up(o);
   };
   // Grass, flowers, pebbles and weeds come as many copies of a few shapes, a set for every block. All blocks' copies of

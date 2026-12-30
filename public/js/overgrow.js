@@ -56,10 +56,10 @@
   };
   const live = new Map(); // building record: { mesh, at, roof }
   // a wall, a roof or a floor went: what grew on it goes too
-  O.cut = (d) => {
+  O.cut = (d, gone) => { // gone(x, y, z): is the wall away there? Without it all of the wall is
     const g = d && d.building && live.get(d.building); if (!g) return; const c = Math.cos(-(d.yaw || 0)), s = Math.sin(-(d.yaw || 0)), hw = d.w / 2 + 0.25, hh = d.h / 2 + 0.25, hd = d.d / 2 + 0.45, roof = d.kind === 'roof';
     const inside = (x, y, z, up) => { const dx = x - d.x, dz = z - d.z, a = dx * c + dz * s, b = -dx * s + dz * c; return Math.abs(a) < hw && Math.abs(b) < hd && y > d.y - hh && y < d.y + hh + up; };
-    if (g.mesh && !roof) { const ix = g.mesh.geometry.index, A = g.at; let n = 0; for (let k = 0; k < A.length / 3; k++) if (inside(A[k * 3], A[k * 3 + 1], A[k * 3 + 2], 0)) { for (let j = 0; j < 6; j++) ix.array[k * 6 + j] = 0; n++; } if (n) ix.needsUpdate = true; }
+    if (g.mesh && !roof) { const ix = g.mesh.geometry.index, A = g.at; let n = 0; for (let k = 0; k < A.length / 3; k++) if (inside(A[k * 3], A[k * 3 + 1], A[k * 3 + 2], 0) && (!gone || gone(A[k * 3], A[k * 3 + 1], A[k * 3 + 2]))) { for (let j = 0; j < 6; j++) ix.array[k * 6 + j] = 0; n++; } if (n) ix.needsUpdate = true; }
     if (roof && g.roof) g.roof = g.roof.filter(it => { if (!inside(it.x, it.y, it.z, 1.5)) return true; Z.Trees.dropItem(it); return false; });
   };
   O.forget = (c) => { for (const b of c.buildings || []) live.delete(b); };
