@@ -646,7 +646,7 @@
       dir.set(d.x - pos.x, 0.32, d.z - pos.z).normalize();
       DS.damage(d, dmg * k * shockMul, new Z.M.Vector3(d.x, d.y + Math.min(0.9, d.h * 0.5), d.z), dir, { blast: true, player: true });
     }
-    if (Z.Frac && Z.World) { const seen = new Set(); const R2 = radius * 1.6; if (Z.Glass) Z.World.forColsInRect(pos.x - R2, pos.x + R2, pos.z - R2, pos.z + R2, (c) => { if (c.mat === 'glass' && c.y0 < pos.y + R2 && c.y1 > pos.y - R2) Z.Glass.hit(c, pos, _bd.set((c.x0 + c.x1) / 2 - pos.x, 0, (c.z0 + c.z1) / 2 - pos.z).normalize(), { blast: true }); }); Z.World.forColsInRect(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => { if (c.bit && !seen.has(c.bit)) { seen.add(c.bit); const t = c.bit; if (Math.hypot(t.x - pos.x, Math.max(t.y - pos.y, 0, pos.y - t.y - t.h), t.z - pos.z) < radius * 1.1 + t.w * 0.4) DS.hitBit(t, dmg * 1.75, pos, null, { blast: true, player: true, r: radius * 1.32 }); } }); }
+    if (Z.Frac && Z.World) { const seen = new Set(); const R2 = radius * 1.6; if (Z.Glass) Z.World.forColsInRect(pos.x - R2, pos.x + R2, pos.z - R2, pos.z + R2, (c) => { if (c.y0 < pos.y + R2 && c.y1 > pos.y - R2 && Z.Frac && Z.Frac.loose(c)) { const kx = Math.max(c.x0 - pos.x, 0, pos.x - c.x1) || 0, kz = Math.max(c.z0 - pos.z, 0, pos.z - c.z1) || 0, far = c.t === 'c' ? Math.hypot(c.x - pos.x, c.z - pos.z) : Math.hypot(kx, kz); if (far < radius) Z.Frac.knock(c, dmg * 1.8 * (1 - far / radius * 0.8), null, _bd.set((c.x != null ? c.x : (c.x0 + c.x1) / 2) - pos.x, 0, (c.z != null ? c.z : (c.z0 + c.z1) / 2) - pos.z).normalize(), { blast: true }); } if (c.mat === 'glass' && c.y0 < pos.y + R2 && c.y1 > pos.y - R2) Z.Glass.hit(c, pos, _bd.set((c.x0 + c.x1) / 2 - pos.x, 0, (c.z0 + c.z1) / 2 - pos.z).normalize(), { blast: true }); }); Z.World.forColsInRect(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => { if (c.bit && !seen.has(c.bit)) { seen.add(c.bit); const t = c.bit; if (Math.hypot(t.x - pos.x, Math.max(t.y - pos.y, 0, pos.y - t.y - t.h), t.z - pos.z) < radius * 1.1 + t.w * 0.4) DS.hitBit(t, dmg * 1.75, pos, null, { blast: true, player: true, r: radius * 1.32 }); } }); }
     WAVE.sort((a, b) => a[4] - b[4]); wave();
   };
 
@@ -657,6 +657,7 @@
     const pt = eye.clone().addScaledVector(fwd, h.t);
     if (h.col.mat === 'glass' && Z.Glass && Z.Glass.hit(h.col, pt, fwd)) return true;
     if (h.col.bit && Z.Frac) return DS.hitBit(h.col.bit, dmg * (!tool ? 1 : tool.stoneMul || 1), pt, fwd, { harvest: true, player: true });
+    if (Z.Frac && Z.Frac.loose(h.col)) { const m = h.col.mat, tMul = !tool ? 1 : m === 'wood' ? (tool.woodMul || 1) : m === 'metal' ? (tool.metalMul || 1) : (tool.stoneMul || 1); return Z.Frac.knock(h.col, dmg * 1.5 * tMul, pt, fwd, { harvest: true }); }
     if (h.col.destruct && h.col.destruct.alive) {
       const m = h.col.destruct.mat;
       const tMul = !tool ? 1 : (m === 'wood' || m === 'hay') ? (tool.woodMul || 1) : (m === 'metal') ? (tool.metalMul || 1) : (tool.stoneMul || 1);

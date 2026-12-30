@@ -696,6 +696,7 @@
               }
             }
             if (into > 2.5 && absSpd > 3 && Z.Glass && Z.Glass.hit(col, impactPt, impactDir)) { smashed(0.95); continue; }
+            if (into > 3 && absSpd > 3.6 && Z.Frac && Z.Frac.loose(col)) { Z.Frac.knock(col, absSpd * (v.kind === 'truck' ? 42 : 32), impactPt, impactDir, { vehicle: true }); if (!(col.hp0 > 0)) { smashed(0.78); VH.damage(v, Math.min(20, absSpd * 0.6)); if (!v.alive) break; if (driven) game.shake(0.2); continue; } }
             if (col.bit && into > 3 && absSpd > 3.6 && Z.Destruct) Z.Destruct.hitBit(col.bit, absSpd * 24, impactPt, impactDir, { vehicle: true, player: driven });
             if (col.struct && into > 4 && absSpd > 4.6 && Z.Base) {
               Z.Base.damage(col.struct, absSpd * 24);
