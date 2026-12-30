@@ -22,14 +22,17 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   // ---------------------------------------------------------------- travelling does not grow memory
   const home = { x: P.pos.x, z: P.pos.z };
   const go = async (x, z) => { for (let i = 0; i < 14; i++) { P.pos.x = x; P.pos.z = z; P.pos.y = W.groundAt(x, z, 99) + 0.05; P.vel.set(0, 0, 0); await H.frames(20); } };
+  // what is kept for a while in case you turn back (the far shapes of cars, guns that were lying about) goes after two
+  // minutes out of use; count what stays after that
+  const settled = async () => { await H.frames(3); const t = R._now; R._now += R.GEO_IDLE_MS + 1000; R._touchAt = -1e9; await H.frames(0); for (const rec of R._geoLive) if (rec.used > t - 500) rec.used = R._now; R._sweepGeo(); R._now = t; await H.frames(3); return H.liveCounts(); };
   await go(home.x + 1, home.z);
-  const base = H.liveCounts();
+  const base = await settled();
   for (let lap = 0; lap < 2; lap++) {
     await go(home.x + 420, home.z + 60);
     await go(home.x - 300, home.z - 380);
     await go(home.x + 1, home.z);
   }
-  const back = H.liveCounts();
+  const peak = H.liveCounts(), back = await settled(); console.log(`  (before the idle ones went: ${peak.buffer} buffers)`);
   const grow = (k) => (back[k] - base[k]) / Math.max(1, base[k]);
   base.buffers = base.buffer; base.vaos = base.vertexArray; back.buffers = back.buffer; back.vaos = back.vertexArray;
   ok(grow('buffers') < 0.25 && grow('vaos') < 0.25,
