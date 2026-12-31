@@ -721,6 +721,8 @@
       const a = POIs.wildlife[i];
       if (!a.alive) { POIs.wildlife.splice(i, 1); continue; }
       const dxP = P.pos.x - a.pos.x, dzP = P.pos.z - a.pos.z, distP = Math.hypot(dxP, dzP);
+      // nothing stays for ever: after a few minutes it moves on while you aren't looking, and something else comes by
+      if ((a.about = (a.about || 0) + dt) > (a.stay || (a.stay = 80 + Math.random() * 130)) && distP > 24 && a.state !== 'attack' && !(a.turningT > 0) && (distP > 62 || (dxP * Math.sin(P.yaw) + dzP * Math.cos(P.yaw)) / distP < 0.2)) { W.scene.remove(a.mesh); Z.disposeObj && Z.disposeObj(a.mesh); POIs.wildlife.splice(i, 1); continue; }
       if (distP > 98) { W.scene.remove(a.mesh); Z.disposeObj && Z.disposeObj(a.mesh); POIs.wildlife.splice(i, 1); continue; }
       a.atkCd = Math.max(0, a.atkCd - dt);
       a.timer -= dt;

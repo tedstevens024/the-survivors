@@ -223,9 +223,9 @@
       emit(add, { x: lerp(p0.x, p1.x, t) + R(0.08), y: lerp(p0.y, p1.y, t) + R(0.08), z: lerp(p0.z, p1.z, t) + R(0.08), vy: 0.2, life: 0.12 + frand() * 0.08, s0: 0.10, s1: 0.02, r: 0.8, g: 2.4, b: 4.5, a: 0.9 });
     }
   };
-  // Battlefield / THE FINALS volumetric demolition dust wall plume
+  // the cloud a breaking wall throws up
   FX.demolitionPlume = (p, dir, mat = 'stone', k = 1.0) => {
-    const c = mat === 'wood' ? [0.46, 0.36, 0.24] : mat === 'metal' ? [0.35, 0.36, 0.38] : [0.58, 0.54, 0.48];
+    const c = mat === 'wood' ? [0.46, 0.42, 0.36] : mat === 'metal' ? [0.35, 0.36, 0.38] : [0.57, 0.55, 0.51];
     const nCloud = Math.round(18 * k);
     for (let i = 0; i < nCloud; i++) {
       const dx = (dir ? dir.x * (1.8 + frand() * 3.0) : 0) + R(2.6 * k);
@@ -233,7 +233,7 @@
       const dz = (dir ? dir.z * (1.8 + frand() * 3.0) : 0) + R(2.6 * k);
       emit(norm, { x: p.x + R(0.8 * k), y: p.y + R(0.7 * k), z: p.z + R(0.8 * k), vx: dx, vy: dy, vz: dz, life: 2.0 + frand() * 2.4, s0: 0.35 * k, s1: (1.6 + frand() * 1.2) * k, r: c[0], g: c[1], b: c[2], a: 0.62, grav: 0.45, drag: 0.045, fadeIn: 0.12, vr: R(0.8) });
     }
-    const nSpark = Math.round(8 * k);
+    const nSpark = mat === 'metal' ? Math.round(8 * k) : 0; // only steel throws sparks
     for (let i = 0; i < nSpark; i++) {
       emit(add, { x: p.x + R(0.5), y: p.y + R(0.5), z: p.z + R(0.5), vx: R(4.5), vy: 1.5 + frand() * 4.5, vz: R(4.5), life: 0.45 + frand() * 0.4, s0: 0.04, s1: 0.01, r: 2.8, g: 1.7, b: 0.7, grav: 10, ground: true });
     }
@@ -245,6 +245,15 @@
   };
   FX.bloodPool = (p) => { const gy = Z.World.groundAt(p.x, p.z, p.y + 0.5); FX.decal(_v.set(p.x, gy, p.z), _v2.set(0, 1, 0), 'blood', 0.8 + frand() * 0.7); };
   FX.dirtBurst = (p, k = 1) => { for (let i = 0; i < 14 * k; i++) emit(norm, { x: p.x + R(0.4), y: p.y + 0.1, z: p.z + R(0.4), vx: R(1.5), vy: 1.5 + frand() * 2.5, vz: R(1.5), life: 0.9 + frand() * 0.6, s0: 0.1, s1: 0.7, r: 0.3, g: 0.24, b: 0.17, a: 0.7, grav: 5, drag: 0.03 }); };
+  const DUST = { brick: [0.56, 0.51, 0.46], concrete: [0.60, 0.58, 0.54], plaster: [0.74, 0.72, 0.67], slab: [0.60, 0.58, 0.54], wood: [0.45, 0.41, 0.35], board: [0.45, 0.41, 0.35], roof: [0.42, 0.38, 0.33] }; FX.DUST = DUST;
+  // Something heavy has struck the ground there: a puff that is pressed out along it, and grit that hops
+  FX.debrisDust = (p, E, snd, kind) => { const c = DUST[kind] || (snd === 'wood' ? DUST.wood : DUST.concrete), k = Math.min(1.5, Math.pow(E / 1500, 0.4)), n = Math.round(2 + 6 * k); for (let i = 0; i < n; i++) { const a = frand() * 6.28, v = (0.6 + frand() * 1.6) * k; emit(norm, { x: p.x + Math.cos(a) * 0.15 * k, y: p.y + 0.06, z: p.z + Math.sin(a) * 0.15 * k, vx: Math.cos(a) * v, vy: 0.25 + frand() * 0.7 * k, vz: Math.sin(a) * v, life: 1.1 + frand() * 1.5 * k, s0: 0.12 + 0.12 * k, s1: 0.5 + 0.9 * k, r: c[0], g: c[1], b: c[2], a: 0.34 + 0.12 * k, grav: 0.06, drag: 0.06, fadeIn: 0.08, vr: R(1) }); } if (snd !== 'wood') for (let i = 0; i < 3 * k; i++) emit(norm, { x: p.x + R(0.15), y: p.y + 0.05, z: p.z + R(0.15), vx: R(2.4), vy: 1 + frand() * 2.2, vz: R(2.4), life: 0.7 + frand() * 0.6, s0: 0.022, s1: 0.018, r: c[0] * 0.7, g: c[1] * 0.7, b: c[2] * 0.7, a: 1, grav: 9.8, ground: true }); };
+  // A house has come down: a wall of dust that rolls out over the ground and hangs in the air for a long while
+  // leaves that lost their hold come fluttering down
+  FX.shed = (P, n) => { const step = Math.max(1, Math.ceil(P.length / 3 / n)); for (let k = 0; k < P.length / 3; k += step) { const g = 0.16 + frand() * 0.2; emit(norm, { x: P[k * 3] + R(0.15), y: P[k * 3 + 1] + R(0.15), z: P[k * 3 + 2] + R(0.15), vx: R(0.8), vy: 0.2 - frand() * 0.8, vz: R(0.8), life: 2.2 + frand() * 2.2, s0: 0.055, s1: 0.05, r: g * 0.5, g, b: g * 0.28, a: 1, grav: 2.4, drag: 0.09, ground: true, vr: R(7) }); } };
+  FX.dustWave = (p, r, kind, k = 1) => { const c = DUST[kind] || DUST.concrete, n = Math.round(26 + 34 * k); for (let i = 0; i < n; i++) { const a = i / n * 6.28 + R(0.3), v = (2.2 + frand() * 4.2) * (0.6 + 0.5 * k), d = r * (0.3 + frand() * 0.6); emit(norm, { x: p.x + Math.cos(a) * d, y: p.y + 0.2 + frand() * 1.2, z: p.z + Math.sin(a) * d, vx: Math.cos(a) * v, vy: 0.3 + frand() * 1.5, vz: Math.sin(a) * v, life: 4.5 + frand() * 5.5, s0: 0.8 + frand(), s1: 3.2 + frand() * 3 * k, r: c[0], g: c[1], b: c[2], a: 0.46, grav: -0.02, drag: 0.035, fadeIn: 0.25, vr: R(0.5) }); } };
+  // dust that trickles out of a crack
+  FX.trickle = (p, kind, k = 1) => { const c = DUST[kind] || DUST.concrete; for (let i = 0; i < 3 * k; i++) emit(norm, { x: p.x + R(0.25), y: p.y, z: p.z + R(0.25), vx: R(0.25), vy: -0.3 - frand() * 0.6, vz: R(0.25), life: 0.9 + frand() * 0.8, s0: 0.05, s1: 0.32, r: c[0], g: c[1], b: c[2], a: 0.5, grav: 1.6, drag: 0.05, fadeIn: 0.05, vr: R(1) }); };
   FX.fireBurst = (p, k = 1) => { for (let i = 0; i < 3 * k; i++) emit(add, { x: p.x + R(0.2), y: p.y, z: p.z + R(0.2), vx: R(0.3), vy: 1.2 + frand(), vz: R(0.3), life: 0.5 + frand() * 0.4, s0: 0.3, s1: 0.05, r: 2.4, g: 1.0, b: 0.3, vr: R(2) }); };
   FX.explosion = (p, r, opts = {}) => {
     flashLight(p, 0xff8a3a, 60, 0.45, r * 5);

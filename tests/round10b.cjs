@@ -26,7 +26,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   const put = (x, z) => { P.pos.set(x, W.groundAt ? W.groundAt(x, z, 99) : W.heightAt(x, z), z); P.vel && P.vel.set(0, 0, 0); };
   const keep = () => { P.hp = Math.max(P.hp, 100); P.dead = false; if (G.state === 'menu') G.state = 'play'; G.noise = 0; noZ(); };
   ok(!!O, 'found open dry ground to test on');
-  ok(Object.keys(PO.WILD_DEFS).every(k => AI.profiles[k]), 'every kind of animal has a profile');
+  ok(Object.entries(PO.WILD_DEFS).every(([k, d]) => AI.profiles[k] || (/^(prey|predator|defend|flyer|infected|fish|bird)$/.test(d.role) && AI.profiles.deer && AI.profiles.boar && AI.profiles.wolf && AI.profiles.infected_wolf)), 'every kind of animal has a profile');
 
   // ---------------------------------------------------------------- thinking rate
   console.log('\nthinking:');

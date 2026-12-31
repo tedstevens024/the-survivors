@@ -903,12 +903,12 @@ void main(){
     const i0 = Math.floor((x0 - PAD) / GRID), i1 = Math.floor((x1 + PAD) / GRID), j0 = Math.floor((z0 - PAD) / GRID), j1 = Math.floor((z1 + PAD) / GRID);
     c._keys = []; W.solidSeen(x0, z0);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = gkey(i, j); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(c); c._keys.push(k); }
-    if (owner) owner.push(c);
+    if (owner) owner.push(c); if (Z.Debris) Z.Debris.solid(c, true);
     return c;
   };
   // round 13: walls and doors that come and go near you change how much daylight gets in (skylight.js)
   W.solidSeen = (x, z) => { if (Z.Turf) Z.Turf.changed(x, z); const s = Z.Game && Z.Game.renderer && Z.Game.renderer.skylight; if (s) s.changed(x, z); };
-  W.removeCol = (c) => { if (!c._keys) return; { const e = colExtent(c); W.solidSeen(e[0], e[2]); } for (const k of c._keys) { const a = grid.get(k); if (!a) continue; const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); if (!a.length) grid.delete(k); } c._keys = null; };
+  W.removeCol = (c) => { if (!c._keys) return; { const e = colExtent(c); W.solidSeen(e[0], e[2]); } for (const k of c._keys) { const a = grid.get(k); if (!a) continue; const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); if (!a.length) grid.delete(k); } c._keys = null; if (Z.Debris) Z.Debris.solid(c, false); };
   const colsAt = (x, z) => grid.get(gkey(Math.floor(x / GRID), Math.floor(z / GRID)));
   W.colsAt = colsAt;
   W.forColsInRect = (x0, x1, z0, z1, fn) => {

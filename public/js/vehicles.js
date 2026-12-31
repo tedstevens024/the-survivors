@@ -694,6 +694,11 @@
               me.x -= me.x * Math.min(0.3, col.body.mass / me.m); me.z -= me.z * Math.min(0.3, col.body.mass / me.m); struck = true;
               continue;
             }
+            // loose rubble: what is light flies off, what is heavy stops it; small stuff it rolls over
+            if (col.debris && Z.Debris) {
+              const b = col.debris; if (into <= 0.05 || b.gone) continue; const part = b.m / (b.m + me.m * 0.5);
+              if (part < 0.55) { Z.Debris.ready(px - 2, px + 2, pz - 2, pz + 2); const j = Math.min(b.m, me.m * 0.5) * into * 0.9; Z.Debris.push(b, new Z.M.Vector3(-nx * j + impactDir.x * j * 0.2, j * 0.22, -nz * j + impactDir.z * j * 0.2), impactPt.clone()); if (into > 4 && Z.Frac && Z.Frac.shot) Z.Frac.shot(b, into * 14, impactPt.clone(), impactDir.clone()); me.x += nx * into * part; me.z += nz * into * part; struck = true; if (into > 3 && part > 0.08) { VH.dent(v, nx, nz, into * Math.min(1, part * 2.5)); VH.damage(v, into * part * 6); if (!v.alive) break; if (driven) game.shake(Math.min(0.4, into * part * 0.12)); } continue; }
+            }
             // trees, crates, fences and walls give if it is hit hard enough
             const wreck = col.destruct && col.destruct.alive && col.destruct.kind === 'wreck';
             if (col.destruct && col.destruct.alive && into > 3 && absSpd > 3.6 && Z.Destruct) {

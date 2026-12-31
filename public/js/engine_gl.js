@@ -321,7 +321,7 @@ uniform mat4 uBindMatrix;
 uniform mat4 uBindMatrixInv;
 uniform highp sampler2D uBoneTex; // every skeleton in view is a row of this picture: a draw only says which row, where it used to send 28 matrices with every single thing drawn
 uniform int uBoneRow;
-mat4 boneAt(float i) { int x = int(i) * 4; return mat4(texelFetch(uBoneTex, ivec2(x, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 1, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 2, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 3, uBoneRow), 0)); }
+mat4 boneAt(float i) { int k = int(i + 0.5), x = (k % 48) * 4, y = uBoneRow + k / 48; return mat4(texelFetch(uBoneTex, ivec2(x, y), 0), texelFetch(uBoneTex, ivec2(x + 1, y), 0), texelFetch(uBoneTex, ivec2(x + 2, y), 0), texelFetch(uBoneTex, ivec2(x + 3, y), 0)); }
 uniform int uTreeMode;    // overhaul 9 (trees.js): 1 leaves, 2 bark, 3 a picture of a tree standing in for it far away
 uniform vec4 uFarHole;
 uniform int uFarMask;
@@ -1191,7 +1191,7 @@ uniform mat4 uBindMatrix;
 uniform mat4 uBindMatrixInv;
 uniform highp sampler2D uBoneTex; // every skeleton in view is a row of this picture: a draw only says which row, where it used to send 28 matrices with every single thing drawn
 uniform int uBoneRow;
-mat4 boneAt(float i) { int x = int(i) * 4; return mat4(texelFetch(uBoneTex, ivec2(x, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 1, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 2, uBoneRow), 0), texelFetch(uBoneTex, ivec2(x + 3, uBoneRow), 0)); }
+mat4 boneAt(float i) { int k = int(i + 0.5), x = (k % 48) * 4, y = uBoneRow + k / 48; return mat4(texelFetch(uBoneTex, ivec2(x, y), 0), texelFetch(uBoneTex, ivec2(x + 1, y), 0), texelFetch(uBoneTex, ivec2(x + 2, y), 0), texelFetch(uBoneTex, ivec2(x + 3, y), 0)); }
 
 void main() {
   vec3 pos = position;
@@ -1728,6 +1728,7 @@ ${ACES}void main() {
         if (rec.ver[name] !== attr.version) {
           rec.ver[name] = attr.version; const T = attr.array; (rec.fmt || (rec.fmt = {}))[name] = [T instanceof Int16Array ? gl.SHORT : T instanceof Uint16Array ? gl.UNSIGNED_SHORT : T instanceof Uint8Array ? gl.UNSIGNED_BYTE : gl.FLOAT, attr.itemSize, !!attr.normalized];
           gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          if (attr.parts && attr.sent === T.length) { const sz = T.BYTES_PER_ELEMENT; for (const [s, n] of attr.parts) gl.bufferSubData(gl.ARRAY_BUFFER, s * sz, T, s, n); attr.parts.length = 0; continue; } if (attr.parts) { attr.parts.length = 0; attr.sent = T.length; } // only what changed (debris.js)
           gl.bufferData(gl.ARRAY_BUFFER, attr.array, attr.usage === DynamicDrawUsage ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
         }
       }
@@ -1772,7 +1773,7 @@ ${ACES}void main() {
       setA(2, 'uv', 2, 2);
       setA(3, 'color', 3, 0);
       setA(4, 'skinIndex', 4, 0);
-      setA(5, 'skinWeight', 4, 0);
+      setA(5, 'skinWeight', 4, 0); if (rec.bufs.skinIndex && !rec.bufs.skinWeight) gl.vertexAttrib4f(5, 1, 0, 0, 0); // (one bone and no weights: rubble)
       // swayH: the height a leaf had in its own tree, kept when trees are baked into one chunk mesh. Without it the
       // shader reads the constant -10000 and uses the vertex's own height, as before.
       if (rec.bufs.aBody) setA(12, 'aBody', 3, 0); else { gl.disableVertexAttribArray(12); gl.vertexAttrib3f(12, 0, 0, 0); }
@@ -1891,7 +1892,7 @@ ${ACES}void main() {
     // the skeletons of everybody drawn or casting this time, all in one picture sent once
     _bonesOut(...lists) {
       const gl = this.gl, W = 48 * 4, pass = (this._bonePass = (this._bonePass || 0) + 1); let n = 0; const S = this._skels || (this._skels = []); S.length = 0;
-      for (const L of lists) for (let i = 0; i < L.length; i++) { const o = L[i]; if (!o.isSkinnedMesh || !o.skeleton) continue; const k = o.skeleton; if (k._pass === pass) continue; k._pass = pass; k._row = n++; k.update(); S.push(k); }
+      for (const L of lists) for (let i = 0; i < L.length; i++) { const o = L[i]; if (!o.isSkinnedMesh || !o.skeleton) continue; const k = o.skeleton; if (k._pass === pass) continue; k._pass = pass; k._row = n; n += k.rows || 1; k.update(); S.push(k); } // (all the rubble of the world shares one skeleton of many rows: debris.js)
       if (!this._boneTex || n > this._boneRows) {
         const rows = Math.max(64, n + 32); if (!this._boneTex) this._boneTex = gl.createTexture(); this._boneRows = rows; this._boneData = new Float32Array(W * 4 * rows);
         gl.activeTexture(gl.TEXTURE17); gl.bindTexture(gl.TEXTURE_2D, this._boneTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, rows, 0, gl.RGBA, gl.FLOAT, null);
@@ -1901,7 +1902,7 @@ ${ACES}void main() {
       }
       gl.activeTexture(gl.TEXTURE17); gl.bindTexture(gl.TEXTURE_2D, this._boneTex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0); // a picture sent earlier may have left this on: rows upside down give people each other's skeletons
-      if (n) { const D = this._boneData; for (let i = 0; i < n; i++) { const b = S[i].boneMatrices; D.set(b.length > W * 4 ? b.subarray(0, W * 4) : b, i * W * 4); } gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, n, gl.RGBA, gl.FLOAT, D.subarray(0, n * W * 4)); }
+      if (n) { const D = this._boneData; for (let i = 0; i < S.length; i++) { const b = S[i].boneMatrices, m = W * 4 * (S[i].rows || 1); D.set(b.length > m ? b.subarray(0, m) : b, S[i]._row * W * 4); } gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, n, gl.RGBA, gl.FLOAT, D.subarray(0, n * W * 4)); }
       gl.activeTexture(gl.TEXTURE0);
     }
 
