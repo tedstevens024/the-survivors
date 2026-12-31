@@ -519,9 +519,19 @@
     }
   };
 
+  // a bag, a box or a gun lying upstairs or on a table: when what is under it goes, it drops to whatever is below
+  const falling = []; S.falling = falling;
+  S.wakeNear = (x, z, r, y0, y1) => { for (const st of S.list) if ((st.kind === 'loot' || st.kind === 'worldgun') && !st.used && st.mesh && Math.abs(st.pos.x - x) < r && Math.abs(st.pos.z - z) < r && st.mesh.position.y >= y0 - 0.2 && st.mesh.position.y <= y1) { st.look = 1.6; if (!falling.includes(st)) { st.fv = 0; falling.push(st); } } };
+  function drop(dt) {
+    const W = Z.World; for (let i = falling.length - 1; i >= 0; i--) {
+      const st = falling[i]; if (st.used || !st.mesh || !st.mesh.parent) { falling.splice(i, 1); continue; } const m = st.mesh.position, g = W.groundAt(st.pos.x, st.pos.z, m.y - 0.34);
+      if (g > m.y - 0.07) { if (st.fv > 0.5) Z.Audio && Z.Audio.thud && Z.Audio.thud(st.pos, 0.5); if (st.fv) { const d = g - m.y; m.y += d; st.pos.y += d; } st.fv = 0; if ((st.look -= dt) < 0) falling.splice(i, 1); continue; }
+      if (!st.fv && st.mesh.parent.userData.shelf) W.scene.add(st.mesh); st.look = 1.6; st.fv = Math.min(18, st.fv + 9.81 * dt); const d = Math.min(st.fv * dt + 0.001, m.y - g); m.y -= d; st.pos.y -= d; st.mesh.updateMatrixWorld && st.mesh.updateMatrixWorld(true);
+    }
+  }
   // ---------------------------------------------------------------- per-frame (crate timeouts, jingles, falling planks, pickups)
   S.update = (dt, game, t) => {
-    const P = game.P;
+    const P = game.P; if (falling.length) drop(dt);
     for (const st of S.list) {
       if (st.kind === 'crate' && st.state === 'ready') { st.offer.mesh.rotation.y += dt; st.expire -= dt; if (st.expire <= 0) { st.mesh.remove(st.offer.mesh); st.state = 'idle'; st.mesh.userData.lid.rotation.x = 0; } }
       if (st.kind === 'perk') { st.jingleT -= dt; if (st.jingleT <= 0) { st.jingleT = 40 + Math.random() * 40; if (st.pos.distanceTo(P.pos) < 14) Z.Audio.jingle(S.PERKS.indexOf(st.perk) * 7919 + 17, st.pos); } }
@@ -591,5 +601,5 @@
     S.pickups.push(pk);
     return pk;
   };
-  S.clear = () => { for (const pk of S.pickups) { if (pk.col) { Z.World.removeCol(pk.col); pk.col = null; } S.drop(pk.mesh); } S.pickups.length = 0; S.traders.length = 0; S.opened.clear(); S.searched.clear(); };
+  S.clear = () => { falling.length = 0; for (const pk of S.pickups) { if (pk.col) { Z.World.removeCol(pk.col); pk.col = null; } S.drop(pk.mesh); } S.pickups.length = 0; S.traders.length = 0; S.opened.clear(); S.searched.clear(); };
 })();
