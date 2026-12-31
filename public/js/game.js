@@ -1012,6 +1012,7 @@
       if (P.pos.y <= gy + 0.02 && f * down <= 0 && P.ladderT > 0.2) { P.pos.y = gy; leave(0, 0, 0); P.onGround = true; }
       else if (keys.Space && P.ladderT > 0.25) leave(l.nx * 3, l.nz * 3, 1.5);
       else if (s && P.ladderT > 0.15) { const cs = Math.cos(P.yaw), sn = Math.sin(P.yaw); leave(cs * s * 3.2, -sn * s * 3.2, 0.6); }
+      else if (l.own && P.pos.y >= l.y1 && f * down > 0) { const t = W.ladderTop(l); if (t && t.next) { P.ladder = t.next; P.pos.y = Math.max(P.pos.y, t.next.y0); } else if (t) { P.vault = { t: 0, dur: 0.55, from: P.pos.clone(), to: new Z.M.Vector3(t.x, t.y, t.z), peak: Math.max(P.pos.y, t.y) + 0.3 }; P.ladder = null; P.ladderCd = 0.6; } else P.pos.y = l.y1; }
       else if (P.pos.y >= l.y1 && f * down > 0) { if (l.ex != null) { P.vault = { t: 0, dur: 0.55, from: P.pos.clone(), to: new Z.M.Vector3(l.ex, l.ey, l.ez), peak: Math.max(P.pos.y, l.ey) + 0.35 }; P.ladder = null; P.ladderCd = 0.6; } else P.pos.y = l.y1; }
       P.bob = damp(P.bob, 0, 8, dt); P.lean = damp(P.lean, 0, 9, dt); P.waterDepth = 0; P.inWater = false;
       return;

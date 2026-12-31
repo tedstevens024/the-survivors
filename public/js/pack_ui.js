@@ -46,7 +46,7 @@
 .pk-qty { display: flex; gap: 5px; align-items: center; margin: 10px 0 8px; } .pk-qty b { min-width: 42px; text-align: center; font-size: 20px; }
 .pk-why { color: #ffb99a; font-size: 14px; min-height: 18px; }
 .pk-queue { display: flex; gap: 6px; min-height: 58px; } .pk-queue .q { position: relative; width: 56px; height: 56px; border: 1px solid var(--line); background: rgba(0,0,0,.35); cursor: pointer; } .pk-queue .q img { width: 100%; height: 100%; object-fit: contain; } .pk-queue .q .n { position: absolute; right: 3px; bottom: 5px; font-weight: 700; text-shadow: 0 1px 2px #000; } .pk-queue .q i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--amber); } .pk-queue .q:hover { border-color: var(--red); }
-.pk .branch { flex: 1; width: auto; min-width: 0; } .pk .tree { gap: 10px; }
+.pk .tree { gap: 12px; overflow: visible; } .pk .branch { flex: 1 1 0; width: auto; min-width: 0; } .pk .trow { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; } .pk .node { flex: 1 1 calc(50% - 4px); width: auto; min-width: 0; margin: 0; padding: 5px 6px; box-sizing: border-box; } .pk .node b { font-size: 13.5px; letter-spacing: 0; line-height: 1.08; overflow-wrap: break-word; } .pk-gun img { filter: brightness(1.9) contrast(1.05); }
 #quickbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: none; gap: 4px; z-index: 11; pointer-events: none; } #quickbar div { position: relative; width: 46px; height: 46px; background: rgba(12,10,8,.55); border: 1px solid rgba(255,255,255,.14); } #quickbar img { position: absolute; inset: 3px; width: 40px; height: 40px; object-fit: contain; } #quickbar b { position: absolute; left: 3px; top: 0; font-size: 12px; color: var(--amber); } #quickbar s { position: absolute; right: 3px; bottom: 0; font-size: 13px; font-weight: 700; text-decoration: none; text-shadow: 0 1px 2px #000; } #quickbar div.out img { opacity: .28; } #quickbar div.hit { border-color: var(--amber); }`;
   { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); }
 
@@ -60,8 +60,11 @@
   // the picture now if it is there, or as soon as it is drawn
   const pic = PU.pic = (id, img) => { if (PIC[id]) { img.src = PIC[id]; return img; } img.src = BLANK; const L = wait.get(id); if (L) L.push(img); else wait.set(id, [img]); if (!PU.raf && !PU.tab) later(); return img; };
   const image = (id, parent) => pic(id, el('img', '', null, parent));
-  const work = (ms) => { const t0 = performance.now(); for (const [id, L] of wait) { wait.delete(id); let u = BLANK; try { u = shoot(id); } catch (e) { console.warn('picture', id, e); } PIC[id] = u; for (const i of L) i.src = u; if (performance.now() - t0 > ms) break; } };
+  // what is on screen comes first, the rest of the pictures are drawn ahead while you play
+  const work = (ms) => { const t0 = performance.now(); const Q = [...wait].sort((a, b) => (b[1].length > 0) - (a[1].length > 0)); for (const [id, L] of Q) { wait.delete(id); let u = BLANK; try { u = shoot(id); } catch (e) { console.warn('picture', id, e); } PIC[id] = u; for (const i of L) i.src = u; if (performance.now() - t0 > ms) break; } };
   const later = () => { if (PU.lateT) return; PU.lateT = setTimeout(() => { PU.lateT = 0; work(3); if (wait.size) later(); }, 40); };
+
+  PU.warm = () => { for (const id in PR.ITEMS) if (!PIC[id] && !wait.has(id) && !ITEM(id).gun) wait.set(id, []); if (wait.size && !PU.raf) later(); };
 
   // ---------------------------------------------------------------- guns as things: what is loaded, fitted and spare stays with them
   I.fromGun = (w) => ({ id: 'g:' + w.base.id, att: Object.assign({}, w.att || {}), tier: w.tier || 0, broken: !!w.broken, fir: !!w.fir, insured: !!w.insured, mag: Math.round(w.mag), res: Math.round(w.reserve), n: 1 });
@@ -258,5 +261,5 @@
   PU.save = () => ({ quick: PU.quick.slice(), drops: I.saveDrops(), craft: C.save() });
   PU.load = (s) => { PU.quick = new Array(6).fill(null).map((_, i) => (s && s.quick && ITEM(s.quick[i]) ? s.quick[i] : null)); I.loadDrops(s && s.drops); C.load(s && s.craft); if (!s) PU.quick = ['bandage', 'pills', 'water', 'cans', null, null]; };
   PU.clear = () => { I.clearDrops(); C.clear(); PU.load(null); };
-  PU.tick = (dt) => { C.tick(dt); I.tick(dt); PU.hud(dt); };
+  let warmT = 6; PU.tick = (dt) => { if (warmT > 0 && (warmT -= dt) <= 0) PU.warm(); C.tick(dt); I.tick(dt); PU.hud(dt); };
 })();

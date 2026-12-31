@@ -1385,7 +1385,7 @@ void main(){
   W.sites = [];
   W.buildings = [];
   W.emitters = [];
-  W.fires = [];
+  W.fires = []; W.built = []; // (and the ladders you put up yourself)
   W.siteState = new Map();
 
   // World generator version. Saves remember the version their world was made with, so a save made before a change
@@ -1398,7 +1398,7 @@ void main(){
     W.riverPhase = (SEED & 255) * 0.025;
     if (W.waterMat && W.waterMat.uniforms.uPhase) W.waterMat.uniforms.uPhase.value = W.riverPhase;
     for (const c of W.chunks.values()) unloadChunk(c);
-    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.siteState.clear(); grid.clear(); Z.Wounds && Z.Wounds.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset(); Z.Rail && Z.Rail.reset(); Z.Trees && Z.Trees.reset();
+    W.chunks.clear(); W.sites = []; W.buildings = []; W.emitters = []; W.fires = []; W.built = []; W.siteState.clear(); grid.clear(); Z.Wounds && Z.Wounds.clear(); Z.Under && Z.Under.reset(); Z.High && Z.High.reset(); Z.Rail && Z.Rail.reset(); Z.Trees && Z.Trees.reset();
   };
 
   // road ribbon following the terrain (world coords in, local mesh out)
@@ -2216,11 +2216,19 @@ void main(){
   // round 11i: the ladder someone at p could take hold of ({x, z, y0, y1, nx, nz}: its foot, its top, the side you climb on)
   W.ladderAt = (p, reach = 0.75) => {
     let best = null, bd = reach;
-    for (const c of W.chunks.values()) if (c.ladders) for (const l of c.ladders) {
+    const look = (L) => { for (const l of L) {
       if (l.off || p.y < l.y0 - 0.5 || p.y > l.y1 + 0.4) continue;
       const d = Math.hypot(p.x - (l.x + l.nx * 0.38), p.z - (l.z + l.nz * 0.38)); if (d < bd) { bd = d; best = l; }
-    }
+    } };
+    for (const c of W.chunks.values()) if (c.ladders) look(c.ladders); look(W.built);
     return best;
+  };
+  // where a ladder you built lets you off: whatever floor lies at its top, straight on, behind you or to a side. Another ladder
+  // standing on it is climbed on without stopping
+  W.ladderTop = (l) => {
+    for (const q of W.built) if (q !== l && Math.abs(q.y0 - l.y1) < 0.4 && Math.hypot(q.x - l.x, q.z - l.z) < 0.35) return { next: q };
+    const y = l.y1 + 0.75; for (const [a, b] of [[-1, 0], [0, 1], [0, -1], [1, 0]]) for (const r of [0.72, 1.0]) { const cx = l.x + l.nx * (a > 0 ? 0.5 : 0), cz = l.z + l.nz * (a > 0 ? 0.5 : 0), x = cx + (l.nx * a + l.nz * b) * r, z = cz + (l.nz * a - l.nx * b) * r, g = W.groundAt(x, z, y); if (g > l.y1 - 0.5 && g < y + 0.1 && W.ceilingAt(x, z, g + 0.1) - g > 1.2) return { x, y: g, z }; }
+    return null;
   };
 
   // ---------------------------------------------------------------- queries

@@ -67,6 +67,36 @@
     }
   }
 
+  // ---------------------------------------------------------------- flames: one upright card per fire, turned to you, with the
+  // fire worked out in the shader: noise that streams upwards, torn off at the tips, pale and hot at the foot, dark orange above
+  const flames = { t: 0, max: 28, near: [],
+    make() {
+      const N = this.max, g = new Z.S.BufferGeometry(), A = (k, w) => { const a = new Z.S.BufferAttribute(new Float32Array(N * 4 * w), w).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }; this.pos = A('position', 3); this.uv = A('fuv', 2); this.sd = A('seed', 3); const ix = []; for (let i = 0; i < N; i++) { ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); for (let k = 0; k < 4; k++) this.uv.setXY(i * 4 + k, k === 1 || k === 2 ? 1 : -1, k > 1 ? 1 : 0); } g.setIndex(ix); this.uv.needsUpdate = true;
+      const m = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, fogDensity: { value: 0.01 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: true,
+        vertexShader: `attribute vec2 fuv; attribute vec3 seed; varying vec2 vU; varying vec3 vS; varying float vF; uniform float fogDensity;
+          void main(){ vU = fuv; vS = seed; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; vF = exp(-fogDensity * 0.25 * -mv.z); }`,
+        fragmentShader: `varying vec2 vU; varying vec3 vS; varying float vF; uniform float t;
+          float h(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+          float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+          float fb(vec2 p){ return n(p) * 0.55 + n(p * 2.07 + 7.1) * 0.29 + n(p * 4.3 + 3.7) * 0.16; }
+          void main(){ float y = vU.y, s = vS.x, d = vS.y, T = t * vS.z; float x = vU.x + (fb(vec2(vU.x * 1.1 + s, y * 1.7 - T * 1.15)) - 0.5) * 1.5 * y;
+            float w = mix(0.8, 0.12, pow(y, 0.85)) * smoothstep(-0.12, 0.16, y + 0.06); float body = 1.0 - abs(x) / max(w, 0.02);
+            float q = fb(vec2(x * 2.3 * d + s * 3.1, y * 2.6 * d - T * 2.1)); float f = body * 0.95 + (q - 0.52) * (1.1 + y * 2.3) - y * 0.42;
+            float a = smoothstep(0.02, 0.42, f) * smoothstep(1.0, 0.72, y); if (a < 0.004) discard; float hot = clamp(f * 1.25 - y * 0.55 + 0.1, 0.0, 1.0);
+            vec3 c = mix(vec3(0.75, 0.09, 0.012), vec3(1.7, 0.52, 0.06), smoothstep(0.0, 0.45, hot)); c = mix(c, vec3(2.6, 1.55, 0.5), smoothstep(0.42, 0.95, hot)); gl_FragColor = vec4(c, a * vF); }` });
+      m.light = true; this.m = m; this.g = g; this.mesh = new Z.S.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false; scene.add(this.mesh);
+    },
+    step(dt, s, camPos) {
+      this.t += dt; const L = this.near; L.length = 0; const dirn = cam.getWorldDirection(_v2), vx = dirn.x, vz = dirn.z;
+      for (const f of Z.World.fires) { const dx = f.x - camPos.x, dz = f.z - camPos.z, d2 = dx * dx + dz * dz; if (d2 > 14400) continue; L.push([d2, f]);
+        if (d2 < 1600) { const k = f.r ? clamp(f.r / 0.5, 0.2, 1.3) : 1; if (frand() < dt * 5 * k) emit(norm, { x: f.x, y: f.y + 0.95 * k, z: f.z, vx: R(0.3) + s.wind * 0.6, vy: 1 + frand(), vz: R(0.3), life: 3, s0: 0.3 * k, s1: 1.6 * k, r: 0.1, g: 0.09, b: 0.09, a: 0.3, fadeIn: 0.4 }); if (frand() < dt * 4 * k) emit(add, { x: f.x + R(0.15 * k), y: f.y + 0.3 * k, z: f.z + R(0.15 * k), vx: R(0.5), vy: 1.2 + frand() * 1.6, vz: R(0.5), life: 1.4, s0: 0.02, s1: 0.006, r: 3, g: 1.4, b: 0.4 }); } }
+      if (L.length > this.max) { L.sort((a, b) => a[0] - b[0]); L.length = this.max; } L.sort((a, b) => b[0] - a[0]);
+      const l = Math.hypot(vx, vz) || 1, rx = -vz / l, rz = vx / l; let i = 0;
+      for (const [, f] of L) { const k = f.r ? clamp(f.r / 0.5, 0.2, 1.3) : 1, sd = (f.x * 7.13 + f.z * 3.77) % 50 + 50, w = 0.56 * k * (k < 0.4 ? 0.8 : 1), h = 1.25 * k * (0.92 + 0.08 * Math.sin(this.t * 5.3 + sd)), ln = s.wind * 0.12 * k; const y0 = f.y - 0.1 * k;
+        for (let q = 0; q < 4; q++) { const e = q === 1 || q === 2 ? w : -w, up = q > 1; this.pos.setXYZ(i * 4 + q, f.x + rx * e + (up ? ln : 0), y0 + (up ? h : 0), f.z + rz * e); this.sd.setXYZ(i * 4 + q, sd, 0.8 + k * 0.35, 1 / Math.sqrt(0.35 + k * 0.65)); } i++; }
+      this.mesh.visible = i > 0; if (i) { this.g.setDrawRange(0, i * 6); this.pos.needsUpdate = this.sd.needsUpdate = true; this.m.uniforms.t.value = this.t % 600; }
+    } };
+
   // ---------------------------------------------------------------- decals: instanced quads laid on surfaces
   let decals;
   function makeDecals(max) {
@@ -191,7 +221,7 @@
   FX.init = (sc, camera) => {
     scene = sc; cam = camera;
     add = makePool(2500, true, Z.T.soft); norm = makePool(2500, false, Z.T.puff);
-    scene.add(add.pts, norm.pts);
+    scene.add(add.pts, norm.pts); flames.make();
     makeDecals(512); makeTracers(); makeTracks(); makeWeather(); makeBirds();
     FX.plumes = [];
     FX.lights = []; for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xff9040, 0, 20, 2); scene.add(l); FX.lights.push({ l, t: 0, max: 1, i: 0 }); }
@@ -371,7 +401,7 @@
     snow.material.uniforms.speed.value = s.ash > s.snow ? 0.6 : 1.4;
     snow.material.uniforms.color.value.setRGB(s.ash > s.snow ? 0.35 : 0.9 * (0.3 + s.day * 0.7), s.ash > s.snow ? 0.33 : 0.92 * (0.3 + s.day * 0.7), s.ash > s.snow ? 0.32 : (0.3 + s.day * 0.7));
     // fires on wrecks and barrels near the camera
-    for (const f of Z.World.fires) { const d2 = (f.x - camPos.x) ** 2 + (f.z - camPos.z) ** 2; if (d2 < 1600 && frand() < dt * 22) { emit(add, { x: f.x + R(0.25), y: f.y, z: f.z + R(0.25), vx: R(0.2), vy: 0.8 + frand() * 0.8, vz: R(0.2), life: 0.5 + frand() * 0.4, s0: 0.45, s1: 0.08, r: 2.6, g: 1.05, b: 0.35, vr: R(2) }); if (frand() < 0.3) emit(norm, { x: f.x, y: f.y + 0.8, z: f.z, vx: R(0.3) + s.wind * 0.6, vy: 1 + frand(), vz: R(0.3), life: 3, s0: 0.3, s1: 1.6, r: 0.1, g: 0.09, b: 0.09, a: 0.4, fadeIn: 0.4 }); if (frand() < 0.15) emit(add, { x: f.x, y: f.y + 0.3, z: f.z, vx: R(0.6), vy: 2 + frand() * 2, vz: R(0.6), life: 1.5, s0: 0.03, s1: 0.01, r: 3, g: 1.4, b: 0.4 }); } }
+    flames.step(dt, s, camPos);
     // Upgrade #19: Ambient Floating Indoor Dust Motes, Daytime Sunlit Pollen & Nighttime Meadow Fireflies!
     if (s.indoors) {
       if (frand() < dt * 11) {
@@ -441,7 +471,7 @@
       }
     }
     stepPool(add, dt); stepPool(norm, dt);
-    for (const P of [add, norm]) { P.mat.uniforms.fogColor.value.copy(fog.color); P.mat.uniforms.fogDensity.value = fog.density; P.mat.uniforms.scale.value = innerHeight * 0.9; }
+    for (const P of [add, norm]) { P.mat.uniforms.fogColor.value.copy(fog.color); P.mat.uniforms.fogDensity.value = fog.density; P.mat.uniforms.scale.value = innerHeight * 0.9; } flames.m.uniforms.fogDensity.value = fog.density;
     for (const L of FX.lights) { L.t = Math.max(0, L.t - dt); L.l.intensity = L.max ? L.i * (L.t / L.max) : 0; }
     for (const t of tracerPool) { if (t.t > 0) { t.t -= dt; if (t.t <= 0) t.m.visible = false; } }
     FX.flashAmt = Math.max(0, (FX.flashAmt || 0) - dt * 3.8);
