@@ -31,6 +31,7 @@
   const say = (...a) => orders.push(a);
   D.start = () => { if (here || worker) return; if (!D.alone && typeof Worker !== 'undefined' && typeof process === 'undefined' && (navigator.hardwareConcurrency || 4) > 2) try { worker = new Worker('/js/rigid_worker.js'); D.mode = 'worker'; worker.onmessage = (ev) => { if (ev.data.error) { console.warn('rigid', ev.data.error); return; } back.push(ev.data); out--; }; worker.onerror = () => { worker = null; D.mode = 'here'; out = 0; here = root(); D.again(); }; return; } catch (e) { worker = null; } here = root(); };
   const root = () => window.rigidDo(window.makeRigid(CAP + 20)); const born = new Int32Array(CAP + 1), freeId = []; let nextId = 1;
+  D.inPage = () => { D.alone = true; if (worker) { worker.terminate(); worker = null; } here = null; D.mode = 'here'; orders.length = 0; back.length = 0; out = 0; D.again(); D.start(); }; // (for looking at it in slow motion)
   D.again = () => { for (const b of D.list) say('add', orderOf(b)); STILL.clear(); TILES.clear(); };
   const orderOf = (b) => ({ i: b.id, p: [b.p.x, b.p.y, b.p.z], q: [b.q.x, b.q.y, b.q.z, b.q.w], h: b.he.slice(), m: b.m, v: [b.v.x, b.v.y, b.v.z], w: [b.w.x, b.w.y, b.w.z], fr: b.rough, re: b.jump, own: b.own || 0 });
 
@@ -43,7 +44,7 @@
   D.remove = (b, keep) => { if (D.by[b.id] !== b) return; D.by[b.id] = null; const i = D.list.indexOf(b); if (i >= 0) { D.list[i] = D.list[D.list.length - 1]; D.list.pop(); } say('rem', b.id); if (!keep) for (const c of b.chunks) { retag(c, c.at, c.n, 0); letgo(c.q, c.at, c.n); } freeId.unshift(b.id); if (b.col) { W().removeCol(b.col); b.col = null; } b.gone = true; };
   D.place = place; D.let = (c) => { retag(c, c.at, c.n, 0); letgo(c.q, c.at, c.n); };
   D.setSpeed = (b) => { if (b.id) say('set', b.id, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z); }; D.move = (b) => { if (b.id) { place(b); say('at', b.id, b.p.x, b.p.y, b.p.z); } };
-  D.push = (b, j, at) => { b.asleep = false; say('push', b.id, j.x, j.y, j.z, at ? at.x : null, at ? at.y : 0, at ? at.z : 0); };
+  D.push = (b, j, at) => { b.asleep = false; if (b.col) { W().removeCol(b.col); b.col = null; } say('push', b.id, j.x, j.y, j.z, at ? at.x : null, at ? at.y : 0, at ? at.z : 0); };
   D.blast = (p, r, power) => { if (!D.list.length) return; ready(p.x - r, p.x + r, p.z - r, p.z + r); say('blast', p.x, p.y, p.z, r, power); };
   D.join = (o) => say('join', { a: o.a.id, b: o.b ? o.b.id : -1, at: [o.at.x, o.at.y, o.at.z], f: o.f, give: o.give, bend: o.bend, id: o.id });
   D.wake = (x0, y0, z0, x1, y1, z1) => { if (!D.list.length) return; for (const b of D.list) if (b.p.x > x0 - 2 && b.p.x < x1 + 2 && b.p.z > z0 - 2 && b.p.z < z1 + 2) { ready(x0, x1, z0, z1); say('stir', x0, y0, z0, x1, y1, z1); return; } };

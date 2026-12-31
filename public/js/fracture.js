@@ -222,10 +222,14 @@
   // it leans, about its foot
   F.lean = (fr, a) => { const g = fr.g; if (fr.lean0 === undefined) { fr.lean0 = [g.position.x, g.position.y, g.position.z, g.rotation.y]; } const [x, y, z, yaw] = fr.lean0, s = Math.sin(a) * fr.H / 2, X = fr.ax === 'x', nx = X ? Math.sin(yaw) : Math.cos(yaw), nz = X ? Math.cos(yaw) : -Math.sin(yaw); g.rotation.order = 'YXZ'; if (X) g.rotation.x = a; else g.rotation.z = -a; g.position.set(x + nx * s, y - (1 - Math.cos(a)) * fr.H / 2, z + nz * s); g.updateMatrixWorld(true); fr.inv = new Z.M.Matrix4().copy(g.matrixWorld).invert(); };
   // The strips `S` (of `K` that make up the wall) can't carry what is on them: they burst somewhere halfway up, and what is above sinks
-  F.crush = (d, S, K, side, over) => {
+  F.crush = (d, S, K, side, over, hang) => {
     const fr = prepare(d); if (!fr || !d.alive) return; if (Z.Batch) Z.Batch.wake(d.meshes); const e = fr.L / K, has = new Set(S), v0 = fr.H * (0.22 + hash(Math.round(d.x * 9), Math.round(d.z * 9), 71) * 0.3), lost = []; for (let i = 0; i < fr.n; i++) { if (fr.gone[i]) continue; const c = fr.pat.cells[i], k = clamp(Math.floor(c.u / e), 0, K - 1); if (!has.has(k)) continue; if (Math.abs(c.v - v0 - (hash(k, i, 72) - 0.5) * 0.4) < 0.24 + 0.1 * over + (c.v1 - c.v0) * 0.3) lost.push(i); }
     if (!lost.length) for (let i = 0; i < fr.n && lost.length < 3; i++) if (!fr.gone[i] && has.has(clamp(Math.floor(fr.pat.cells[i].u / e), 0, K - 1))) lost.push(i); if (!lost.length) return; const s = Math.sin(d.yaw || 0) * side, c = Math.cos(d.yaw || 0) * side; let u = 0, v = 0; for (const i of lost) { u += fr.pat.cells[i].u; v += fr.pat.cells[i].v; } const at = toWorld(fr, u / lost.length, v / lost.length, 0, new V3());
-    for (const i of lost) { fr.gone[i] = 1; fr.hp[i] = 0; } throwOut(fr, lost, at, { dir: new V3(s, 0.1, c), r: 0.4, crush: true }, 0); fr.left = 0; let a = 0; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { fr.left++; a += fr.pat.cells[i].area; } fr.keep = a / fr.area; const loose = unheld(fr); if (loose.length) letGo(d, fr, loose); else if (fr.left && fr.keep > 0.1) { rebuild(fr); bare(fr); shake(fr); } else Z.Destruct.damage(d, 99999, null, null, { cascade: true }); d.hp = d.maxHp * fr.health();
+    if (S.length > K * 0.7) { d.hp = 0; Z.Destruct.damage(d, 99999, null, new V3(s, 0, c), { cascade: true }); return; } /* (all of it) */
+    for (const i of lost) { fr.gone[i] = 1; fr.hp[i] = 0; } throwOut(fr, lost, at, { dir: new V3(s, 0.1, c), r: 0.4, crush: true }, 0);
+    // what stood on that part comes down with it, unless it is so narrow that the wall arches over it; with nothing under it at all, the rest goes too
+    if (S.length * e > 0.8 || hang) { const more = []; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const q = fr.pat.cells[i], k = clamp(Math.floor(q.u / e), 0, K - 1), rise = q.v - v0; if (rise > 0 ? has.has(k) && (hang || has.has(clamp(Math.floor((q.u - rise * 0.35) / e), 0, K - 1)) && has.has(clamp(Math.floor((q.u + rise * 0.35) / e), 0, K - 1))) : hang && has.has(k)) more.push(i); } if (more.length) { for (const i of more) fr.gone[i] = 1; topple(fr, more, s, c, null); } }
+    fr.left = 0; let a = 0; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { fr.left++; a += fr.pat.cells[i].area; } fr.keep = a / fr.area; const loose = unheld(fr); if (loose.length) letGo(d, fr, loose); else if (fr.left && fr.keep > 0.1) { rebuild(fr); bare(fr); shake(fr); } else Z.Destruct.damage(d, 99999, null, null, { cascade: true }); d.hp = d.maxHp * fr.health();
   };
 
   // ---------------------------------------------------------------- what hung on it
@@ -492,8 +496,10 @@ F.dress = (ms = 2.5) => { if (!job && !STRIP.length && !BITS.length) return; con
   function comesDown(fr, L, dir) {
     const { cells } = fr.pat; if (fr.flat || areaOf(fr, L) < 1.2) { drop(fr, L, dir); return; } const foot = [], rest = [[], []], cut = fr.L > 2.2 ? fr.L * (0.35 + hash(fr.no, 5, 83) * 0.3) : 1e9, lo = fr.H * (0.12 + hash(fr.no, 6, 83) * 0.14); for (const i of L) { const c = cells[i]; if (c.v < lo + (hash(i, fr.no, 84) - 0.5) * 0.3) foot.push(i); else rest[c.u + (hash(i, fr.no, 85) - 0.5) * 0.3 > cut + (c.v - fr.H / 2) * (hash(fr.no, 7, 83) - 0.5) * 0.8 ? 1 : 0].push(i); }
     const s = Math.sin(fr.d.yaw || 0), c = Math.cos(fr.d.yaw || 0), sd = dir && Math.abs(dir.x * s + dir.z * c) > 0.15 ? Math.sign(dir.x * s + dir.z * c) : hash(fr.no, 8, 83) < 0.5 ? -1 : 1, nx = s * sd, nz = c * sd; if (foot.length) throwOut(fr, foot, toWorld(fr, fr.L / 2, lo / 2, -0.3 * sd, new V3()), { dir: new V3(nx, 0.15, nz), r: 0.4 }, 0);
-    for (const q of rest) if (q.length) for (const G of clumps(fr, q)) for (const b of drop(fr, G, dir)) { const k = 0.25 + hash(fr.no, G[0], 86) * 0.45; b.w.set(nz * k, 0, -nx * k); b.v.x += nx * k * 0.5; b.v.z += nz * k * 0.5; speed(b); }
+    for (const q of rest) if (q.length) topple(fr, q, nx, nz, dir);
   }
+  // some of a wall sinks and tips over to that side
+  function topple(fr, L, nx, nz, dir) { for (const G of clumps(fr, L)) for (const b of drop(fr, G, dir)) { const k = 0.25 + hash(fr.no, G[0], 86) * 0.45; b.w.set(nz * k, 0, -nx * k); b.v.x += nx * k * 0.5; b.v.z += nz * k * 0.5; speed(b); } }
   const clumps = (fr, L) => { const left = new Set(L), out = []; for (const i of L) { if (!left.has(i)) continue; left.delete(i); const q = [i]; for (let k = 0; k < q.length; k++) for (const j of fr.pat.cells[q[k]].near) if (left.has(j)) { left.delete(j); q.push(j); } out.push(q); } return out; };
 
   // (its solid shape is only taken away after F.fell, so what rested on it is told in the next frame)
