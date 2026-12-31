@@ -552,7 +552,7 @@
     VH.active.lights = !VH.active.lights;
     Z.Audio && Z.Audio.reload && Z.Audio.reload({ snd: {} }, 'empty');
   };
-  VH.toggleCam = () => { VH.camMode = VH.camMode ? 0 : 1; Object.assign(Z.Driver.look, { yaw: 0, pitch: 0, idle: 9 }); if (VH.active) { const v = VH.active; VH.camYaw = v.yaw; } const G = Z.Game; if (G && G.save && G.save.settings) { G.save.settings.cabView = VH.camMode; G.persist && G.persist(); } }; // kept for the next time you drive
+  VH.toggleCam = () => { VH.camMode = VH.camMode ? 0 : 1; Object.assign(Z.Driver.look, { yaw: 0, pitch: 0, idle: 9 }); if (VH.active) { const v = VH.active; VH.camYaw = v.yaw; } const G = Z.Game; if (G && G.save && G.save.settings) { G.save.settings.cabView = VH.camMode; Z.Prog.save(); } }; // kept for the next time you drive
   VH.honk = (game) => {
     const v = VH.active;
     if (!v || v.hornCd > 0) return;
