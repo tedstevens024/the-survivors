@@ -1,4 +1,4 @@
-// Hold the Yard post-processing (engine step E1): our own chain in place of three.js's
+// The Survivors post-processing (engine step E1): our own chain in place of three.js's
 // EffectComposer, RenderPass, ShaderPass, CopyShader, a bright pass and bloom.
 //   scene -> sceneRT -> [bright pass -> 5-level blur pyramid -> weighted sum] added onto sceneRT -> grade -> screen
 // Only plain WebGL render targets and full-screen triangles are used, so the same chain carries

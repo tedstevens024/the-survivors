@@ -1,4 +1,4 @@
-// Hold the Yard engine, step E3: our own math library.
+// The Survivors engine, step E3: our own math library.
 // Vectors, matrices, quaternions, euler angles, colours, boxes, spheres, rays and planes,
 // written for this game. Method names follow the conventions the game code already uses,
 // so the rest of the engine can move over one piece at a time.

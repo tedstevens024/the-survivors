@@ -104,7 +104,7 @@ if (process.argv.includes('--port')) {
     let body = '';
     res.on('data', (d) => { if (body.length < 4096) body += d.toString(); });
     res.on('end', () => {
-      if (res.statusCode === 200 && (body.includes('The Survivors') || body.includes('Hold the Yard'))) {
+      if (res.statusCode === 200 && body.includes('The Survivors')) {
         console.log('Game server is already running at http://127.0.0.1:5173/ — opening browser...');
         openBrowser('http://127.0.0.1:5173/');
       } else {

@@ -1,6 +1,6 @@
 # The Survivors
 
-A 3D first-person post-apocalyptic open-world zombie survival game built **100% from scratch** on a custom raw **WebGL2 PBR rendering engine** and a custom **procedural Web Audio DSP synthesizer** — zero prebuilt game engines (no Three.js, Unity, Unreal, Godot, Cannon, Rapier, or Howler) and zero external runtime CDNs.
+A 3D first-person post-apocalyptic open-world zombie survival game built **100% from scratch** on a custom raw **WebGL2 PBR rendering engine** and a custom **procedural Web Audio DSP synthesizer** — no ready-made engine, library or downloaded asset anywhere.
 
 ## Quick Start
 

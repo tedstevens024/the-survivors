@@ -1,4 +1,4 @@
-// Hold the Yard engine, step E4: our own scene graph and geometry buffers.
+// The Survivors engine, step E4: our own scene graph and geometry buffers.
 // Objects, groups, meshes (plain, instanced, skinned), points, lines, sprites, cameras,
 // fog, bones and skeletons, plus the vertex buffers and geometry container.
 // Built on Z.M (math.js). Until our renderer lands (E5) these objects are drawn by the

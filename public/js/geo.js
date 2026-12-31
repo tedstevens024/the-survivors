@@ -1,4 +1,4 @@
-// Hold the Yard geometry builders (engine step E2): our own boxes, planes, cylinders, cones,
+// The Survivors geometry builders (engine step E2): our own boxes, planes, cylinders, cones,
 // spheres, tori, rings, circles, icosphere rocks, 2D outline paths with extrusion, and merging.
 // Each builder writes the same vertices, normals, uvs and index order the game was made with,
 // so textures and shading line up exactly. They return a plain geometry container

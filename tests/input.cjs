@@ -36,10 +36,11 @@ const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + 
   // building mode keys
   H.tap('KeyB');
   check(b.on, 'B turns building mode on');
+  const S = Z.Builder.S || Z.Builder.state; check(Z.BuildUI.isOpen(), 'and shows the pieces in pictures'); H.tap('Escape'); check(!Z.BuildUI.isOpen() && b.on, 'Escape closes those and keeps building'); G.state = 'play';
   H.tap('Digit2');
-  check(b.def === Z.Base.DEFS[1], '2 picks the second piece (' + (b.def && b.def.id) + ')');
-  const y0 = b.yaw; H.tap('KeyR');
-  check(Math.abs(b.yaw - y0 - Math.PI / 2) < 1e-6, 'R turns the piece a quarter turn');
+  check(S.def && S.def.id === S.hot[1], '2 picks what is on the second key (' + (S.def && S.def.id) + ')');
+  const y0 = S.yaw; H.tap('KeyR');
+  check(Math.abs(Math.abs(Math.atan2(Math.sin(S.yaw - y0), Math.cos(S.yaw - y0))) - Math.PI / 2) < 1e-6, 'R turns the piece a quarter turn');
   const n = menus.length; H.tap('Escape');
   check(!b.on && menus.length === n, 'Escape leaves building mode without opening the pause menu');
   // mouse
