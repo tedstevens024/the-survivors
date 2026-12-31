@@ -443,7 +443,7 @@
 
   // Check building structural integrity after a load-bearing wall panel is destroyed!
   function checkBuildingCollapse(d) {
-    const b = d.building;
+    const b = d.building; if (Z.Load && Z.Frac && d.frac) { Z.Load.touch(b); return; } // the load on what is left says what comes down (load.js)
     if (!b || !b.destructWalls || !d.loadBearing) return;
     const f = d.floor || 0;
     const sameFloor = b.destructWalls.filter(w => w.floor === f && w.loadBearing);
@@ -502,7 +502,7 @@
       // a shot works on the piece it meets; fists, tools, cars and blasts on all within their reach, for what the whole wall used to stand
       const wide = o.blast || o.vehicle || o.harvest || o.wide; gone = F.hit(d, pt, wide ? eff * fr.unit * (o.harvest ? 1.35 : 1) : eff, { dir, blast: o.blast, vehicle: o.vehicle, r: o.blast ? o.r || 3 : o.vehicle ? 1.15 : o.harvest ? 0.42 : o.wide ? 0.62 : 0.05 });
     }
-    d.hp = o.cascade ? 0 : d.maxHp * fr.health(); const done = o.cascade || fr.left === 0 || fr.keep < (fr.flat ? 0.06 : 0.34); let text = '';
+    d.hp = o.cascade ? 0 : d.maxHp * fr.health(); const done = o.cascade || fr.left === 0 || fr.keep < (fr.flat ? 0.06 : Z.Load && d.building ? 0.12 : 0.34); let text = '';
     const lost = 1 - (fr.keep == null ? 1 : fr.keep), step = Math.floor(lost * 4); if (step > d.harvestStep && !done && (o.harvest || o.player)) { const n = step - d.harvestStep; d.harvestStep = step; text = giveHarvest(d, game, n, false); if (text && Z.Audio && Z.Audio.pickup) Z.Audio.pickup(); }
     if (done) {
       d.alive = false; d.hp = 0; F.fell(d, dir); for (const c of d.cols) if (c) Z.World.removeCol(c); 
@@ -647,6 +647,7 @@
       DS.damage(d, dmg * k * shockMul, new Z.M.Vector3(d.x, d.y + Math.min(0.9, d.h * 0.5), d.z), dir, { blast: true, player: true });
     }
     if (Z.Frac && Z.World) { const seen = new Set(); const R2 = radius * 1.6; if (Z.Glass) Z.World.forColsInRect(pos.x - R2, pos.x + R2, pos.z - R2, pos.z + R2, (c) => { if (c.y0 < pos.y + R2 && c.y1 > pos.y - R2 && Z.Frac && Z.Frac.loose(c)) { const kx = Math.max(c.x0 - pos.x, 0, pos.x - c.x1) || 0, kz = Math.max(c.z0 - pos.z, 0, pos.z - c.z1) || 0, far = c.t === 'c' ? Math.hypot(c.x - pos.x, c.z - pos.z) : Math.hypot(kx, kz); if (far < radius) Z.Frac.knock(c, dmg * 1.8 * (1 - far / radius * 0.8), null, _bd.set((c.x != null ? c.x : (c.x0 + c.x1) / 2) - pos.x, 0, (c.z != null ? c.z : (c.z0 + c.z1) / 2) - pos.z).normalize(), { blast: true }); } if (c.mat === 'glass' && c.y0 < pos.y + R2 && c.y1 > pos.y - R2) Z.Glass.hit(c, pos, _bd.set((c.x0 + c.x1) / 2 - pos.x, 0, (c.z0 + c.z1) / 2 - pos.z).normalize(), { blast: true }); }); Z.World.forColsInRect(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => { if (c.bit && !seen.has(c.bit)) { seen.add(c.bit); const t = c.bit; if (Math.hypot(t.x - pos.x, Math.max(t.y - pos.y, 0, pos.y - t.y - t.h), t.z - pos.z) < radius * 1.1 + t.w * 0.4) DS.hitBit(t, dmg * 1.75, pos, null, { blast: true, player: true, r: radius * 1.32 }); } }); }
+    if (Z.Debris) Z.Debris.blast(pos, radius * 1.7, dmg * 1.1); // what lies about flies too
     WAVE.sort((a, b) => a[4] - b[4]); wave();
   };
 
@@ -656,6 +657,7 @@
     if (!h || !h.col) return false;
     const pt = eye.clone().addScaledVector(fwd, h.t);
     if (h.col.mat === 'glass' && Z.Glass && Z.Glass.hit(h.col, pt, fwd)) return true;
+    if (h.col.debris && Z.Frac) { Z.Frac.shot(h.col.debris, dmg * 1.4, pt, fwd); Z.Audio && Z.Audio.impact && Z.Audio.impact(pt, h.col.mat); return true; }
     if (h.col.bit && Z.Frac) return DS.hitBit(h.col.bit, dmg * (!tool ? 1 : tool.stoneMul || 1), pt, fwd, { harvest: true, player: true });
     if (Z.Frac && Z.Frac.loose(h.col)) { const m = h.col.mat, tMul = !tool ? 1 : m === 'wood' ? (tool.woodMul || 1) : m === 'metal' ? (tool.metalMul || 1) : (tool.stoneMul || 1); return Z.Frac.knock(h.col, dmg * 1.5 * tMul, pt, fwd, { harvest: true }); }
     if (h.col.destruct && h.col.destruct.alive) {
@@ -667,7 +669,7 @@
   };
 
   DS.update = (dt) => {
-    const W = Z.World; if (Z.Frac) { if (WAVE.length) wave(); Z.Frac.update(dt); Z.Frac.settle(dt); if (Z.Glass) Z.Glass.update(dt); if (Z.Wounds) Z.Wounds.update(dt); }
+    const W = Z.World; if (Z.Frac) { if (WAVE.length) wave(); Z.Frac.update(dt); Z.Frac.settle(dt); if (Z.Load) Z.Load.update(dt); if (Z.Glass) Z.Glass.update(dt); if (Z.Wounds) Z.Wounds.update(dt); }
     if (DS.lastHit) {
       DS.lastHit.t -= dt;
       if (DS.lastHit.t <= 0) DS.lastHit = null;

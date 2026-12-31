@@ -352,6 +352,7 @@
         if (wh) {
           _hp.copy(_from).addScaledVector(dirN, wt);
           const mat = wh.mat;
+          if (wh.col && wh.col.debris && Z.Frac) Z.Frac.shot(wh.col.debris, s.dmg, _hp, dirN);
           if (wh.col && wh.col.body) { const b = wh.col.body; PH.impulse(b, _v.copy(dirN).multiplyScalar(s.w.force || 30), _hp); PH.damage(b, s.dmg, _hp); }
           if (wh.col && wh.col.destruct && Z.Destruct) Z.Destruct.damage(wh.col.destruct, s.dmg, _hp, dirN, { player: !(s.w && s.w.turret) }); else if (wh.col && mat === 'glass' && Z.Glass && Z.Glass.hit(wh.col, _hp, dirN)); else if (wh.col && Z.Frac && Z.Frac.loose(wh.col)) Z.Frac.knock(wh.col, s.dmg, _hp, dirN, {}); else if (wh.col && wh.col.bit && Z.Destruct) Z.Destruct.hitBit(wh.col.bit, s.dmg, _hp, dirN, { player: !(s.w && s.w.turret) });
           if (wh.col && wh.col.vehicle && Z.Vehicles) Z.Vehicles.damage(wh.col.vehicle, s.dmg * 0.55);

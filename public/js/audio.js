@@ -293,6 +293,18 @@
     env(osc('sine', f1, f1 * 0.94, t, 0.055), t, 0.0008, 0.55, 0.048).connect(o);
     env(osc('sine', f1 * 1.18, f1 * 1.12, t + 0.068, 0.036), t + 0.068, 0.0008, 0.28, 0.030).connect(o);
   };
+  // Something broken off strikes something: what it is made of, how much there was behind it (joules)
+  A.debris = (pos, mat, E, v = 3) => {
+    if (!allow()) return; const t = now(), k = Math.min(1.6, Math.pow(E / 900, 0.36)), o = out(pos, 0.22 + 0.62 * k, 0.12 + 0.16 * k), big = Math.min(1, E / 6000), r = 0.85 + frand() * 0.3;
+    if (mat === 'metal') { const f = (420 + frand() * 700) / (0.6 + k * 0.7); for (const [m, a, d] of [[1, 0.5, 0.5], [2.76, 0.28, 0.32], [5.4, 0.16, 0.2]]) env(osc('sine', f * m, f * m * 0.99, t, d), t, 0.001, a, d).connect(o); env(filt(noise(0.1, t), 'bandpass', 3200, 2), t, 0.001, 0.5, 0.05).connect(o); return; }
+    if (mat === 'wood') { const f = (330 / (0.55 + k)) * r; env(osc('triangle', f, f * 0.72, t, 0.16), t, 0.001, 0.8, 0.13).connect(o); env(filt(noise(0.12, t), 'bandpass', 900 * r, 3), t, 0.001, 0.6, 0.06).connect(o); if (E > 300) env(filt(noise(0.09, t + 0.02), 'highpass', 2300), t + 0.02, 0.001, 0.4, 0.05).connect(o); return; }
+    env(osc('sine', (150 / (0.7 + k * 0.8)) * r, 38, t, 0.22 + 0.2 * big), t, 0.002, 0.75 * Math.min(1, k), 0.18 + 0.25 * big).connect(o); env(filt(noise(0.16, t), 'bandpass', (1500 / (0.7 + k * 0.6)) * r, 1.6), t, 0.001, 0.55, 0.07 + 0.08 * k).connect(o); // a knock and its grit
+    if (E > 200) for (let i = 0; i < 2 + 3 * big; i++) { const u = t + 0.03 + frand() * (0.12 + 0.3 * big); env(filt(noise(0.05, u), 'bandpass', 1800 + frand() * 2200, 3), u, 0.001, 0.22, 0.03).connect(o); }
+  };
+  // a building comes down: a deep roll for as long as it lasts, with stones in it
+  A.rumble = (pos, k = 1, dur = 3) => { if (!allow()) return; const t = now() + speedDelay(pos), o = out(pos, 1.1 + 0.6 * k, 0.6); env(filt(noise(dur, t, true), 'lowpass', 190), t, 0.25, 1.0, dur * 0.9).connect(o); env(filt(noise(dur * 0.8, t + 0.1), 'bandpass', 420, 0.8), t + 0.1, 0.2, 0.42, dur * 0.7).connect(o); env(osc('sine', 44, 26, t, dur), t, 0.15, 0.7, dur * 0.8).connect(o); };
+  // it cracks somewhere inside before it goes
+  A.crack = (pos, mat, k = 1) => { if (!allow()) return; const t = now(), o = out(pos, 0.7 * k, 0.3), n = 1 + (frand() * 3 | 0); for (let i = 0; i < n; i++) { const u = t + i * (0.04 + frand() * 0.09), f = mat === 'wood' ? 1300 : 2100; env(filt(noise(0.05, u), 'bandpass', f * (0.7 + frand() * 0.6), 1.2), u, 0.0006, 0.9, 0.028).connect(o); env(osc('sine', mat === 'wood' ? 240 : 120, 60, u, 0.08), u, 0.001, 0.5, 0.06).connect(o); } if (mat === 'metal') env(filt(osc('sawtooth', 160, 96, t, 0.9), 'bandpass', 700, 9), t, 0.1, 0.5, 0.8).connect(o); };
   A.collapse = (pos) => { if (!allow()) return; const t = now() + speedDelay(pos), o = out(pos, 1.5, 0.55); env(filt(noise(1.1, t, true), 'lowpass', 480), t, 0.01, 0.95, 0.95).connect(o); env(osc('sine', 78, 28, t, 0.65), t, 0.006, 0.9, 0.6).connect(o); for (let i = 0; i < 4; i++) { const tt = t + 0.06 + i * 0.09; env(filt(noise(0.14, tt), 'bandpass', 850 + i * 320, 2.5), tt, 0.002, 0.45, 0.11).connect(o); } };
   A.creak = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 0.9, 0.35); env(filt(osc('sawtooth', 92, 54, t, 0.75), 'bandpass', 320, 5), t, 0.08, 0.7, 0.65).connect(o); env(filt(osc('sawtooth', 142, 118, t + 0.12, 0.55), 'bandpass', 620, 6), t + 0.12, 0.06, 0.45, 0.48).connect(o); };
   A.electric = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 0.45, 0.08); env(filt(osc('sawtooth', 120, 118, t, 0.16), 'bandpass', 1900, 3), t, 0.002, 0.6, 0.14).connect(o); env(filt(noise(0.12, t), 'highpass', 3600), t, 0.001, 0.55, 0.1).connect(o); };
