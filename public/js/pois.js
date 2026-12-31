@@ -473,7 +473,7 @@
   // round 10b: an animal's bite or charge on something other than you; true if it landed
   function wildHit(a, tg) {
     const dir = _v.set(Math.sin(a.yaw), 0, Math.cos(a.yaw));
-    if (tg.def && POIs.wildlife.includes(tg)) { POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 2 * a.atk, dir, null, a.faction, a); return true; }
+    if (tg.def) { if (!POIs.wildlife.includes(tg)) return false; POIs.damageTarget({ kind: 'wildlife', target: tg, point: tg.pos.clone() }, a.def.dmg * 2 * a.atk, dir, null, a.faction, a); return true; }
     if (Z.Zombies && Z.Zombies.list.includes(tg)) { const G = Z.Game; if (G && G.damageZombie) { G.damageZombie(tg, a.def.dmg * 1.45 * a.atk, dir, 'melee'); return true; } return false; }
     if (Z.NPCs && Z.NPCs.damageUnit && tg.faction) { Z.NPCs.damageUnit(tg, a.def.dmg * 1.2 * a.atk, dir, { G: null, srcFaction: a.faction }); return true; }
     return false;
