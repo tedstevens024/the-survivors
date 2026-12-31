@@ -291,6 +291,8 @@
     for (let v = 0; v < 2; v++) for (const t of WARM) if (!_protos.has(t + ':' + v)) { if (crew) return false; protoFor(t, v); return true; } // no workers here: a few by hand
     return false;
   };
+  // is this one's own body there, or would somebody else stand in? Asking moves it to the front
+  ZM.bodyReady = (type, seed) => { const v = (seed >>> 0) % many(type), k = type + ':' + v; if (_protos.has(k) || _made.has(k) || !crew || !crew.length) return true; if (todo) { const i = todo.findIndex(j => j[0] === type && j[1] === v); if (i > 0) todo.unshift(todo.splice(i, 1)[0]); } return false; };
   ZM.protoCount = () => _protos.size;
   ZM.isShared = (geo) => { for (const p of _protos.values()) if (p.mesh.userData.near === geo || p.mesh.userData.far === geo) return true; return false; };
   ZM.SKIN_TONES = SKIN_TONES; ZM.TOPS = TOPS; ZM.BOTTOMS = BOTTOMS;

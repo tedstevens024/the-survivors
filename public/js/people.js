@@ -55,19 +55,21 @@
     nightguard: [[0, 'watch'], [6.2, 'eat'], [7, 'sleep'], [14.5, 'wash'], [15, 'work'], [17.4, 'eat'], [18.2, 'watch']],
     cook: [[0, 'sleep'], [5, 'wash'], [5.4, 'cook'], [8, 'fetch'], [9, 'work'], [10.5, 'cook'], [13, 'rest'], [15, 'garden'], [16.4, 'cook'], [19.4, 'social'], [21.8, 'sleep']],
     medic: [[0, 'sleep'], [6.4, 'wash'], [6.8, 'eat'], [7.6, 'tend'], [12.2, 'eat'], [13, 'tend'], [17, 'work'], [18.4, 'eat'], [19.4, 'social'], [22.4, 'sleep']],
-    scavenger: [[0, 'sleep'], [6, 'wash'], [6.3, 'eat'], [7, 'work'], [9.5, 'haul'], [12.3, 'eat'], [13.1, 'garden'], [15, 'haul'], [16.5, 'work'], [18.7, 'eat'], [19.4, 'social'], [22, 'sleep']],
+    scavenger: [[0, 'sleep'], [6, 'wash'], [6.3, 'eat'], [7, 'work'], [8.6, 'search'], [10.6, 'haul'], [12.3, 'eat'], [13.1, 'garden'], [14.4, 'search'], [15.6, 'haul'], [16.5, 'work'], [18.7, 'eat'], [19.4, 'social'], [22, 'sleep']],
   };
   R.DAY = DAY;
   R.what = (role, h) => { const D = DAY[role] || DAY.scavenger; let w = D[0][1]; for (const [a, k] of D) if (h >= a) w = k; return w; };
   // which places serve for it, best first, and how the body holds itself there
-  const USE = { sleep: ['bed', 'floor'], eat: ['seat', 'stand'], social: ['seat', 'stand'], rest: ['seat', 'room'], cook: ['fire', 'stand'], work: ['bench', 'garden', 'store', 'room'], garden: ['garden', 'bench', 'store', 'room'], haul: ['store', 'water', 'bench', 'room'], fetch: ['water', 'store', 'room'], wash: ['water', 'room'], tend: ['room', 'bench'], watch: ['post'] };
-  const HOLD = { seat: 'sit', bed: 'sleep', floor: 'sleep', fire: 'cook', bench: 'work', garden: 'kneel', water: 'wash', store: 'lift' };
+  const USE = { sleep: ['bed', 'floor'], eat: ['seat', 'stand'], social: ['seat', 'stand'], rest: ['seat', 'room'], cook: ['fire', 'stand'], work: ['bench', 'garden', 'store', 'room'], garden: ['garden', 'bench', 'store', 'room'], haul: ['store', 'water', 'bench', 'room'], search: ['field', 'store', 'room'], patrol: ['round', 'post'], mend: ['mend', 'store', 'bench', 'room'], gather: ['gather', 'field', 'store', 'room'], fetch: ['water', 'store', 'room'], wash: ['water', 'room'], tend: ['room', 'bench'], watch: ['post'] };
+  const HOLD = { seat: 'sit', bed: 'sleep', floor: 'sleep', fire: 'cook', bench: 'work', garden: 'kneel', water: 'wash', store: 'lift', field: 'kneel', gather: 'work', mend: 'work' };
   R.join = (c, u, i, s) => {
     let C = R.camps.get(c.key); if (!C) {
-      R.camps.set(c.key, (C = { key: c.key, places: [], units: [], alarm: 0, ax: 0, az: 0 })); const P = C.places; let n = 0; const add = (k, q) => P.push({ k, x: q.x, z: q.z, y: q.y != null ? q.y : W().groundAt(q.x, q.z), h: q.h || 0, yaw: q.yaw || 0, ax: q.ax, az: q.az, r: q.r, roof: q.roof, by: null, n: n++ });
+      R.camps.set(c.key, (C = { key: c.key, places: [], units: [], alarm: 0, ax: 0, az: 0 })); const P = C.places; let n = 0; const add = (k, q) => P.push({ k, x: q.x, z: q.z, y: q.y != null ? q.y : W().groundAt(q.x, q.z), h: q.h || 0, yaw: q.yaw || 0, ax: q.ax, az: q.az, r: q.r, roof: q.roof, fire: q.fire, by: null, n: n++ });
       for (const q of c.campPlaces || []) add(q.k, q);
       for (const q of c.campSpots) { if (q.guard) add('post', q); else if (q.inside) { add('room', q); add('floor', { ...q, h: 0.05 }); } else add(q.fire ? 'stand' : 'store', q); }
       if (!P.some(q => q.k === 'post')) add('post', c.campSpots[0]);
+      // the ground around the place is theirs too: spots to walk the round by, and to go looking for things
+      { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of P) { x0 = min(x0, q.x); x1 = max(x1, q.x); z0 = min(z0, q.z); z1 = max(z1, q.z); } const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; for (let i = 0; i < 8; i++) { const a = i * PI / 4 + 0.3, far = i % 3 === 2 ? 17 : 8, x = mx + cos(a) * ((x1 - x0) / 2 + far), z = mz + sin(a) * ((z1 - z0) / 2 + far), y = Path.stand(x, z, W().groundAt(x, z, W().heightAt(x, z) + 0.4)); if (y == null || (Z.Water && Z.Water.depthAt(x, z) > 0.2)) continue; add(far > 10 ? 'field' : 'round', { x, z, y, yaw: PI / 2 - a, r: 1.6 }); } }
     }
     const posts = C.places.filter(q => q.k === 'post').length, j = c.camp.jobs || (c.camp.jobs = jobs(c.camp.heads, posts));
     u.job = j[i % j.length]; u.campIdx = i; u.C = C; C.units.push(u); u.rt = { act: null, place: null, way: null, req: null, t: 0, at: false, wait: 0, alert: 0, fails: 0, seen: false, look: 0, r: (i * 0.618) % 1 }; u.hold = null;
@@ -110,8 +112,8 @@
     }
     u.ready = false; T.t += dt; const want = C.want ? C.want(u, hour()) : R.what(u.job, (hour() + T.r * 0.35) % 24);
     if (want !== T.act || (!T.place && T.t > 12)) { pick(u, want); if (!T.place) { T.at = true; } }
-    else if (T.at && T.act === 'watch' && T.t > 45 + T.r * 40) { const o = T.place; pick(u, want); if (T.place === o) { T.at = true; } } // guards change posts
-    else if (T.at && (T.act === 'haul' || T.act === 'work') && T.t > 22 + T.r * 16) pick(u, want); // back and forth with things
+    else if (T.at && T.act === 'watch' && T.t > 40 + T.r * 40) { const o = T.place, mates = C.places.some(q => q.k === 'post' && q.by && q.by !== u); if (o && o.k !== 'round' && mates) pick(u, 'patrol'); else pick(u, want); T.act = want; if (T.place === o) { T.at = true; } } // guards walk a round and change posts
+    else if (T.at && (T.act === 'haul' || T.act === 'work' || T.act === 'search' || T.act === 'gather' || T.act === 'mend') && T.t > 22 + T.r * 16) pick(u, want); // back and forth with things
     const q = T.place; if (!q) return 0;
     if (!T.at) {
       if (dP > 62) { snap(u); return 0; } u.poseName = null; if (u.fix) { const g = u.fix; u.fix = null; if (g.ax != null) { u.pos.x = g.ax; u.pos.z = g.az; } } if (u.poseK > 0.35) return 0; u.hold = null; const a = approach(q);
@@ -119,7 +121,7 @@
       const spd = 1.35 + T.r * 0.2; if (goTo(u, T.way, spd, dt)) { if (HOLD[q.k] === 'sit' || HOLD[q.k] === 'sleep' || hypot(q.x - u.pos.x, q.z - u.pos.z) < 1.2) { settle(u); u.homeX = q.x; u.homeZ = q.z; } else lost(u, q, dP); } else if (T.way.stuck > 1.6) { T.way = null; lost(u, q, dP); } return spd;
     }
     // there: sit, lie down or get on with it
-    u.poseName = HOLD[q.k] || null; if (T.act === 'eat' && u.poseName === 'sit') u.poseName = 'eat'; if (T.act === 'tend' && q.k === 'room') u.poseName = 'kneel'; const y = u.poseName === 'work' && u.faction !== 'survivors' ? q.yaw : q.yaw;
+    u.poseName = HOLD[q.k] || null; if (T.act === 'eat' && u.poseName === 'sit') u.poseName = 'eat'; if (T.act === 'tend' && q.k === 'room') u.poseName = 'kneel'; if (T.act === 'gather') u.poseName = (q.n + (T.t > 14 ? 1 : 0)) % 2 ? 'kneel' : 'work'; if (!u.poseName) { const i = Math.floor((T.t + T.r * 50) / 10) + Math.floor(T.r * 9); u.poseName = q.k === 'post' || q.k === 'round' ? (i % 3 === 0 ? 'scan' : null) : T.act === 'social' || T.act === 'rest' || T.act === 'eat' ? (q.warm || q.fire ? ['warm', 'talk', 'warm', 'fold'] : ['talk', 'fold', null, 'talk'])[i % 4] : null; } const y = u.poseName === 'work' && u.faction !== 'survivors' ? q.yaw : q.yaw;
     if (u.fix) { const k = 1 - Math.exp(-dt * 5); u.pos.x += (q.x - u.pos.x) * k; u.pos.z += (q.z - u.pos.z) * k; u.pos.y = q.y; } u.poseH = q.h; u.yaw += angDiff(u.yaw, y + (u.poseName ? 0 : sin(u.phase * 0.05 + T.r * 9) * 0.5)) * min(1, dt * 4); return 0;
   };
   // no way there: try once more, then somewhere else; far off or out of sight they are simply put there

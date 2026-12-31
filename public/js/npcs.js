@@ -98,9 +98,9 @@
   // near or far, as seen from the camera
   NPCs.rifleDetail = (npc, d) => { const q = npc.rifle; if (!q || !q.near) return; const n = q.near.visible ? d < 24 : d < 21; if (n !== q.near.visible) { q.near.visible = n; q.far.visible = !n; } };
 
-  function buildHumanoid(faction, kind) {
+  function buildHumanoid(faction, kind, look) {
     const g = new Z.S.Group();
-    const seed = (Math.random() * 1e9) | 0;
+    const seed = look != null ? look : (Math.random() * 1e9) | 0;
     const rigType = kind || (faction === 'militia' ? 'militia' : faction === 'survivors' ? 'ally' : 'raider');
     const built = Z.Zombies.instance ? Z.Zombies.instance(rigType, seed) : Z.Zombies.build(rigType, seed); // shared body, own bones
     const B = Z.Zombies.B;
@@ -114,7 +114,7 @@
     g.userData.cullRadius = 2.0;
     // its hands: 0 the left, 1 the right (hands.js)
     const fh = built.skeleton.fingers.hands, e = fh[0].H, fingers = { L: fh[0].pose, R: fh[1].pose, size: Math.hypot(e[1], e[5], e[9]), all: built.skeleton.fingers };
-    return { g, mesh: built.mesh, bones: built.bones, dims: built.dims, riflePivot, fingers, rifle: rf };
+    return { g, mesh: built.mesh, bones: built.bones, dims: built.dims, riflePivot, fingers, rifle: rf, look: seed };
   }
 
   // people in deep water: chest deep they swim, head up, with the rifle slung
@@ -262,7 +262,7 @@
     if (!W || !W.scene || NPCs.none()) return null;
     const f = faction === 'ally' ? 'survivors' : faction === 'raider' ? 'raiders' : faction;
     const kind = Z.Kinds ? (Z.Kinds.K[opts.kind] && Z.Kinds.K[opts.kind].side === f ? opts.kind : Z.Kinds.pick(f, opts.kindQ)) : null, KK = kind ? Z.Kinds.K[kind] : { hp: 1, dmg: 1, rate: 1 };
-    const m = buildHumanoid(f, kind), gdef = m.rifle && m.rifle.gun && Z.Guns.DEFS.find(q => q.id === m.rifle.id);
+    const m = buildHumanoid(f, kind, opts.look), gdef = m.rifle && m.rifle.gun && Z.Guns.DEFS.find(q => q.id === m.rifle.id);
     const y = opts.y != null ? opts.y : W.heightAt(x, z);
     m.g.position.set(x, y, z);
     W.scene.add(m.g);
@@ -273,7 +273,7 @@
       name: opts.name || (isMil ? MILITIA_NAMES[NPCs.militia.length % MILITIA_NAMES.length]
         : isSurv ? (KK.names ? freeName(KK.names) : ALLY_NAMES[NPCs.allies.length % ALLY_NAMES.length])
         : KK.name || 'Raider'),
-      kind, kindName: KK.name || '',
+      kind, kindName: KK.name || '', look: m.look,
       candidateName: opts.candidateName || null,
       nemesisId: opts.nemesisId || null,
       rank: opts.rank || 'grunt',
@@ -696,7 +696,7 @@
 
       // ---- THREE-TIER PLAYER STANCE, NEMESIS BLOOD-FEUD & PERIMETER WARNING LOGIC ----
       let playerHostile = u.provokedT > 0 || (prof && prof.relationTag === 'BLOOD_FEUD');
-      const rel = (prof && prof.relationTag === 'SWORN_ALLY') ? 'allied'
+      const rel = u.recruited || (prof && prof.relationTag === 'SWORN_ALLY') ? 'allied'
         : (prof && prof.relationTag === 'BLOOD_FEUD') ? 'hostile'
         : eco ? eco.relation(u.faction, 'player') : (u.faction === 'raiders' ? 'hostile' : 'allied');
       if (rel === 'hostile') playerHostile = true;
@@ -907,7 +907,7 @@
   NPCs.serialize = () => ({
     raidersKilled: NPCs.raidersKilled, campDead: NPCs.campDead,
     allies: NPCs.allies.filter(a => a.alive && a.recruited && !a.settler).map(a => ({
-      id: a.id, tid: a.tid || null, sheet: a.sheet || null, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp, lv: Z.Levels.saved(a),
+      id: a.id, tid: a.tid || null, look: a.look, sheet: a.sheet || null, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp, lv: Z.Levels.saved(a),
       order: a.order, guardX: a.guardX, guardZ: a.guardZ,
       gunName: a.gunName, gunDmg: a.gunDmg, fireRate: a.fireRate, kind: a.kind,
     })),
