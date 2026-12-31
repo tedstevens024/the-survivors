@@ -17,8 +17,8 @@
     brick: { cell: 0.33, hp: 620, spread: 0.30, hang: false, dens: 1.9, snd: 'stone', edge: 0, few: 2, arm: 1.2 },
     concrete: { cell: 0.46, hp: 820, spread: 0.36, hang: true, dens: 2.3, snd: 'stone', edge: 0.05, arm: 1.7 },
     plaster: { cell: 0.36, hp: 260, spread: 0.22, hang: true, dens: 0.9, snd: 'stone', edge: 0.045 },
-    slab: { cell: 0.78, hp: 900, spread: 0.36, hang: true, dens: 2.3, snd: 'stone', edge: 0.07, reach: 4.4 },
-    board: { cell: 0.9, hp: 420, spread: 0.18, hang: true, dens: 0.6, snd: 'wood', edge: 0.09, reach: 3.6 },
+    slab: { cell: 0.78, hp: 900, spread: 0.36, hang: true, dens: 2.3, snd: 'stone', edge: 0.07, reach: 3.3 },
+    board: { cell: 0.9, hp: 420, spread: 0.18, hang: true, dens: 0.6, snd: 'wood', edge: 0.09, reach: 2.7 },
     wood: { cell: 0.9, hp: 330, spread: 0.18, hang: true, dens: 0.6, snd: 'wood', edge: 0.07, arm: 2.0 },
   };
   F.STUFF = STUFF;
@@ -37,7 +37,7 @@
     } else if (kind === 'wood' || kind === 'board') {
       const big = kind === 'board' ? 2 : 1, rows = Math.max(1, Math.round(H / (0.19 * big))), rh = H / rows, starts = []; // boards lying along the wall, of uneven length
       for (let r = 0; r < rows; r++) { const cut = [0]; let u = (0.35 + q(r, 1) * 0.8) * big; while (u < L - 0.3) { cut.push(u); u += (0.45 + q(r, cut.length, 2) * 0.8) * big; } cut.push(L); starts.push([cut, cells.length]);
-        const v0 = r * rh, v1 = v0 + rh, tooth = (i) => { const c = cut[i]; if (i === 0 || i === cut.length - 1) return [[c, v0], [c, v1]]; const o = []; for (let k = 0; k <= 4; k++) o.push([c + (k === 0 || k === 4 ? 0 : (q(r, i, 10 + k) - 0.5) * 0.16), v0 + rh * k / 4]); return o; };
+        const v0 = r * rh, v1 = v0 + rh, tooth = (i) => { const c = cut[i]; if (i === 0 || i === cut.length - 1) return [[c, v0], [c, v1]]; const o = [], K = 6; for (let k = 0; k <= K; k++) o.push([c + (k === 0 || k === K ? 0 : (k & 1 ? 1 : -1) * (0.02 + q(r, i, 10 + k) * 0.11)), v0 + rh * k / K]); return o; }; /* torn along the grain */
         for (let i = 0; i + 1 < cut.length; i++) cells.push({ poly: [...tooth(i + 1), ...tooth(i).reverse()] }); }
       at = (u, v) => { if (u < 0 || v < 0 || u >= L || v >= H) return -1; const r = Math.min(rows - 1, v / rh | 0), [cut, first] = starts[r]; let i = 0; while (i + 2 < cut.length && u >= cut[i + 1]) i++; return first + i; };
     } else {
@@ -193,7 +193,7 @@
       for (let k = 0; k < Q.length; k++) { const i = Q[k], c = cells[i]; for (const j of c.near) if (!fr.gone[j]) { const l = D[i] + hypot(cells[j].u - c.u, cells[j].v - c.v); if (l < D[j] - 1e-4) { D[j] = l; Q.push(j); } } }
       if (fr.span == null) { let m = 0; for (let i = 0; i < fr.n; i++) if (D[i] < 1e8) m = Math.max(m, D[i]); fr.span = any ? Math.max(fr.S.reach, m * 1.08) : -1; } for (let i = 0; i < fr.n; i++) if (fr.span < 0 || D[i] <= fr.span) mark[i] = 1;
     } else {
-      const Q = [], nb = beside(fr), up = fr.d.floor > 0 || fr.d.lift; for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const e = cells[i].edge; if (((e & 1) && (!up || stands(fr, cells[i].u))) || ((e & 4) && nb[0]) || ((e & 8) && nb[1]) || ((e & 2) && fr.S.hang && nb[2])) { mark[i] = 1; Q.push(i); } }
+      const Q = [], nb = beside(fr), up = fr.d.floor > 0 || fr.d.lift; if (!(fr.d.wasBit && fr.d.floor > 0 && !nb[0] && !nb[1])) /* (the bit over or under a window falls when the wall on both sides of it has gone) */ for (let i = 0; i < fr.n; i++) if (!fr.gone[i]) { const e = cells[i].edge; if (((e & 1) && (!up || stands(fr, cells[i].u))) || ((e & 4) && nb[0]) || ((e & 8) && nb[1]) || ((e & 2) && fr.S.hang && nb[2])) { mark[i] = 1; Q.push(i); } }
       while (Q.length) for (const j of cells[Q.pop()].near) if (!fr.gone[j] && !mark[j]) { mark[j] = 1; Q.push(j); }
       thin(fr, mark, up, nb);
     }
@@ -427,8 +427,17 @@ F.dress = (ms = 2.5) => { if (!job && !STRIP.length && !BITS.length) return; con
   function piece(fr, list, solo) {
     const [cu, cv, hu, hv] = mid(fr, list), set = new Set(list), a = areaOf(fr, list), parts = [], grp = list.length > 5 ? grpOf(fr) : null, one = solo && fr.skins.length > 1 ? fr.skins[0] : null, p = new V3(), q = new Z.M.Quaternion();
     for (const s0 of one ? [one] : fr.skins) { const s = one ? Object.assign(Object.create(one), { off: 0, th: fr.T, no0: false, no1: false }) : s0, r = shape(fr, s, list, (i) => set.has(i), cu, cv, true, { grp: list.length < 6 ? null : grp }); parts.push({ pos: r.P, nor: r.N, uv: r.T, cells: r.C, mat: s.mat, shade: a > 0.05 }); }
+    if ((fr.kind === 'concrete' || fr.kind === 'slab') && fr.T > 0.09) { const r = bars(fr, list, cu, cv); if (r) parts.push(r); }
     toWorld(fr, cu, cv, 0, p); fr.g.matrixWorld.decompose(_p, q, _q2); const he = halfOf(fr, Math.max(hu * 0.5, hu - 0.025), Math.max(hv * 0.5, hv - 0.012)); if (fr.flat) he[1] *= 0.9; else he[fr.ax === 'x' ? 2 : 0] *= 0.92;
     return add({ p, q, he, parts, gc: [cu, cv], m: Math.max(0.2, a * fr.T * 1000 * fr.S.dens), snd: fr.S.snd, kind: fr.kind, chunk: fr.d.chunk, fr, list, own: fr.no });
+  }
+  // the ends of the steel in it, bent where they tore out: seen wherever a lump of it breaks off
+  function bars(fr, list, cu, cv) {
+    const P = [], N = [], T = [], C = [], w = 0.0085, M = W().M.rust || W().M.iron; if (!M) return null; for (const i of list) { if (hash(i, fr.n, 91) > 0.42) continue; const c = fr.pat.cells[i], n0 = P.length / 3, long = fr.flat && hash(fr.no, 3, 92) < 0.5, a0 = long ? c.u0 : c.v0, a1 = long ? c.u1 : c.v1, at = long ? c.v : c.u;
+      for (const [a, d] of [[a0 + 0.05, -1], [a1 - 0.05, 1]]) { const l = 0.1 + hash(i, d + 2, 93) * 0.16, bend = (hash(i, d + 2, 94) - 0.5) * 0.16, side = (hash(i, d + 2, 95) - 0.5) * 0.12, Q = [[a, 0, 0], [a + d * l * 0.5, bend * 0.25, side * 0.3], [a + d * l, bend, side]];
+        for (let k = 0; k < 2; k++) for (let f = 0; f < 4; f++) { const o = [[-1, -1], [1, -1], [1, 1], [-1, 1]], e = o[f], g = o[(f + 1) % 4], nr = [(e[0] + g[0]) / 2, (e[1] + g[1]) / 2], pt = (q, z) => { const m = q[0], s = at + q[2] + z[0] * w, t = q[1] + z[1] * w; return long ? [m - cu, s - cv, t] : [s - cu, m - cv, t]; }, A = pt(Q[k], e), B = pt(Q[k], g), D1 = pt(Q[k + 1], e), E1 = pt(Q[k + 1], g), n = long ? [0, nr[0], nr[1]] : [nr[0], 0, nr[1]], put = (v) => { if (fr.flat) { P.push(v[0], v[2], v[1]); N.push(n[0], n[2], n[1]); } else if (fr.ax === 'x') { P.push(v[0], v[1], v[2]); N.push(n[0], n[1], n[2]); } else { P.push(v[2], v[1], v[0]); N.push(n[2], n[1], n[0]); } T.push(0.3, 0.3); }; for (const v of [A, B, E1, A, E1, D1, A, E1, B, A, D1, E1]) put(v); } }
+      C.push([i, n0, P.length / 3 - n0]); }
+    return P.length ? { pos: P, nor: N, uv: T, cells: C, mat: M, shade: false } : null;
   }
   function add(b) {
     if (b.g) { b.parts = []; b.p = b.g.position.clone(); b.q = b.g.quaternion.clone(); for (const m of b.g.children) { let g = m.geometry; if (g.index) g = g.toNonIndexed(); const A = g.attributes; b.parts.push({ pos: A.position.array, nor: A.normal.array, uv: A.uv && A.uv.array, col: m.material.vertexColors && A.color ? A.color.array : null, mat: m.material, shade: m.castShadow }); } b.g = null; }
@@ -514,8 +523,22 @@ F.dress = (ms = 2.5) => { if (!job && !STRIP.length && !BITS.length) return; con
     if (someone) { // e6-8 points from the piece to them: only what flies at them hurts, not what they walk into
       const at = b.v.x * e[6] + b.v.y * e[7] + b.v.z * e[8], K = 0.5 * Math.min(b.m, 160) * at * at; if (at < 2.2 || K < 45 || (other._deb || 0) > now) return; other._deb = now + 0.4; const G = Z.Game; if (!G) return; const push = new V3(b.v.x * 0.4, 1, b.v.z * 0.4);
       if (other === G.P) { if (!G.P.dead) G.hurtPlayer(clamp(K * 0.02, 2, 45), b.p); } else if (Z.Zombies.list.includes(other)) G.damageZombie(other, clamp(K * 0.35, 12, 900), null, 'blast', push, other.pos); else if (Z.POIs && Z.POIs.wildlife.includes(other)) Z.POIs.damageTarget({ kind: 'wildlife', target: other, point: b.p.clone() }, clamp(K * 0.3, 8, 600), push, G, 'world'); else if (Z.NPCs && Z.NPCs.units && Z.NPCs.units.includes(other) && Z.NPCs.damageTarget) Z.NPCs.damageTarget({ kind: 'npc', target: other, unit: other, point: b.p.clone() }, clamp(K * 0.12, 6, 200), push, G, 'world'); else if (Z.Vehicles && Z.Vehicles.active === other && K > 400) Z.Vehicles.damage(other, clamp(K * 0.02, 2, 60)); return; }
+    if (!other && E > 160 && b.m > 14 && strikes > 0) strike(b, E, v, e);
+    if (E > 500 && b.snd !== 'metal') surge(b, b.snd === 'wood' ? E * 0.4 : E, _u);
     if (E > 10) noise(b, E, v, _u); const thr = F.tough[b.kind]; if (thr && b.list && b.list.length > 1 && v > thr && !b.doomed && (b.hits < 6)) { b.doomed = true; GO.push([b, new V3(e[3], e[4], e[5]), v, thr]); } else if (thr && b.list && b.list.length === 1 && v > thr * 1.3 && b.snd === 'stone' && hash(b.id, b.hits++, 31) < 0.3 && D.list.length > D.CAP * 0.5) { b.doomed = true; GO.push([b, null]); }
   };
+  // much of it coming down at once drives a wave of dust along the ground, as thick and as wide as what falls is heavy
+  const SURGE = []; function surge(b, E, at) { let q = SURGE.find(o => hypot(o.x - at.x, o.z - at.z) < 9 && Math.abs(o.y - at.y) < 3); if (!q) { if (SURGE.length > 8) return; SURGE.push(q = { x: at.x, y: at.y, z: at.z, E: 0, t: 0.35, next: 0, r: 1, kind: b.kind }); } const k = E / (q.E + E); q.x += (at.x - q.x) * k; q.z += (at.z - q.z) * k; q.y += (at.y - q.y) * k; q.r = Math.max(q.r, Math.min(6, hypot(at.x - q.x, at.z - q.z))); q.E += E; q.left = 2; }
+  function surges(dt) { for (let i = SURGE.length - 1; i >= 0; i--) { const q = SURGE[i]; q.left -= dt; q.next -= dt; if (q.left < 0) { SURGE.splice(i, 1); continue; } if (q.next > 0 || q.E < 26000) { q.E *= 1 - dt * 0.8; continue; } const k = clamp(Math.pow(q.E / 90000, 0.45), 0.4, 1.6); if (Z.FX && Z.FX.dustWave) Z.FX.dustWave(new V3(q.x, q.y, q.z), clamp(q.r, 1, 5), q.kind, k); if (Z.Audio && Z.Audio.rumble) Z.Audio.rumble(new V3(q.x, q.y, q.z), clamp(k * 0.8, 0.3, 1.4), 1.2 + k); const P = Z.Game && Z.Game.P; if (P) { const l = hypot(P.pos.x - q.x, P.pos.z - q.z); if (l < 30) Z.Game.shake(0.35 * k * (1 - l / 30)); } q.E = 0; q.next = 1.3; } }
+  // and what it falls on: the floor it lands on, a wall, a table, a parked car, a window
+  let strikes = 0; const STRUCK = new WeakMap(); function strike(b, E, v, e) {
+    const cs = W().colsAt(e[3], e[5]); if (!cs) return; const y = e[4]; let hit = null; for (const c of cs) { if (c.off || c.debris) continue; if (c.t === 'f' ? Math.abs(c.y - y) > 0.3 || e[3] < c.x0 - 0.2 || e[3] > c.x1 + 0.2 || e[5] < c.z0 - 0.2 || e[5] > c.z1 + 0.2 : c.t === 'r' || y < c.y0 - 0.12 || y > c.y1 + 0.2 || e[3] < c.x0 - 0.2 || e[3] > c.x1 + 0.2 || e[5] < c.z0 - 0.2 || e[5] > c.z1 + 0.2) continue; if (!(c.destruct && c.destruct.alive) && !c.body && !c.vehicle && !c.bit && !F.loose(c) && c.mat !== 'glass') continue; hit = c; if (c.t !== 'f') break; }
+    if (!hit || (STRUCK.get(hit) || 0) > D.clock) return; STRUCK.set(hit, D.clock + 0.12); strikes--; const at = new V3(e[3], y, e[5]), dir = b.v.clone(); if (dir.lengthSq() < 0.01) dir.set(0, -1, 0); dir.normalize(); const d = hit.destruct;
+    if (hit.body) { if (Z.Physics) { Z.Physics.impulse(hit.body, dir.clone().multiplyScalar(Math.min(400, b.m * v * 0.5)), at); if (E > 400) Z.Physics.damage(hit.body, clamp(E / 60, 4, 200), at); } }
+    else if (hit.vehicle) { if (E > 500 && Z.Vehicles && hit.vehicle.alive) { Z.Vehicles.damage(hit.vehicle, clamp(E / 260, 2, 90)); if (Z.Vehicles.dent) Z.Vehicles.dent(hit.vehicle, -dir.x, -dir.z, clamp(Math.sqrt(E / 90), 2, 14)); if (Z.Audio && Z.Audio.impact) Z.Audio.impact(at, 'metal'); } }
+    else if (d) { const wall = /^wall|^roof/.test(d.kind); if (wall ? E > 2600 : E > 220) Z.Destruct.damage(d, wall ? clamp(E / 95, 20, 420) : clamp(E / 22, 10, 400), at, dir, { wide: true, fall: true }); }
+    else if (hit.mat === 'glass' && Z.Glass && Z.Glass.hit(hit, at, dir)) return; else if (hit.bit && Z.Destruct.hitBit) { if (E > 1200) Z.Destruct.hitBit(hit.bit, clamp(E / 60, 20, 400), at, dir, {}); } else if (E > 220 && F.loose(hit) && F.knock) F.knock(hit, clamp(E / 14, 12, 500), at, dir, {});
+  }
   let budget = 0; function noise(b, E, v, at) { const s = b.snd; if (Z.Audio && (F._snd || 0) < performance.now()) { F._snd = performance.now() + (E > 900 ? 90 : 45); if (Z.Audio.debris) Z.Audio.debris(at, s, E, v); else if (Z.Audio.thud) Z.Audio.thud(at, clamp(E / 700, 0.12, 1.4)); } if (Z.FX && s !== 'metal' && E > 60 && budget > 0) { budget--; if (Z.FX.debrisDust) Z.FX.debrisDust(at, E, s, b.kind); else if (Z.FX.dirtBurst) Z.FX.dirtBurst(at, clamp(E / 900, 0.2, 0.9)); } }
   D.onTorn = (a, b, id) => { const q = a || b; if (!q) return; if (Z.Audio) { if (id === 2 && Z.Audio.creak) Z.Audio.creak(q.p); else if (Z.Audio.impact) Z.Audio.impact(q.p, 'metal'); } };
   // it lies still: what is big enough is in the way, and can be stood on
@@ -527,7 +550,7 @@ F.dress = (ms = 2.5) => { if (!job && !STRIP.length && !BITS.length) return; con
   // a shot, a kick or a blow on a loose piece
   F.shot = (b, dmg, at, dir) => { if (!b || b.gone) return; const j = Math.min(b.m * 5, 6 + dmg * 0.5); D.ready(b.p.x - 1, b.p.x + 1, b.p.z - 1, b.p.z + 1); D.push(b, _r.copy(dir).multiplyScalar(j), at); if (b.list && b.list.length > 1 && F.tough[b.kind] && dmg > b.m * 0.12 + 20) GO.push([b, at.clone(), F.tough[b.kind] * 1.2, F.tough[b.kind]]); };
   F.update = (dt) => {
-    budget = 5; if (SETTLE.size && !LOOK.length && !SAG.length) for (const [b, t] of SETTLE) if (t > dt) SETTLE.set(b, t - dt); else { SETTLE.delete(b); settle(b); break; }
+    budget = 5; strikes = 3; if (SURGE.length) surges(dt); if (SETTLE.size && !LOOK.length && !SAG.length) for (const [b, t] of SETTLE) if (t > dt) SETTLE.set(b, t - dt); else { SETTLE.delete(b); settle(b); break; }
     if (AGAIN.size && !SETTLE.size && !STRIP.length && !job && !LOOK.length && !SAG.length) for (const [fr, q] of AGAIN) if ((q.t -= dt) < 0) { AGAIN.delete(fr); STRIP.push(q.ab ? { chunk: q.chunk, ab: q.ab, free: q.free, twice: true } : { fr, chunk: q.chunk }); if (STRIP.length > 3) break; }
     if (Z.Overgrow && Z.Overgrow.check) Z.Overgrow.check(dt, F.holds); D.update(dt, Z.Game && Z.Game.P);
     const t0 = performance.now(); while (GO.length && performance.now() - t0 < 2.5) { const [b, at, v, thr] = GO.shift(); if (b.gone) continue; if (!at) { crumble(b); continue; } b.doomed = false; const G = breaks(b, at, v, thr); if (!G) { b.hits++; continue; } split(b, G, v, 0.62); if (Z.FX && budget > 0) { budget--; const a = areaOf(b.fr, b.list); if (Z.FX.demolitionPlume && a > 0.7 && b.snd !== 'wood') Z.FX.demolitionPlume(at, null, b.kind, clamp(a * 0.22, 0.2, 1.3)); else if (Z.FX.dirtBurst) Z.FX.dirtBurst(at, clamp(0.25 + a * 0.4, 0.2, 0.9)); } }
@@ -536,5 +559,5 @@ F.dress = (ms = 2.5) => { if (!job && !STRIP.length && !BITS.length) return; con
   function loosen(fr, y) { if (Z.Rubble) { toWorld(fr, fr.L / 2, fr.H / 2, 0, _q2); const R = hypot(fr.L, fr.H) / 2 + 1; Z.Rubble.loosen(_q2.x - R, _q2.x + R, _q2.z - R, _q2.z + R, y, (a, b, c) => goneAt(fr, a, b, c)); } }
   F.settle = (dt) => { if (Z.Rubble) Z.Rubble.update(dt); while (LATE.length) shake(LATE.pop()); if (LOOK.length || SAG.length) F.recheck(dt); F.dress(); if (AFAR.size) for (const [b, t] of AFAR) { if (t > dt) { AFAR.set(b, t - dt); continue; } AFAR.delete(b); afar(b); break; } };
   F.unloadChunk = (c) => { if (Z.Rubble) Z.Rubble.unloadChunk(c); for (let i = LOOK.length - 1; i >= 0; i--) if (LOOK[i][0].chunk === c) LOOK.splice(i, 1); for (const w of F.ways) if (w.chunk === c) F.ways.delete(w); const h = W().CH / 2; for (const b of D.list.slice()) if (b.chunk === c || (Math.abs(b.p.x - c.ox) < h && Math.abs(b.p.z - c.oz) < h)) D.remove(b); };
-  F.clear = () => { if (Z.Rubble) Z.Rubble.clear(); D.clear(); GO.length = 0; FRESH.length = 0; if (Z.Load) Z.Load.clear(); F.ways.clear(); STRIP.length = LOOK.length = LATE.length = BITS.length = SAG.length = 0; AFAR.clear(); AGAIN.clear(); SETTLE.clear(); F.quiet.clear(); job = null; };
+  F.clear = () => { if (Z.Rubble) Z.Rubble.clear(); D.clear(); GO.length = 0; FRESH.length = SURGE.length = 0; if (Z.Load) Z.Load.clear(); F.ways.clear(); STRIP.length = LOOK.length = LATE.length = BITS.length = SAG.length = 0; AFAR.clear(); AGAIN.clear(); SETTLE.clear(); F.quiet.clear(); job = null; };
 })();
