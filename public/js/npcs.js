@@ -446,7 +446,7 @@
     if (prof && Z.Nemesis && Z.Nemesis.modifyDamage) {
       finalDmg = Z.Nemesis.modifyDamage(prof, finalDmg, cause, head ? 'head' : 'torso', srcFaction);
     }
-    if (u.kind && Z.Kinds.K[u.kind].armour && !head && opts.region !== 'arm' && opts.region !== 'leg' && cause !== 'fire') finalDmg *= Z.Kinds.K[u.kind].armour; // plates
+    if (u.kind && Z.Kinds.K[u.kind] && Z.Kinds.K[u.kind].armour && !head && opts.region !== 'arm' && opts.region !== 'leg' && cause !== 'fire') finalDmg *= Z.Kinds.K[u.kind].armour; // plates
     u.hp -= finalDmg;
     u.lastHitCause = cause;
     // round 12: people flinch away from a hit too, on top of whatever they are doing
