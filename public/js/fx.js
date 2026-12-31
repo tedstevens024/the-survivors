@@ -223,9 +223,9 @@
       emit(add, { x: lerp(p0.x, p1.x, t) + R(0.08), y: lerp(p0.y, p1.y, t) + R(0.08), z: lerp(p0.z, p1.z, t) + R(0.08), vy: 0.2, life: 0.12 + frand() * 0.08, s0: 0.10, s1: 0.02, r: 0.8, g: 2.4, b: 4.5, a: 0.9 });
     }
   };
-  // Battlefield / THE FINALS volumetric demolition dust wall plume
+  // the cloud a breaking wall throws up
   FX.demolitionPlume = (p, dir, mat = 'stone', k = 1.0) => {
-    const c = mat === 'wood' ? [0.46, 0.36, 0.24] : mat === 'metal' ? [0.35, 0.36, 0.38] : [0.58, 0.54, 0.48];
+    const c = mat === 'wood' ? [0.46, 0.42, 0.36] : mat === 'metal' ? [0.35, 0.36, 0.38] : [0.57, 0.55, 0.51];
     const nCloud = Math.round(18 * k);
     for (let i = 0; i < nCloud; i++) {
       const dx = (dir ? dir.x * (1.8 + frand() * 3.0) : 0) + R(2.6 * k);
@@ -245,7 +245,7 @@
   };
   FX.bloodPool = (p) => { const gy = Z.World.groundAt(p.x, p.z, p.y + 0.5); FX.decal(_v.set(p.x, gy, p.z), _v2.set(0, 1, 0), 'blood', 0.8 + frand() * 0.7); };
   FX.dirtBurst = (p, k = 1) => { for (let i = 0; i < 14 * k; i++) emit(norm, { x: p.x + R(0.4), y: p.y + 0.1, z: p.z + R(0.4), vx: R(1.5), vy: 1.5 + frand() * 2.5, vz: R(1.5), life: 0.9 + frand() * 0.6, s0: 0.1, s1: 0.7, r: 0.3, g: 0.24, b: 0.17, a: 0.7, grav: 5, drag: 0.03 }); };
-  const DUST = { brick: [0.57, 0.49, 0.43], concrete: [0.60, 0.58, 0.54], plaster: [0.74, 0.72, 0.67], slab: [0.60, 0.58, 0.54], wood: [0.44, 0.35, 0.24], board: [0.44, 0.35, 0.24], roof: [0.42, 0.38, 0.33] }; FX.DUST = DUST;
+  const DUST = { brick: [0.56, 0.51, 0.46], concrete: [0.60, 0.58, 0.54], plaster: [0.74, 0.72, 0.67], slab: [0.60, 0.58, 0.54], wood: [0.45, 0.41, 0.35], board: [0.45, 0.41, 0.35], roof: [0.42, 0.38, 0.33] }; FX.DUST = DUST;
   // Something heavy has struck the ground there: a puff that is pressed out along it, and grit that hops
   FX.debrisDust = (p, E, snd, kind) => { const c = DUST[kind] || (snd === 'wood' ? DUST.wood : DUST.concrete), k = Math.min(1.5, Math.pow(E / 1500, 0.4)), n = Math.round(2 + 6 * k); for (let i = 0; i < n; i++) { const a = frand() * 6.28, v = (0.6 + frand() * 1.6) * k; emit(norm, { x: p.x + Math.cos(a) * 0.15 * k, y: p.y + 0.06, z: p.z + Math.sin(a) * 0.15 * k, vx: Math.cos(a) * v, vy: 0.25 + frand() * 0.7 * k, vz: Math.sin(a) * v, life: 1.1 + frand() * 1.5 * k, s0: 0.12 + 0.12 * k, s1: 0.5 + 0.9 * k, r: c[0], g: c[1], b: c[2], a: 0.34 + 0.12 * k, grav: 0.06, drag: 0.06, fadeIn: 0.08, vr: R(1) }); } if (snd !== 'wood') for (let i = 0; i < 3 * k; i++) emit(norm, { x: p.x + R(0.15), y: p.y + 0.05, z: p.z + R(0.15), vx: R(2.4), vy: 1 + frand() * 2.2, vz: R(2.4), life: 0.7 + frand() * 0.6, s0: 0.022, s1: 0.018, r: c[0] * 0.7, g: c[1] * 0.7, b: c[2] * 0.7, a: 1, grav: 9.8, ground: true }); };
   // A house has come down: a wall of dust that rolls out over the ground and hangs in the air for a long while
