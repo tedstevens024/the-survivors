@@ -135,7 +135,7 @@
     return true;
   }
 
-  // ---------------------------------------------------------------- ARC RAIDERS-INSPIRED REALISTIC ZOMBIE AI SYSTEM
+  // ---------------------------------------------------------------- REALISTIC ZOMBIE AI SYSTEM
   // Layer 1: Active Ragdoll Balance, Terrain-Conforming 2-Bone Foot IK, Stumbling, Limb Crippling & Push-Up Recovery
   // Layer 2: Multi-Channel Sensory Perception (Sight Cones, Hearing, Memory Decay, Velocity Prediction — Zero Omniscience)
   // Layer 3: Utility AI Brain (Flanking, Pack Staging, Structural Weak-Point Siege Scoring, Archetype Tactics)
@@ -1035,7 +1035,7 @@
     E(b[B.jaw], s.jawOpen + Math.max(0, Math.sin(t * 5 + zb.seed)) * 0.22 + 0.62 * (AK.kind === 3 ? AK.a + AK.h * 0.25 : Math.max(AK.a, AK.h)) * (zb.attackT > 0 ? 1 : 0) + (zb.howlT > 0 ? 0.78 : 0) + (zb.spitT > 0 ? 0.65 : 0) + (zb.lungeT > 0 ? 0.45 : 0), 0, 0);
   }
 
-  // ---------------------------------------------------------------- per-frame update (All 4 ARC-Inspired Realistic Systems!)
+  // ---------------------------------------------------------------- per-frame update (All 4 realistic Systems!)
   const steer = new Z.M.Vector3(), tmp = new Z.M.Vector3(), tmp2 = new Z.M.Vector3(), pFwd = new Z.M.Vector3(), zEye = new Z.M.Vector3(), rayDir = new Z.M.Vector3();
   ZM.update = (dt, P, t, game) => {
     const W = Z.World;
