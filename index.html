@@ -386,6 +386,10 @@ button.sm.danger { border-color: rgba(255,74,58,.4); color: #ffb0a6; }
 <script src="/js/ui.js"></script>
 <script src="/js/pack_ui.js"></script>
 <script src="/js/build_ui.js"></script>
+<script src="/js/trust.js"></script>
+<script src="/js/company.js"></script>
+<script src="/js/settle.js"></script>
+<script src="/js/settle_ui.js"></script>
 <script>
 (async () => {
   const fail = (e) => { const L = document.getElementById('loading'); L.classList.remove('gone'); let d = L.querySelector('.ld-err'); if (!d) { d = document.createElement('div'); d.className = 'ld-err'; L.appendChild(d); } d.textContent = 'Something went wrong while starting the game:\n' + (e && (e.stack || e.message) || e); };

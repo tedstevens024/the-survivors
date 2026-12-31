@@ -1419,7 +1419,7 @@
       let altTgt = null, altD = Math.min(24, dist - 0.8);
       if (Z.NPCs && Z.NPCs.units) {
         for (const u of Z.NPCs.units) {
-          if (!u.alive || (u.rescueTarget && !u.recruited)) continue;
+          if (!u.alive || u.down > 0 || (u.rescueTarget && !u.recruited)) continue;
           const du = Math.hypot(u.pos.x - zb.pos.x, u.pos.z - zb.pos.z);
           if (du < altD) { altD = du; altTgt = { kind: 'human', obj: u, pos: u.pos, dist: du }; }
         }

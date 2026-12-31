@@ -494,6 +494,9 @@
     Z.FX && Z.FX.blood && Z.FX.blood(hitPt, dir || _v.set(0, 1, 0), 1.3, head);
     Z.Audio && Z.Audio.flesh && Z.Audio.flesh(hitPt, head);
     if (srcFaction === 'player' && Z.Audio && Z.Audio.hitmark) Z.Audio.hitmark(u.hp <= 0, head);
+    if (u.hp <= 0 && u.recruited && !u.gone && Z.Settle) { // your own people go down before they die
+      if (u.settler) { if (Z.Settle.falls(u, srcFaction)) return; } else if (u.order === 'follow' && !(u.down > 0) && srcFaction !== 'player' && !(u.fellT > Z.AI.now)) { u.down = 45; u.fellT = Z.AI.now + 90; u.hp = 1; G && G.msg && G.msg(`${u.name} is down! Get to them within 45 seconds.`); return; }
+    }
     if (u.hp <= 0) {
       u.alive = false;
       if (u.faction === 'raiders') NPCs.raidersKilled++;
@@ -550,18 +553,13 @@
   };
 
   NPCs.nearestInteract = (P) => {
-    const survStance = Z.Eco ? Z.Eco.getStance('survivors') : 'FRIENDLY';
-    for (const al of NPCs.allies) {
+    for (const al of (Z.Trust ? NPCs.allies.concat(NPCs.militia) : NPCs.allies)) {
       if (!al.alive || al.provokedT > 0) continue;
       if (Math.hypot(al.pos.x - P.pos.x, al.pos.z - P.pos.z) < 2.9 && Math.abs(al.pos.y - P.pos.y) < 2.2) {
-        if (!al.recruited) {
-          if (al.rescueTarget || survStance === 'FRIENDLY' || survStance === 'ALLIED') {
-            return { kind: 'ally_rescue', ally: al, hold: 1.0, text: `Hold F to rescue & recruit ${al.name}` };
-          }
-          return { kind: 'ally_greet', ally: al, hold: 0.6, text: `Hold F to greet ${al.name} [Cautious Survivors · Rep ${Z.Eco ? Z.Eco.getRep('survivors') : 0}]` };
-        }
-        const nextOrd = al.order === 'follow' ? 'GUARD BASE' : 'FOLLOW ME + EQUIP ACTIVE GUN';
-        return { kind: 'ally_order', ally: al, hold: 0.45, text: `Hold F: ${al.name} [${al.order.toUpperCase()} · ${al.gunName}] → ${nextOrd}` };
+        if (al.down > 0) return { kind: 'ally_up', ally: al, hold: 2.2, text: `Hold F to get ${al.name} back up` };
+        if (al.rescueTarget && !al.recruited) return { kind: 'ally_rescue', ally: al, hold: 1.0, text: `Hold F to help ${al.name}` };
+        if (!Z.Trust || !Z.Trust.talks(al)) continue; const cd = Math.cos(P.pitch || 0) || 1, fx = (al.pos.x - P.pos.x) * -Math.sin(P.yaw) + (al.pos.z - P.pos.z) * -Math.cos(P.yaw); void cd; if (fx < 0.3) continue; // (the one in front of you)
+        return { kind: 'ally_talk', ally: al, hold: 0.25, text: al.poseName === 'sleep' ? `F to wake ${al.name}` : `F to talk to ${al.name} · ${Z.Trust.level(al)}` };
       }
     }
     return null;
@@ -570,42 +568,11 @@
   NPCs.interact = (cand, G) => {
     if (!cand || !cand.ally) return false;
     const al = cand.ally;
-    if (cand.kind === 'ally_greet') {
-      if (Z.Eco) Z.Eco.addRep('survivors', 4, 'Peaceful contact', G);
-      G.msg && G.msg(`${al.name}: "Keep your gun pointed at the dead, not us. Help us fight off packs to earn our trust."`);
-      Z.Audio && Z.Audio.pickup && Z.Audio.pickup();
-      return true;
-    }
-    if (cand.kind === 'ally_rescue') {
-      al.recruited = true; al.rescueTarget = false; al.order = 'follow';
-      if (Z.Eco) Z.Eco.addRep('survivors', 15, `Recruited ${al.name}`, G);
-      if (Z.Nemesis) Z.Nemesis.markSwornAlly(al, G);
-      Z.Audio && Z.Audio.buy && Z.Audio.buy();
-      G.addXP && G.addXP(110);
-      G.msg && G.msg(`${al.name} joined your squad as a SWORN ALLY! Hold F near them anytime to switch Follow / Guard Base & share weapons.`);
-      return true;
-    }
-    if (cand.kind === 'ally_order') {
-      if (al.order === 'follow') {
-        al.order = 'guard';
-        const br = Z.Base && Z.Base.bedroll;
-        al.guardX = br ? br.x : al.pos.x;
-        al.guardZ = br ? br.z : al.pos.z;
-        G.msg && G.msg(`${al.name} assigned to GUARD BASE (${Math.round(al.guardX)}, ${Math.round(al.guardZ)})`);
-      } else {
-        al.order = 'follow';
-        const w = G.weapon && G.weapon();
-        if (w && w.def && !w.broken) {
-          al.gunName = w.def.name;
-          al.gunDmg = Math.round(clamp(w.def.dmg * 0.72, 26, 95));
-          al.fireRate = clamp(60 / (w.def.rpm || 300) * 1.9, 0.22, 0.85);
-          G.msg && G.msg(`${al.name} now FOLLOWING — armed with ${al.gunName} (${al.gunDmg} dmg)!`);
-        } else {
-          G.msg && G.msg(`${al.name} now FOLLOWING you!`);
-        }
-      }
-      Z.Audio && Z.Audio.pickup && Z.Audio.pickup();
-      return true;
+    if (cand.kind === 'ally_talk') return Z.Trust.open(al);
+    if (cand.kind === 'ally_up') { al.down = 0; al.poseName = null; al.hp = Math.max(al.hp, al.maxHp * 0.4); if (Z.Craft.count('bandage')) { Z.Craft.spend({ bandage: 1 }); al.hp = Math.max(al.hp, al.maxHp * 0.65); } Z.Trust.add(al, 6, 'you got them back up'); Z.Audio && Z.Audio.pickup && Z.Audio.pickup(); return true; }
+    if (cand.kind === 'ally_rescue') { // helped, not hired: they thank you, and think well of you from now on
+      al.rescueTarget = false; al.stay = -1e9; al.homeX = al.pos.x; al.homeZ = al.pos.z; al.tid = al.tid || 'n' + al.name; Z.Trust.add(al, Math.max(0, 52 - Z.Trust.of(al).v), 'you came when nobody else did'); if (Z.Eco) Z.Eco.addRep('survivors', 8, `Helped ${al.name}`, G); Z.Audio && Z.Audio.buy && Z.Audio.buy(); G.addXP && G.addXP(110);
+      G.msg && G.msg(`${al.name}: "I thought that was it for me. Talk to me when I have caught my breath."`); return true;
     }
     return false;
   };
@@ -636,6 +603,7 @@
     }
     // 3. Rival Human Factions (via Universal Faction Matrix)
     for (const o of NPCs.units) {
+      if (o.down > 0) continue;
       if (!o.alive || o === u || o.faction === u.faction) continue;
       if (u.recruited && o.faction === 'survivors') continue;
       const hostile = eco ? eco.isHostile(u.faction, o.faction) : (u.faction === 'raiders' || o.faction === 'raiders');
@@ -711,6 +679,10 @@
       // Recruited companions passively bandage out of combat
       if (u.recruited) u.hp = Math.min(u.maxHp, u.hp + dt * 2.2);
 
+      // someone of yours who is down lies there until the danger has passed, or until you help them up
+      if (u.down > 0) { u.down -= dt; u.poseName = 'sleep'; u.poseH = 0; u.pos.y = W.groundAt(u.pos.x, u.pos.z, u.pos.y); u.mesh.position.copy(u.pos); u.mesh.rotation.y = u.yaw; animateNPC(u, dt, 0, false, false); if (u.down <= 0) { if (u.settler) u.poseName = null; else { u.down = 0; u.gone = true; NPCs.damageUnit(u, u.maxHp * 4, _v.set(0, 1, 0), { G, srcFaction: 'zombies' }); } } continue; }
+      if (u.recruited && u.order === 'guard' && !u.C && Z.Settle) Z.Settle.nest(u);
+
       // Unrecruited rescue target (Cpl. Vance) stays crouched with SOS beacon until rescued
       if (u.rescueTarget && !u.recruited) {
         if (Math.random() < dt * 5 && Z.FX && Z.FX.sparkle) {
@@ -755,7 +727,7 @@
       }
 
       // ---- FOUR-WAY TARGET EVALUATION (Zombies / Infected Wildlife / Rival Humans / Player) ----
-      let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && !u.recruited) tgt = Z.Routine.sees(u, tgt, dt, P, G); // round 15: only what they could notice
+      let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && u.order !== 'follow') tgt = Z.Routine.sees(u, tgt, dt, P, G); // round 15: only what they could notice
       if (tgt && tgt.isHorde && (u.lastTargetKind === 'human' || u.lastTargetKind === 'player') && dP < 48) {
         if (prof && Z.Nemesis) Z.Nemesis.bark(prof, 'horde_interrupt', {});
         else if (G && G.msg) G.msg(`${u.name}: "Horde incoming — shifting fire to the infected!"`);
@@ -788,12 +760,14 @@
 
       let moveSpd = 0;
       const px = u.pos.x, pz = u.pos.z;
-      const day = u.C && !u.recruited ? Z.Routine.step(u, dt, tgt, dP) : null; let cv = null;
+      const day = u.C && (!u.recruited || u.order !== 'follow') ? Z.Routine.step(u, dt, tgt, dP) : null; let cv = null; if (u.recruited && u.life && u.life.act && (tgt || u.order !== 'follow')) Z.Company.stop(u);
       if (day != null) { moveSpd = day; u.aiState = u.rt.alert > 0 ? 'ALERT' : (u.rt.act || 'idle').toUpperCase(); }
-      else if (u.recruited) {
-        // Companion Follow / Guard movement
-        const goalX = u.order === 'guard' ? u.guardX : P.pos.x - Math.sin(P.yaw + 0.6) * 3.8;
-        const goalZ = u.order === 'guard' ? u.guardZ : P.pos.z - Math.cos(P.yaw + 0.6) * 3.8;
+      else if (u.recruited && u.order === 'follow' && tgt && tgt.kind === 'human' && dP < 14 && Z.Cover && (cv = Z.Cover.step(u, tgt, dt))) { u.aiState = 'IN_COVER'; moveSpd = cv.spd; }
+      else if (u.recruited && u.order === 'follow') {
+        // walking with you
+        // behind you and to one side, by the way you are going (it used to be in front of your face, wherever you looked)
+        const pv = Math.hypot(P.vel.x, P.vel.z); if (u.fhx == null) { u.fhx = -Math.sin(P.yaw); u.fhz = -Math.cos(P.yaw); } if (pv > 0.8) { const k = Math.min(1, dt * 2.5); u.fhx += (P.vel.x / pv - u.fhx) * k; u.fhz += (P.vel.z / pv - u.fhz) * k; const l = Math.hypot(u.fhx, u.fhz) || 1; u.fhx /= l; u.fhz /= l; }
+        const goalX = P.pos.x - u.fhx * 2.4 - u.fhz * 1.5, goalZ = P.pos.z - u.fhz * 2.4 + u.fhx * 1.5;
         const gdx = goalX - u.pos.x, gdz = goalZ - u.pos.z, gDist = Math.hypot(gdx, gdz);
         if (u.order === 'follow' && gDist > 28) {
           u.pos.set(goalX, W.groundAt(goalX, goalZ, P.pos.y + 2), goalZ);
@@ -802,13 +776,12 @@
           // round 11h: down the stairs after you, and back up
           const dy = Math.abs(P.pos.y - u.pos.y), flat = Math.hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z);
           if (flat > 2.8 || dy > 1.2) { const spd = flat > 9 || dy > 2 ? 5.0 : 3.4; u.pos.x += _v2.x * spd * dt; u.pos.z += _v2.z * spd * dt; moveSpd = spd; if (!tgt) u.yaw += angDiff(u.yaw, Math.atan2(_v2.x, _v2.z)) * Math.min(1, dt * 8); }
-        } else if (gDist > (u.order === 'guard' ? 4.5 : 2.6)) {
-          const spd = gDist > 9 ? 5.6 : 3.6;
-          u.pos.x += (gdx / gDist) * spd * dt; u.pos.z += (gdz / gDist) * spd * dt;
-          moveSpd = spd;
-          if (!tgt) u.yaw += angDiff(u.yaw, Math.atan2(gdx, gdz)) * Math.min(1, dt * 8);
-        }
+        } else if (tgt) { u.yaw += angDiff(u.yaw, Math.atan2(tgt.x - u.pos.x, tgt.z - u.pos.z)) * Math.min(1, dt * 8);
+          if (gDist > 4) { const spd = gDist > 9 ? 5.6 : 3.4; u.pos.x += (gdx / gDist) * spd * dt; u.pos.z += (gdz / gDist) * spd * dt; moveSpd = spd; }
+        } else moveSpd = Z.Company.step(u, dt, P, goalX, goalZ, gDist);
         u.aiState = tgt ? (tgt.isHorde ? 'RETARGET_HORDE' : 'ENGAGING') : u.order.toUpperCase();
+      } else if (u.recruited && tgt && Math.hypot(u.homeX - u.pos.x, u.homeZ - u.pos.z) > 24) { // they do not chase far from home
+        const hx = u.homeX - u.pos.x, hz = u.homeZ - u.pos.z, hl = Math.hypot(hx, hz); u.pos.x += hx / hl * 3.4 * dt; u.pos.z += hz / hl * 3.4 * dt; moveSpd = 3.4; u.yaw += angDiff(u.yaw, Math.atan2(tgt.x - u.pos.x, tgt.z - u.pos.z)) * Math.min(1, dt * 6);
       } else if (fleeing) {
         // broken: run from the fight, looking back over a shoulder now and then
         u.aiState = 'FLEEING';
@@ -933,8 +906,8 @@
 
   NPCs.serialize = () => ({
     raidersKilled: NPCs.raidersKilled, campDead: NPCs.campDead,
-    allies: NPCs.allies.filter(a => a.alive && a.recruited).map(a => ({
-      id: a.id, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp, lv: Z.Levels.saved(a),
+    allies: NPCs.allies.filter(a => a.alive && a.recruited && !a.settler).map(a => ({
+      id: a.id, tid: a.tid || null, sheet: a.sheet || null, name: a.name, nemesisId: a.nemesisId || null, x: a.pos.x, z: a.pos.z, hp: a.hp, lv: Z.Levels.saved(a),
       order: a.order, guardX: a.guardX, guardZ: a.guardZ,
       gunName: a.gunName, gunDmg: a.gunDmg, fireRate: a.fireRate, kind: a.kind,
     })),
@@ -947,7 +920,8 @@
     for (const u of NPCs.units.slice()) { const L = u.camp && NPCs.campDead[u.camp]; if (L && L.includes(u.campIdx)) { if (Z.Routine) Z.Routine.leave(u); u.alive = false; Z.World.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); NPCs.units.splice(NPCs.units.indexOf(u), 1); } }
     syncSubsets();
     if (Array.isArray(d.allies)) {
-      for (const a of d.allies) NPCs.spawnUnit('survivors', a.x, a.z, { ...a, recruited: true, rescueTarget: false });
+      // one walks with you; from before there could be more, and the others stay near where they were (settle.js)
+      let one = false; for (const a of d.allies) { let order = a.order === 'follow' && !one ? 'follow' : 'guard'; if (order === 'follow') one = true; const u = NPCs.spawnUnit('survivors', a.x, a.z, { ...a, order, guardX: a.order === 'follow' ? a.x : a.guardX, guardZ: a.order === 'follow' ? a.z : a.guardZ, recruited: true, rescueTarget: false }); if (u) { if (a.tid) u.tid = a.tid; if (a.sheet) u.sheet = a.sheet; } }
     }
   };
 })();

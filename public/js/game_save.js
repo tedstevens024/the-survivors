@@ -61,6 +61,7 @@
       guns,
       pack: { w: G.pack.w, h: G.pack.h, slots: true, items: G.pack.items.map(it => Object.assign({}, it)) },
       box: { w: G.box.w, h: G.box.h, slots: true, items: G.box.items.map(it => Object.assign({}, it)) },
+      trust: Z.Trust ? Z.Trust.save() : null, home: Z.Settle ? Z.Settle.save() : null, // what people think of you, and who lives with you
       land: Z.Harvest ? Z.Harvest.save() : null, // what you picked and broke out there, and when
       menu: Z.PackUI ? Z.PackUI.save() : null, // what is on the quick keys, lying on the ground and in the making
       quests: G.quests ? JSON.parse(JSON.stringify(G.quests)) : null,
@@ -205,6 +206,7 @@
     Z.Levels.settle(); if (Z.PackUI) Z.PackUI.load(snap.menu);
     if (Z.Map) Z.Map.restore(snap.waypoints || []);
     if (Z.Harvest) Z.Harvest.load(snap.land);
+    if (Z.Trust) Z.Trust.load(snap.trust); if (Z.Settle) Z.Settle.load(snap.home);
     I.setupExfils();
 
     G.state = 'play';

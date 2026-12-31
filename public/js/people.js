@@ -73,6 +73,8 @@
     u.job = j[i % j.length]; u.campIdx = i; u.C = C; C.units.push(u); u.rt = { act: null, place: null, way: null, req: null, t: 0, at: false, wait: 0, alert: 0, fails: 0, seen: false, look: 0, r: (i * 0.618) % 1 }; u.hold = null;
     const h = hour(); pick(u, R.what(u.job, h)); snap(u);
   };
+  // a place of your own making: the same life, but what to do when comes from whoever runs it (settle.js)
+  R.adopt = (C, u, job) => { R.leave(u); u.job = job || 'scavenger'; u.C = C; C.units.push(u); u.rt = { act: null, place: null, way: null, req: null, t: 0, at: false, wait: 0, alert: 0, fails: 0, seen: false, look: 0, r: Math.random() }; u.hold = null; if (!R.camps.has(C.key)) R.camps.set(C.key, C); };
   // out of so many people: watchers for the posts by day and by night, then a cook, a medic, and the rest scavenge
   const jobs = (n, posts) => { const J = [], g = max(1, min(posts, Math.ceil(n * 0.3))), g2 = max(n > 3 ? 1 : 0, min(posts, Math.floor(n * 0.25))); for (let i = 0; i < n; i++) J.push(i < g ? 'guard' : i === g ? 'cook' : i < g + 1 + g2 ? 'nightguard' : i === g + 1 + g2 ? 'medic' : 'scavenger'); return J; };
   R.jobs = jobs;
@@ -91,7 +93,7 @@
   R.sees = (u, tgt, dt, P, G) => {
     const T = u.rt, C = u.C, asleep = u.poseName === 'sleep' && u.poseK > 0.5; T.alert = max(0, T.alert - dt); T.look -= dt;
     if (Z.AI && Z.AI.conf(u, 'hurt') > 0.3) { T.alert = 14; raise(C, u, tgt); }
-    const near = hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z), loud = (G && G.noise) || 0; if (loud > 0.55 && near < (asleep ? 34 : 45)) { T.alert = max(T.alert, 9); T.face = [P.pos.x, P.pos.z]; raise(C, u, P.pos); }
+    const near = hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z), loud = (G && G.noise) || 0; if (loud > 0.55 && !u.recruited && near < (asleep ? 34 : 45)) { T.alert = max(T.alert, 9); T.face = [P.pos.x, P.pos.z]; raise(C, u, P.pos); }
     if (tgt) { if (T.look <= 0) { T.look = 0.35 + T.r * 0.2; T.seen = tgt.dist < (asleep ? 2.2 : 6) && abs(tgt.y - 1.2 - u.pos.y) < 2.2 && !(asleep && tgt.kind === 'player' && P.crouch > 0.5); if (!T.seen && !asleep && tgt.dist < 40) { eye.set(u.pos.x, u.pos.y + 1.6, u.pos.z); aim.set(tgt.x - eye.x, tgt.y - eye.y, tgt.z - eye.z); const d = aim.length() || 1; aim.divideScalar(d); T.seen = !W().ray(eye, aim, d - 0.6); } }
       if (T.seen) { T.alert = 12; raise(C, u, tgt); T.lostT = 0; return tgt; } T.lostT = (T.lostT || 0) + dt; if (T.alert > 0 && T.lostT < 4 && !asleep) return tgt; }
     if (C.alarm > 0 && C.alarmBy !== u) { T.wake = (T.wake || 0) + dt; if (T.wake > (asleep ? 0.8 + T.r * 2 : 0.2 + T.r * 0.5)) { T.alert = max(T.alert, 6); T.face = [C.ax, C.az]; } } else T.wake = 0;
@@ -106,7 +108,7 @@
       if (u.fix) { u.pos.x = u.fix.ax != null ? u.fix.ax : u.pos.x; u.pos.z = u.fix.az != null ? u.fix.az : u.pos.z; u.fix = null; } if (T.at || T.way) { const q = T.place; if (q && q.roof) u.hold = [q.x, q.z, q.r || 0.8]; else u.hold = null; u.homeX = u.pos.x; u.homeZ = u.pos.z; free(u); T.at = false; T.way = T.req = null; T.act = null; } u.poseName = null;
       if (tgt || u.warnT > 0 || u.goal === 'flee') return null; if (T.face) { u.yaw += angDiff(u.yaw, atan2(T.face[0] - u.pos.x, T.face[1] - u.pos.z)) * min(1, dt * 5); u.ready = true; } return 0;
     }
-    u.ready = false; T.t += dt; const want = R.what(u.job, (hour() + T.r * 0.35) % 24);
+    u.ready = false; T.t += dt; const want = C.want ? C.want(u, hour()) : R.what(u.job, (hour() + T.r * 0.35) % 24);
     if (want !== T.act || (!T.place && T.t > 12)) { pick(u, want); if (!T.place) { T.at = true; } }
     else if (T.at && T.act === 'watch' && T.t > 45 + T.r * 40) { const o = T.place; pick(u, want); if (T.place === o) { T.at = true; } } // guards change posts
     else if (T.at && (T.act === 'haul' || T.act === 'work') && T.t > 22 + T.r * 16) pick(u, want); // back and forth with things
@@ -123,7 +125,7 @@
   // no way there: try once more, then somewhere else; far off or out of sight they are simply put there
   const lost = (u, q, dP) => { const T = u.rt; T.fails++; if (T.fails > 1) { q.bad = (q.bad || 0) + 1; if (T.fails > 3 && dP > 16 && !inView(u, q)) { snap(u); return; } if (T.fails > 3) { free(u); T.at = true; T.t = 0; return; } pick(u, T.act); } };
   const inView = (u, q) => { const G = Z.Game, P = G && G.P; if (!P) return false; const f = (x, z) => { const dx = x - P.pos.x, dz = z - P.pos.z, d = hypot(dx, dz) || 1; return (-sin(P.yaw) * dx - cos(P.yaw) * dz) / d > 0.4; }; return f(u.pos.x, u.pos.z) || f(q.x, q.z); };
-  R.leave = (u) => { if (!u.C) return; free(u); const i = u.C.units.indexOf(u); if (i >= 0) u.C.units.splice(i, 1); u.fix = null; if (u.rt.req) u.rt.req.drop = true; };
+  R.leave = (u) => { if (!u.C) return; if (!u.rt) { u.C = null; return; } free(u); const i = u.C.units.indexOf(u); if (i >= 0) u.C.units.splice(i, 1); u.fix = null; u.poseName = null; if (u.rt.req) u.rt.req.drop = true; };
   R.drop = (key) => { Path.memo.clear(); const C = R.camps.get(key); if (C) { for (const u of C.units.slice()) R.leave(u); R.camps.delete(key); } };
   R.clear = () => { R.camps.clear(); Path.queue.length = 0; Path.memo.clear(); };
 
@@ -164,6 +166,12 @@
       set(B.lUA, -0.55, 0.1, 0.16); set(B.lFA, -1.05, 0, -0.45); set(B.lH, 0, 0, 0); set(B.rUA, -0.6 - bite * 0.45 - talk * 0.5, -0.1, -0.16); set(B.rFA, -1.05 - bite * 1.1 - talk * 0.4, 0, 0.45 + bite * 0.12); set(B.rH, 0, 0, 0); if (bite > 0.5) set(B.head, 0.22, 0, 0); }
     else if (P === 'sleep') { y = h + 0.13; set(B.root, -PI / 2, 0, 0); const side = u.rt && u.rt.r > 0.5 ? 1 : -1; set(B.spine, 0.03 + br * 0.012, 0, 0); set(B.chest, 0.03 + sin(t * 1.1) * 0.02, 0, 0); set(B.neck, 0.12, side * 0.3, 0); set(B.head, 0.1, side * 0.45, 0); set(B.lTh, -0.08, 0, 0.1); set(B.rTh, -0.42, 0, -0.16); set(B.lSh, 0.06, 0, 0); set(B.rSh, 0.8, 0, 0); set(B.lF, 0.5, 0, 0); set(B.rF, 0.4, 0, 0); set(B.lUA, -0.25, 0, 0.3); set(B.lFA, -1.5, 0, -0.75); set(B.rUA, 0.05, 0, -0.35); set(B.rFA, -0.25, 0, 0.1); set(B.lH, 0, 0, 0); set(B.rH, 0, 0, 0); }
     else if (P === 'kneel') { y = L * 0.56; set(B.root, 0.1, 0, 0); set(B.lTh, -1.45, 0, 0.12); set(B.lSh, 1.5, 0, 0); set(B.lF, 0, 0, 0); set(B.rTh, 0.02, 0, -0.1); set(B.rSh, 1.55, 0, 0); set(B.rF, 0.7, 0, 0); const w = sin(t * 2.2); set(B.spine, 0.42, 0, 0); set(B.chest, 0.24, w * 0.06, 0); set(B.neck, 0.05, 0, 0); set(B.head, 0.12, slow * 0.15, 0); set(B.lUA, -0.95, 0.1, 0.12); set(B.lFA, -0.55 - w * 0.12, 0, -0.15); set(B.rUA, -0.95 + w * 0.2, -0.1, -0.12); set(B.rFA, -0.6 - w * 0.25, 0, 0.15); set(B.lH, 0, 0, 0); set(B.rH, 0, 0, 0); }
+    else if (P === 'fold' || P === 'warm' || P === 'scan' || P === 'stretch' || P === 'talk') { y = b[B.root].position.y; const a = sin(t * 0.6); // standing easy
+      if (P === 'fold') { set(B.rUA, -0.62, -0.1, 0.02); set(B.rFA, -1.45, 0, 1.0); set(B.lUA, -0.7, 0.1, -0.02); set(B.lFA, -1.5, 0, -1.0); set(B.spine, 0.02, 0, 0); set(B.chest, 0.02 + br * 0.015, slow * 0.12, 0); set(B.head, 0.06, slow * 0.5, 0); }
+      else if (P === 'warm') { const w = sin(t * 2.3) * 0.05; set(B.rUA, -0.85 + w, 0.05, -0.04); set(B.rFA, -0.75, 0, 0.18); set(B.lUA, -0.85 - w, -0.05, 0.04); set(B.lFA, -0.75, 0, -0.18); set(B.rH, -0.55, 0, 0); set(B.lH, -0.55, 0, 0); set(B.spine, 0.2, 0, 0); set(B.chest, 0.1 + br * 0.012, 0, 0); set(B.head, 0.22, slow * 0.25, 0); }
+      else if (P === 'scan') { set(B.rUA, -1.35, -0.25, -0.62); set(B.rFA, -2.05, 0, 0.55); set(B.rH, 0, 0, 0.2); set(B.lUA, -0.02, 0, 0.12); set(B.lFA, -0.25, 0, -0.05); set(B.lH, 0, 0, 0); set(B.spine, 0.02, a * 0.18, 0); set(B.chest, 0.02, a * 0.2, 0); set(B.neck, 0, a * 0.3, 0); set(B.head, -0.02, a * 0.35, 0); }
+      else if (P === 'stretch') { const k = clamp(sin(min(t % 9, 3.1)), 0, 1); set(B.rUA, -0.2 - k * 2.6, 0, -0.16 - k * 0.1); set(B.lUA, -0.2 - k * 2.6, 0, 0.16 + k * 0.1); set(B.rFA, -0.3 - (1 - k) * 0.2, 0, 0.1); set(B.lFA, -0.3 - (1 - k) * 0.2, 0, -0.1); set(B.spine, -0.1 * k, 0, 0); set(B.chest, -0.12 * k, 0, 0); set(B.head, -0.2 * k, 0, 0); }
+      else { const g = max(0, sin(t * 0.8)), h2 = sin(t * 3.4); set(B.rUA, -0.35 - g * 0.35, -0.1, -0.18); set(B.rFA, -0.95 - g * (0.35 + h2 * 0.2), 0, 0.25); set(B.lUA, -0.05, 0, 0.14); set(B.lFA, -0.35 - max(0, -sin(t * 0.5)) * 0.5, 0, -0.1); set(B.spine, 0.04, 0, slow * 0.03); set(B.chest, 0.03 + br * 0.012, slow * 0.1, 0); set(B.head, 0.02 + g * h2 * 0.05, slow * 0.2, 0); } }
     else { // on their feet, hands busy: stirring, hammering and filing, washing, lifting things about
       const W1 = { cook: [0.34, 1.6], work: [0.3, 5.2], wash: [0.62, 2.6], lift: [0.45, 1.1] }[P] || [0.3, 2], w = sin(t * W1[1]), c2 = cos(t * W1[1]), beat = P === 'work' ? Math.pow(max(0, w), 2) * (sin(t * 0.6) > -0.2 ? 1 : 0.15) : w; y = L - 0.05 - (P === 'lift' ? max(0, w) * 0.12 : 0);
       set(B.spine, W1[0] + (P === 'lift' ? max(0, w) * 0.4 : 0), 0, 0); set(B.chest, 0.16 + br * 0.012, w * 0.05, 0); set(B.neck, 0.06, 0, 0); set(B.head, 0.16, slow * 0.22, 0);

@@ -127,6 +127,7 @@
   // ---------------------------------------------------------------- the menu
   const S = { tab: 'pack', cat: 'all', find: '', sel: null, box: null, rcat: 'all', rfind: '', now: false, rec: null, qty: 1, st: null, node: null }; PU.state = S;
   const TABS = [['pack', 'Inventory', 'Tab'], ['craft', 'Crafting', ''], ['skill', 'Skills & perks', 'K']];
+  PU.TABS = TABS; PU.extra = {};
   let root = null, body = null, tip = null, ghost = null, drag = null, seen = new Set(), last = 0;
   PU.open = (tab = 'pack', o = {}) => {
     S.tab = tab; S.box = o.box || null; S.sel = null; S.find = S.rfind = ''; S.st = o.st || null; if (o.st) { S.rcat = 'all'; S.now = false; S.rec = null; } S.qty = 1;
@@ -142,7 +143,7 @@
     const keep = body ? [...body.children].map(c => c.scrollTop) : []; const f = document.activeElement && document.activeElement.tagName === 'INPUT' && root.contains(document.activeElement) ? [document.activeElement.selectionStart] : null; const same = PU.tab === S.tab; PU.tab = S.tab; hideTip(); root.innerHTML = '';
     const top = el('div', 'pk-top', null, root), R = G.run; for (const [id, name, k] of TABS) { const b = el('button', 'tab' + (S.tab === id ? ' on' : ''), `${name}${k ? `<i>${k}</i>` : ''}${id === 'skill' && R && R.tree.points ? `<b>${R.tree.points}</b>` : ''}`, top); b.onclick = () => { click(); if (S.tab !== id) { S.tab = id; S.sel = null; draw(); } }; }
     el('div', 'sp', null, top); const kg = G.carriedKg(), cap = G.carryCap(); el('div', 'kg' + (kg > cap ? ' over' : ''), `Weight <b>${kg.toFixed(1)}</b> of ${cap.toFixed(0)} kg${kg > cap ? ', too heavy' : ''}<div class="pk-bar"><i style="width:${Math.min(100, kg / cap * 100)}%"></i></div>`, top); const x = el('button', 'mx', '✕', top); x.title = 'Close'; x.onclick = () => { click(); PU.close(); };
-    body = el('div', 'pk-body', null, root); const foot = el('div', 'pk-foot', null, root); (S.tab === 'pack' ? packTab : S.tab === 'craft' ? craftTab : skillTab)(body, foot);
+    body = el('div', 'pk-body', null, root); const foot = el('div', 'pk-foot', null, root); (PU.extra[S.tab] || (S.tab === 'pack' ? packTab : S.tab === 'craft' ? craftTab : skillTab))(body, foot);
     if (same) [...body.children].forEach((c, i) => { if (keep[i]) c.scrollTop = keep[i]; }); if (f) { const i = root.querySelector('input'); if (i) { i.focus(); i.setSelectionRange(f[0], f[0]); } }
   }
   PU.draw = draw;

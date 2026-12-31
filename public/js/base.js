@@ -877,6 +877,7 @@
     BS.dartGunLow = { def, vel: 120, dmg: 34, pen: 1.5, range: 14, dropMul: 0.2, force: 18, minFall: 0.7, kind: 'bullet' };
   };
   BS.clear = () => {
+    if (Z.Settle) { for (const s of BS.list) s.settle = null; Z.Settle.clear(); Z.Trust.clear(); }
     for (const s of BS.list.slice()) BS.remove(s);
     BS.bedroll = null; if (Z.Builder) Z.Builder.clear(); if (Z.Harvest) Z.Harvest.clear();
     if (Z.Structural) Z.Structural.clear();

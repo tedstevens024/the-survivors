@@ -1657,7 +1657,7 @@
       Z.Destruct && Z.Destruct.update(dt);
       updateRockets(dt);
       Z.Perf.t('physics'); Z.Stations.update(dt, G, t);
-      Z.Base.update(dt, G, t); if (Z.PackUI && G.isSurvival()) Z.PackUI.tick(dt);
+      Z.Base.update(dt, G, t); if (Z.PackUI && G.isSurvival()) Z.PackUI.tick(dt); if (Z.Settle) Z.Settle.tick(dt);
       // Periodic 90s Survival Mode autosave (skipped while flying in insertion helicopter or dead)
       if (G.isSurvival() && !inHeli && !P.dead) {
         R.autosaveT = (R.autosaveT != null ? R.autosaveT : 90) - dt;
