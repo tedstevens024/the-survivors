@@ -466,6 +466,7 @@
 
   // wake every sleeping thing in a column (the table under it broke, a blast went off next to it)
   PH.wakeNear = (x, z, r, y0 = -1e9, y1 = 1e9) => {
+    if (Z.Stations && Z.Stations.wakeNear) Z.Stations.wakeNear(x, z, r, y0, y1);
     for (const b of PH.bodies) if (!b.gone && Math.abs(b.pos.x - x) < r && Math.abs(b.pos.z - z) < r && b.pos.y >= y0 - 0.1 && b.pos.y <= y1) { b.sleep = 0; b.vel.y = Math.max(b.vel.y, 0.05); }
   };
   // the nearest small thing worth taking, in front of you and within reach
