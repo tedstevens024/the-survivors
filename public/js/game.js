@@ -148,7 +148,7 @@
     const W = Z.World;
     Z.Zombies.clear(); Z.Physics.clear(); Z.FX.clear(); Z.Stations.clear(); Z.Base.clear();
     Z.Destruct && Z.Destruct.clear(); Z.Vehicles && Z.Vehicles.clear(); Z.POIs && Z.POIs.clear(); Z.Heli && Z.Heli.clear(); Z.NPCs && Z.NPCs.clear();
-    Z.Eco && Z.Eco.reset && Z.Eco.reset(); Z.Nemesis && Z.Nemesis.reset && Z.Nemesis.reset(); Z.AI && Z.AI.reset();
+    Z.Eco && Z.Eco.reset && Z.Eco.reset(); Z.Nemesis && Z.Nemesis.reset && Z.Nemesis.reset(); Z.AI && Z.AI.reset(); if (Z.PackUI) Z.PackUI.clear();
     if (preview) G.activeRuleset = G.getMode().ruleset || 'survival';
     for (const r of rockets) { scene.remove(r.m); Z.disposeObj(r.m); } rockets.length = 0;
     W.reset(seed, gen || W.GEN); Z.Zombies && Z.Zombies.resetNavCache && Z.Zombies.resetNavCache();
@@ -335,7 +335,7 @@
     w.reserve = Math.round(w.magSize * w.def.mags * G.mods.ammoMul); w.mag = w.magSize;
     const slots = G.mods.gunSlots;
     let i = G.guns.findIndex((g, k) => !g && k < slots);
-    if (i < 0) { i = G.slot; const old = G.guns[i]; if (old) { G.dropped.push(old); G.msg(`Dropped ${old.name}`); } } // the gun in hand is left behind
+    if (i < 0) { i = G.slot; const old = G.guns[i]; if (old && Z.PackUI && G.isSurvival()) { const o = Z.Items.fromGun(old); if (G.pack.put(o, 1)) { Z.Items.drop(o.id, 1, P.pos, o); G.msg(`Put ${old.name} down: no room in your backpack`); } else G.msg(`${old.name} went into your backpack`); } else if (old) { G.dropped.push(old); G.msg(`Dropped ${old.name}`); } } // the gun in hand is left behind
     G.guns[i] = w; G.slot = i; G.refreshGun();
     if (!quiet) G.banner(w.name, `${w.def.label} · ${w.def.mode}`, 2);
   };
@@ -618,6 +618,7 @@
   G.carryCap = () => (G.pack && G.pack.slots ? 34 : 22) + G.mods.carryKg;
   G.useItem = (it) => {
     const d = Z.Prog.ITEMS[it.id], m = G.mods;
+    if (d.gun && Z.PackUI && G.isSurvival()) return Z.PackUI.equip(it, G.pack);
     if (d.gun) {
       const w = Z.Guns.make(d.gun, it.tier || 0);
       w.att = Object.assign({}, it.att || {}); w.fir = !!it.fir; w.insured = !!it.insured;
@@ -1357,6 +1358,7 @@
       const pi = Z.POIs.nearestInteract(P);
       if (pi) target = { poi: pi, text: pi.text, hold: pi.hold, key: 'poi:' + pi.kind + (pi.term ? pi.term.id : pi.vault.id) };
     }
+    if (!target && Z.Items && Z.Items.drops && Z.Items.drops.length) { const d = Z.Items.nearDrop(P); if (d) target = { drop: d, text: `Hold F to pick up ${Z.Prog.ITEMS[d.id].name}${d.n > 1 ? ' x' + d.n : ''}`, hold: 0.22, key: d }; } // something you put down
     if (!target && Z.Physics && Z.Physics.nearestPickup) { // round 11a: a can, a bottle, a box of nails lying about
       const pb = Z.Physics.nearestPickup(P), it = pb && Z.Prog.ITEMS[pb.item];
       if (it) target = { pickup: pb, text: `Hold F to take ${it.name}`, hold: 0.25, key: 'pk:' + (pb.pickNo || (pb.pickNo = ++pickNo)) }; // by the thing itself: a can that rolls while you reach for it is still the same can
@@ -1434,6 +1436,7 @@
           if (G.pack.place('dirtywater')) { Z.Audio && Z.Audio.pickup(); G.msg('Filled canteen with Murky River Water — boil at a Campfire [F]'); }
           else { Z.Audio && Z.Audio.deny(); G.msg('Backpack full'); }
         }
+        else if (target.drop) Z.Items.pick(target.drop);
         else if (target.pickup) {
           const id = target.pickup.item;
           if (G.pack.place(id)) { Z.Physics.take(target.pickup); G.msg(`Took ${Z.Prog.ITEMS[id].name}`); Z.Audio && Z.Audio.pickup && Z.Audio.pickup(); }
@@ -1648,7 +1651,7 @@
       Z.Destruct && Z.Destruct.update(dt);
       updateRockets(dt);
       Z.Perf.t('physics'); Z.Stations.update(dt, G, t);
-      Z.Base.update(dt, G, t);
+      Z.Base.update(dt, G, t); if (Z.PackUI && G.isSurvival()) Z.PackUI.tick(dt);
       // Periodic 90s Survival Mode autosave (skipped while flying in insertion helicopter or dead)
       if (G.isSurvival() && !inHeli && !P.dead) {
         R.autosaveT = (R.autosaveT != null ? R.autosaveT : 90) - dt;

@@ -51,8 +51,8 @@
       this.radius = Math.max(size.x, size.y, size.z) * 0.62 * fit;
     }
     render(dt = 0.016) {
-      const w = this.canvas.clientWidth | 0 || this.canvas.width, h = this.canvas.clientHeight | 0 || this.canvas.height; if (!w || !h || !this.obj) return;
-      const S = sharedR(), pr = Math.min(2, devicePixelRatio || 1), W = Math.round(w * pr), Hh = Math.round(h * pr);
+      const cw = this.canvas.clientWidth | 0, w = cw || this.canvas.width, h = this.canvas.clientHeight | 0 || this.canvas.height; if (!w || !h || !this.obj) return;
+      const S = sharedR(), pr = cw ? Math.min(2, devicePixelRatio || 1) : 1 /* (not on the page: its own size, or it would grow each time) */, W = Math.round(w * pr), Hh = Math.round(h * pr);
       if (this.canvas.width !== W || this.canvas.height !== Hh) { this.canvas.width = W; this.canvas.height = Hh; }
       const sz = S.r.getSize(new Z.M.Vector2());
       if (sz.x !== W || sz.y !== Hh) S.r.setSize(W, Hh, false);
@@ -74,7 +74,7 @@
     if (iconCache[key]) return iconCache[key];
     if (!iconPrev) { const c = document.createElement('canvas'); c.width = 256; c.height = 128; iconPrev = new Preview(c); iconPrev.auto = false; iconPrev.cam.fov = 18; }
     const w = Z.Guns.make(defId); w.att = Object.assign({}, att || {}); Z.Attach.apply(w);
-    const g = Z.Guns.build(w.def, 0).group; g.rotation.y = Math.PI / 2;
+    const g = Z.Guns.build(w.def, 0).group;
     iconPrev.set(g, 0.78); iconPrev.yaw = Math.PI / 2 + 0.0001; iconPrev.pitch = 0.02;
     iconPrev.render(0);
     const url = iconPrev.canvas.toDataURL(); iconPrev.set(null); return (iconCache[key] = url);
@@ -94,18 +94,18 @@
   // ---------------------------------------------------------------- item grid (stash, backpack, lockbox)
   const CELL = 46;
   function gridView(grid, opts = {}) {
-    const cell = opts.cell || CELL;
+    const cell = opts.cell || (grid.slots ? 54 : CELL);
     const wrap = el('div', 'grid');
     wrap.style.width = grid.w * cell + 'px'; wrap.style.height = grid.h * cell + 'px';
     wrap.style.backgroundSize = `${cell}px ${cell}px`;
     for (const it of grid.items) {
       const d = PR().ITEMS[it.id]; if (!d) continue;
-      const w = it.rot ? d.h : d.w, h = it.rot ? d.w : d.h;
+      const [w, h] = grid.size(it);
       const t = el('div', 'item r' + (d.tier || 0) + (d.gun ? ' gun' : '') + (d.att ? ' att' : ''), null, wrap);
       t.style.left = it.x * cell + 'px'; t.style.top = it.y * cell + 'px'; t.style.width = w * cell - 2 + 'px'; t.style.height = h * cell - 2 + 'px';
       if (d.gun) { const img = el('img', 'gimg', null, t); img.src = UI.gunIcon(d.gun, it.att); if (it.rot) img.classList.add('rot'); }
-      else el('div', 'glyph', itemGlyph(d), t);
-      el('div', 'nm', esc(d.name), t);
+      else if (grid.slots && Z.PackUI) Z.PackUI.pic(it.id, el('img', 'gimg', null, t)); else el('div', 'glyph', itemGlyph(d), t);
+      if (!grid.slots) el('div', 'nm', esc(d.name), t); else if ((it.n || 1) > 1) el('div', 'nm', it.n, t).style.cssText = 'text-align:right;font-size:14px;font-weight:700';
       const tags = [];
       if (it.fir) tags.push('<b class="fir" title="Found in raid">★</b>');
       if (it.insured) tags.push('<b class="ins" title="Insured">⛨</b>');
@@ -466,6 +466,7 @@
   }
   UI.closeModal = () => closeModal();
   const header = (box, title, sub) => { const h = el('div', 'mh', `<h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}`, box); const x = el('button', 'mx', '✕', h); x.onclick = () => { click(); closeModal(); }; return h; };
+  UI._in = { el, esc, click, openModal, closeModal, header, name: () => modalName, benchMenu: (b) => benchMenu(b) }; // for the Survival menu (pack_ui.js)
 
   function fmtSavedAt(ts) {
     if (!ts) return '';
@@ -569,8 +570,8 @@
         btn('Save to Slot… (3 Slots)', () => saveSlotModal(pauseMenu));
       }
       btn('Tactical World Map [P]', () => { closeModal(true); if (Z.Map) Z.Map.toggle(true); });
-      btn('Backpack & Crafting', () => inventory());
-      btn('Skill Tree', () => treeMenu());
+      btn('Backpack & Crafting', () => (surv ? G.onMenu('inventory') : inventory()));
+      btn('Skill Tree', () => (surv ? G.onMenu('tree') : treeMenu()));
       btn('Settings & Keybind Remapper', () => { closeModal(true); if (Z.Settings) Z.Settings.toggle(true); });
       btn('Controls Reference', () => openModal('controls', bx => { header(bx, 'Controls'); el('div', 'controls', CONTROLS, bx); el('button', 'big', 'Back', bx).onclick = () => pauseMenu(); }));
       if (surv) {
@@ -745,9 +746,9 @@
     };
     draw();
   }
-  function benchMenu() {
+  function benchMenu(back) {
     openModal('bench', box => {
-      header(box, 'Gunsmith Bench', 'Fit parts from your backpack. Parts you take off go back into the backpack.');
+      header(box, 'Gunsmith Bench', 'Fit parts from your backpack. Parts you take off go back into the backpack.'); if (typeof back === 'function') { const b = el('button', 'sm', 'Back to your things', box); b.style.marginBottom = '10px'; b.onclick = () => { click(); back(); }; }
       gunsmith(box, {
         guns: () => G.guns.filter(Boolean).map(w => ({ name: w.name, base: w.base, def: w.def, att: w.att, tier: w.tier, w })),
         parts: () => G.pack.items.filter(it => PR().ITEMS[it.id].att).map(it => ({ it, a: Z.Attach.byId[PR().ITEMS[it.id].att] })),
@@ -1218,6 +1219,7 @@
     G.onHud = updateHud;
     G.onBuildMode = () => {};
     G.onMenu = (name, arg) => {
+      const pk = Z.PackUI && G.isSurvival && G.isSurvival(); if (pk && name === 'inventory') { if (modalName === 'pk') closeModal(); else Z.PackUI.open('pack'); return; } if (pk && name === 'tree') { Z.PackUI.open('skill'); return; } if (pk && name === 'chest' && arg && arg.grid) { if (!arg.grid.slots) arg.grid.toSlots(); Z.PackUI.open('pack', { box: { grid: arg.grid, title: arg.title } }); return; } if (pk && name === 'station' && arg) { Z.PackUI.open('craft', { st: arg.def.craft || arg.def.id }); return; }
       if (name === 'pause') pauseMenu(); else if (name === 'inventory') { if (modalName === 'inv') closeModal(); else inventory(); }
       else if (name === 'tree') { if (modalName === 'tree') closeModal(); else treeMenu(); }
       else if (name === 'boon') boonMenu(); else if (name === 'bench') benchMenu(); else if (name === 'trader') traderMenu(arg); else if (name === 'chest') chestMenu(arg); else if (name === 'station') stationMenu(arg); else if (name === 'respawn') { respawnMenu(); modalName = 'respawn'; } else if (name === 'over') overMenu();
@@ -1225,6 +1227,7 @@
     G.onKeyMenu = (e) => {
       if (!modal) return;
       if (UI.menuKey && modalName === 'boon') { UI.menuKey(e); return; }
+      if (modalName === 'pk') { Z.PackUI.key(e); return; }
       if (e.code === 'Escape' || (e.code === 'Tab' && modalName === 'inv') || (e.code === 'KeyK' && modalName === 'tree')) { e.preventDefault(); if (modalName === 'over' || modalName === 'respawn') return; closeModal(); }
     };
     addEventListener('keydown', (e) => { if (e.code === 'Tab') e.preventDefault(); });

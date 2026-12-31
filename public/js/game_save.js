@@ -61,6 +61,7 @@
       guns,
       pack: { w: G.pack.w, h: G.pack.h, slots: true, items: G.pack.items.map(it => Object.assign({}, it)) },
       box: { w: G.box.w, h: G.box.h, slots: true, items: G.box.items.map(it => Object.assign({}, it)) },
+      menu: Z.PackUI ? Z.PackUI.save() : null, // what is on the quick keys, lying on the ground and in the making
       quests: G.quests ? JSON.parse(JSON.stringify(G.quests)) : null,
       traderStock: G.traderStock ? JSON.parse(JSON.stringify(G.traderStock)) : null,
       structures,
@@ -199,7 +200,7 @@
     if (Z.AI && snap.ai) Z.AI.restore(snap.ai);
     if (Z.Nemesis && snap.nemesis) Z.Nemesis.restore(snap.nemesis);
     if (Z.NPCs && snap.npcs) Z.NPCs.restore(snap.npcs);
-    Z.Levels.settle();
+    Z.Levels.settle(); if (Z.PackUI) Z.PackUI.load(snap.menu);
     if (Z.Map) Z.Map.restore(snap.waypoints || []);
     I.setupExfils();
 

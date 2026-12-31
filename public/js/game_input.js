@@ -91,6 +91,7 @@
       if (build.on && (e.code === 'Backspace' || e.code === 'Delete')) { e.preventDefault(); G.demolishBuild(); return; }
       if (km('reload', e.code) || e.code === 'KeyR') G.reload();
       if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') G.swap(+e.code.slice(5) - 1);
+      if (/^Digit[4-9]$/.test(e.code) && Z.PackUI && G.isSurvival()) { Z.PackUI.press(+e.code.slice(5) - 4); return; }
       if (km('melee', e.code) || e.code === 'KeyV') G.melee();
       if (km('grenade', e.code) || e.code === 'KeyG') G.throwGrenade();
       if (e.code === 'KeyX') G.quickHeal();
