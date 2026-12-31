@@ -196,7 +196,7 @@
     return {
       zombies: zN, wildlife: wN, wildlifeHealthy: wHealthy, wildlifeInfected: wInfected,
       humans: hNonRecruited, humansTotal: hAll,
-      caps: { zombies: capZ, wildlife: capW, humans: capH, infected: capI, healthy: capA },
+      grace, caps: { zombies: capZ, wildlife: capW, humans: capH, infected: capI, healthy: capA },
       pct: {
         zombies: Math.round((zN / total) * 100),
         wildlife: Math.round((wN / total) * 100),
@@ -205,6 +205,8 @@
     };
   };
 
+  // everything that lives, birds and fish too: is there room for one more healthy animal before they catch up with the infected?
+  Eco.moreIll = (least) => { let ill = 0, well = 0; for (const a of (Z.POIs && Z.POIs.wildlife) || []) if (a.alive) { if (a.infected) ill++; else well++; } return well < Math.max(least, ill - 1); };
   Eco.canSpawn = (bucket) => {
     const c = Eco.getCounts();
     if (bucket === 'zombies') return c.zombies < c.caps.zombies;
@@ -212,7 +214,7 @@
     // what is infected and what isn't (the owner, 2026-12-26): zombies most, then infected animals, then people and
     // healthy animals. Infected animals keep to about a third of the dead about; healthy ones are fewer still.
     if (bucket === 'infected') return c.wildlifeInfected < c.caps.infected;
-    if (bucket === 'healthy') return c.wildlifeHealthy < c.caps.healthy;
+    if (bucket === 'healthy') return c.wildlifeHealthy < c.caps.healthy && (c.grace || Eco.moreIll(1));
     if (bucket === 'humans') {
       // Never let ambient humans swamp the map when zombies are sparse!
       if (nobody() || c.humans >= c.caps.humans) return false;
@@ -477,7 +479,7 @@
       // Arcade: the same packs the people's fights would have drawn, without the people
       const n = 4 + (Math.random() * 3 | 0);
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.28; spawnZ(i ? 'walker' : Math.random() < 0.3 ? 'spitter' : 'runner', Math.cos(a) * 10, Math.sin(a) * 10); }
-    } else if (kind === 'predator_hunt' && Z.POIs && Z.POIs.spawnWildlife && Eco.canSpawn('wildlife')) {
+    } else if (kind === 'predator_hunt' && Z.POIs && Z.POIs.spawnWildlife && Eco.canSpawn('wildlife') && Eco.canSpawn('healthy')) {
       // Infected Wolves hunting Healthy Deer/Boar (or Healthy Wolf clashing with Zombies!)
       Z.POIs.spawnWildlife(Math.random() < 0.7 ? 'deer' : 'boar', ex - 3, ez);
       if (Eco.canSpawn('infected')) Z.POIs.spawnWildlife('infected_wolf', ex + 10, ez + 4);
