@@ -61,6 +61,7 @@
       guns,
       pack: { w: G.pack.w, h: G.pack.h, slots: true, items: G.pack.items.map(it => Object.assign({}, it)) },
       box: { w: G.box.w, h: G.box.h, slots: true, items: G.box.items.map(it => Object.assign({}, it)) },
+      land: Z.Harvest ? Z.Harvest.save() : null, // what you picked and broke out there, and when
       menu: Z.PackUI ? Z.PackUI.save() : null, // what is on the quick keys, lying on the ground and in the making
       quests: G.quests ? JSON.parse(JSON.stringify(G.quests)) : null,
       traderStock: G.traderStock ? JSON.parse(JSON.stringify(G.traderStock)) : null,
@@ -203,6 +204,7 @@
     if (Z.NPCs && snap.npcs) Z.NPCs.restore(snap.npcs);
     Z.Levels.settle(); if (Z.PackUI) Z.PackUI.load(snap.menu);
     if (Z.Map) Z.Map.restore(snap.waypoints || []);
+    if (Z.Harvest) Z.Harvest.load(snap.land);
     I.setupExfils();
 
     G.state = 'play';

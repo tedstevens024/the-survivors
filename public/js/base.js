@@ -29,8 +29,8 @@
     { id: 'fuel', name: 'Bio-Distilled Fuel', need: { planks: 2, cloth: 1 }, give: { item: 'fuel' }, desc: 'Fuel can for vehicles, generators & fire', station: 'chem' },
     { id: 'turretammo', name: 'Turret Ammo Reload', need: { scrap: 2, nails: 1 }, give: { turretAmmo: 250 }, desc: 'Reloads +250 rounds to nearby turrets' },
     // Pillar 4: Station-Specific Campfire, Smelting Forge & Chemistry Recipes!
-    { id: 'stew', name: 'Cook Venison Stew', need: { rawmeat: 1, water: 1 }, give: { item: 'cookedmeat' }, desc: '+65 Food, +20 Water, +22 HP (Campfire)', station: 'fire' },
-    { id: 'roastmeat', name: 'Roast Venison', need: { rawmeat: 1 }, give: { item: 'cookedmeat' }, desc: 'Cook hunted venison over fire (Campfire)', station: 'fire' },
+    { id: 'stew', name: 'Cook Meat Stew', need: { rawmeat: 1, water: 1 }, give: { item: 'cookedmeat' }, desc: '+65 Food, +20 Water, +22 HP (Campfire)', station: 'fire' },
+    { id: 'roastmeat', name: 'Roast Meat', need: { rawmeat: 1 }, give: { item: 'cookedmeat' }, desc: 'Cook hunted meat over a fire (Campfire)', station: 'fire' },
     { id: 'boilwater', name: 'Boil River Water', need: { dirtywater: 1 }, give: { item: 'water' }, desc: 'Purify murky river water (Campfire)', station: 'fire' },
     { id: 'smeltiron', name: 'Smelt Forged Iron', need: { scrap: 2, stone: 1 }, give: { item: 'forgediron' }, desc: 'Smelt heavy Forged Iron Ingot (Forge)', station: 'forge' },
     { id: 'forgenails', name: 'Smelt Bulk Nails', need: { forgediron: 1 }, give: { item: 'nails', n: 4 }, desc: 'Forge 4 boxes of steel nails (Forge)', station: 'forge' },
@@ -685,7 +685,7 @@
   BS.update = (dt, game, t) => {
     const ZM = Z.Zombies, PH = Z.Physics, m = mats();
     if (Z.Structural) Z.Structural.update(dt);
-    let nearFire = false; if (Z.Builder && game && game.isSurvival && game.isSurvival()) Z.Builder.update(dt, t);
+    let nearFire = false; if (Z.Builder && game && game.isSurvival && game.isSurvival()) Z.Builder.update(dt, t); if (Z.Harvest && game && game.P) Z.Harvest.update(dt, game.P);
     for (let i = BS.list.length - 1; i >= 0; i--) {
       const s = BS.list[i];
       if (s.def.comfort && s.def.surv && s.fuel > 0 && game && game.P && Math.hypot(game.P.pos.x - s.x, game.P.pos.z - s.z) < 6.5) nearFire = true;
@@ -878,7 +878,7 @@
   };
   BS.clear = () => {
     for (const s of BS.list.slice()) BS.remove(s);
-    BS.bedroll = null; if (Z.Builder) Z.Builder.clear();
+    BS.bedroll = null; if (Z.Builder) Z.Builder.clear(); if (Z.Harvest) Z.Harvest.clear();
     if (Z.Structural) Z.Structural.clear();
   };
 })();

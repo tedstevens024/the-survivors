@@ -3,7 +3,7 @@
 // - 6 Signature POIs: Subterranean Bio-Lab Bunker, Police Armory, Hospital Wing,
 //   Highway Gas Station, Firehouse, and Crashed Military Convoy (complete with
 //   flickering lab/emergency lights, locked HELIOS Keycard Vaults & Intel Terminals)
-// - Huntable HD 3D Wildlife: Whitetail Deer & Feral Wolves (drop Raw Venison & Cloth)
+// - Huntable HD 3D Wildlife: Whitetail Deer & Feral Wolves (drop Raw Meat & Cloth)
 // ============================================================================
 (() => {
   'use strict';
@@ -671,13 +671,14 @@
         obj.alive = false;
         if (!(obj.rig && Z.Beasts.fall(obj, dir))) { Z.World && Z.World.scene && Z.World.scene.remove(obj.mesh); Z.disposeObj && Z.disposeObj(obj.mesh); } // it falls and lies there
         Z.FX && Z.FX.bloodPool && Z.FX.bloodPool(obj.pos);
-        if (G && G.pack && !obj.infected && obj.def.meat + obj.def.pelt > 0) {
+        const lies = Z.Harvest && Z.Harvest.fell(obj); // Survival: you go there and skin it
+        if (!lies && G && G.pack && !obj.infected && obj.def.meat + obj.def.pelt > 0) {
           for (let i = 0; i < obj.def.meat; i++) G.pack.place('rawmeat');
           for (let i = 0; i < (obj.def.pelt || 0); i++) if (Math.random() < 0.85) G.pack.place('cloth');
         }
         if (G) {
           G.addXP && G.addXP(obj.infected ? 55 : 35);
-          G.msg && G.msg(obj.infected
+          G.msg && G.msg(lies ? `${obj.name} down. ${obj.infected ? 'Its bones and fat are still of use' : 'Go and skin it'}` : obj.infected
             ? `Eliminated ${obj.name}! (Tainted carcass — inedible)`
             : `Hunted ${obj.name}!${obj.def.meat ? ` Harvested Raw Meat${obj.def.pelt ? ' & Pelt' : ''}` : ''}`);
         }

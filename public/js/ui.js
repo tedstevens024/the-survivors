@@ -765,7 +765,7 @@
     const stId = st.def.id;
     const names = { fire: 'Campfire Cooking & Boiling', forge: 'Smelting Forge & Anvil', chem: 'Field Chemistry Station' };
     const subs = {
-      fire: 'Cook hunted Raw Venison into high-HP Campfire Stew or boil Murky River Water into clean Water.',
+      fire: 'Cook hunted Raw Meat into high-HP Campfire Stew or boil Murky River Water into clean Water.',
       forge: 'Smelt Scrap & Stone into Forged Iron Ingots and bulk Steel Nails.',
       chem: 'Synthesize Smokeless Gunpowder, Bulk Ammo, Military Serum, Antibiotics & Bio-Fuel.',
     };

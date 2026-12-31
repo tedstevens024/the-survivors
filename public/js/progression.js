@@ -147,7 +147,7 @@
     drive: { name: 'Encrypted Drive', w: 1, h: 1, kg: 0.05, v: 350, tier: 3, color: '#40e0ff' },
     reel: { name: 'Archive Reel', w: 2, h: 2, kg: 1.5, v: 500, tier: 3, color: '#ffb040' },
     serum: { name: 'Unmarked Serum', w: 1, h: 2, kg: 0.3, v: 420, tier: 3, color: '#80ff80', heal: 100 },
-    rawmeat: { name: 'Raw Venison', w: 1, h: 1, kg: 0.5, v: 24, tier: 0, color: '#b43c3c', food: 12 },
+    rawmeat: { name: 'Raw Meat', w: 1, h: 1, kg: 0.5, v: 24, tier: 0, color: '#b43c3c', food: 12 },
     cookedmeat: { name: 'Campfire Stew', w: 1, h: 1, kg: 0.45, v: 65, tier: 1, color: '#d87832', food: 65, drink: 20, heal: 22 },
     dirtywater: { name: 'Murky River Water', w: 1, h: 2, kg: 0.6, v: 5, tier: 0, color: '#5a7866', drink: 18 },
     keycard: { name: 'HELIOS Keycard', w: 1, h: 1, kg: 0.05, v: 280, tier: 2, color: '#ff5242' },
@@ -161,7 +161,7 @@
     const w = ids.map(id => {
       const it = PR.ITEMS[id], t = it.tier;
       let wt = t > tier + 1 ? 0 : t === tier + 1 ? 0.15 + luck * 0.2 : t === tier ? 1 : 0.6;
-      if (it.surv && !(Z.Game && Z.Game.isSurvival && Z.Game.isSurvival())) wt = 0;
+      if (it.surv && !(Z.Game && Z.Game.isSurvival && Z.Game.isSurvival())) wt = 0; if (it.surv && it.cat === 'raw') wt = 0;
       if (it.gun) wt *= 0.16; // keep loot balanced with 156 weapon variants registered
       return wt;
     });

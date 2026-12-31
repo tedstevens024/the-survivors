@@ -2125,6 +2125,7 @@ void main(){
     Z.Stations && Z.Stations.unloadChunk(c);
     Z.Physics && Z.Physics.unloadChunk(c);
     Z.Litter && Z.Litter.unloadChunk(c);
+    Z.Harvest && Z.Harvest.unloadChunk(c);
     Z.Destruct && Z.Destruct.unloadChunk(c);
     Z.Vehicles && Z.Vehicles.unloadChunk(c);
     Z.POIs && Z.POIs.unloadChunk(c);

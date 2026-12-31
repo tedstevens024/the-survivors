@@ -18,7 +18,7 @@
     ['berries', 'Wild Berries', 'food', 30, 0.05, 5, 0, '#7a2a4a', { food: 6, drink: 4 }], ['mushroom', 'Mushrooms', 'food', 30, 0.05, 6, 0, '#b08a60', { food: 8 }], ['herbs', 'Wild Herbs', 'med', 30, 0.03, 8, 0, '#5a8a3c'],
     ['potato', 'Potato', 'food', 30, 0.2, 6, 0, '#b08a50', { food: 9 }], ['corn', 'Corn', 'food', 30, 0.2, 6, 0, '#e0b840', { food: 9 }], ['seedpotato', 'Seed Potatoes', 'raw', 30, 0.05, 6, 0, '#8a6a40'], ['seedcorn', 'Corn Seed', 'raw', 50, 0.02, 6, 0, '#d8a838'],
     ['compost', 'Compost', 'raw', 20, 0.6, 6, 0, '#4a3826'], ['rawfish', 'Raw Fish', 'food', 10, 0.4, 14, 0, '#8a9aa4', { food: 10 }], ['grillfish', 'Grilled Fish', 'food', 10, 0.35, 34, 1, '#c08a50', { food: 42, heal: 8 }],
-    ['roast', 'Roast Venison', 'food', 10, 0.45, 42, 1, '#9a4a28', { food: 50, heal: 12 }], ['soup', 'Garden Soup', 'food', 10, 0.5, 48, 1, '#d08a3a', { food: 48, drink: 25, heal: 15 }], ['cornbread', 'Corn Bread', 'food', 10, 0.3, 30, 1, '#d8a848', { food: 40 }],
+    ['roast', 'Roast Meat', 'food', 10, 0.45, 42, 1, '#9a4a28', { food: 50, heal: 12 }], ['soup', 'Garden Soup', 'food', 10, 0.5, 48, 1, '#d08a3a', { food: 48, drink: 25, heal: 15 }], ['cornbread', 'Corn Bread', 'food', 10, 0.3, 30, 1, '#d8a848', { food: 40 }],
     ['tea', 'Herbal Tea', 'food', 10, 0.35, 32, 1, '#7a9a4a', { drink: 50, heal: 10, warm: 1 }], ['poultice', 'Herb Poultice', 'med', 10, 0.1, 30, 0, '#7a9a58', { heal: 30, bandage: 1 }],
   ];
   for (const [id, name, cat, stack, kg, v, tier, color, x] of NEW) PR.ITEMS[id] = Object.assign({ name, w: 1, h: 1, kg, v, tier, color, cat, stack, surv: 1 }, cat === 'raw' || cat === 'part' ? { mat: 1 } : {}, x || {});

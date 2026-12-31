@@ -334,6 +334,7 @@
 
   function giveHarvest(d, game, count = 1, isFinal = false) {
     if (!game || !game.pack || !Z.Prog) return '';
+    if (Z.Harvest && Z.Harvest.active()) { if (game.addXP) game.addXP(isFinal ? 20 : 6); return Z.Harvest.broke(d, count, isFinal); } // Survival has its own list of what comes out of things
     const pool = LOOT_BY_KIND[d.kind] || ['scrap'];
     const got = [];
     for (let i = 0; i < count; i++) {
@@ -655,6 +656,7 @@
     const h = W.ray(eye, fwd, (tool && tool.reach ? tool.reach + 0.45 : 2.85));
     if (!h || !h.col) return false;
     const pt = eye.clone().addScaledVector(fwd, h.t);
+    if (h.col.node && Z.Harvest) return Z.Harvest.strike(h.col.node, dmg * (tool ? tool.stoneMul || 1 : 1), pt, fwd); // an outcrop of ore or coal
     if (h.col.mat === 'glass' && Z.Glass && Z.Glass.hit(h.col, pt, fwd)) return true;
     if (h.col.bit && Z.Frac) return DS.hitBit(h.col.bit, dmg * (!tool ? 1 : tool.stoneMul || 1), pt, fwd, { harvest: true, player: true });
     if (Z.Frac && Z.Frac.loose(h.col)) { const m = h.col.mat, tMul = !tool ? 1 : m === 'wood' ? (tool.woodMul || 1) : m === 'metal' ? (tool.metalMul || 1) : (tool.stoneMul || 1); return Z.Frac.knock(h.col, dmg * 1.5 * tMul, pt, fwd, { harvest: true }); }

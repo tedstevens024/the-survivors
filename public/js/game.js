@@ -381,6 +381,7 @@
       G.msg('Gun Safe: ' + got.join(', ')); Z.Audio.crate(); G.addXP(35); G.questProgress('loot', 1);
       return;
     }
+    if (surv && Z.Harvest && (st.kind === 'toolbox' || st.kind === 'medbox')) { const s = Z.Harvest.give(Z.Harvest.find(st.kind, st.tier || 0, G.mods.lootMul)); G.msg((st.kind === 'toolbox' ? 'Tool Cabinet: ' : 'Medical Crate: ') + s); Z.Audio.pickup(); G.addXP(21); G.questProgress('loot', 1); return; }
     if (st.kind === 'toolbox') {
       const tPool = ['scrap', 'parts', 'wire', 'nails', 'tools', 'repairkit', 'fuel', 'batt', 'board', 'stone'];
       const n = 3 + ((Math.random() * 2) | 0);
@@ -401,10 +402,11 @@
       if (got.length) { G.msg('Medical Crate: ' + got.join(', ')); Z.Audio.pickup(); }
       G.addXP(20); G.questProgress('loot', 1); return;
     }
-    const n = Math.max(1, Math.round((1 + (st.tier || 0) + Math.random() * (surv ? 2.2 : 1.6)) * G.mods.lootMul));
+    if (surv && Z.Harvest) { const s = Z.Harvest.give(Z.Harvest.find('bag', st.tier || 0, G.mods.lootMul)); if (s) got.push(s); }
+    const n = surv && Z.Harvest ? (Math.random() < 0.25 + (st.tier || 0) * 0.25 ? 1 : 0) : Math.max(1, Math.round((1 + (st.tier || 0) + Math.random() * (surv ? 2.2 : 1.6)) * G.mods.lootMul));
     for (let i = 0; i < n; i++) {
       // survival and building materials come up often; valuables & guns at higher tiers
-      const id = Math.random() < (surv ? 0.55 : 0.45) ? ['planks', 'nails', 'stone', 'scrap', 'cloth', 'water', 'cans', 'jerky', 'wire', 'fuel', 'batt', 'antib'][(Math.random() * 12) | 0] : PR.rollItem(st.tier || 0, G.mods.lootMul - 1);
+      const id = !(surv && Z.Harvest) && Math.random() < (surv ? 0.55 : 0.45) ? ['planks', 'nails', 'stone', 'scrap', 'cloth', 'water', 'cans', 'jerky', 'wire', 'fuel', 'batt', 'antib'][(Math.random() * 12) | 0] : PR.rollItem(st.tier || 0, G.mods.lootMul - 1);
       const it = G.pack.place(id);
       if (it) { it.fir = true; got.push(PR.ITEMS[id].name); } else { G.msg('Backpack full'); break; }
     }
@@ -1367,6 +1369,7 @@
       const vi = Z.Vehicles.nearestInteract(P);
       if (vi) target = { veh: vi, text: vi.text, hold: vi.hold, key: 'veh:' + vi.veh.id + vi.kind };
     }
+    if (!target && Z.Harvest && !build.on) { const q = Z.Harvest.interact(P); if (q) target = q.info ? { infoOnly: true, text: q.text, hold: 99, key: q.key } : { built: q, text: q.text, hold: q.hold, key: q.key }; }
     if (!target && Z.Builder && G.isSurvival() && !build.on) { const q = Z.Builder.interact(P); if (q) target = q.info ? { infoOnly: true, text: q.text, hold: 99, key: q.key } : { built: q, text: q.text, hold: q.hold, key: q.key }; }
     if (!target) { // open chest, claim bedroll, or repair/upgrade a nearby player structure
       for (const s of Z.Base.list) {
