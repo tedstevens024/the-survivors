@@ -33,7 +33,7 @@
       if (D === 'step') for (const [t, r] of edges(a)) add(sin(t) * (r + 0.4), H - 0.35, cos(t) * (r + 0.4), t, sin(t) * r, H * 0.5, cos(t) * r, 'At the edge');
       if (D === 'beam') for (const [t, r] of edges(a)) add(sin(t) * r, 0, cos(t) * r, t, sin(t) * r, 0, cos(t) * r, 'Under the edge');
       if (D === 'roof' && !a.base) for (const [t, r] of edges(a)) { void t; void r; } if (D === 'roof') add(0, H, 0, turn, 0, H, 0, 'On the floor');
-      if (D === 'wallprop' && a.open === 'hatch') add(0, H - WH, -0.5, 0, 0, H, -0.5, 'Up through the hatchway');
+      if (D === 'wallprop' && a.open === 'hatch') add(0, H - WH, -0.48, 0, 0, H, -0.5, 'Up through the hatchway');
     }
     if (A === 'wall') {
       const flat = !a.gable, Y = a.gable ? a.gable : H, w = a.w;
@@ -125,6 +125,8 @@
   // open or shut
   BL.swing = (s, open, P) => { if (!s.leaves || s.goal === open) return; if (P && open && s.def.hinge && s.def.hinge < 3) { const [, lz] = toL(s, P.pos.x, P.pos.z); s.side = lz > 0 ? 1 : -1; } s.goal = open; if (!moving.includes(s)) moving.push(s); for (const c of s.cols) c.off = open; if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav(); const at = s.mesh.position; if (s.def.roll) Z.Audio && Z.Audio.creak && Z.Audio.creak(at); else if (open) Z.Audio && Z.Audio.creak && Z.Audio.creak(at, 0.5); };
   BL.isOpen = (s) => !!s.goal;
+  // does it stop the dead? A doorway doesn't, what hangs in it does as long as it is shut
+  BL.stops = (s) => { const d = s.def, C = cls(d); if (C === 'fill') return d.fits !== 'hatch' && !s.goal; if (C === 'wall') return !d.gable && !(d.open === 'door' || d.open === 'wide' || d.arch); return C === 'post' || (C === 'prop' && !!d.block); };
 
   // ---------------------------------------------------------------- cost, in what you carry and what lies in chests near you
   BL.need = (d, tier) => PC.need(d, tier); BL.have = (need, S = C.stores()) => Object.keys(need).every(k => C.count(k, S) >= need[k]); BL.words = (need) => Object.entries(need).map(([k, n]) => `${n} ${Z.Prog.ITEMS[k].name}`).join(', ');
@@ -146,7 +148,7 @@
   };
   BL.place = () => {
     BL.frame(); const d = S.def, a = S.a; if (!d || !a) return false; if (!S.ok) { G.msg(S.why === 'Not enough material' ? `Needs ${BL.words(BL.need(d, tierOf(d)))}` : S.why); Z.Audio && Z.Audio.deny && Z.Audio.deny(); return false; }
-    const t = tierOf(d), need = BL.need(d, t); C.spend(need); const s = d.surv ? BL.put(d, a.x, a.z, a.yaw, a.y, { tier: t }) : BS.place(d, a.x, a.z, a.yaw, a.y); if (a.wall) s.hung = true; BL.touch(); S.undo.push({ s, need, t: performance.now() }); if (S.undo.length > 40) S.undo.shift(); I.R.structuresBuilt = (I.R.structuresBuilt || 0) + 1; G.addXP(6 + (d.n || 4) * 2); G.questProgress && G.questProgress('build', 1); if (d.bed || d.id === 'bedroll') G.msg('You will wake up here if you die.'); Z.BuildUI && Z.BuildUI.dirty(); return s;
+    const t = tierOf(d), need = BL.need(d, t); C.spend(need); const s = d.surv ? BL.put(d, a.x, a.z, a.yaw, a.y, { tier: t }) : BS.place(d, a.x, a.z, a.yaw, a.y); S.undo.push({ s, need, t: performance.now() }); if (S.undo.length > 40) S.undo.shift(); I.R.structuresBuilt = (I.R.structuresBuilt || 0) + 1; G.addXP(6 + (d.n || 4) * 2); G.questProgress && G.questProgress('build', 1); if (d.bed || d.id === 'bedroll') G.msg('You will wake up here if you die.'); Z.BuildUI && Z.BuildUI.dirty(); return s;
   };
   BL.takeBack = () => { while (S.undo.length) { const u = S.undo.pop(); if (!BS.list.includes(u.s) || u.s.hp < u.s.maxHp * 0.9) continue; back(u.need, 1); BS.remove(u.s, false); Z.Audio && Z.Audio.thud && Z.Audio.thud(u.s.mesh.position, 0.6); G.msg(`Took back ${u.s.def.name}`); return true; } G.msg('Nothing to take back'); return false; };
   BL.remove = () => { const o = G.camera.getWorldPosition(_o), f = G.camera.getWorldDirection(_d), h = Z.World.ray(o, f, REACH); let s = h && h.col && h.col.struct; if (!s || !BS.list.includes(s)) { let bd = 0.7; s = null; for (const q of around(o.x + f.x * 3, o.z + f.z * 3, 6)) { const ex = q.x - o.x, ey = q.y + q.def.h / 2 - o.y, ez = q.z - o.z, t = ex * f.x + ey * f.y + ez * f.z; if (t < 0.3 || t > REACH || (h && t > h.t + 0.6)) continue; const l = hypot(ex - f.x * t, ey - f.y * t, ez - f.z * t); if (l < bd) { bd = l; s = q; } } } if (!s) { G.msg('Point at something you built'); return false; } if (!s.def.surv) return BS.demolish(s, G); back(costSoFar(s), 0.75 * clamp(s.hp / s.maxHp, 0.2, 1)); const at = s.mesh.position.clone(); BS.remove(s, false); Z.Audio && Z.Audio.thud && Z.Audio.thud(at, 0.9); Z.FX && Z.FX.dirtBurst && Z.FX.dirtBurst(at, 0.5); G.msg(`Took down ${s.def.name}`); return true; };
@@ -192,12 +194,12 @@
       if (d.lampOnly && s.emitter) { const on = s.powered && (Z.World.dayness == null || Z.World.dayness < 0.55 || G.indoors); s.emitter.i = on ? s.emitter.i0 : 0; }
       if (d.water) s.water = min(d.water, s.water + step * (rain > 0.1 ? 0.02 * rain : 0.0011)); if (s.hang && s.hang.length) { let ch = false; for (const h of s.hang) if (h.t > 0) { h.t -= step * (rain > 0.2 ? 0.3 : 1); if (h.t <= 0) ch = true; } if (ch) hangs(s); }
       if (s.crop) { let ch = false; for (const c of s.crop) if (c && c.g < 1) { c.w = rain > 0.15 ? 1 : max(0, c.w - step / 420); c.g = min(1, c.g + step / CROP[c.k].t * (c.w > 0 ? 1 : 0.15) * ((Z.World.dayness || 0) > 0.3 ? 1.4 : 0.6)); if ((c.g >= 1 ? 2 : c.g > 0.4 ? 1 : 0) !== c.st) ch = true; } if (ch) crops(s); }
-      if (s.onWorld && Math.random() < 0.34 && !worldUnder(s)) { s.onWorld = false; lost = true; } }
+      if (s.onWorld && hypot(s.x - G.P.pos.x, s.z - G.P.pos.z) < 40 && Math.random() < 0.34 && !worldUnder(s)) { s.onWorld = false; lost = true; } }
     if (lost) ST.recompute();
   };
   // does it stand on (or hang on) something that isn't yours: a street, the floor of a ruin?
   const worldUnder = BL.worldUnder = (s) => { const W = Z.World, d = s.def; if (!W.colsAt) return false; const pts = d.on === 'wall' || cls(d) === 'wallprop' ? [[0, -0.22]] : [[0, 0], [d.w * 0.4, d.d * 0.4], [-d.w * 0.4, d.d * 0.4], [d.w * 0.4, -d.d * 0.4], [-d.w * 0.4, -d.d * 0.4]]; for (const [lx, lz] of pts) { const [x, z] = toW(s, lx, lz), cs = W.colsAt(x, z); if (cs) for (const c of cs) { if (c.off || c.struct || c.body) continue; if (d.on === 'ceil' ? c.t === 'f' && abs(c.y - 0.25 - s.y) < 0.4 : pts.length === 1 ? c.t !== 'f' && c.t !== 'r' && c.y0 < s.y + 0.6 && c.y1 > s.y : abs((c.t === 'f' ? c.y : c.y1) - s.y) < 0.35) if (c.t !== 'r' && inside(c, x, z)) return true; } } return false; };
-  BL.saveOf = (s) => (s.def.surv ? { v: s.v, open: s.goal ? 1 : 0, text: s.text || null, water: s.water != null ? +s.water.toFixed(2) : null, hang: s.hang || null, crop: s.crop || null, hung: s.hung ? 1 : 0 } : null);
-  BL.loadOf = (s, q) => { if (!q) return; if (q.text) s.text = q.text; if (q.water != null) s.water = q.water; if (q.hang) s.hang = q.hang; if (q.crop) s.crop = q.crop; s.hung = !!q.hung; if (q.open && s.leaves) { s.goal = true; s.swing = 1; for (const c of s.cols) c.off = true; pose(s); } BL.refresh(s); };
-  BL.clear = () => { for (const q of POOLS.values()) if (q.im) { Z.World.scene && Z.World.scene.remove(q.im); q.im.dispose && q.im.dispose(); } POOLS.clear(); moving = []; S.undo.length = 0; BL.touch(); };
+  BL.saveOf = (s) => (s.def.surv ? { v: s.v, open: s.goal ? 1 : 0, text: s.text || null, water: s.water != null ? +s.water.toFixed(2) : null, hang: s.hang || null, crop: s.crop || null, on: s.onWorld ? 1 : 0 } : null);
+  BL.loadOf = (s, q) => { if (!q) return; if (q.text) s.text = q.text; if (q.water != null) s.water = q.water; if (q.hang) s.hang = q.hang; if (q.crop) s.crop = q.crop; if (q.open && s.leaves) { s.goal = true; s.swing = 1; for (const c of s.cols) c.off = true; pose(s); } BL.refresh(s); };
+  BL.clear = () => { BL.saved = null; for (const q of POOLS.values()) if (q.im) { Z.World.scene && Z.World.scene.remove(q.im); q.im.dispose && q.im.dispose(); } POOLS.clear(); moving = []; S.undo.length = 0; BL.touch(); };
 })();

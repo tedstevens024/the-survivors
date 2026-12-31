@@ -2515,7 +2515,7 @@ ${ACES}void main() {
       i1(gl, pr.u.uUseShadows, (shadowDir && obj.receiveShadow && this._shadowTex) ? 1 : 0);
 
       const stOv = obj.userData && obj.userData.stabilityOverlay;
-      const showSt = Z.Structural && (Z.Structural.showOverlay || (Z.Game && Z.Game.build && Z.Game.build.on));
+      const showSt = Z.Structural && (Z.Structural.showOverlay || (Z.Game && Z.Game.build && Z.Game.build.on && !(Z.Builder && Z.Builder.on())));
       if (stOv && showSt) f4(gl, pr.u.uStabilityOverlay, stOv[0], stOv[1], stOv[2], Z.Structural.showOverlay ? 0.50 : 0.34);
       else f4(gl, pr.u.uStabilityOverlay, 0, 0, 0, 0);
 

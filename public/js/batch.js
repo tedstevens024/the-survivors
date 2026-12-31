@@ -213,6 +213,6 @@
   B.unfix = (o) => { o.traverse(k => { k._fix = false; }); };
   B.forget = (c) => { poolsOut(c); if (c.shelves) { for (const s of c.shelves.values()) if (s.parent) s.parent.remove(s); c.shelves = null; } B.chunks.delete(c); if (c.joined) { for (const s of c.joined.slabs || []) s.geo.dispose(); c.joined.recs.length = 0; c.joined = null; } };
   B.clear = () => { B.chunks.clear(); for (const q of POOL) { for (const im of [q.im, q.im2]) if (im) { if (im.parent) im.parent.remove(im); im.dispose && im.dispose(); } for (const e of q.list) e.im._hid = false; } POOL.length = 0; pools.clear(); };
-  // everything one by one while the build view colours each part by how well it stands
-  B.active = () => B.on && !(Z.Structural && (Z.Structural.showOverlay || (Z.Game && Z.Game.build && Z.Game.build.on)));
+  // (the build view colours only what you built, and that is never joined: the world stays joined, and as fast, while you build)
+  B.active = () => B.on;
 })();

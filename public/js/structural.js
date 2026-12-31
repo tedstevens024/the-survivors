@@ -146,10 +146,45 @@
     return clamp((support - tier.minSupport) / Math.max(1, tier.maxSupport - tier.minSupport), 0.06, 0.99);
   }
 
-  // Recompute authentic Valheim structural support across every player-built structure
+  // ---------------------------------------------------------------- Survival: what touches what, piece by piece
+  // Every piece knows its neighbours and how it meets them: 1 it rests on the other, 2 it hangs on to its side, 3 it is
+  // fastened to it (a door in its frame, a lamp on a wall). Strength runs from the ground through those joints, and each
+  // one takes some of it, by material and by how far it reaches out.
+  const surv = () => !!(Z.Builder && Z.Game && Z.Game.isSurvival && Z.Game.isSurvival()), REACH_LOSS = [0.30, 0.62, 0.24, 0.14];
+  const boxOf = (d) => { const c = d.on === 'ceil'; return [(d.w || 1) / 2, c ? -d.h : 0, c ? 0 : d.h || 1, (d.d || 0.3) / 2, d.sub === 'tri' ? d.d / 6 : 0]; };
+  // do two of them meet, seen from above? (their outlines, a hand's breadth wider)
+  function near2(a, A, b, B, m) {
+    const ca = Math.cos(a.yaw), sa = Math.sin(a.yaw), cb = Math.cos(b.yaw), sb = Math.sin(b.yaw), ax = a.x + A[4] * sa, az = a.z + A[4] * ca, bx = b.x + B[4] * sb, bz = b.z + B[4] * cb, dx = bx - ax, dz = bz - az;
+    const c = Math.abs(ca * cb + sa * sb), n = Math.abs(ca * sb - sa * cb); if (Math.abs(dx * ca - dz * sa) > A[0] + B[0] * c + B[3] * n + m || Math.abs(dx * sa + dz * ca) > A[3] + B[0] * n + B[3] * c + m) return false; return !(Math.abs(dx * cb - dz * sb) > B[0] + A[0] * c + A[3] * n + m || Math.abs(dx * sb + dz * cb) > B[3] + A[0] * n + A[3] * c + m);
+  }
+  // how `a` meets `b` (0: not at all)
+  function meets(a, b) {
+    const d = a.def, e = b.def; if (b.fill === a || (d.cls === 'fill' && a.host === b)) return 3; if (e.cls === 'fill' || e.trap || (d.trap && !d.cls)) return 0;
+    const A = boxOf(d), B = boxOf(e), a0 = a.y + A[1], a1 = a.y + A[2], b0 = b.y + B[1], b1 = b.y + B[2]; if (a0 > b1 + 0.14 || b0 > a1 + 0.14 || !near2(a, A, b, B, 0.08)) return 0;
+    const prop = d.cls === 'prop' || (!d.cls && !BUILT[d.id]), under = e.cls === 'prop' || (!e.cls && !BUILT[e.id]); if (d.cls === 'wallprop' || d.on) return under ? 0 : 3; if (prop) return a0 > b1 - 0.32 ? 1 : 0; if (under) return 0;
+    if (a0 > b1 - 0.32 || (d.cls === 'deck' && (e.cls === 'beam' || (e.cls === 'brace' && a0 > b0 + 1)) && a0 > b0 - 0.1)) return 1; return e.cls === 'brace' || d.cls === 'brace' ? 1 : 2;
+  }
+  const BUILT = { plank: 1, foundation: 1, pillar: 1, roof: 1, sheet: 1, efence: 1, drawbridge: 1 };
+  function given(a, b, k) {
+    if (!(b.support > 0)) return 0; const t = clamp(a.tier || 0, 0, 3), T = ST.TIERS[t]; if (!a.def.cls && !b.def.cls && !(a.def.trap)) return transferSupport(a.def, t, a.x, a.y, a.z, b); // the older pieces hold each other as they always did
+    const inc = Math.min(T.maxSupport, b.support); if (k === 3) return inc * 0.98; if (k === 1) return inc * (1 - T.vertLoss * clamp(Math.abs(a.y - b.y) / 2.2, 0.35, 1.25) * (a.def.pillar || b.def.pillar ? 0.65 : 1)); return inc * (1 - Math.min(0.95, REACH_LOSS[t] * clamp(Math.hypot(a.x - b.x, a.z - b.z) / 2.6, 0.5, 1.45)));
+  }
+  const grounds = (s) => { const d = s.def, W = Z.World, up = s.y - (W && W.heightAt ? W.heightAt(s.x, s.z) : 0); return up <= (d.base ? 1.9 : d.id === 'foundation' ? 1.05 : 0.42) && !(d.on === 'wall' || d.on === 'ceil') || !!s.onWorld || (!d.cls && (d.trap || d.id === 'bedroll')); };
+  const join2 = (s) => { s.nb = []; for (const q of Z.Builder.around(s.x, s.z, 4.7)) { if (q === s || !q.nb) continue; const k = meets(s, q), j = meets(q, s); if (k) s.nb.push([q, k]); if (j) q.nb.push([s, j]); } };
+  ST.part = (s) => { if (!s.nb) return; for (const q of Z.Builder.around(s.x, s.z, 4.8)) if (q !== s && q.nb) q.nb = q.nb.filter(e => e[0] !== s); s.nb = null; };
+  function flow(list) {
+    for (const s of list) { if (s.tier == null) s.tier = s.def.tier || 0; if (s.onWorld == null) s.onWorld = Z.Builder.worldUnder(s); if (!s.nb) join2(s); }
+    const back = new Map(), Q = []; for (const s of list) { s.grounded = grounds(s); s.support = s.grounded ? ST.TIERS[clamp(s.tier, 0, 3)].maxSupport : 0; if (s.grounded) Q.push(s); for (const [q, k] of s.nb) { let L = back.get(q); if (!L) back.set(q, L = []); L.push([s, k]); } }
+    for (let i = 0; i < Q.length && i < 200000; i++) { const b = Q[i], L = back.get(b); if (L) for (const [a, k] of L) { if (a.grounded) continue; const v = given(a, b, k); if (v > a.support + 0.25) { a.support = v; Q.push(a); } } }
+    for (const s of list) { const T = ST.TIERS[clamp(s.tier, 0, 3)], was = s.stability; s.stability = normStability(s.support, s.tier, s.grounded); if (s.mesh && !s.pools) applyOverlayTag(s); if (ST.showOverlay && Math.abs(was - s.stability) > 0.01) Z.Builder.redraw(s); if (!s.grounded && s.support < T.minSupport && !s._collapsing) { s._collapsing = true; if (Z.Audio && Z.Audio.creak) Z.Audio.creak(new Z.M.Vector3(s.x, s.y + 0.5, s.z)); ST.collapseQueue.push({ s, t: 0.14 + Math.random() * 0.28 }); } }
+    ST.rebuildPower();
+  }
+
+  // Recompute structural support across every player-built structure
   ST.recompute = () => {
     const list = (Z.Base && Z.Base.list) || [];
     const W = Z.World;
+    if (list.length && surv()) { flow(list); return; }
     if (!list.length) {
       ST.rebuildPower();
       return;
@@ -207,8 +242,12 @@
   };
 
   // Evaluate exact Valheim stability of a build ghost BEFORE placing it
-  ST.predictStability = (def, x, y, z) => {
+  ST.predictStability = (def, x, y, z, t, aim) => {
     const W = Z.World;
+    if (surv()) {
+      const s = { def, x, y, z, yaw: (aim && aim.yaw) || 0, tier: t || 0 }, T = ST.TIERS[clamp(s.tier, 0, 3)]; if (def.cls === 'fill' && aim) s.host = aim.host; s.onWorld = Z.Builder.worldUnder(s) || !!(aim && aim.wall && !aim.host); if (grounds(s)) return { support: T.maxSupport, stability: 1, grounded: true, ok: true };
+      let best = 0; for (const b of Z.Builder.around(x, z, 4.7)) { const k = meets(s, b); if (k) best = Math.max(best, given(s, b, k)); } return { support: best, stability: normStability(best, s.tier, false), grounded: false, ok: best >= T.minSupport };
+    }
     const tierIdx = clamp(def.tier || 0, 0, 3);
     const tier = ST.TIERS[tierIdx];
     const ty = W && W.heightAt ? W.heightAt(x, z) : 0;
@@ -452,6 +491,7 @@
       if (q.t <= 0) {
         ST.collapseQueue.splice(i, 1);
         if (Z.Base && Z.Base.list.includes(q.s)) {
+          if (surv() && (q.s.grounded || q.s.support >= ST.TIERS[clamp(q.s.tier || 0, 0, 3)].minSupport)) { q.s._collapsing = false; continue; } // (held again since)
           Z.Base.remove(q.s, true);
         }
       }

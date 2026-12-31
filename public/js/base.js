@@ -311,7 +311,8 @@
   };
 
   // ---------------------------------------------------------------- placing and removing
-  BS.place = (def, x, z, yaw, y) => {
+  BS.place = (def, x, z, yaw, y, o) => {
+    if (def.surv) return Z.Builder.put(def, x, z, yaw, y, o); // the pieces of Survival (builder.js)
     const W = Z.World, g = BS.buildMesh(def);
     const gy = y != null ? y : W.groundAt(x, z, 50);
     g.position.set(x, gy, z); g.rotation.y = yaw; W.scene.add(g);
@@ -348,8 +349,8 @@
     if (def.id === 'drawbridge') { s.raised = false; s.bridgeAng = 0; }
     if (def.id === 'chest' && Z.Prog && Z.Prog.Grid) { s.grid = new Z.Prog.Grid(8, 5, [], !!(Z.Game && Z.Game.isSurvival && Z.Game.isSurvival())); }
     if (def.id === 'bedroll') { BS.bedroll = s; }
-    BS.list.push(s);
-    if (Z.Structural) {
+    BS.list.push(s); if (Z.Builder) Z.Builder.touch();
+    if (Z.Structural && !(o && o.load)) {
       Z.Structural.recompute();
       if (!s.grounded && s.stability < 0.32 && Z.Audio && Z.Audio.creak) {
         Z.Audio.creak(g.position);
@@ -361,14 +362,15 @@
   };
   BS.remove = (s, broken) => {
     const W = Z.World;
+    if (Z.Builder) { if (s.def.surv || s.grid && s.grid.slots) Z.Builder.gone(s); if (Z.Structural.part) Z.Structural.part(s); }
     W.scene.remove(s.mesh);
     Z.disposeObj && Z.disposeObj(s.mesh);
     if (s.col) W.removeCol(s.col);
     if (s.cols) s.cols.forEach(c => W.removeCol(c));
     if (s.emitter) { const i = W.emitters.indexOf(s.emitter); if (i >= 0) W.emitters.splice(i, 1); }
     if (s.fireSpot) { const i = W.fires.indexOf(s.fireSpot); if (i >= 0) W.fires.splice(i, 1); }
-    if (BS.bedroll === s) BS.bedroll = BS.list.find(o => o !== s && o.def.id === 'bedroll') || null;
-    const i = BS.list.indexOf(s); if (i >= 0) BS.list.splice(i, 1);
+    if (BS.bedroll === s) BS.bedroll = BS.list.find(o => o !== s && (o.def.id === 'bedroll' || o.def.bed)) || null;
+    const i = BS.list.indexOf(s); if (i >= 0) BS.list.splice(i, 1); if (Z.Builder) Z.Builder.touch();
     if (broken) {
       if (Z.Structural) Z.Structural.spawnDebris(s);
       if (Z.FX) { Z.FX.dirtBurst(s.mesh.position, 1.2); Z.FX.impact(_v.copy(s.mesh.position).setY(s.y + 0.6), _d.set(0, 1, 0), s.tier >= 3 || s.def.id === 'sheet' ? 'metal' : 'wood', {}); }
@@ -378,7 +380,7 @@
   };
   BS.damage = (s, dmg) => {
     if (!BS.list.includes(s)) return;
-    s.hp -= dmg; s.hitT = 0.15;
+    s.hp -= dmg; s.hitT = 0.15; if (s.pools) Z.Builder.redraw(s);
     const matSnd = s.tier >= 3 || s.def.id === 'sheet' || s.def.id === 'turret' || s.def.id === 'generator' ? 'metal' : s.tier >= 1 ? 'concrete' : 'wood';
     Z.Audio && Z.Audio.impact(_v.set(s.x, s.y + 1, s.z), matSnd);
     if (s.hp <= 0) BS.remove(s, true);
@@ -392,7 +394,7 @@
   BS.near = (zb) => {
     let best = null, bd = 1e9;
     for (const s of BS.list) {
-      if (!s.def.block) continue;
+      if (s.def.surv ? !Z.Builder.stops(s) : !s.def.block) continue;
       const dx = zb.pos.x - s.x, dz = zb.pos.z - s.z;
       const ux = Math.cos(s.yaw), uz = -Math.sin(s.yaw);
       const along = clamp(dx * ux + dz * uz, -s.def.w / 2, s.def.w / 2);
@@ -683,9 +685,11 @@
   BS.update = (dt, game, t) => {
     const ZM = Z.Zombies, PH = Z.Physics, m = mats();
     if (Z.Structural) Z.Structural.update(dt);
-    let nearFire = false;
+    let nearFire = false; if (Z.Builder && game && game.isSurvival && game.isSurvival()) Z.Builder.update(dt, t);
     for (let i = BS.list.length - 1; i >= 0; i--) {
       const s = BS.list[i];
+      if (s.def.comfort && s.def.surv && s.fuel > 0 && game && game.P && Math.hypot(game.P.pos.x - s.x, game.P.pos.z - s.z) < 6.5) nearFire = true;
+      if (s.pools) { if (s.hitT > 0) s.hitT -= dt; continue; }
       if (s.hitT > 0) { s.hitT -= dt; s.mesh.position.x = s.x + (Math.random() - 0.5) * 0.04; } else s.mesh.position.x = s.x;
       const id = s.def.id;
 
@@ -874,7 +878,7 @@
   };
   BS.clear = () => {
     for (const s of BS.list.slice()) BS.remove(s);
-    BS.bedroll = null;
+    BS.bedroll = null; if (Z.Builder) Z.Builder.clear();
     if (Z.Structural) Z.Structural.clear();
   };
 })();
