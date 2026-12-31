@@ -1,6 +1,6 @@
 // ============================================================================
 // STRUCTURAL INTEGRITY, MATERIAL TIERS, COLLAPSE PHYSICS & 3D POWER GRID
-// Valheim / 7 Days to Die style load-bearing stress solver + visible catenary
+// load-bearing stress solver + visible catenary
 // 3D power cables linking Generators to powered defenses, traps & floodlights.
 // ============================================================================
 (() => {
@@ -15,11 +15,11 @@
     powerStats: { generators: 0, capacity: 0, load: 0, connected: 0 },
   });
 
-  // Authentic Valheim Structural Material Tiers:
+  // Structural Material Tiers:
   // Grounded pieces start at maxSupport (Blue). Vertical stacking loses vertLoss per step;
   // horizontal cantilevers lose horizLoss per span. Stone (Cobblestone) excels vertically
   // (1000 maxSupport) and transfers full support into wood/roofs resting on it, but snaps
-  // horizontally without a pillar/arch beneath it — just like Valheim! Forged Steel (Iron-Reinforced)
+  // horizontally without a pillar/arch beneath it. Forged Steel (Iron-Reinforced)
   // transfers massive 1500 support across huge towers and wide bridges.
   ST.TIERS = [
     {
@@ -67,7 +67,7 @@
   }
   ST.getTierMat = getTierMat;
 
-  // Smooth Valheim-authentic stability color ramp:
+  // Smooth stability color ramp:
   // Grounded = Cyan-Blue -> Green -> Yellow-Green -> Amber Yellow -> Orange -> Deep Red (critical)
   ST.colorFor = (stability, grounded) => {
     if (grounded) return [0.16, 0.78, 1.0];
@@ -106,7 +106,7 @@
     });
   }
 
-  // Evaluate Valheim support transferred from piece b -> piece a (in absolute support units)
+  // Evaluate support transferred from piece b -> piece a (in absolute support units)
   function transferSupport(aDef, aTierIdx, ax, ay, az, b) {
     if (!b || b.def.trap || (b.support || 0) <= 0) return 0;
     const tierA = ST.TIERS[clamp(aTierIdx || 0, 0, 3)];
@@ -118,7 +118,7 @@
 
     // 1. Direct vertical load bearing (piece a rests directly atop piece b: foundation, pillar, or wall)
     if (dy >= 0.16 && Math.abs(ay - bTop) <= 0.65 && horiz <= Math.max(aSpan, bSpan) + 0.92) {
-      // Valheim material cap: stone/steel columns transfer up to full wood maxSupport into wood above!
+      // material cap: stone/steel columns transfer up to full wood maxSupport into wood above!
       const incoming = Math.min(tierA.maxSupport, b.support);
       // Dedicated Support Pillars & grounded Foundations lose less vertical load (like Core Wood / Iron Beams)
       const pillarMul = (b.def.pillar || aDef.pillar) ? 0.65 : 1.0;
@@ -128,7 +128,7 @@
 
     // 2. Horizontal span / cantilever from adjacent structure at matching elevation
     if (Math.abs(dy) <= 0.65 && horiz <= (aSpan + bSpan) + 0.85) {
-      // Pure stone (Cobblestone) cannot cantilever horizontally without support below — exact Valheim rule!
+      // Pure stone (Cobblestone) cannot cantilever horizontally without support below
       if (tierA.horizLoss >= 0.99) return 0;
       const incoming = Math.min(tierA.maxSupport, b.support);
       const spanScale = clamp(horiz / Math.max(1.5, aSpan + bSpan), 0.72, 1.38);
@@ -206,7 +206,7 @@
       s.stability = s.grounded ? 1.0 : 0.0;
     }
 
-    // 2. Bellman-Ford Valheim support relaxation (supports multi-story towers, pillars, cantilevers & bridges)
+    // 2. Bellman-Ford support relaxation (supports multi-story towers, pillars, cantilevers & bridges)
     const maxIters = 18;
     for (let iter = 0; iter < maxIters; iter++) {
       let changed = false;
@@ -227,7 +227,7 @@
       if (!changed) break;
     }
 
-    // 3. Normalize to 0..1 stability, paint Valheim overlay tints & collapse anything below minSupport!
+    // 3. Normalize to 0..1 stability, paint overlay tints & collapse anything below minSupport!
     for (const s of list) {
       const tier = ST.TIERS[clamp(s.tier || 0, 0, 3)];
       s.stability = normStability(s.support, s.tier, s.grounded);
@@ -242,7 +242,7 @@
     ST.rebuildPower();
   };
 
-  // Evaluate exact Valheim stability of a build ghost BEFORE placing it
+  // Evaluate stability of a build ghost BEFORE placing it
   ST.predictStability = (def, x, y, z, t, aim) => {
     const W = Z.World;
     if (surv()) {

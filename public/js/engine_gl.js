@@ -6,7 +6,7 @@
 // - Cook-Torrance GGX PBR + Cotangent Normal Mapping + Wet-Rain Specular Sheen
 // - 12-Tap Rotated Poisson Soft PCF Shadows + Studio/Sky IBL + Night Rim Pop
 // - 18-Bone GPU Skeletal Skinning + GPU Instancing + Wind Sway + Grass
-// - Tactical Weapon Flashlight Spotlight + Valheim/7DTD Stability Overlay
+// - Tactical Weapon Flashlight Spotlight + Stability Overlay
 // - Offscreen RenderTargets (5-Level HDR Bloom + Live Sniper Scope Lenses)
 // ============================================================================
 (function () {

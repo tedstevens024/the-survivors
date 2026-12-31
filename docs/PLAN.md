@@ -29,11 +29,11 @@ The owner switched the project to a newer model and asked for the work to be sav
 
 **The owner's standing choices for the game**
 - Claude is lead with full permission to fix and upgrade (2026-12-14); merge each tested step into `main`.
-- Aim high: a PS4 triple-A feel in graphics, realism, detail, physics and animation, with tougher zombie senses and injuries.
+- Aim high: a big-budget console feel in graphics, realism, detail, physics and animation, with tougher zombie senses and injuries.
 - Graphics stay code-only: no model files, no glTF loader (2026-12-16). Reference screenshots are a quality bar for mood only; no real brands, logos or copied designs (shop signs are blank boards).
 - The desktop app (Electron) is the way they play and test; each release is a ready-to-play download.
 - Water affects everything: player, zombies, animals and people.
-- Report as each round lands, short and plain, and be honest that a browser-built game is not a PS4 game.
+- Report as each round lands, short and plain, and be honest that a browser-built game is not a big-studio game.
 
 ## How to test
 
@@ -191,9 +191,9 @@ What's left in streaming, biggest first (headless ms, a browser is several times
 
 ## The overhaul: 20 big upgrades (asked for on 2026-12-14)
 
-The owner played the game after step 16 and asked for 20 big engine and gameplay overhauls, aiming for the look and feel of a PS4-era big-budget game: graphics, realism, detail, physics and animation.
+The owner played the game after step 16 and asked for 20 big engine and gameplay overhauls, aiming for the look and feel of a big-budget console game: graphics, realism, detail, physics and animation.
 
-**What this can and can't reach.** A PS4 title is built by a large team with artist-made models, photo-scanned materials and motion-captured animation. This game draws everything from code at load time, in a browser, so it won't match that asset quality. What it can reach is the *rendering and simulation* side of that era: physically based sky and light, soft stable shadows, temporal anti-aliasing, dense ground cover, weather, many dynamic lights, blended procedural animation, ragdolls and physics props. That's the target.
+**What this can and can't reach.** A game like that is built by a large team with artist-made models, photo-scanned materials and motion-captured animation. This game draws everything from code at load time, in a browser, so it won't match that asset quality. What it can reach is the *rendering and simulation* side of that era: physically based sky and light, soft stable shadows, temporal anti-aliasing, dense ground cover, weather, many dynamic lights, blended procedural animation, ragdolls and physics props. That's the target.
 
 **How each upgrade is made safe.**
 

@@ -8,7 +8,7 @@
   const STORY_CHAIN = [
     { id: 'story1', story: true, title: 'Signal in the Ash', desc: 'Investigate the outbreak: scavenge 3 crates, safes, or world guns for CDC intel', kind: 'loot', need: 3, reward: 350, xp: 140, reveal: 'INTEL RECOVERED: The pathogen leaked from a subterranean military biolab ("Project Blackroot").' },
     { id: 'story2', story: true, title: 'Pathogen Samples', desc: 'Neutralize 10 infected in the quarantine zone to analyze mutation strains', kind: 'kill', need: 10, reward: 550, xp: 200, reveal: 'LAB REPORT: Airborne spores bonded with adrenaline receptors — explaining nighttime frenzy & pack coordination.' },
-    { id: 'story3', story: true, title: 'Forward Operating Base', desc: 'Build 4 Valheim base pieces [B] to establish a quarantine outpost', kind: 'build', need: 4, reward: 650, xp: 240, reveal: 'COMMAND UPLINK: Outpost online. Brace for the Blood Moon surge and track down the Apex Strain.' },
+    { id: 'story3', story: true, title: 'Forward Operating Base', desc: 'Build 4 base pieces [B] to establish a quarantine outpost', kind: 'build', need: 4, reward: 650, xp: 240, reveal: 'COMMAND UPLINK: Outpost online. Brace for the Blood Moon surge and track down the Apex Strain.' },
     { id: 'story4', story: true, title: 'Patient Zero: The Hulk', desc: 'Eliminate a Hulk Alpha boss OR survive a Blood Moon siege to expose the outbreak source', kind: 'apex', need: 1, reward: 1500, xp: 500, reveal: 'OUTBREAK SOLVED: Blackroot bioweapon telemetry uploaded to Command! Keep surviving or extract at Radio Pickup.' },
   ];
   const BOUNTY_POOL = [
@@ -58,7 +58,7 @@
         G.msg(`New Story Mission: ${nxt.title} — ${nxt.desc}`);
       }
     } else {
-      // Refresh bounty board copy so repeatable 7DTD bounties stay available
+      // Refresh bounty board copy so repeatable bounties stay available
       const tmpl = BOUNTY_POOL.find(b => b.id === q.id);
       if (tmpl) G.quests.board.push(Object.assign({ prog: 0, done: false, claimed: false }, tmpl));
     }
@@ -84,7 +84,7 @@
       { id: 'fuel', name: 'Fuel Can', desc: 'Refuels vehicles & generators', price: 150, item: 'fuel' },
       { id: 'parts', name: 'Gun Parts', desc: 'Used to repair broken weapons & craft guns', price: 115, item: 'parts' },
       { id: 'scrap', name: 'Scrap Metal', desc: 'Base building, upgrading & crafting', price: 35, item: 'scrap' },
-      { id: 'stone', name: 'Cut Stone', desc: 'Valheim Cobblestone vertical fortifications', price: 30, item: 'stone' },
+      { id: 'stone', name: 'Cut Stone', desc: 'Cobblestone vertical fortifications', price: 30, item: 'stone' },
       { id: 'wire', name: 'Copper Wire', desc: 'Power grid, mines & bow crafting', price: 50, item: 'wire' },
       { id: 'board', name: 'Circuit Board', desc: 'Auto-turret electronics', price: 160, item: 'board' },
     ];

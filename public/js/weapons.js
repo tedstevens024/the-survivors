@@ -1059,7 +1059,7 @@
       const bT = st.breathT || 0;
       const spPumpX = Math.sin(st.bobPhase) * 0.036 * sp;
       const spPumpY = -Math.abs(Math.cos(st.bobPhase)) * 0.028 * sp;
-      // Energetic Modern Warfare / Tarkov Tactical Sprint canted posture + figure-8 momentum pump!
+      // Energetic Tactical Sprint canted posture + figure-8 momentum pump!
       pos.x += Math.sin(st.bobPhase) * 0.013 * bobA + this.swayX * (1 - a * 0.9) + this.side - sp * 0.075 + spPumpX - wp * 0.045 + Math.sin(bT * 0.85) * 0.0022 * (1 - a * 0.8);
       pos.y += -Math.abs(Math.cos(st.bobPhase)) * 0.013 * bobA - this.swayY * (1 - a * 0.9) + sp * 0.015 + spPumpY - wp * 0.058 - this.swap * 0.3 + Math.sin(bT * 1.7) * 0.0028 * (1 - a * 0.8) + st.landDip * 0.048;
       pos.z += this.kick * (1 - a * 0.4) + sp * 0.04 + wp * 0.165;

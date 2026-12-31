@@ -5,7 +5,7 @@
   const Z = window.Z;
   const { rng, lc } = Z;
   const S = (Z.Stations = { list: [], traders: [], opened: new Set(), searched: new Set(), pickups: [], extracts: [] });
-  // 7DTD Trader Outpost hours: OPEN 06:00 (tod 0.25) to 21:55 (tod 0.91) — CLOSED & SHUTTERED AT NIGHT!
+  // Trader Outpost hours: OPEN 06:00 (tod 0.25) to 21:55 (tod 0.91) — CLOSED & SHUTTERED AT NIGHT!
   S.isTraderOpen = () => {
     const tod = (Z.Game && Z.Game.tod != null) ? Z.Game.tod : 0.4;
     return tod >= 0.25 && tod < 0.91;
@@ -151,7 +151,7 @@
     return g;
   }
   function gunSafe() {
-    // 7DTD / DayZ armored steel weapon safe with brass dial wheel & reinforcement ribs
+    // armored steel weapon safe with brass dial wheel & reinforcement ribs
     const g = new Z.S.Group(), W = Z.World;
     const bodyMat = new THREE.MeshStandardMaterial({ map: Z.T.truck, normalMap: Z.T.truckN, color: new Z.M.Color(0.24, 0.28, 0.22), roughness: 0.55, metalness: 0.72 });
     const body = new Z.S.Mesh(W.boxGeo(0.92, 1.52, 0.68, 1), bodyMat); body.position.y = 0.76; g.add(body);
@@ -163,7 +163,7 @@
     return g;
   }
   function toolBox() {
-    // 7DTD / Rust mechanic rolling red steel tool cabinet
+    // mechanic rolling red steel tool cabinet
     const g = new Z.S.Group(), W = Z.World;
     const redMat = new THREE.MeshStandardMaterial({ map: Z.T.truck, normalMap: Z.T.truckN, color: new Z.M.Color(0.68, 0.16, 0.12), roughness: 0.48, metalness: 0.62 });
     const cab = new Z.S.Mesh(W.boxGeo(0.98, 1.04, 0.56, 1), redMat); cab.position.y = 0.54; g.add(cab);
@@ -173,7 +173,7 @@
     return g;
   }
   function traderOutpost() {
-    // 7DTD Fortified Daytime-Only Trader Outpost with movable night security shutter & lantern
+    // Fortified Daytime-Only Trader Outpost with movable night security shutter & lantern
     const g = new Z.S.Group(), W = Z.World;
     const wallMat = new THREE.MeshStandardMaterial({ map: Z.T.truck, normalMap: Z.T.truckN, color: new Z.M.Color(0.36, 0.34, 0.28), roughness: 0.72, metalness: 0.45 });
     const awnMat = new THREE.MeshStandardMaterial({ map: Z.T.rag, color: new Z.M.Color(0.55, 0.24, 0.14), roughness: 0.9 });
@@ -216,7 +216,7 @@
     return g;
   }
   function medCabinet() {
-    // DayZ / 7DTD weathered wall/floor field medical supply crate
+    // weathered wall/floor field medical supply crate
     const g = new Z.S.Group(), W = Z.World;
     const wMat = new THREE.MeshStandardMaterial({ map: Z.T.truck, normalMap: Z.T.truckN, color: new Z.M.Color(0.84, 0.84, 0.80), roughness: 0.62, metalness: 0.3 });
     const rMat = new THREE.MeshStandardMaterial({ color: 0xb8241e, roughness: 0.6 });
@@ -281,7 +281,7 @@
       const id = c.key + ':s' + si++;
       let kind;
       if (surv) {
-        // TRUE 7DTD / DAYZ / RUST SURVIVAL: ZERO perk machines, ZERO wall-buys, ZERO mystery boxes!
+        // SURVIVAL: ZERO perk machines, ZERO wall-buys, ZERO mystery boxes!
         // Chunk (0,0) spawns 1 Trader Outpost (daytime shop & bounties), 1 Workbench, 1 Scavenged World Gun & 1 Tool/Med cache!
         if (start) kind = ['trader', 'worldgun', 'bench', 'toolbox'][si - 1] || 'none';
         else if (si === 1 && regionPick(c.cx, c.cz, 4, 151)) kind = 'trader';

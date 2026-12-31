@@ -416,12 +416,12 @@
       const stabPct = Math.round((G.build.predStability != null ? G.build.predStability : 1) * 100);
       const gridInfo = ps && ps.generators ? ` · GRID ${ps.load}/${ps.capacity}W (${ps.connected} wired)` : '';
       const statusTxt = G.build.ok
-        ? `<b style="color:#6dff9b">SNAP: ${esc(G.build.snapKind || 'Ground')} (${stabPct}% Valheim)</b>`
+        ? `<b style="color:#6dff9b">SNAP: ${esc(G.build.snapKind || 'Ground')} (stands ${stabPct}%)</b>`
         : `<b style="color:#ff6a5a">${esc(G.build.reason || 'Blocked')}</b>`;
       H.build.style.display = 'flex';
       setHTML(H.build, Z.Base.DEFS.map(d => { const pay = Z.Base.payable(d, have); const need = pay || d.need; return `<div class="bd ${G.build.def === d ? 'sel' : ''} ${pay ? '' : 'no'}"><b>${d.key}</b><span>${d.name}</span><small>${Object.entries(need).map(([k, n]) => `${have[k] || 0}/${n} ${PR().ITEMS[k].name}`).join(', ')}</small></div>`; }).join('') + `<div class="bhint">${statusTxt} · LMB place · R / wheel rotate · MMB/Bksp demolish (50% refund) · H overlay · U upgrade${gridInfo} · RMB/B exit</div>`);
     } else H.build.style.display = 'none';
-    // Battlefield x 7DTD target destruction / harvest integrity bar (only visible briefly on impact)
+    // target destruction / harvest integrity bar (only visible briefly on impact)
     const dh = Z.Destruct && Z.Destruct.lastHit;
     if (dh && H.destr) {
       H.destr.style.display = 'block';
@@ -500,7 +500,7 @@
     });
   }
 
-  // Authentic 7 Days to Die Death & Respawn Choice Modal (NEVER forces player back to Main Menu!)
+  // Death & Respawn Choice Modal (NEVER forces player back to Main Menu!)
   function respawnMenu() {
     openModal('over', box => {
       G.state = 'menu';
@@ -584,17 +584,19 @@
   }
   const CONTROLS = `<table>
     <tr><td>W A S D</td><td>Move</td><td>Shift</td><td>Sprint</td></tr>
-    <tr><td>Mouse</td><td>Look</td><td>Space</td><td>Jump / vault</td></tr>
-    <tr><td>Left mouse</td><td>Fire</td><td>Right mouse</td><td>Aim down sights</td></tr>
-    <tr><td>R</td><td>Reload</td><td>1 2 3 / wheel</td><td>Switch guns</td></tr>
-    <tr><td>C or Ctrl</td><td>Crouch / Slide (while sprinting)</td><td>Q / E</td><td>Lean</td></tr>
-    <tr><td>F (hold)</td><td>Interact, buy, search, repair, drive, extract</td><td>V</td><td>Melee &amp; 7DTD Harvest (chop / mine / breach)</td></tr>
-    <tr><td>G</td><td>Grenade (breaches walls &amp; buildings)</td><td>X</td><td>Quick heal / bandage</td></tr>
-    <tr><td>Z</td><td>Quick eat / drink</td><td>Tab</td><td>Backpack &amp; 12 crafting recipes</td></tr>
-    <tr><td>B</td><td>Valheim Build Mode (1-9, 0, -, =, [, R rotate)</td><td>H / U</td><td>Valheim stability view / Upgrade tier</td></tr>
-    <tr><td>Driving</td><td>WASD drive · Space drift · C cam · H horn · L lights · F exit</td><td>I / L</td><td>Inspect weapon / Tactical flashlight</td></tr>
-    <tr><td>K</td><td>Skill tree</td><td>F3</td><td>Engine / FPS stats</td></tr>
-    <tr><td>N</td><td>Choose a boon</td><td>Esc</td><td>Pause</td></tr></table>`;
+    <tr><td>Mouse</td><td>Look</td><td>Space</td><td>Jump, climb over</td></tr>
+    <tr><td>Left mouse</td><td>Fire</td><td>Right mouse</td><td>Aim</td></tr>
+    <tr><td>R</td><td>Reload</td><td>1 2 3 or wheel</td><td>Switch guns</td></tr>
+    <tr><td>C or Ctrl</td><td>Crouch, or slide while sprinting</td><td>Q / E</td><td>Lean</td></tr>
+    <tr><td>F</td><td>Use, search, mend, drive (hold)</td><td>V</td><td>Swing your tool: fight, chop, mine</td></tr>
+    <tr><td>G</td><td>Grenade</td><td>M</td><td>Change tool</td></tr>
+    <tr><td>X</td><td>Patch yourself up</td><td>Z</td><td>Eat or drink</td></tr>
+    <tr><td>Tab</td><td>What you carry, crafting, skills</td><td>4 to 9</td><td>Your quick keys (Survival)</td></tr>
+    <tr><td>K</td><td>Skills</td><td>N</td><td>Choose a perk when one is ready</td></tr>
+    <tr><td>B</td><td>Build (the keys show at the foot)</td><td>H</td><td>Show how firmly it stands</td></tr>
+    <tr><td>P</td><td>Map</td><td>I / L</td><td>Look at your gun / flashlight</td></tr>
+    <tr><td>Driving</td><td>C view, H horn, L lights, F get out, Space handbrake</td><td>F3</td><td>Speed readout</td></tr>
+    <tr><td>Esc</td><td>Pause</td><td></td><td></td></tr></table>`;
 
   function boonMenu() {
     const R = G.run; if (!R || R.pendingBoons <= 0) return;
@@ -681,7 +683,7 @@
           r.onclick = () => { if (G.craft(rc)) draw(); };
         }
         el('h4', '', 'BUILDING', cr);
-        el('p', 'sub', 'Press B for Valheim socket building (3D crosshair aim, edge/corner snap, R rotate, Backspace/MMB demolish for 50% refund, U upgrade).', cr);
+        el('p', 'sub', 'Press B to build: point where it goes, R turns it, Backspace takes it down for half of what it took, U makes it stronger.', cr);
       };
       const itemActions = (it, where) => {
         const d = PR().ITEMS[it.id], list = [];
@@ -759,7 +761,7 @@
     });
   }
 
-  // 7DTD Survival Storage Chest Modal (Backpack <-> Base Storage Chest)
+  // Survival Storage Chest Modal (Backpack <-> Base Storage Chest)
   function stationMenu(st) {
     if (!st || !st.def) return;
     const stId = st.def.id;
@@ -808,7 +810,7 @@
     });
   }
 
-  // 7DTD Daytime-Only Trader Outpost Modal (Outbreak Quests, Bounties, Shop, Gun Repair & Selling!)
+  // Daytime-Only Trader Outpost Modal (Outbreak Quests, Bounties, Shop, Gun Repair & Selling!)
   function traderMenu() {
     openModal('inv', box => {
       const draw = () => {
@@ -950,15 +952,15 @@
     modePanel(L);
     const m = G.getMode();
     if (m.ruleset === 'survival') {
-      el('div', 'rules', `<h4>SURVIVAL RULES (7DTD × VALHEIM × DAYZ × RUST)</h4><ul>
-        <li><b>Helicopter Soldier Drop:</b> Inserted at dawn with 1 gun &amp; basic survival gear to uncover the cause of the outbreak.</li>
-        <li><b>Pure Scavenging:</b> NO wall-buys, NO perk machines, NO CoD power-up drops. All 156 guns spawn across buildings as <b>broken</b> (repairable) or <b>low-ammo</b> finds.</li>
-        <li><b>7DTD Trader &amp; Bounties:</b> Earn Credits strictly from Outbreak Quests, Bounties &amp; selling loot. The Trader Outpost opens daily <b>06:00–22:00</b> and locks at night.</li>
-        <li><b>Endless Open World:</b> Chop/mine resources [V], build Valheim forts, Bedrolls &amp; Storage Chests [B], repair vehicles [F], survive Night ${m.bloodEvery} Blood Moons.</li></ul>`, L);
+      el('div', 'rules', `<h4>HOW SURVIVAL WORKS</h4><ul>
+        <li><b>Dropped in at dawn:</b> one gun, a little food, and a question to answer: what started the outbreak?</li>
+        <li><b>Everything is found or made:</b> all 156 guns lie out there somewhere, most of them <b>broken</b> or <b>nearly empty</b>. Tab shows what you carry and what you can make of it.</li>
+        <li><b>Traders and jobs:</b> credits come from jobs, bounties and what you sell. Outposts trade from <b>06:00 to 22:00</b> and lock up at night.</li>
+        <li><b>A home to hold:</b> cut and dig with V, build with B, mend cars with F. ${m.bloodEvery === 1 ? 'The Blood Moon rises every night.' : `The Blood Moon rises every ${m.bloodEvery} nights.`}</li></ul>`, L);
     } else {
-      el('div', 'rules', `<h4>ARCADE RULES (ACTION ZOMBIE SHOOTER)</h4><ul>
+      el('div', 'rules', `<h4>HOW ARCADE WORKS</h4><ul>
         <li><b>Only you and the dead:</b> no survivors, raiders or militia. Zombies come for you, and so do infected animals.</li>
-        <li>Chalked wall-buys, 8 perk machines, mystery caches, the forge and power-up drops, all paid with the points you earn.</li>
+        <li>Guns chalked on the walls, 8 perk machines, scavenger caches, the forge and power-up drops, all paid with the points you earn.</li>
         <li>Three extraction ways out: <b style="color:#ff4a3a">Radio Pickup</b>, <b style="color:#ffc040">Toll Gate</b> (2000 pts), and <b style="color:#50ff80">Storm Drain</b> (20 kg max).</li>
         <li>Buildings break, bases can be built, and vehicles can be driven.</li></ul>`, L);
     }
@@ -1013,12 +1015,12 @@
     scav.onclick = () => { if (!Z.Hub.scavReady()) return Z.Audio.deny(); click(); Z.Hub.useScav(); deploy(true); };
     el('p', 'sub', 'Click the game to capture the mouse. Esc pauses.', R);
   }
-  // Two flagship modes: SURVIVAL (7DTD x Valheim x Minecraft x DayZ x Rust) & ARCADE (Action Zombie Shooter)
+  // Two flagship modes: Survival and Arcade
   function modePanel(parent) {
     const m = G.getMode(), box = el('div', 'modes', '<h4>GAME MODE</h4>', parent);
     const row = el('div', 'mrow', null, box);
     for (const id of Object.keys(G.MODES)) {
-      const lbl = id === 'survival' ? 'SURVIVAL (7DTD × Valheim × DayZ)' : 'ARCADE (Zombie Shooter)';
+      const lbl = id === 'survival' ? 'Survival' : 'Arcade';
       const b = el('button', 'sm' + (m.id === id ? ' on' : ''), lbl, row);
       b.onclick = () => { click(); G.setMode({ id }); drawHub(); };
     }

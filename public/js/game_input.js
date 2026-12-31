@@ -66,7 +66,7 @@
         }
         return;
       }
-      if (km('stability', e.code) || e.code === 'KeyH') { if (Z.Structural) { Z.Structural.showOverlay = !Z.Structural.showOverlay; Z.Structural.recompute(); G.msg(Z.Structural.showOverlay ? 'Valheim structural stability overlay ON' : 'Structural stability overlay OFF'); } return; }
+      if (km('stability', e.code) || e.code === 'KeyH') { if (Z.Structural) { Z.Structural.showOverlay = !Z.Structural.showOverlay; Z.Structural.recompute(); G.msg(Z.Structural.showOverlay ? 'Showing how firmly everything stands' : 'Back to normal view'); } return; }
       if (km('upgrade', e.code) || e.code === 'KeyU') {
         if (Z.Builder && G.isSurvival()) { const h = Z.World.ray(G.camera.getWorldPosition(_v), G.camera.getWorldDirection(_v2), 6.5), s = h && h.col && h.col.struct; if (s && s.def.surv) { if (!Z.Builder.upgrade(s)) { if (!s.def.upgradable || s.def.cls === 'prop') G.msg('This can\'t be made any stronger'); else if (s.tier >= 3) G.msg('That is already steel'); } return; } }
         if (Z.Structural && Z.Base.list.length) {

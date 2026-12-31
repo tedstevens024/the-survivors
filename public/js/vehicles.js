@@ -192,7 +192,7 @@
     const v = {
       id: 'veh_' + (VH.list.length + 1) + '_' + ((Math.random() * 1e5) | 0),
       kind,
-      name: isHumvee ? 'Armored Humvee (.50 MG)' : isAtv ? 'Tactical Off-Road ATV' : isTruck ? '4x4 Pickup Truck' : 'Survivor Sedan',
+      name: isHumvee ? 'Armoured Truck (.50 gun)' : isAtv ? 'Tactical Off-Road ATV' : isTruck ? '4x4 Pickup Truck' : 'Survivor Sedan',
       state, // 'broken' -> repair -> 'drivable'
       mesh: built.root,
       chassis: built.chassis,
@@ -796,7 +796,7 @@
         for (const e of [0.75, -0.75]) for (const sd of [0.6, -0.6]) Z.Contact.nudge(rd, v.pos.x + cc * e * v.halfLen + ss * sd * v.halfWid, v.pos.z - ss * e * v.halfLen + cc * sd * v.halfWid, v.pos.y, vx, vz, 0.6, 0.22, dt);
       }
 
-      // 3. Suspension dynamics, animated wheels, live 1st-person cockpit steering/gauges/wipers & Humvee .50-cal roof turret!
+      // 3. Suspension dynamics, animated wheels, live 1st-person cockpit steering/gauges/wipers & armoured truck .50-cal roof turret!
       const accelKick = throttle * 0.045 - (v.braking ? 0.065 : 0);
       v.suspPitch = damp(v.suspPitch, accelKick, 8, dt);
       v.suspRoll = damp(v.suspRoll, -clamp((v.yawV || 0) * v.speed / 9, -1, 1) * 0.075, 7, dt);
@@ -816,7 +816,7 @@
       for (const wp of v.wipers) {
         wp.rotation.x = damp(wp.rotation.x, raining ? -0.55 - Math.cos((v.wipeT = (v.wipeT || 0) + dt / v.wipers.length) * 4.2) * 0.82 : -1.40, 14, dt);
       }
-      // Armored Humvee Roof .50-Cal Turret: auto-tracks closest zombie ahead OR fires bursts on LMB/Space!
+      // Armoured truck roof .50-Cal Turret: auto-tracks closest zombie ahead OR fires bursts on LMB/Space!
       if (v.turretPivot && driven) {
         v.turretCd = Math.max(0, (v.turretCd || 0) - dt);
         let bestZ = null, bd = 48;

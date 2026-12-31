@@ -828,7 +828,7 @@
       for (const [p0, p1, q0, q1] of pieces) {
         const Ltot = p1 - p0, H2 = q1 - q0; if (Ltot < 0.02 || H2 < 0.02) continue;
         if (holeChance && r() < holeChance && Ltot > 0.6) { broken(axis, k, p0, p1, q0, q1, y0, mOut, mIn, outSign); if (rec.breaches && mOut !== mIn && H2 > 1.2) rec.breaches.push({ axis, k, p0, p1, y0: y0 + q0, y1: y0 + q1, sign: outSign, f: Math.round(y0 / FH) }); continue; } // ruined: a smashed-through section
-        // Battlefield x THE FINALS localized breaching: BOTH exterior load-bearing walls (~3.85m bays) AND interior room partitions are 100% breachable!
+        // localized breaching: BOTH exterior load-bearing walls (~3.85m bays) AND interior room partitions are 100% breachable!
         // Interior partitions use distance culling (cullDist: 48) so FPS stays sky-high while room-to-room wall breaching works everywhere!
         const isInterior = mOut === mIn;
         const makeLive = !!(Z.Destruct && c.keep && H2 > 1.05);

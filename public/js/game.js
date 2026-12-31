@@ -214,7 +214,7 @@
     recomputeMods();
     const m = G.mods;
     G.points = surv ? 0 : (500 + m.startPoints + (up.points || 0) * 500);
-    G.credits = 0; // 7DTD Survival currency earned strictly via Outbreak Quests, Bounties & Trader sales!
+    G.credits = 0; // Survival currency earned strictly via Outbreak Quests, Bounties & Trader sales!
     G.grenades = G.maxGrenades = surv ? 1 : m.grenadeMax; G.fireGrens = 0;
     const mkFromItem = (it) => { const w = Z.Guns.make(PR.ITEMS[it.id].gun, it.tier || 0); w.att = Object.assign({}, it.att || {}); w.insured = !!it.insured; w.fromStash = true; w.fir = !!it.fir; if (it.broken) w.broken = true; Z.Attach.apply(w); return w; };
     if (G.scav) {
@@ -355,7 +355,7 @@
   G.lootFrom = (st) => {
     const PR = Z.Prog, surv = G.isSurvival();
     const got = [];
-    // 7DTD / DayZ specialized world containers: Gun Safe, Tool Cabinet, Medical Crate
+    // specialized world containers: Gun Safe, Tool Cabinet, Medical Crate
     if (st.kind === 'gunsafe') {
       const tier = st.tier || 1;
       const pool = Z.Guns.DEFS.filter(d => d.rarity <= Math.min(3, tier + 1));
@@ -539,7 +539,7 @@
         Z.FX && Z.FX.smokePlume && Z.FX.smokePlume(bp, 14, 1.35);
       }
     }
-    // drops: Arcade drops CoD power-ups + loot; Survival drops ZERO arcade power-ups — only realistic 7DTD physical loot bags!
+    // drops: Arcade drops power-ups + loot; Survival drops ZERO arcade power-ups — only realistic physical loot bags!
     R.titheN++;
     const dropK = 0.022 * m.dropMul;
     if (!surv && (Math.random() < dropK || (m.tithe && R.titheN % m.tithe === 0))) Z.Stations.spawnPower(zb.pos.clone().setY(zb.pos.y), Object.keys(Z.Stations.POWERS)[(Math.random() * 5) | 0]);
@@ -578,7 +578,7 @@
       G.onHurtDir && G.onHurtDir(worldAng);
     }
     if (kind !== 'blast' && kind !== 'fall' && kind !== 'starve' && kind !== 'drown') {
-      // claws open wounds — and in Survival mode can cause 7DTD/DayZ Infection!
+      // claws open wounds — and in Survival mode can cause Infection!
       if (Math.random() < 0.3) { P.bleed = Math.min(3, P.bleed + 1); G.msg('You are bleeding. Use a bandage [X]'); }
       // Round 6: a hard hit can hurt your arm, which shakes your aim until you splint it or use a medkit
       if (!P.arm && dmg >= 8 && Math.random() < 0.15) { P.arm = true; G.msg('Your arm is hurt: shaky aim, slow reloads, weak swings. Use a splint or medkit'); }
@@ -595,7 +595,7 @@
         G.applyPower('shock');
         return;
       }
-      // Authentic 7 Days to Die Survival Death: NEVER kicks you back to main menu!
+      // Survival Death: NEVER kicks you back to main menu!
       // Opens Respawn Choice modal: Spawn on your Bedroll OR back at the Starting Drop Zone.
       if (G.isSurvival()) {
         if (Z.Vehicles && Z.Vehicles.active) Z.Vehicles.exit(G);
@@ -752,7 +752,7 @@
     return true;
   };
 
-  // ---------------------------------------------------------------- building mode (3D crosshair raycast + Valheim socket snap)
+  // ---------------------------------------------------------------- building mode (3D crosshair raycast + socket snap)
   const build = (G.build = { on: false, def: null, ghost: null, yaw: 0, manualYawOff: 0, placeYaw: 0, ok: false, x: 0, y: 0, z: 0, reason: '', snapKind: 'Ground', aimStruct: null });
   // Toggling, the ghost, placing and demolishing live in game_build.js; it adds updateBuild to G._in.
 
@@ -1470,7 +1470,7 @@
     P.hunger = Math.max(0, P.hunger); P.thirst = Math.max(0, P.thirst);
     if (P.hunger <= 0 || P.thirst <= 0) { R.starveT = (R.starveT || 0) + dt; if (R.starveT > 2) { R.starveT = 0; G.hurtPlayer(1.5, null, 'starve'); } }
     if (P.bleed > 0) { P.hp -= dt * 1.1 * P.bleed; R.bleedT = (R.bleedT || 0) - dt; if (R.bleedT <= 0) { R.bleedT = 0.5; Z.FX.blood(_v.copy(P.pos).setY(P.pos.y + 0.9), _v2.set(0, -1, 0), 0.3); } if (P.hp <= 0) { P.hp = 0.1; G.hurtPlayer(1, null, 'starve'); } }
-    // 7DTD / DayZ progressive wound infection (Survival Mode)
+    // progressive wound infection (Survival Mode)
     if (P.infect > 0) {
       P.infect = clamp(P.infect + dt * 0.28, 0, 100);
       if (P.infect > 25) P.stamina = Math.max(0, P.stamina - dt * 1.8);

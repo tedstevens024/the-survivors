@@ -1,12 +1,12 @@
 // ============================================================================
-// BATTLEFIELD x THE FINALS x 7 DAYS TO DIE DESTRUCTION & HARVESTING ENGINE
+// DESTRUCTION & HARVESTING ENGINE
 // - Sub-panel localized wall breaching (blow tactical holes anywhere in buildings!)
 // - Real-time load-bearing building structural graph: destroying ground-floor
 //   supports triggers audible creaks, ceiling dust rain, and staggered cascading
 //   upper-floor & roof collapse that crushes zombies caught inside!
 // - Material-accurate fractured wall slabs + masonry rubble + billowing
-//   Battlefield-style demolition dust plumes + physically falling felled trees.
-// - 7 Days to Die resource harvesting on hits & destruction (Wood, Stone, Scrap,
+// demolition dust plumes + physically falling felled trees.
+// - resource harvesting on hits & destruction (Wood, Stone, Scrap,
 //   Nails, Wire, Gun Parts, Fuel).
 // ============================================================================
 (() => {
@@ -165,7 +165,7 @@
     }
   }
 
-  // Persistent Battlefield / THE FINALS jagged breach edges + bent exposed rebar / splintered studs + rubble lip!
+  // Persistent jagged breach edges + bent exposed rebar / splintered studs + rubble lip!
   function spawnBreachFrame(d) {
     const W = Z.World, M = W && W.M;
     if (!W || !M || !d.kind.startsWith('wall')) return;
@@ -353,7 +353,7 @@
     return got.length ? '+' + got.join(', ') : '';
   }
 
-  // Battlefield / THE FINALS Fracture Engine: spawns large material-matched falling wall slabs
+  // Fracture Engine: spawns large material-matched falling wall slabs
   // + jagged masonry chunks + rolling volumetric demolition dust plume!
   function spawnFractureBreach(d, hitDir, isCascade = false) {
     const W = Z.World, ST = Z.Structural;
@@ -421,7 +421,7 @@
       }
     }
 
-    // 3. Rolling Battlefield / THE FINALS volumetric demolition dust wall plume!
+    // 3. Rolling volumetric demolition dust wall plume!
     const center = new Z.M.Vector3(d.x, d.y + Math.min(1.4, d.h * 0.5), d.z);
     if (Z.FX && Z.FX.demolitionPlume) {
       Z.FX.demolitionPlume(center, hitDir, d.mat, isWall ? 1.4 : 0.9);
@@ -465,7 +465,7 @@
       }
     }
 
-    // 2. Total catastrophic building collapse (Battlefield Levolution!): if >58% of ground-floor
+    // 2. Total catastrophic building collapse: if >58% of ground-floor
     // load-bearing walls are blown out, bring down the remaining upper floors, roof & interior rooms!
     if (f === 0 && ratio < 0.42 && !b._catastrophic) {
       b._catastrophic = true;
@@ -555,7 +555,7 @@
       spawnSpallBurst(d, pt, nrm, d.kind.startsWith('wall') ? 4 : 3);
     }
 
-    // Progressive 7 Days to Die harvesting every 33% damage dealt
+    // Progressive harvesting every 33% damage dealt
     let yieldText = '';
     if (wantHarvest > d.harvestStep && d.hp > 0 && (opts.harvest || opts.player)) {
       const nGive = wantHarvest - d.harvestStep;
@@ -677,7 +677,7 @@
       if (DS.lastHit.t <= 0) DS.lastHit = null;
     }
 
-    // Staggered cascading structural collapse wave (THE FINALS / Battlefield Levolution!)
+    // Staggered cascading structural collapse wave
     // Emits falling ceiling plaster dust & rubble warning chips BEFORE each slab crashes down!
     let falls = 0; for (let i = DS.collapseWave.length - 1; i >= 0; i--) {
       const q = DS.collapseWave[i];
@@ -739,7 +739,7 @@
           if (Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(s.mesh.position, 0.65);
           if (Z.Audio && Z.Audio.thud) Z.Audio.thud(s.mesh.position, 0.95);
           crushZombiesAt(s.mesh.position, 1.5, 110);
-          // Secondary slab shatter on hard high-speed impact (Battlefield / THE FINALS crumbling physics!)
+          // Secondary slab shatter on hard high-speed impact (crumbling physics!)
           if (hitSpd > 5.2 && !s.shattered && Z.Structural) {
             s.shattered = true;
             s.mesh.scale.multiplyScalar(0.62);

@@ -1,4 +1,4 @@
-// Building mode: the ghost piece that follows the crosshair (3D raycast + Valheim socket snap), its stability colour,
+// Building mode: the ghost piece that follows the crosshair (3D raycast + socket snap), its stability colour,
 // placing and demolishing. Split out of game.js; the build state stays there as G.build, and game.js calls updateBuild
 // through G._in.
 (() => {

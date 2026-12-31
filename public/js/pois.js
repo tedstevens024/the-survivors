@@ -138,7 +138,7 @@
         addBox(3.6, 0.24, 2.6, M.concrete, 0, 0.14, hd + 1.3);
         // Project HELIOS Campaign Fixtures inside Bunker (Power Relay + Synthesis Bench)
         if (Z.Campaign && Z.Campaign.registerBunkerFixtures) Z.Campaign.registerBunkerFixtures(c, x, baseY, z, g, addBox);
-        // Spawn a parked ATV or Humvee right outside the Bio-Lab!
+        // Spawn a parked quad or armoured truck right outside the Bio-Lab!
         if (Z.Vehicles) Z.Vehicles.spawn({ kind: 'atv', state: 'drivable', x: x + hw + 3.5, z: z + hd + 1.5, yaw: 1.2, chunkKey: c.key });
       }
       // Flickering interior fluorescent/emergency light

@@ -152,7 +152,7 @@
     G.comfort = false;
     if (Z.Structural) Z.Structural.showOverlay = false;
 
-    // Rebuild all saved Valheim base structures, material tiers, storage chests & bedrolls!
+    // Rebuild all saved base structures, material tiers, storage chests & bedrolls!
     if (snap.structures && snap.structures.length && Z.Base) {
       let savedBedroll = null;
       for (const sd of snap.structures) {
@@ -216,7 +216,7 @@
     return true;
   };
 
-  // Authentic 7 Days to Die Respawn: choose your Bedroll OR the Starting Drop Zone — never kicks you to Main Menu!
+  // Respawn: choose your Bedroll OR the Starting Drop Zone — never kicks you to Main Menu!
   G.respawnSurvival = (where = 'start') => {
     if (!I.R || !G.isSurvival()) return false;
     const W = Z.World;

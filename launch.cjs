@@ -84,7 +84,7 @@ function startServer(port) {
     console.log('  ======================================================');
     console.log(`    Game URL : ${url}`);
     console.log(`    Source   : ${SERVE_DIST ? 'Production build (dist/)' : 'Live workspace'}`);
-    console.log('    Controls : WASD move | RMB ADS | B Valheim build | H stability');
+    console.log(' Controls : WASD move | RMB ADS | B build | H stability');
     console.log('               U upgrade | V melee/harvest | F use/drive | P map | F3 stats | F4 factions');
     console.log('');
     console.log('    Keep this window open while playing.');

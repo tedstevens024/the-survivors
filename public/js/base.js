@@ -1,4 +1,4 @@
-// Survival, Valheim/7DTD structural base-building, and powered tower defence.
+// Survival, structural base-building, and powered tower defence.
 // Crafting recipes turn looted materials into supplies; build mode places modular structures
 // (plank barricades, walkable foundations, fortress walls, spike strips, comfort campfires,
 // tripwire mines, auto-turrets, diesel generators with 3D power cables, electric wire fences,
@@ -9,7 +9,7 @@
   const BS = (Z.Base = { list: [] });
   const _v = new Z.M.Vector3(), _d = new Z.M.Vector3();
 
-  // ---------------------------------------------------------------- crafting (7DTD x Rust x Minecraft survival & engineering)
+  // ---------------------------------------------------------------- crafting (survival & engineering)
   BS.RECIPES = [
     { id: 'bandage', name: 'Bandage', need: { cloth: 2 }, give: { item: 'bandage' }, desc: 'Stops bleeding' },
     { id: 'splint', name: 'Splint', need: { planks: 1, cloth: 1 }, give: { item: 'splint' }, desc: 'Fixes a broken leg' },
@@ -47,7 +47,7 @@
   BS.DEFS = [
     { id: 'plank', name: 'Plank Barricade', key: '1', w: 2.4, d: 0.3, h: 1.5, hp: 380, tier: 0, upgradable: true, need: { planks: 2, nails: 1 }, alt: { planks: 3 }, block: true, desc: 'Upgradable low wall [U]; zombies claw through it' },
     { id: 'foundation', name: 'Foundation Deck', key: '2', w: 2.6, d: 2.6, h: 0.35, hp: 620, tier: 0, upgradable: true, walkable: true, need: { planks: 2, nails: 1 }, alt: { planks: 3 }, block: false, desc: 'Grounded blue-support deck; snap adjacent decks' },
-    { id: 'pillar', name: 'Support Pillar', key: '3', w: 0.42, d: 0.42, h: 2.35, hp: 680, tier: 0, upgradable: true, pillar: true, need: { planks: 2, nails: 1 }, alt: { stone: 2 }, block: true, desc: 'Valheim load-bearing column; boosts upper spans' },
+    { id: 'pillar', name: 'Support Pillar', key: '3', w: 0.42, d: 0.42, h: 2.35, hp: 680, tier: 0, upgradable: true, pillar: true, need: { planks: 2, nails: 1 }, alt: { stone: 2 }, block: true, desc: 'Load-bearing column; boosts upper spans' },
     { id: 'roof', name: 'Upper Floor', key: '4', w: 2.6, d: 2.6, h: 0.24, hp: 460, tier: 0, upgradable: true, walkable: true, elevated: true, need: { planks: 2, nails: 1 }, alt: { planks: 3 }, block: false, desc: 'Snaps atop pillars/walls or cantilevers off roofs' },
     { id: 'sheet', name: 'Fortress Wall', key: '5', w: 2.4, d: 0.28, h: 2.35, hp: 1000, tier: 1, upgradable: true, need: { scrap: 3, nails: 1 }, alt: { stone: 2, planks: 1 }, block: true, desc: 'Tall stone/steel load-bearing wall' },
     { id: 'spikes', name: 'Spike Strip', key: '6', w: 2.0, d: 1.2, h: 0.3, hp: 90, need: { planks: 1, scrap: 2 }, trap: true, desc: 'Cuts and slows zombies that cross it' },
@@ -58,7 +58,7 @@
     { id: 'efence', name: 'Electric Fence', key: '-', w: 2.4, d: 0.35, h: 1.65, hp: 460, powerNeed: 15, need: { wire: 2, scrap: 2 }, alt: { wire: 1, batt: 1, scrap: 2 }, block: true, desc: 'High-voltage wire shocks & stuns wired zombies' },
     { id: 'blade', name: 'Blade Trap', key: '=', w: 1.8, d: 1.8, h: 0.72, hp: 380, powerNeed: 20, need: { scrap: 3, parts: 1 }, alt: { scrap: 4, wire: 1 }, trap: true, desc: 'Spinning steel rotors slice hordes (+2x powered)' },
     { id: 'light', name: 'Floodlight', key: '[', w: 0.6, d: 0.6, h: 2.6, hp: 160, powerNeed: 10, need: { batt: 1, wire: 1, scrap: 1 }, block: true, desc: 'Blinding beam slows zombies; boosted on power grid' },
-    { id: 'bedroll', name: 'Bedroll', key: ']', w: 1.0, d: 2.0, h: 0.18, hp: 120, need: { cloth: 2, planks: 1 }, alt: { planks: 2 }, block: false, utility: true, desc: '7DTD/Rust spawn claim: respawn at base in Survival' },
+    { id: 'bedroll', name: 'Bedroll', key: ']', w: 1.0, d: 2.0, h: 0.18, hp: 120, need: { cloth: 2, planks: 1 }, alt: { planks: 2 }, block: false, utility: true, desc: 'Make it your bed: you wake up here if you die' },
     { id: 'chest', name: 'Storage Chest', key: '\\', w: 1.2, d: 0.72, h: 0.65, hp: 320, need: { planks: 2, nails: 1 }, alt: { planks: 3 }, block: true, utility: true, desc: 'Hold F to stash loot, ammo & materials at your base' },
     // Pillar 4: Advanced Power Grid, Automated Traps, Drawbridge & Interactive Crafting Stations!
     { id: 'battery', name: 'Solar Battery Bank', key: 'F1', w: 1.2, d: 0.9, h: 1.25, hp: 420, powerGen: 80, need: { batt: 2, wire: 2, scrap: 2 }, alt: { scrap: 4, wire: 2 }, block: true, desc: '80W silent solar-battery bank powering wired defenses' },
@@ -119,7 +119,7 @@
         break;
       }
       case 'pillar': {
-        // Valheim load-bearing structural column with iron base shoe, capital collar & diagonal knee braces
+        // load-bearing structural column with iron base shoe, capital collar & diagonal knee braces
         g.add(box(0.26, 2.35, 0.26, m.plank, 0, 1.175, 0));
         g.add(box(0.42, 0.12, 0.42, m.iron, 0, 0.06, 0, 0, 0, 0, true));
         g.add(box(0.42, 0.12, 0.42, m.iron, 0, 2.29, 0, 0, 0, 0, true));
@@ -130,7 +130,7 @@
         break;
       }
       case 'roof': {
-        // Walkable elevated Valheim upper floor / roof deck with exposed ceiling joists and steel edge tie-straps
+        // Walkable elevated upper floor / roof deck with exposed ceiling joists and steel edge tie-straps
         g.add(box(2.6, 0.12, 2.6, m.plank, 0, 0.18, 0));
         for (const sz of [-1.05, -0.35, 0.35, 1.05]) g.add(box(2.56, 0.10, 0.11, m.plank, 0, 0.07, sz));
         for (const sx of [-1.27, 1.27]) g.add(box(0.05, 0.14, 2.62, m.iron, sx, 0.16, 0, 0, 0, 0, true));
@@ -233,7 +233,7 @@
         break;
       }
       case 'chest': {
-        // Reinforced timber & forged-iron storage chest (7DTD / Valheim / Minecraft style!)
+        // Reinforced timber & forged-iron storage chest
         g.add(box(1.18, 0.52, 0.68, m.plank, 0, 0.26, 0));
         g.add(box(1.22, 0.12, 0.72, m.plank, 0, 0.58, 0));
         for (const sx of [-0.46, 0.46]) g.add(box(0.08, 0.64, 0.74, m.iron, sx, 0.32, 0, 0, 0, 0, true));
@@ -287,7 +287,7 @@
         break;
       }
       case 'forge': {
-        // Glowing brick & stone 7DTD Smelting Forge with chimney flue, bellows & molten hearth!
+        // Glowing brick & stone Smelting Forge with chimney flue, bellows & molten hearth!
         const brickM = Z.World.M.brick || Z.World.M.rock || m.iron;
         g.add(box(1.24, 0.92, 1.02, brickM, 0, 0.46, 0));
         g.add(box(0.56, 0.98, 0.56, brickM, 0, 1.38, -0.18)); // chimney stack
@@ -403,7 +403,7 @@
     }
     return best;
   };
-  // Valheim Hammer Demolish / Salvage: removes player-built structure and refunds 50% of its materials!
+  // Hammer Demolish / Salvage: removes player-built structure and refunds 50% of its materials!
   BS.demolish = (s, game) => {
     if (!s || !BS.list.includes(s)) return false;
     const refunded = [];
@@ -427,7 +427,7 @@
   const isWallDef = (d) => !!(d && (d.id === 'plank' || d.id === 'sheet' || d.id === 'efence'));
   const normAng = (a) => { let x = a % (Math.PI * 2); if (x < 0) x += Math.PI * 2; return x; };
 
-  // True Valheim Socket / Edge / Corner / Multi-Story Snap Solver:
+  // Socket / Edge / Corner / Multi-Story Snap Solver:
   // Returns { x, y, z, yaw, snapped, snapKind }
   BS.snapPos = (def, x, z, yaw, P, aimY, hitStruct) => {
     const W = Z.World;

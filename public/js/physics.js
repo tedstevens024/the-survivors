@@ -249,7 +249,7 @@
       PH.impulse(b, _a.subVectors(b.pos, pos).normalize().multiplyScalar(b.mass * 9 * k).setY(b.mass * 4 * k), pos);
       if (b.kind === 'gascan') setTimeout(() => PH.damage(b, 100), 120 + Math.random() * 200); else if (b.small && SMALL[b.kind].hp) PH.damage(b, dmg * k * 0.6);
     }
-    // Battlefield / 7DTD environment destruction, player base fortifications & vehicle blast damage
+    // environment destruction, player base fortifications & vehicle blast damage
     if (Z.Destruct) Z.Destruct.explode(pos, radius, dmg);
     if (Z.Base && Z.Base.list) {
       const srcMul = opts.src === 'player' ? 0.35 : 1.0;

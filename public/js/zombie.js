@@ -419,7 +419,7 @@
     if (hasFortification && zb.role !== 'breacher' && zb.type !== 'juggernaut' && zb.type !== 'boss' && zb.type !== 'apex' && dist > 6.0 && dist < 24 && alliesNear < 2 && !zb.packSurging) {
       scores.pack_stage = 0.82;
     }
-    // 3. Structural Weak-Point Siege Scoring: prioritize doors, low-HP blocks, twig/wood walls, & Valheim load-bearing supports!
+    // 3. Structural Weak-Point Siege Scoring: prioritize doors, low-HP blocks, twig/wood walls, & load-bearing supports!
     if (weakStruct) {
       let ss = 0.30 + weakStruct.vuln * 0.42;
       if (zb.role === 'breacher' || zb.type === 'bloater' || zb.type === 'demolisher' || zb.type === 'juggernaut') ss += 0.34;
@@ -465,7 +465,7 @@
   }
   ZM.scoreUtility = scoreUtility;
 
-  // Evaluate best structural weak point near zombie (Valheim load-bearing pillars, wooden doors, damaged walls!)
+  // Evaluate best structural weak point near zombie (load-bearing pillars, wooden doors, damaged walls!)
   function findWeakStructure(zb, maxRange = 7.5) {
     const BList = Z.Base && Z.Base.list;
     if (!BList || !BList.length) return null;
@@ -478,7 +478,7 @@
       const hpFrac = clamp(s.hp / Math.max(1, s.maxHp || 100), 0, 1);
       let vuln = (1 - hpFrac) * 0.45 + (1 - d / maxRange) * 0.35;
       if (id === 'door' || id === 'gate' || id === 'window') vuln += 0.42;           // doors & windows are weakest entries
-      if (id === 'pillar' || id === 'foundation' || s.supportCount > 0) vuln += 0.34; // Valheim load-bearing supports!
+      if (id === 'pillar' || id === 'foundation' || s.supportCount > 0) vuln += 0.34; // load-bearing supports!
       if ((s.tier || 0) === 0) vuln += 0.25;                                          // wood/twig structures over steel
       if (vuln > bestScore) { bestScore = vuln; best = { struct: s, dist: d, vuln: clamp(vuln, 0, 1.4) }; }
     }

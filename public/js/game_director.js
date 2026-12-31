@@ -65,17 +65,17 @@
   const MODES = {
     survival: {
       name: 'Survival',
-      sub: '7DTD × Valheim × Minecraft × DayZ × Rust',
+      sub: 'Alone in what is left of the world',
       ruleset: 'survival',
       density: 0.85, escalation: 0.75, bloodEvery: 7,
-      desc: 'Pure open-world survival: NO wall-buys, NO perk machines, NO CoD power-up drops, NO raid timer. Scavenge gun safes & cabinets, chop/mine resources, craft weapons & storage chests, place a bedroll, engineer Valheim forts, survive the 7-day Blood Moon!',
+      desc: 'No shops, no timer, no way out but yours. Search what people left behind, cut timber and dig ore, build a home and the tools to hold it, deal with the people who are left, and be ready when the Blood Moon comes.',
     },
     arcade: {
       name: 'Arcade',
       sub: 'Only you and the dead',
       ruleset: 'arcade',
       density: 1.0, escalation: 1.0, bloodEvery: 2,
-      desc: 'All-out zombie shooter: nobody else is left alive. Chalked wall-buys, perk machines, mystery caches, the forge, power-up drops, points and 45-minute extraction raids, with full destruction, drivable vehicles, building, wild animals and infected ones.',
+      desc: 'All-out zombie shooter: nobody else is left alive. Guns chalked on the walls, perk machines, scavenger caches, the forge, power-up drops, points and 45-minute extraction raids, with full destruction, drivable vehicles, building, wild animals and infected ones.',
     },
   };
   const ARCADE_PRESETS = {
