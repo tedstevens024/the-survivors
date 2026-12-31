@@ -7,7 +7,7 @@ const { makeHarness } = require(process.env.GAME_ROOT ? process.env.GAME_ROOT + 
   const H = makeHarness(); await H.boot();
   const Z = H.Z, G = Z.Game, B = Z.Base;
   const fails = [], check = (ok, what) => { console.log((ok ? '  ok   ' : '  FAIL ') + what); if (!ok) fails.push(what); };
-  G.noLock = true; G.setMode({ id: 'survival' }); G.startRun({ seed: 4242 });
+  G.noLock = true; G.setMode({ id: 'arcade' }); G.startRun({ seed: 4242 }); // (Survival builds with builder.js: tests/building.cjs)
   // the run starts with the helicopter drop; wait until the player is on the ground
   for (let i = 0; i < 20 && (i < 2 || (Z.Heli && Z.Heli.inCabin())); i++) await H.frames(60);
   check(!(Z.Heli && Z.Heli.inCabin()), 'the player is out of the helicopter');

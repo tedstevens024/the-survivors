@@ -367,16 +367,19 @@ button.sm.danger { border-color: rgba(255,74,58,.4); color: #ffb0a6; }
 <script src="/js/heli.js"></script>
 <script src="/js/base.js"></script>
 <script src="/js/craft.js"></script>
+<script src="/js/pieces.js"></script>
 <script src="/js/hub.js"></script>
 <script src="/js/post.js"></script>
 <script src="/js/game.js"></script>
 <script src="/js/game_trader.js"></script>
 <script src="/js/game_build.js"></script>
+<script src="/js/builder.js"></script>
 <script src="/js/game_input.js"></script>
 <script src="/js/game_director.js"></script>
 <script src="/js/game_save.js"></script>
 <script src="/js/ui.js"></script>
 <script src="/js/pack_ui.js"></script>
+<script src="/js/build_ui.js"></script>
 <script>
 (async () => {
   const fail = (e) => { const L = document.getElementById('loading'); L.classList.remove('gone'); let d = L.querySelector('.ld-err'); if (!d) { d = document.createElement('div'); d.className = 'ld-err'; L.appendChild(d); } d.textContent = 'Something went wrong while starting the game:\n' + (e && (e.stack || e.message) || e); };

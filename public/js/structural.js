@@ -159,10 +159,11 @@
   }
   // how `a` meets `b` (0: not at all)
   function meets(a, b) {
-    const d = a.def, e = b.def; if (b.fill === a || (d.cls === 'fill' && a.host === b)) return 3; if (e.cls === 'fill' || e.trap || (d.trap && !d.cls)) return 0;
+    const d = a.def, e = b.def; if (b.fill === a || (d.cls === 'fill' && a.host === b)) return 3; if (e.cls === 'fill' || e.cls === 'wallprop' || e.cls === 'step' || e.trap || (d.trap && !d.cls)) return 0;
     const A = boxOf(d), B = boxOf(e), a0 = a.y + A[1], a1 = a.y + A[2], b0 = b.y + B[1], b1 = b.y + B[2]; if (a0 > b1 + 0.14 || b0 > a1 + 0.14 || !near2(a, A, b, B, 0.08)) return 0;
     const prop = d.cls === 'prop' || (!d.cls && !BUILT[d.id]), under = e.cls === 'prop' || (!e.cls && !BUILT[e.id]); if (d.cls === 'wallprop' || d.on) return under ? 0 : 3; if (prop) return a0 > b1 - 0.32 ? 1 : 0; if (under) return 0;
-    if (a0 > b1 - 0.32 || (d.cls === 'deck' && (e.cls === 'beam' || (e.cls === 'brace' && a0 > b0 + 1)) && a0 > b0 - 0.1)) return 1; return e.cls === 'brace' || d.cls === 'brace' ? 1 : 2;
+    if (!near2(a, A, b, B, -0.04)) return 2; // they only touch
+    if (a0 > b1 - Math.min(0.32, (b1 - b0) * 0.45) || (d.cls === 'deck' && (e.cls === 'beam' || (e.cls === 'brace' && a0 > b0 + 1)) && a0 > b0 - 0.1)) return 1; return e.cls === 'brace' || d.cls === 'brace' ? 1 : 2;
   }
   const BUILT = { plank: 1, foundation: 1, pillar: 1, roof: 1, sheet: 1, efence: 1, drawbridge: 1 };
   function given(a, b, k) {

@@ -1367,9 +1367,10 @@
       const vi = Z.Vehicles.nearestInteract(P);
       if (vi) target = { veh: vi, text: vi.text, hold: vi.hold, key: 'veh:' + vi.veh.id + vi.kind };
     }
+    if (!target && Z.Builder && G.isSurvival() && !build.on) { const q = Z.Builder.interact(P); if (q) target = q.info ? { infoOnly: true, text: q.text, hold: 99, key: q.key } : { built: q, text: q.text, hold: q.hold, key: q.key }; }
     if (!target) { // open chest, claim bedroll, or repair/upgrade a nearby player structure
       for (const s of Z.Base.list) {
-        if (Math.hypot(s.x - P.pos.x, s.z - P.pos.z) >= 2.6 || s.def.id === 'mine') continue;
+        if (Math.hypot(s.x - P.pos.x, s.z - P.pos.z) >= 2.6 || s.def.id === 'mine' || s.def.surv) continue;
         if (s.def.id === 'chest') {
           target = { chest: s, text: `Hold F to open Storage Chest (${s.grid ? s.grid.items.length : 0} items)`, hold: 0.35, key: 'chest:' + s.x + s.z };
           break;
@@ -1413,7 +1414,8 @@
       G.holdK = holdT / target.hold;
       if (holdT >= target.hold) {
         holdT = -1e9; // wait for release
-        if (target.ex) doExtractInteract(target.ex);
+        if (target.built) target.built.fn();
+        else if (target.ex) doExtractInteract(target.ex);
         else if (target.high) Z.High.interact(target.high, G);
         else if (target.campaign) Z.Campaign.interact(target.campaign, G);
         else if (target.npc) Z.NPCs.interact(target.npc, G);

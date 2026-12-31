@@ -51,7 +51,8 @@
       }
       if (km('trunk', e.code) || e.code === 'KeyJ') { if (Z.Vehicles && Z.Vehicles.openNearestTrunk && Z.Vehicles.openNearestTrunk(P, G)) return; }
       if (km('skills', e.code) || e.code === 'KeyK') { G.onMenu && G.onMenu('tree'); return; }
-      if (km('build', e.code) || e.code === 'KeyB') { G.toggleBuild(); return; }
+      if (km('build', e.code) || e.code === 'KeyB') { if (Z.BuildUI && G.isSurvival()) { if (build.on || !Z.BuildUI.seen) { Z.BuildUI.seen = true; if (!build.on) G.toggleBuild(true); Z.BuildUI.open(); } else G.toggleBuild(true); return; } G.toggleBuild(); return; }
+      if (build.on && Z.Builder && G.isSurvival() && Z.Builder.key(e)) return;
       if (km('inspect', e.code) || e.code === 'KeyI') { if (I.vm && I.vm.startInspect) I.vm.startInspect(); return; }
       if (km('flashlight', e.code) || e.code === 'KeyL') { G.flashlight = !G.flashlight; Z.Audio && Z.Audio.reload && Z.Audio.reload(G.weapon() ? G.weapon().def : { snd: {} }, 'empty'); G.msg(G.flashlight ? 'Tactical flashlight ON (Shadow Casting)' : 'Tactical flashlight OFF'); return; }
       if (km('laser', e.code) || e.code === 'KeyT') { G.laserOn = !G.laserOn; Z.Audio && Z.Audio.reload && Z.Audio.reload(G.weapon() ? G.weapon().def : { snd: {} }, 'empty'); G.msg(G.laserOn ? 'Tactical laser sight ON' : 'Tactical laser sight OFF'); return; }
@@ -67,6 +68,7 @@
       }
       if (km('stability', e.code) || e.code === 'KeyH') { if (Z.Structural) { Z.Structural.showOverlay = !Z.Structural.showOverlay; Z.Structural.recompute(); G.msg(Z.Structural.showOverlay ? 'Valheim structural stability overlay ON' : 'Structural stability overlay OFF'); } return; }
       if (km('upgrade', e.code) || e.code === 'KeyU') {
+        if (Z.Builder && G.isSurvival()) { const h = Z.World.ray(G.camera.getWorldPosition(_v), G.camera.getWorldDirection(_v2), 6.5), s = h && h.col && h.col.struct; if (s && s.def.surv) { if (!Z.Builder.upgrade(s)) { if (!s.def.upgradable || s.def.cls === 'prop') G.msg('This can\'t be made any stronger'); else if (s.tier >= 3) G.msg('That is already steel'); } return; } }
         if (Z.Structural && Z.Base.list.length) {
           const eye = G.camera.getWorldPosition(_v), fwd = G.camera.getWorldDirection(_v2);
           const h = Z.World.ray(eye, fwd, 6.5);
@@ -120,7 +122,7 @@
       }
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) mouse.l = false; if (e.button === 2 && !(Z.Settings && Z.Settings.data.adsToggle)) mouse.r = false; });
-    addEventListener('wheel', (e) => { if (G.state !== 'play') return; if (build.on) { const d = Math.sign(e.deltaY); build.yaw += d * Math.PI / 12; build.manualYawOff += d * Math.PI / 2; return; } const n = G.guns.filter(Boolean).length; if (n > 1) G.swap((G.slot + (e.deltaY > 0 ? 1 : -1) + G.mods.gunSlots) % G.mods.gunSlots); }, { passive: true });
+    addEventListener('wheel', (e) => { if (G.state !== 'play') return; if (build.on && Z.Builder && Z.Builder.on()) { Z.Builder.spin(Math.sign(e.deltaY)); return; } if (build.on) { const d = Math.sign(e.deltaY); build.yaw += d * Math.PI / 12; build.manualYawOff += d * Math.PI / 2; return; } const n = G.guns.filter(Boolean).length; if (n > 1) G.swap((G.slot + (e.deltaY > 0 ? 1 : -1) + G.mods.gunSlots) % G.mods.gunSlots); }, { passive: true });
     addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.state === 'play' && !G.noLock) G.onMenu && G.onMenu('pause'); });
   }

@@ -29,7 +29,7 @@
     // a beam, a box: middle (x, y, z)
     box(role, w, h, d, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, o = {}) { this.push(x, y, z, rx, ry, rz); this.slab(role, [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], -d / 2, d / 2, Object.assign({ along: h > w ? 'y' : 'x', t: 0.9 + this.r() * 0.18 }, o)); return this.pop(); }
     // round bar along y
-    rod(role, r, h, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, n = 10, r2 = r, o = {}) { this.push(x, y, z, rx - Math.PI / 2, ry, rz); const P = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832; P.push([Math.cos(a) * r, Math.sin(a) * r]); } void r2; this.slab(role, P, -h / 2, h / 2, Object.assign({ ch: Math.min(0.01, r * 0.25) }, o)); return this.pop(); }
+    rod(role, r, h, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, n = 10, r2 = r, o = {}) { this.push(x, y, z, rx, ry, rz); this.push(0, 0, 0, -Math.PI / 2); const P = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832; P.push([Math.cos(a) * r, Math.sin(a) * r]); } void r2; this.slab(role, P, -h / 2, h / 2, Object.assign({ ch: Math.min(0.01, r * 0.25) }, o)); this.pop(); return this.pop(); }
     meshes(mats) { const g = new Z.S.Group(); for (const k in this.R) { const o = this.R[k], q = new Z.S.BufferGeometry(); q.setAttribute('position', new Z.S.BufferAttribute(new Float32Array(o.p), 3)); q.setAttribute('normal', new Z.S.BufferAttribute(new Float32Array(o.n), 3)); q.setAttribute('uv', new Z.S.BufferAttribute(new Float32Array(o.u), 2)); q.setAttribute('color', new Z.S.BufferAttribute(new Float32Array(o.c), 3)); q.userData.shared = true; const m = new Z.S.Mesh(q, mats[k] || mats.main); m.castShadow = k !== 'glass'; m.receiveShadow = true; m.userData.role = k; g.add(m); } return g; }
   }
   PC.Shape = Shape;

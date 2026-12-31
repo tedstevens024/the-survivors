@@ -12,7 +12,7 @@
     const structures = (Z.Base && Z.Base.list || []).map(s => ({
       id: s.def.id, x: s.x, y: s.y, z: s.z, yaw: s.yaw,
       hp: Math.round(s.hp), maxHp: Math.round(s.maxHp), tier: s.tier || 0,
-      ammo: s.ammo || 0, fuel: s.fuel || 0,
+      ammo: s.ammo || 0, fuel: s.fuel || 0, more: Z.Builder ? Z.Builder.saveOf(s) : null,
       isBedroll: Z.Base.bedroll === s,
       chestSlots: !!(s.grid && s.grid.slots), chestSize: s.grid ? [s.grid.w, s.grid.h] : null,
       chestItems: s.grid ? s.grid.items.map(it => Object.assign({}, it)) : null,
@@ -157,13 +157,14 @@
       for (const sd of snap.structures) {
         const def = Z.Base.byId[sd.id];
         if (!def) continue;
-        const placed = Z.Base.place(def, sd.x, sd.z, sd.yaw || 0, sd.y);
+        const placed = Z.Base.place(def, sd.x, sd.z, sd.yaw || 0, sd.y, { load: true, tier: sd.tier || 0, v: sd.more ? sd.more.v : undefined }); placed.onWorld = sd.more ? !!sd.more.on : null;
         placed.tier = sd.tier || 0;
         placed.maxHp = sd.maxHp || placed.maxHp;
         placed.hp = Math.min(placed.maxHp, sd.hp || placed.maxHp);
         placed.ammo = sd.ammo || 0;
         placed.fuel = sd.fuel || 0;
-        if (placed.tier > 0 && Z.Structural) {
+        if (def.surv && sd.more) Z.Builder.loadOf(placed, sd.more);
+        if (placed.tier > 0 && Z.Structural && !def.surv) {
           const tMat = Z.Structural.getTierMat(placed.tier);
           placed.mesh.traverse(o => { if (o.isMesh && !o.userData.noTierSwap) o.material = tMat; });
         }

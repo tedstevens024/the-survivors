@@ -7,13 +7,16 @@
   const G = Z.Game, I = G._in, P = G.P;
   const build = G.build;
   const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3();
+  const surv = () => !!(Z.Builder && G.isSurvival && G.isSurvival()); // Survival builds with builder.js
   G.toggleBuild = (on = !build.on) => {
-    build.on = on;
+    if (surv()) { Z.Builder.enter(on); return; }
+    build.on = on; if (build.def && build.def.surv) build.def = null; // (a piece of Survival, from a game before)
     if (!on && build.ghost) { G.scene.remove(build.ghost); Z.disposeObj(build.ghost); build.ghost = null; }
     if (on && !build.def) G.selectBuild(Z.Base.DEFS[0]);
     G.onBuildMode && G.onBuildMode(on);
   };
   G.selectBuild = (def) => {
+    if (surv()) { Z.Builder.select(def); return; }
     build.def = def;
     build.manualYawOff = 0;
     if (build.ghost) { G.scene.remove(build.ghost); Z.disposeObj(build.ghost); }
@@ -25,6 +28,7 @@
     G.onBuildMode && G.onBuildMode(true);
   };
   function updateBuild() {
+    if (surv()) { Z.Builder.frame(); return; }
     if (!build.on || !build.ghost) return;
     const d = build.def, W = Z.World;
     // True 3D crosshair raycast so build ghost goes EXACTLY where the player looks (ground, foundation edge, pillar top, 2nd story!)
@@ -71,6 +75,7 @@
     } else Z.Base.ghostMat.color.set(0x40ff80);
   }
   G.placeBuild = () => {
+    if (surv()) return Z.Builder.place();
     const d = build.def; if (!d) return;
     updateBuild();
     const pay = Z.Base.payable(d, G.have());
@@ -88,6 +93,7 @@
   };
   G.demolishBuild = () => {
     if (!build.on) return false;
+    if (surv()) return Z.Builder.remove();
     const eye = G.camera.getWorldPosition(_v), fwd = G.camera.getWorldDirection(_v2);
     const h = Z.World.ray(eye, fwd, 7.6);
     let target = (h && h.col && h.col.struct) || build.aimStruct;

@@ -409,7 +409,8 @@
     const kg = G.carriedKg(), cap = G.carryCap();
     H.wt.textContent = `${kg.toFixed(1)} / ${cap} KG`; H.wt.classList.toggle('warn', kg > cap); H.wt.classList.toggle('full', kg > cap * 0.75 && kg <= cap);
     // build bar
-    if (G.build.on) {
+    if (Z.BuildUI) Z.BuildUI.hud();
+    if (G.build.on && !(Z.Builder && Z.Builder.on())) {
       const have = G.have();
       const ps = Z.Structural && Z.Structural.powerStats;
       const stabPct = Math.round((G.build.predStability != null ? G.build.predStability : 1) * 100);
@@ -1228,6 +1229,7 @@
       if (!modal) return;
       if (UI.menuKey && modalName === 'boon') { UI.menuKey(e); return; }
       if (modalName === 'pk') { Z.PackUI.key(e); return; }
+      if (modalName === 'bk') { Z.BuildUI.key(e); return; }
       if (e.code === 'Escape' || (e.code === 'Tab' && modalName === 'inv') || (e.code === 'KeyK' && modalName === 'tree')) { e.preventDefault(); if (modalName === 'over' || modalName === 'respawn') return; closeModal(); }
     };
     addEventListener('keydown', (e) => { if (e.code === 'Tab') e.preventDefault(); });
