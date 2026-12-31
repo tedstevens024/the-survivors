@@ -78,6 +78,12 @@
     const v = Z.Vehicles && Z.Vehicles.active; if (v && v.pos) add(v, v.pos.x, v.pos.y + 0.18, v.pos.z, (v.colW || 1.8) / 2, (v.colH || 1.4) / 2 - 0.09, (v.colD || 4) / 2, v.yaw || 0, ...sp(v, v.pos));
   }
 
+  // what lies in the way and isn't too heavy is pushed aside by whoever walks into it
+  const PUSH = new V3(); function wade(o, p, v, strong) {
+    const l = hypot(v[0], v[2]); if (l < 0.35) return; const x = p.x + v[0] / l * 0.34, z = p.z + v[2] / l * 0.34, cs = W().colsAt(x, z); if (!cs) return; for (const c of cs) { const b = c.debris; if (!b || c.off || !b.asleep || b.m > strong || c.y1 < p.y + 0.1 || c.y0 > p.y + 1.5) continue; const a = b.p.x - p.x, e = b.p.z - p.z; if (a * v[0] + e * v[2] < 0 || hypot(a, e) > 0.4 + max(b.he[0], b.he[2])) continue; ready(b.p.x - 1, b.p.x + 1, b.p.z - 1, b.p.z + 1); const k = min(b.m, strong * 0.5) * min(l, 3) * 0.55; D.push(b, PUSH.set(v[0] / l * k, k * 0.12, v[2] / l * k)); if (b.m > 12 && Z.Audio && Z.Audio.thud && (o._sc || 0) < D.clock) { o._sc = D.clock + 0.5; Z.Audio.thud(b.p, 0.12); } return; } }
+  D.wade = (P) => { if (!D.list.length) return; const go = (o, p, strong) => wade(o, p, (o.vel && [o.vel.x, 0, o.vel.z]) || VEL(o, p), strong); if (P && !P.dead && !(Z.Vehicles && Z.Vehicles.active)) go(P, P.pos, 90); for (const z of (Z.Zombies && Z.Zombies.list) || []) if (z.alive && z.pos && P && hypot(z.pos.x - P.pos.x, z.pos.z - P.pos.z) < 45) go(z, z.pos, z.def && z.def.hp > 300 ? 400 : 70); };
+  const LASTP = new WeakMap(), VEL = (o, p) => { const s = LASTP.get(o), t = D.clock; if (!s) { LASTP.set(o, { x: p.x, z: p.z, t, v: [0, 0, 0] }); return [0, 0, 0]; } const d = t - s.t; if (d > 0.05) { s.v = d > 0.4 ? [0, 0, 0] : [(p.x - s.x) / d, 0, (p.z - s.z) / d]; s.x = p.x; s.z = p.z; s.t = t; } return s.v; };
+
   // ---------------------------------------------------------------- a frame
   D.clock = 0; const box4 = [0, 0, 0, 0];
   function take(r) {
@@ -87,7 +93,7 @@
     for (const i of r.slept) { const b = D.by[i]; if (b && born[i] <= r.n && !b.asleep) { b.asleep = true; b.v.set(0, 0, 0); b.w.set(0, 0, 0); if (b.p.y < -250) { D.stats.lost = (D.stats.lost || 0) + 1; D.remove(b); } else if (D.onRest) D.onRest(b); } } D.stats.ms = r.ms; D.stats.live = r.live;
   }
   D.update = (dt, P) => {
-    D.clock += dt; if (!D.list.length && !orders.length && !back.length) { if (TILES.size) for (const [k, t] of TILES) shut(k, t); return; } D.start(); while (back.length) take(back.shift());
+    D.clock += dt; if (!D.list.length && !orders.length && !back.length) { if (TILES.size) for (const [k, t] of TILES) shut(k, t); return; } D.start(); while (back.length) take(back.shift()); D.wade(P);
     let any = false, n = 0; for (const b of D.list) if (!b.asleep) { b.t += dt; any = true; n++; const e = hypot(...b.he) + 0.6, vx = b.v.x * 0.12, vz = b.v.z * 0.12, x0 = min(b.p.x, b.p.x + vx) - e, x1 = max(b.p.x, b.p.x + vx) + e, z0 = min(b.p.z, b.p.z + vz) - e, z1 = max(b.p.z, b.p.z + vz) + e; ready(x0, x1, z0, z1); if (n === 1) { box4[0] = x0; box4[1] = x1; box4[2] = z0; box4[3] = z1; } else { box4[0] = min(box4[0], x0); box4[1] = max(box4[1], x1); box4[2] = min(box4[2], z0); box4[3] = max(box4[3], z1); } } D.moving = n;
     for (const [k, t] of TILES) if ((t.left -= dt) < 0) shut(k, t); else if ((t.look -= dt) < 0) { t.look = 0.5; for (const c of [...t.cs]) if (c.off || !c._keys) drop(c, t, true); }
     if (!any && !orders.length && !out) return; owed = min(0.05, owed + dt); if (out > 1) { D.stats.late++; return; } // it has not kept up: the time is owed

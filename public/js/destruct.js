@@ -593,7 +593,7 @@
         });
         if (Z.Audio && Z.Audio.collapse) Z.Audio.collapse(pt);
       } else {
-        const apart = Z.Frac && d.kind === 'roof' && Z.Frac.on && Z.Frac.cave ? Z.Frac.cave(d) : Z.Frac && d.kind !== 'wreck' && Z.Frac.burst(d, hitDir, opts.blast ? 4.5 : opts.vehicle ? 5 : 1.8);
+        const apart = Z.Frac && d.kind !== 'wreck' && Z.Frac.burst(d, hitDir, opts.blast ? 4.5 : opts.vehicle ? 5 : 1.8);
         for (const m of d.meshes) if (m && m.parent) { m.parent.remove(m); Z.disposeObj && Z.disposeObj(m); }
         // round 11a: whatever stood on it (bottles on a table, cans on a shelf) falls
         if (Z.Physics && Z.Physics.wakeNear) Z.Physics.wakeNear(d.x, d.z, Math.max(d.w || 1, d.d || 1) * 0.75 + 0.3, d.y, (d.y || 0) + (d.h || 3) + 0.5);
