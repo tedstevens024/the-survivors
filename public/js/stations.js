@@ -123,8 +123,9 @@
     const lm = new Z.S.Mesh(W.boxGeo(1.62, 0.12, 0.82, 1), W.M.crate); lm.position.set(0, 0.06, 0.4); lid.add(lm);
     for (const sx of [-0.7, 0.7]) { const band = new Z.S.Mesh(W.boxGeo(0.08, 0.62, 0.84, 1), M().iron); band.position.set(sx, 0.3, 0); g.add(band); }
     const lbl = new Z.S.Mesh(Z.Geo.plane(0.9, 0.28), new THREE.MeshStandardMaterial({ map: sign('Scavenger Cache', '950', 0x55c0ff, 512, 160), emissive: 0x335577, emissiveIntensity: 0.6 })); lbl.position.set(0, 0.32, 0.405); g.add(lbl);
-    const beam = new Z.S.Mesh(Z.Geo.cylinder(0.4, 0.6, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.4, 0.8, 1.6), transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    beam.position.y = 20; g.add(beam);
+    const shaft = Z.Geo.cylinder(0.10, 0.34, 26, 16, 6, true); { const Q = shaft.attributes.position.array, C = new Float32Array(Q.length); for (let i = 0; i < Q.length; i += 3) { const k = Math.pow(Math.max(0, 1 - (Q[i + 1] + 13) / 26), 1.6); C[i] = C[i + 1] = C[i + 2] = k; } shaft.setAttribute('color', new Z.S.BufferAttribute(C, 3)); } // bright at the foot, gone by the top
+    const beam = new Z.S.Mesh(shaft, new THREE.MeshBasicMaterial({ color: new Z.M.Color(0.4, 0.8, 1.6), vertexColors: true, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    beam.position.y = 13; g.add(beam);
     g.userData.lid = lid;
     g.traverse(o => { if (o.isMesh && o !== beam) o.castShadow = true; });
     return g;

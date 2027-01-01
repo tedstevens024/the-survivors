@@ -89,6 +89,7 @@
     return c;
   };
   const CAT_GLYPH = { food: '🥫', drink: '💧', heal: '✚', mat: '⚙', att: '⌖', val: '◆' };
+  const offerPic = (d, id) => (d.att || !Z.PackUI ? `<span class="glyph">${itemGlyph(d)}</span>` : `<img data-pic="${id}">`), fillPics = (r) => r.querySelectorAll('img[data-pic]').forEach(i => Z.PackUI.pic(i.dataset.pic, i));
   function itemGlyph(d) { if (d.att) return CAT_GLYPH.att; if (d.heal || d.bandage || d.splint) return CAT_GLYPH.heal; if (d.drink) return CAT_GLYPH.drink; if (d.food) return CAT_GLYPH.food; if (d.mat) return CAT_GLYPH.mat; return CAT_GLYPH.val; }
 
   // ---------------------------------------------------------------- item grid (stash, backpack, lockbox)
@@ -104,7 +105,7 @@
       const t = el('div', 'item r' + (d.tier || 0) + (d.gun ? ' gun' : '') + (d.att ? ' att' : ''), null, wrap);
       t.style.left = it.x * cell + 'px'; t.style.top = it.y * cell + 'px'; t.style.width = w * cell - 2 + 'px'; t.style.height = h * cell - 2 + 'px';
       if (d.gun) { const img = el('img', 'gimg', null, t); img.src = UI.gunIcon(d.gun, it.att); if (it.rot) img.classList.add('rot'); }
-      else if (grid.slots && Z.PackUI) Z.PackUI.pic(it.id, el('img', 'gimg', null, t)); else el('div', 'glyph', itemGlyph(d), t);
+      else if (Z.PackUI && !d.att) Z.PackUI.pic(it.id, el('img', 'gimg', null, t)); else el('div', 'glyph', itemGlyph(d), t);
       if (!grid.slots) el('div', 'nm', esc(d.name), t); else if ((it.n || 1) > 1) el('div', 'nm', it.n, t).style.cssText = 'text-align:right;font-size:14px;font-weight:700';
       const tags = [];
       if (it.fir) tags.push('<b class="fir" title="Found in raid">★</b>');
@@ -654,10 +655,10 @@
         left.appendChild(gridView(G.pack, { onClick: (it, e) => actions(e, itemActions(it, 'pack')), onQuick: (it) => { G.useItem(it); draw(); } }));
         const bx = el('div', 'pane', '<h4>LOCKBOX <small>kept even if you die</small></h4>', cols);
         bx.appendChild(gridView(G.box, { onClick: (it, e) => actions(e, itemActions(it, 'box')) }));
-        el('h4', '', 'GUNS & 3D WORKBENCH', bx);
+        el('h4', '', 'GUNS', bx);
         for (const w of G.guns) if (w) {
           const gr = el('div', 'gunrow', `<img src="${UI.gunIcon(w.base.id, w.att)}"><div><b>${esc(w.name)}${w.broken ? ' <span style="color:var(--red)">[BROKEN]</span>' : ''}</b><small>${w.def.label} · ${w.broken ? 'needs repair' : `${w.mag}/${Math.floor(w.reserve)}`} · ${Object.keys(w.att || {}).length} parts${w.insured ? ' · insured' : ''}${w.fir ? ' · ★' : ''}</small></div>`, bx);
-          const mb = el('button', 'sm', '3D Mod', gr);
+          const mb = el('button', 'sm', 'Modify', gr);
           mb.title = 'Open interactive 3D Gunsmith Workbench (drag to orbit, scroll to zoom, fit attachments)';
           mb.onclick = () => { click(); benchMenu(); };
           if (w.broken) {
@@ -666,7 +667,7 @@
             rb.onclick = () => { if (G.repairGun(w, false)) draw(); };
           }
         }
-        el('h4', '', 'MELEE & HARVEST TOOL <small>[M] cycle · [V] swing</small>', bx);
+        el('h4', '', 'HAND TOOL <small>V swings it, M changes it</small>', bx);
         const mrow = el('div', 'row', null, bx);
         for (const t of (Z.Guns.MELEE_TOOLS || [])) {
           const b = el('button', G.meleeTool === t.id ? 'sm on' : 'sm', esc(t.name), mrow);
@@ -682,7 +683,7 @@
         for (const rc of sortedRecs) {
           const chk = G.canCraft ? G.canCraft(rc) : { ok: Object.keys(rc.need).every(k => (have[k] || 0) >= rc.need[k]), reason: '' };
           const hasMats = Object.keys(rc.need).every(k => (have[k] || 0) >= rc.need[k]);
-          const r = el('div', 'recipe ' + (chk.ok ? 'ok' : ''), `<b>${esc(rc.name)}${chk.ok ? ' <span style="color:#6dff9b;font-size:11px">[CRAFT]</span>' : hasMats && chk.reason ? ` <span style="color:#ffb648;font-size:11px">(${esc(chk.reason)})</span>` : ''}</b><small>${esc(rc.desc)}</small><em>${Object.entries(rc.need).map(([k, n]) => `<span class="${(have[k] || 0) >= n ? 'h' : ''}">${PR().ITEMS[k].name} ${have[k] || 0}/${n}</span>`).join(' · ')}</em>`, cr);
+          const r = el('div', 'recipe ' + (chk.ok ? 'ok' : ''), `<b>${esc(rc.name)}${chk.ok ? ' <span style="color:#6dff9b;font-size:11px">can make</span>' : hasMats && chk.reason ? ` <span style="color:#ffb648;font-size:11px">(${esc(chk.reason)})</span>` : ''}</b><small>${esc(rc.desc)}</small><em>${Object.entries(rc.need).map(([k, n]) => `<span class="${(have[k] || 0) >= n ? 'h' : ''}">${PR().ITEMS[k].name} ${have[k] || 0}/${n}</span>`).join(' · ')}</em>`, cr);
           r.onclick = () => { if (G.craft(rc)) draw(); };
         }
         el('h4', '', 'BUILDING', cr);
@@ -783,7 +784,7 @@
         const list = Z.Base.RECIPES.filter(r => r.station === stId || (stId === 'chem' && r.id === 'antib') || (stId === 'forge' && (r.id === 'nails' || r.id === 'scrapstone')) || (stId === 'fire' && r.id === 'water'));
         for (const rc of list) {
           const chk = G.canCraft ? G.canCraft(rc) : { ok: Object.keys(rc.need).every(k => (have[k] || 0) >= rc.need[k]), reason: '' };
-          const r = el('div', 'recipe ' + (chk.ok ? 'ok' : ''), `<b>${esc(rc.name)}${chk.ok ? ' <span style="color:#6dff9b;font-size:11px">[CRAFT]</span>' : ''}</b><small>${esc(rc.desc)}</small><em>${Object.entries(rc.need).map(([k, n]) => `<span class="${(have[k] || 0) >= n ? 'h' : ''}">${PR().ITEMS[k].name} ${have[k] || 0}/${n}</span>`).join(' · ')}</em>`, pane);
+          const r = el('div', 'recipe ' + (chk.ok ? 'ok' : ''), `<b>${esc(rc.name)}${chk.ok ? ' <span style="color:#6dff9b;font-size:11px">can make</span>' : ''}</b><small>${esc(rc.desc)}</small><em>${Object.entries(rc.need).map(([k, n]) => `<span class="${(have[k] || 0) >= n ? 'h' : ''}">${PR().ITEMS[k].name} ${have[k] || 0}/${n}</span>`).join(' · ')}</em>`, pane);
           r.onclick = () => { if (G.craft(rc)) draw(); };
         }
       };
@@ -1141,7 +1142,7 @@
       const list = el('div', 'stock', null, c);
       for (const o of Hb.stock(t.id)) {
         const d = PR().ITEMS[o.id]; if (!d) continue;
-        const r = el('div', 'offer r' + (d.tier || 0), `${d.gun ? `<img src="${UI.gunIcon(d.gun)}">` : `<span class="glyph">${itemGlyph(d)}</span>`}<b>${esc(d.name)}</b><em>${o.price}</em>`, list);
+        const r = el('div', 'offer r' + (d.tier || 0), `${d.gun ? `<img src="${UI.gunIcon(d.gun)}">` : offerPic(d, o.id)}<b>${esc(d.name)}</b><em>${o.price}</em>`, list); fillPics(r);
         r.title = itemTip({ id: o.id });
         r.onclick = () => { if (s.scrap < o.price) return Z.Audio.deny(); if (!Hb.toStash({ id: o.id, fir: false })) return Hb.news('Stash is full'); s.scrap -= o.price; Hb.addRep(t.id, 1); Z.Audio.buy(); save(); };
       }
@@ -1157,7 +1158,7 @@
     s.bought = s.bought || {};
     for (const o of Hb.board()) {
       const key = s.stats.runs + ':' + o.key; const d = PR().ITEMS[o.id];
-      const r = el('div', 'offer r' + (d.tier || 0) + (s.bought[key] ? ' sold' : ''), `${d.gun ? `<img src="${UI.gunIcon(d.gun)}">` : `<span class="glyph">${itemGlyph(d)}</span>`}<b>${esc(d.name)}</b><em>${s.bought[key] ? 'SOLD' : o.price}</em>`, L);
+      const r = el('div', 'offer r' + (d.tier || 0) + (s.bought[key] ? ' sold' : ''), `${d.gun ? `<img src="${UI.gunIcon(d.gun)}">` : offerPic(d, o.id)}<b>${esc(d.name)}</b><em>${s.bought[key] ? 'SOLD' : o.price}</em>`, L); fillPics(r);
       r.title = itemTip({ id: o.id });
       r.onclick = () => { if (s.bought[key] || s.scrap < o.price) return Z.Audio.deny(); if (!Hb.toStash({ id: o.id })) return Hb.news('Stash is full'); s.scrap -= o.price; s.bought[key] = 1; Z.Audio.buy(); save(); };
     }

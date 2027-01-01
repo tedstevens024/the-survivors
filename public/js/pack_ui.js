@@ -265,5 +265,6 @@
   PU.save = () => ({ quick: PU.quick.slice(), drops: I.saveDrops(), craft: C.save() });
   PU.load = (s) => { PU.quick = new Array(6).fill(null).map((_, i) => (s && s.quick && ITEM(s.quick[i]) ? s.quick[i] : null)); I.loadDrops(s && s.drops); C.load(s && s.craft); if (!s) PU.quick = ['bandage', 'pills', 'water', 'cans', null, null]; };
   PU.clear = () => { I.clearDrops(); C.clear(); PU.load(null); };
+  PU.hide = () => { if (bar && bar.style.display !== 'none') bar.style.display = 'none'; };
   let warmT = 6; PU.tick = (dt) => { if (warmT > 0 && (warmT -= dt) <= 0) PU.warm(); C.tick(dt); I.tick(dt); PU.hud(dt); };
 })();
