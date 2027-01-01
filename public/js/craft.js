@@ -52,7 +52,7 @@
   C.LIST = L.map(([id, item, n, need, st, t, cat, x]) => Object.assign({ id, item, n, need: parse(need), st, t, cat }, x || {}));
   for (const r of C.LIST) { if (r.gun) { const g = Z.Guns && Z.Guns.byId && Z.Guns.byId[r.gun]; r.name = r.name || (g ? g.name : r.gun); } r.name = r.name || (PR.ITEMS[r.item] ? PR.ITEMS[r.item].name : r.id); }
   C.byId = {}; for (const r of C.LIST) C.byId[r.id] = r;
-  C.pic = (r) => r.item || (r.gun ? 'g:' + r.gun : r.fire ? 'fuel' : r.grenade ? 'pipe' : r.turretAmmo ? 'nails' : 'gunpowder');
+  C.pic = (r) => r.item || (r.gun ? 'g:' + r.gun : r.arrows ? 'x_arrows' : r.fire ? 'x_firebottle' : r.id === 'scrapbomb' ? 'x_scrapbomb' : r.grenade ? 'x_pipebomb' : r.turretAmmo ? 'x_belt' : r.ammo ? (r.ammo > 1 ? 'x_pressed' : 'x_rounds') : r.id === 'studydrive' ? 'drive' : r.id === 'studyreel' ? 'reel' : 'gunpowder');
   C.on = () => !!(Z.Game && Z.Game.isSurvival && Z.Game.isSurvival());
 
   // ---- where things are kept: your pack, then the chests close by

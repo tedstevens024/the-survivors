@@ -709,9 +709,9 @@
   const MELEE_TOOLS = [
     { id: 'axe', name: 'Fire Axe', dmg: 165, harvest: 85, cd: 0.72, woodMul: 1.85, stoneMul: 1.0, metalMul: 0.9, sever: 0.52, reach: 2.45 },
     { id: 'sledge', name: 'Sledgehammer', dmg: 210, harvest: 105, cd: 0.88, woodMul: 1.35, stoneMul: 1.95, metalMul: 1.45, sever: 0.35, reach: 2.55 },
-    { id: 'machete', name: 'Tactical Machete', dmg: 145, harvest: 62, cd: 0.54, woodMul: 1.25, stoneMul: 0.65, metalMul: 0.75, sever: 0.68, reach: 2.35 },
-    { id: 'crowbar', name: 'Steel Crowbar', dmg: 135, harvest: 78, cd: 0.62, woodMul: 1.2, stoneMul: 1.25, metalMul: 1.95, sever: 0.25, reach: 2.35 },
-    { id: 'knife', name: 'Combat Knife', dmg: 115, harvest: 48, cd: 0.44, woodMul: 0.85, stoneMul: 0.5, metalMul: 0.6, sever: 0.45, reach: 2.15 },
+    { id: 'machete', name: 'Machete', dmg: 145, harvest: 62, cd: 0.54, woodMul: 1.25, stoneMul: 0.65, metalMul: 0.75, sever: 0.68, reach: 2.35 },
+    { id: 'crowbar', name: 'Crowbar', dmg: 135, harvest: 78, cd: 0.62, woodMul: 1.2, stoneMul: 1.25, metalMul: 1.95, sever: 0.25, reach: 2.35 },
+    { id: 'knife', name: 'Knife', dmg: 115, harvest: 48, cd: 0.44, woodMul: 0.85, stoneMul: 0.5, metalMul: 0.6, sever: 0.45, reach: 2.15 },
   ];
   GN.MELEE_TOOLS = MELEE_TOOLS;
   GN.meleeById = Object.fromEntries(MELEE_TOOLS.map(t => [t.id, t]));
@@ -773,7 +773,7 @@
       for (const sx of [-0.010, 0.010]) add(Z.Geo.bevelBox(0.009, 0.012, 0.064, 0.002, 2), chrome, sx, 0.47, -0.122, 0.38, 0, 0);
       add(Z.Geo.bevelBox(0.028, 0.058, 0.011, 0.002, 2), chrome, 0, -0.06, -0.014, 0.38, 0, 0);
     } else {
-      // Tactical Ka-Bar Combat Knife: stacked leather grooved grip + steel pommel + oval guard + extruded Bowie clip-point blade!
+      // The knife: stacked leather grooved grip + steel pommel + oval guard + extruded Bowie clip-point blade!
       const kGrip = Z.Geo.lathe([[0.015, -0.03], [0.018, 0.0], [0.016, 0.02], [0.018, 0.04], [0.016, 0.06], [0.018, 0.08], [0.015, 0.10]], 20);
       add(kGrip, dark, 0, 0, 0, 0, 0, 0, 0.80, 1, 1.20);
       add(Z.Geo.cylinder(0.017, 0.019, 0.018, 18), steel, 0, -0.038, 0); // steel pommel cap

@@ -255,7 +255,7 @@
     setupExfils();
     if (Z.Campaign) Z.Campaign.reset(surv);
     Z.Levels.settle();
-    if (Z.Map) Z.Map.clearWaypoints(); if (Z.Guide) Z.Guide.reset();
+    if (Z.Map) Z.Map.clearWaypoints(); if (Z.Guide) Z.Guide.reset(); if (Z.ToolCare) Z.ToolCare.reset();
     if (surv) {
       // Morning helicopter insertion (06:30 dawn) so the Trader Outpost is open on Day 1!
       G.tod = 0.27;
@@ -881,7 +881,7 @@
   const THROW_D = 0.62;
   G.melee = () => {
     if (P.vault || P.ladder) return; if (meleeCd > 0) { if (meleeCd < 0.22) meleeBuf = 0.25; return; } // pressed a moment early still counts
-    const tool = (Z.Guns.meleeById && Z.Guns.meleeById[G.meleeTool]) || { id: 'axe', name: 'Fire Axe', dmg: 165, harvest: 85, cd: 0.72, woodMul: 1.85, stoneMul: 1.0, metalMul: 0.9, sever: 0.52, reach: 2.45 };
+    const made = (Z.Guns.meleeById && Z.Guns.meleeById[G.meleeTool]) || { id: 'axe', name: 'Fire Axe', dmg: 165, harvest: 85, cd: 0.72, woodMul: 1.85, stoneMul: 1.0, metalMul: 0.9, sever: 0.52, reach: 2.45 }, tool = Z.ToolCare ? Z.ToolCare.now(made) : made;
     const dur = Z.Guns.meleeTime(tool); meleeT = Math.min(0.55, dur); meleeCd = tool.cd; meleeBuf = 0; reloadT = Math.min(reloadT, 0); swingT = 0; swingD = dur;
     if (vm && vm.startMelee) vm.startMelee(tool.id, dur);
     Z.Audio && Z.Audio.thud && Z.Audio.thud(P.pos, 0.25);
@@ -898,6 +898,7 @@
       for (const zb of Z.Zombies.list) tryOne(zb, 'z', 0, false);
       if (Z.POIs) for (const a of Z.POIs.wildlife) tryOne(a, 'a', a.def.rad * 0.5, true);
       if (Z.NPCs) for (const u of Z.NPCs.units) if (!u.recruited) tryOne(u, 'n', 0, false);
+      if (best && Z.ToolCare) Z.ToolCare.used(tool.id, false);
       if (best && kind !== 'z') {
         const dir = _v.set(best.pos.x - eye.x, 0.2, best.pos.z - eye.z).normalize().clone(), dmg = tool.dmg * G.mods.meleeMul * armK(0.7), pt = best.pos.clone().setY(best.pos.y + (kind === 'a' ? best.def.h * 0.8 : 1.25));
         if (vm && vm.triggerHitstop) vm.triggerHitstop(0.048); hitmarkT = 0.22; shakeAmt += tool.id === 'sledge' ? 0.32 : 0.22;
@@ -918,6 +919,7 @@
         G.damageZombie(best, tool.dmg * G.mods.meleeMul * armK(0.7), dir, 'melee', dir.clone().multiplyScalar(tool.id === 'sledge' ? 11 : 7.5), hitP);
         shakeAmt += tool.id === 'sledge' ? 0.32 : 0.22;
       } else if (Z.Destruct && Z.Destruct.harvestSwing(eye, fwd, tool.harvest * G.mods.meleeMul, tool)) {
+        if (Z.ToolCare) Z.ToolCare.used(tool.id, true);
         if (vm && vm.triggerHitstop) { vm.triggerHitstop(0.038); vm.meleeBounce(); }
         shakeAmt += 0.14;
       } else {

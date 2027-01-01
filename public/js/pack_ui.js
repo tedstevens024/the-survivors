@@ -38,6 +38,7 @@
 .pk-card { background: rgba(0,0,0,.28); border: 1px solid var(--line); padding: 12px; } .pk-card .pic { height: 150px; background: radial-gradient(ellipse at 50% 62%, rgba(110,92,68,.5), rgba(10,9,8,.2) 72%); display: flex; align-items: center; justify-content: center; } .pk-card .pic img { max-width: 100%; max-height: 100%; }
 .pk-card h3 { font-size: 23px; margin-top: 8px; line-height: 1.05; } .pk-card .meta { color: var(--dim); font-size: 14px; margin: 2px 0 8px; } .pk-card p { margin: 0 0 7px; font-size: 15px; line-height: 1.32; } .pk-card p label, .pk-tip p label { color: var(--amber); font-weight: 700; margin-right: 6px; font-size: 13px; letter-spacing: .04em; }
 .pk-act { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; } .pk-act button.go { background: var(--amber); color: #1a0d04; border-color: var(--amber); }
+.pk-wear { margin: 7px 0 4px; } .pk-wear small { color: var(--dim); } .pk-wear i { display: block; height: 3px; background: rgba(255,255,255,.12); margin: 3px 0 7px; } .pk-wear u { display: block; height: 100%; background: var(--amber); } .pk-chip.off { opacity: .5; }
 .pk-used { display: flex; flex-wrap: wrap; gap: 4px; } .pk-used div { width: 38px; height: 38px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.1); display: flex; align-items: center; justify-content: center; } .pk-used img { width: 34px; height: 34px; object-fit: contain; } .pk-used div.w { width: auto; padding: 0 7px; font-size: 13px; color: var(--dim); height: 24px; }
 .pk-tip { position: fixed; z-index: 90; width: 290px; padding: 10px 12px; background: rgba(18,15,12,.97); border: 1px solid var(--line); border-top: 2px solid var(--amber); box-shadow: 0 14px 40px rgba(0,0,0,.7); pointer-events: none; font-family: var(--f); } .pk-tip .hd { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; } .pk-tip .hd img { width: 58px; height: 58px; object-fit: contain; background: rgba(255,255,255,.05); } .pk-tip b { font-size: 18px; line-height: 1.05; } .pk-tip small { display: block; } .pk-tip p { margin: 0 0 5px; font-size: 14px; line-height: 1.3; } .pk-tip em { font-style: normal; color: var(--dim); font-size: 13px; }
 .pk-ghost { position: fixed; z-index: 95; width: 58px; height: 58px; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 8px 10px rgba(0,0,0,.7)); } .pk-ghost img { width: 100%; height: 100%; object-fit: contain; }
@@ -53,7 +54,7 @@
   // ---------------------------------------------------------------- pictures: each drawn once, a few a frame, and kept
   const PIC = {}, wait = new Map(), BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; let pv = null;
   function shoot(id) {
-    const d = ITEM(id); if (!d) return BLANK; if (d.gun) return UI.gunIcon(d.gun, null);
+    const d = ITEM(id); if (!d && !I.SHAPES[id]) return BLANK; if (d && d.gun) return UI.gunIcon(d.gun, null);
     if (!pv) { const c = document.createElement('canvas'); c.width = c.height = 144; pv = new UI.Preview(c); pv.auto = false; pv.cam.fov = 22; }
     const v = I.view(id); pv.yaw = v[0]; pv.pitch = v[1]; pv.set(I.model(id), 0.92); pv.render(0); const u = pv.canvas.toDataURL(); pv.set(null); return u;
   }
@@ -64,7 +65,7 @@
   const work = (ms) => { const t0 = performance.now(); const Q = [...wait].sort((a, b) => (b[1].length > 0) - (a[1].length > 0)); for (const [id, L] of Q) { wait.delete(id); let u = BLANK; try { u = shoot(id); } catch (e) { console.warn('picture', id, e); } PIC[id] = u; for (const i of L) i.src = u; if (performance.now() - t0 > ms) break; } };
   const later = () => { if (PU.lateT) return; PU.lateT = setTimeout(() => { PU.lateT = 0; work(3); if (wait.size) later(); }, 40); };
 
-  PU.warm = () => { for (const id in PR.ITEMS) if (!PIC[id] && !wait.has(id) && !ITEM(id).gun) wait.set(id, []); if (wait.size && !PU.raf) later(); };
+  PU.warm = () => { for (const id in PR.ITEMS) if (!PIC[id] && !wait.has(id) && !ITEM(id).gun) wait.set(id, []); for (const r of Object.values(C.byId)) { const id = C.pic(r); if (!PIC[id] && !wait.has(id) && !/^g:/.test(id)) wait.set(id, []); } if (wait.size && !PU.raf) later(); };
 
   // ---------------------------------------------------------------- guns as things: what is loaded, fitted and spare stays with them
   I.fromGun = (w) => ({ id: 'g:' + w.base.id, att: Object.assign({}, w.att || {}), tier: w.tier || 0, broken: !!w.broken, fir: !!w.fir, insured: !!w.insured, mag: Math.round(w.mag), res: Math.round(w.reserve), n: 1 });
@@ -198,6 +199,8 @@
         const m = el('button', 'sm', w.broken ? 'Repair' : 'Modify', g); m.onmousedown = (e) => e.stopPropagation(); m.onclick = () => { click(); if (w.broken) { G.repairGun(w, false); draw(); } else X.benchMenu(() => PU.open('pack')); }; m.title = w.broken ? 'Needs a repair kit, a toolkit, or 2 scrap and 1 gun part' : 'Fit sights, barrels, stocks and magazines from your backpack';
         g.oncontextmenu = (e) => { e.preventDefault(); stow(i); draw(); }; g.onmousedown = (e) => { if (e.button !== 0) return; e.preventDefault(); drag = { it: I.fromGun(w), grid: null, gun: i, x: e.clientX, y: e.clientY, s: g, on: false }; }; g.title = 'Right click puts it in your backpack'; }
       el('h4', '', 'Hand tool <small>V swings it, M changes it</small>', L); const t = el('div', 'pk-used', null, L); for (const q of Z.Guns.MELEE_TOOLS || []) { const c = el('button', 'pk-chip' + (G.meleeTool === q.id ? ' on' : ''), esc(q.name), t); c.onclick = () => { G.meleeTool = q.id; click(); draw(); }; }
+      if (Z.ToolCare) { const id = G.meleeTool, TC = Z.ToolCare, q = TC.can(id), v = Math.round(TC.of(id) * 100), w = el('div', 'pk-wear', `<small>${v}% sharp${v < 35 ? ', bites badly' : ''}</small><i><u style="width:${v}%${v < 35 ? ';background:#ff6a4a' : ''}"></u></i>`, L);
+        if (v < 100) { const m = el('button', 'pk-chip' + (q.ok ? '' : ' off'), q.done ? 'The rest needs a workbench' : `Mend to ${Math.round(q.to * 100)}%: ${Object.entries(q.need).map(([k, n]) => `${n} ${ITEM(k).name.toLowerCase()}`).join(', ')}`, w); m.onclick = () => { if (TC.mend(id)) draw(); else Z.Audio && Z.Audio.deny && Z.Audio.deny(); }; } }
       el('div', 'pk-need', `Pipe bombs<span>${G.grenades || 0}</span>`, L).style.marginTop = '12px'; el('div', 'pk-need', `Fire bottles<span>${G.fireGrens || 0}</span>`, L);
     }
     const tb = el('div', 'pk-tools', null, M), inp = el('input', '', null, tb); inp.placeholder = 'Search your things'; inp.value = S.find; inp.oninput = () => { S.find = inp.value; draw(); }; go('Sort', () => G.pack.sort(), '', tb).title = 'Piles up what belongs together and puts it in order';
