@@ -137,8 +137,8 @@
 
   // ---- puts it all in a vehicle; `v` as made by vehicles.js
   let glassMat = null, mirrorRT = null, mirrorCam = null;
-  const mirrorMat = () => glassMat || (glassMat = new THREE.ShaderMaterial({ uniforms: { uView: { value: null }, uOn: { value: 0 }, uExp: { value: 0 }, uSky: { value: new C3(0.3, 0.34, 0.38) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform sampler2D uView; uniform float uOn, uExp; uniform vec3 uSky; varying vec2 vUv; void main(){ vec3 c = uOn > 0.5 ? texture2D(uView, vUv).rgb : uSky; c = mix(c, vec3(dot(c, vec3(0.333))), 0.12) * 0.88 + vec3(0.006, 0.008, 0.010); if (uExp > 0.0) { c = min(c, vec3(0.985)); c = pow(c, vec3(2.2)); c = c * (0.62 + 0.9 * c * c) / uExp; } gl_FragColor = vec4(c, 1.0); }` }));
+  const mirrorMat = () => glassMat || (glassMat = new THREE.ShaderMaterial({ uniforms: { uView: { value: null }, uOn: { value: 0 }, uExp: { value: 0 }, tEye: { value: null }, uEyeOn: { value: 0 }, uSky: { value: new C3(0.3, 0.34, 0.38) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform sampler2D uView; uniform float uOn, uExp; uniform vec3 uSky; varying vec2 vUv; ${Z.Post.EYE} void main(){ vec3 c = uOn > 0.5 ? texture2D(uView, vUv).rgb : uSky; c = mix(c, vec3(dot(c, vec3(0.333))), 0.12) * 0.88 + vec3(0.006, 0.008, 0.010); if (uExp > 0.0) { c = min(c, vec3(0.985)); c = pow(c, vec3(2.2)); c = c * (0.62 + 0.9 * c * c) / (uExp * eye()); } gl_FragColor = vec4(c, 1.0); }` }));
   CN.fit = (v) => {
     if (v.cabin) return v.cabin; const atv = v.kind === 'atv', T = plates(), G = new Z.S.Group(), K = (v.cabin = { root: G, needles: {}, lamps: [], v }); G.userData.cabin = true;
     const needle = (len, w = 0.0035) => { const g = new Z.S.Group(), n = new Z.S.Mesh(Q.box(0.003, len, w), M().needle); n.position.y = len / 2 - len * 0.14; g.add(n); return g; };
@@ -200,7 +200,7 @@
     if (mn++ % 3 && mat.uniforms.uOn.value) return; const P = K.P, e = new V(P.back - 0.10, P.belt + 0.28, 0); v.chassis.updateWorldMatrix(true, false); e.applyMatrix4(v.chassis.matrixWorld); mirrorCam.position.copy(e); v.chassis.getWorldQuaternion(mirrorCam.quaternion); mirrorCam.quaternion.multiply(new Z.M.Quaternion().setFromAxisAngle(new V(0, 1, 0), Math.PI / 2)); mirrorCam.updateMatrixWorld(true);
     hid.length = 0; const hide = (o) => { if (o && o.visible) { o.visible = false; hid.push(o); } }; hide(vm.root); hide(v.mesh); hide(Z.Game._in.body().mesh); const keep = renderer.keepShadows; renderer.keepShadows = true;
     try { renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); } finally { renderer.setRenderTarget(null); renderer.keepShadows = keep; for (const o of hid) o.visible = true; }
-    mat.uniforms.uOn.value = 1; mat.uniforms.uExp.value = G.post && G.post.hdr ? renderer.toneMappingExposure : 0;
+    mat.uniforms.uOn.value = 1; mat.uniforms.uExp.value = G.post && G.post.hdr ? renderer.toneMappingExposure : 0; if (G.post) G.post.lookWith(mat.uniforms);
   };
   CN.clear = () => { if (glassMat) glassMat.uniforms.uOn.value = 0; };
 })();

@@ -1070,7 +1070,7 @@
     UI.loading('Getting there', 0.5); $('#loading').classList.remove('gone');
     setTimeout(() => {
       Z.playerLook = sv().look; G.rebuildBody && G.rebuildBody();
-      Z.Guns.warm();
+      Z.Guns.warm(); if (Z.Warm && typeof process === 'undefined') Z.Warm.step(2500);
       G.startRun(saveSlot == null ? { seed: zoneSeed, scav } : { seed: zoneSeed, scav, saveSlot });
       zoneSeed = 0;
       G.warmUp && G.warmUp();
@@ -1084,7 +1084,7 @@
     UI.loading('Back to where you were', 0.5); $('#loading').classList.remove('gone');
     setTimeout(() => {
       Z.playerLook = sv().look; G.rebuildBody && G.rebuildBody();
-      Z.Guns.warm();
+      Z.Guns.warm(); if (Z.Warm && typeof process === 'undefined') Z.Warm.step(2500);
       const ok = G.loadSurvival(slotIdx);
       if (!ok) {
         UI.loading('Ready', 1);

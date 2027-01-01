@@ -286,6 +286,7 @@
           col += (h(uv * 900.0 + uTime) - 0.5) * 0.015 * uGrain;
           gl_FragColor = vec4(max(col, 0.0), 1.0);
         }`;
+  const EYE = 'uniform sampler2D tEye; uniform float uEyeOn; float eye(){ return uEyeOn > 0.5 ? exp2(texture2D(tEye, vec2(0.5)).r) : 1.0; }'; // how far the eyes have adapted (see adapt)
   const LUM_W = 32, LUM_H = 18;
   const LEVELS = 5, KERNELS = [3, 5, 7, 9, 11], FACTORS = [1.0, 0.8, 0.6, 0.4, 0.2];
   function blurMat(radius) {
@@ -313,8 +314,9 @@
       this.quad = new Z.S.Mesh(fullTri(), null); this.quad.frustumCulled = false;
       this.quadScene = new Z.S.Scene(); this.quadScene.add(this.quad);
       this.grade = mat({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uInvSize: { value: new Z.M.Vector2(1 / 1280, 1 / 720) }, uSunPos: { value: new Z.M.Vector2(0.5, 0.75) }, uSunCol: { value: new Z.M.Color(1.0, 0.78, 0.48) }, uSunVis: { value: 0 }, uAds: { value: 0 }, uMbInvVP: { value: new Z.M.Matrix4() }, uMbPrevVP: { value: new Z.M.Matrix4() }, uMotionOn: { value: 1 }, uMbScale: { value: 0 }, uDofOn: { value: 1 }, uMenuBlur: { value: 0 }, uLensOn: { value: 1 }, uNear: { value: 0.08 }, uFar: { value: 650.0 }, uWetness: { value: 0 }, uNearWater: { value: 0 }, uUnder: { value: 0 }, uFxaaOn: { value: 1 }, uSsaoOn: { value: 1 }, uSsrOn: { value: 1 }, uGodRaysOn: { value: 1 }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uBlood: { value: 0 }, uFlash: { value: 0 }, uScope: { value: 0 }, uGrain: { value: 1 }, uRainLens: { value: 0 }, uBlastWave: { value: 0 }, uSpeedK: { value: 0 }, uHurtDir: { value: 0 }, uNightVis: { value: 0 }, uTaaOn: { value: 0 } }, fragmentShader: GRADE_FS });
-      this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 }, uExp: { value: 1 }, uKnee: { value: 0.02 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr, uExp, uKnee; varying vec2 vUv;
-        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = all(lessThan(abs(c.rgb), vec3(6.0e4))) ? c.rgb * uExp : vec3(0.0); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + uKnee, l), c.a); }` });
+      this.bright = mat({ uniforms: { tIn: { value: null }, uThr: { value: 0 }, uExp: { value: 1 }, uKnee: { value: 0.02 }, tEye: { value: null }, uEyeOn: { value: 0 } }, fragmentShader: `uniform sampler2D tIn; uniform float uThr, uExp, uKnee; varying vec2 vUv;
+        ${EYE}
+        void main(){ vec4 c = texture2D(tIn, vUv); c.rgb = all(lessThan(abs(c.rgb), vec3(6.0e4))) ? c.rgb * uExp * eye() : vec3(0.0); c.rgb = min(c.rgb, vec3(4.0)); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(c.rgb * smoothstep(uThr, uThr + uKnee, l), c.a); }` });
       this.blurs = KERNELS.map(blurMat);
       const tU = {}; for (let i = 0; i < LEVELS; i++) tU['t' + i] = { value: null };
       this.combine = mat({
@@ -347,9 +349,18 @@
           }`,
       });
       this.add = mat({ uniforms: { tIn: { value: null } }, transparent: true, blending: THREE.AdditiveBlending, fragmentShader: 'uniform sampler2D tIn; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tIn, vUv); }' });
-      // Overhaul 4: eye adaptation. The picture is shrunk to 32 x 18 brightness samples and read back
-      // without stalling the GPU (pixel buffer + fence); game.js steers exposure toward a target from it.
-      this.autoExp = false; this.lum = -1; this._lumN = 0; this._sync = null; this._pbo = null; this._px = new Uint8Array(LUM_W * LUM_H * 4);
+      // Eye adaptation, all of it on the graphics card: the picture is shrunk to 32 x 18 brightness samples, and a single
+      // pixel (eyeRT) remembers how far the eyes have adapted, in stops, and moves towards what game.js asks for (this.eye).
+      // Nothing is ever read back: a read-back makes the game wait for the card, and did so every ninth frame.
+      this.autoExp = false; this.eye = { target: 0.3, lo: -0.32, hi: 0.44, dt: 1 / 60, reset: true }; this._eyeI = 0;
+      this.eyeRT = this.hdr ? [rt(1, 1, false, false, true), rt(1, 1, false, false, true)] : null;
+      this.eyeMat = mat({ uniforms: { tLum: { value: null }, tWas: { value: null }, uTarget: { value: 0.3 }, uLo: { value: 0 }, uHi: { value: 0 }, uDt: { value: 0 }, uReset: { value: 1 } }, fragmentShader: `uniform sampler2D tLum, tWas; uniform float uTarget, uLo, uHi, uDt, uReset; varying vec2 vUv;
+        void main(){ float sum = 0.0, ws = 0.0;
+          for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) { vec2 p = (vec2(float(x), float(y)) + 0.5) / vec2(16.0, 9.0), d = p - 0.5; float w = 1.0 + 1.5 * max(0.0, 1.0 - length(d * vec2(1.6, 2.0)) * 1.4); sum += texture2D(tLum, p).r * w; ws += w; }
+          float was = uReset > 0.5 ? 0.0 : texture2D(tWas, vec2(0.5)).r, m = sum / ws; if (!(was > -4.0 && was < 4.0)) was = 0.0;
+          float e = m > 0.004 ? log2(uTarget / m) : 0.0; // an all-black picture says nothing: hold
+          if (abs(e) > 0.07) was += e * (e < 0.0 ? 2.2 : 0.75) * uDt; // bright light fast, the dark slowly
+          gl_FragColor = vec4(clamp(was, uLo, uHi), 0.0, 0.0, 1.0); }` });
       this.lumRT = rt(LUM_W, LUM_H);
       this.lumMat = mat({ uniforms: { tIn: { value: null } }, fragmentShader: `uniform sampler2D tIn; varying vec2 vUv;
         void main(){ vec3 s = vec3(0.0);
@@ -405,9 +416,10 @@
       this.sceneRT = rt(1, 1, true, true, this.hdr); this.brightRT = rt(1, 1, false, false, this.hdr); this.h = []; this.v = [];
       for (let i = 0; i < LEVELS; i++) { this.h.push(rt(1, 1, false, false, this.hdr)); this.v.push(rt(1, 1, false, false, this.hdr)); }
       this.ldrRT = this.hdr ? rt(1, 1) : null;
-      this.tone = this.hdr ? mat({ uniforms: { tIn: { value: null }, tBloom: { value: null }, uExp: { value: 1 }, uBloom: { value: 0 } }, fragmentShader: `uniform sampler2D tIn, tBloom; uniform float uExp, uBloom; varying vec2 vUv;
+      this.tone = this.hdr ? mat({ uniforms: { tIn: { value: null }, tBloom: { value: null }, uExp: { value: 1 }, uBloom: { value: 0 }, tEye: { value: null }, uEyeOn: { value: 0 } }, fragmentShader: `uniform sampler2D tIn, tBloom; uniform float uExp, uBloom; varying vec2 vUv;
+        ${EYE}
         ${Z.ACES}
-        void main(){ vec3 c = max(texture2D(tIn, vUv).rgb, vec3(0.0)) * uExp; if (uBloom > 0.0) c += texture2D(tBloom, vUv).rgb; gl_FragColor = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0); }` }) : null;
+        void main(){ vec3 c = max(texture2D(tIn, vUv).rgb, vec3(0.0)) * uExp * eye(); if (uBloom > 0.0) c += texture2D(tBloom, vUv).rgb; gl_FragColor = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0); }` }) : null;
       if (this.hdr) {
         this.aoRT = [rt(1, 1, false, false, true), rt(1, 1, false, false, true)]; const V2 = Z.M.Vector2;
         this.ao = mat({ uniforms: { tDepth: { value: null }, uP: { value: new Z.M.Vector4() }, uInv: { value: new V2() }, uNear: { value: 0.1 }, uFar: { value: 650 }, uNoise: { value: 0 }, uRad: { value: 0.9 } }, fragmentShader: AO_FS });
@@ -435,39 +447,16 @@
       if (this.r.renderQuad) this.r.renderQuad(this.quad, m, this.cam);
       else this.r.render(this.quadScene, this.cam);
     }
-    // average brightness of the last finished sample (0..1, centre weighted), or -1 while none is ready
-    measure() {
-      const gl = this.r.gl;
-      if (!this.autoExp || !gl || !gl.fenceSync || !gl.getBufferSubData) { this.lum = -1; return; }
-      if (this._sync) {
-        const st = gl.clientWaitSync(this._sync, 0, 0);
-        if (st === gl.TIMEOUT_EXPIRED) return;
-        gl.deleteSync(this._sync); this._sync = null;
-        if (st === gl.WAIT_FAILED) return;
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo);
-        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this._px);
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-        let sum = 0, ws = 0;
-        for (let y = 0; y < LUM_H; y++) for (let x = 0; x < LUM_W; x++) {
-          const dx = (x + 0.5) / LUM_W - 0.5, dy = (y + 0.5) / LUM_H - 0.5;
-          const w = 1 + 1.5 * Math.max(0, 1 - Math.hypot(dx * 1.6, dy * 2) * 1.4);
-          sum += this._px[(y * LUM_W + x) * 4] * w; ws += w;
-        }
-        const m = sum / ws / 255;
-        this.lum = m > 0.004 ? m : -1; // an all-black read means no data (or a black screen): hold exposure
-      }
-      if ((this._lumN++ & 7) !== 0) return;
-      this.lumMat.uniforms.tIn.value = (this.hdr ? this.ldrRT : this.sceneRT).texture;
-      this.pass(this.lumMat, this.lumRT);
-      if (!this._pbo) {
-        this._pbo = gl.createBuffer();
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo);
-        gl.bufferData(gl.PIXEL_PACK_BUFFER, LUM_W * LUM_H * 4, gl.STREAM_READ);
-      } else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo);
-      gl.readPixels(0, 0, LUM_W, LUM_H, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      this._sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    // one step of the eyes; the picture it looks at is the finished one, before the grade
+    adapt() {
+      const E = this.eye, U = this.eyeMat.uniforms, to = this.eyeRT[this._eyeI ^= 1], was = this.eyeRT[this._eyeI ^ 1];
+      this.lumMat.uniforms.tIn.value = this.ldrRT.texture; this.pass(this.lumMat, this.lumRT);
+      U.tLum.value = this.lumRT.texture; U.tWas.value = was.texture; U.uTarget.value = E.target; U.uLo.value = E.lo; U.uHi.value = E.hi; U.uDt.value = Math.min(0.1, E.dt); U.uReset.value = E.reset ? 1 : 0; E.reset = false;
+      this.pass(this.eyeMat, to);
     }
+    // whether the picture is exposed by the eyes on the card (else by game.js's rule of thumb), and how far they are
+    get eyeOn() { return !!(this.autoExp && this.eyeRT); }
+    lookWith(U) { U.uEyeOn.value = this.eyeOn && !this.eye.reset ? 1 : 0; U.tEye.value = this.eyeRT ? this.eyeRT[this._eyeI].texture : null; }
     // feed the real time of the last frame (ms); returns true when the resolution changed
     updateDynRes(ms) {
       const d = this.dyn;
@@ -536,10 +525,9 @@
         const fdt = this.frameDt > 0 ? this.frameDt : 1 / 60;
         U.uMbScale.value = this.motionScale != null ? this.motionScale : 0.5 * Math.min(2, Math.max(0.25, (1 / 60) / fdt));
       }
-      if (this.autoExp && !this.hdr) { r.autoClear = true; this.measure(); }
       r.autoClear = false;
       if (this.bloomOn) {
-        this.bright.uniforms.tIn.value = this.sceneRT.texture; this.bright.uniforms.uThr.value = this.hdr ? 1.05 : this.threshold; this.bright.uniforms.uKnee.value = this.hdr ? 1.6 : 0.02; this.bright.uniforms.uExp.value = this.hdr ? r.toneMappingExposure : 1;
+        this.bright.uniforms.tIn.value = this.sceneRT.texture; this.bright.uniforms.uThr.value = this.hdr ? 1.05 : this.threshold; this.bright.uniforms.uKnee.value = this.hdr ? 1.6 : 0.02; this.bright.uniforms.uExp.value = this.hdr ? r.toneMappingExposure : 1; this.lookWith(this.bright.uniforms);
         r.autoClear = true; this.pass(this.bright, this.brightRT);
         let src = this.brightRT;
         for (let i = 0; i < LEVELS; i++) {
@@ -554,8 +542,8 @@
         if (!this.hdr) { r.autoClear = false; this.add.uniforms.tIn.value = this.h[0].texture; this.pass(this.add, this.sceneRT); }
       }
       if (this.hdr) { // light becomes a picture here, once
-        const U = this.tone.uniforms; U.tIn.value = this.sceneRT.texture; U.tBloom.value = this.h[0].texture; U.uBloom.value = this.bloomOn ? 1 : 0; U.uExp.value = r.toneMappingExposure; r.autoClear = true; this.pass(this.tone, this.ldrRT);
-        if (this.autoExp) this.measure();
+        const U = this.tone.uniforms; U.tIn.value = this.sceneRT.texture; U.tBloom.value = this.h[0].texture; U.uBloom.value = this.bloomOn ? 1 : 0; U.uExp.value = r.toneMappingExposure; this.lookWith(U); r.autoClear = true; this.pass(this.tone, this.ldrRT);
+        if (this.eyeOn) this.adapt();
       }
       this.grade.uniforms.tDiffuse.value = (this.hdr ? this.ldrRT : this.sceneRT).texture;
       if (this.grade.uniforms.uTaaOn) this.grade.uniforms.uTaaOn.value = taa ? 1 : 0;
@@ -568,5 +556,5 @@
     }
   }
   Post.GRADE_FS = GRADE_FS;
-  Z.Post = Post;
+  Post.EYE = EYE; Z.Post = Post;
 })();

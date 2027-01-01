@@ -344,7 +344,7 @@
 
   // ---------------------------------------------------------------- giving a piece its shape
   const made = new Map(), VAR = 12;
-  F.geos = (kind, args = [], v = 0) => { const k = kind + '|' + args.map(a => typeof a === 'number' ? a.toFixed(3) : String(a)).join() + '|' + v; let g = made.get(k); if (!g) { if (made.size > 420) made.clear(); const P = piece(); K[kind](P, args, v); g = P.bake(); made.set(k, g); } return g; };
+  F.geos = (kind, args = [], v = 0) => { const k = kind + '|' + args.map(a => typeof a === 'number' ? a.toFixed(3) : String(a)).join() + '|' + v; let g = made.get(k); if (!g) { if (made.size > 900) made.delete(made.keys().next().value); const P = piece(); K[kind](P, args, v); g = P.bake(); made.set(k, g); } return g; };
   // lengths fall into 10 cm steps before a shape is made, so a town's counters share a few dozen shapes; the rest is stretched
   const LONG = { shelf: 0, counter: 0, bench: 0, bar: 0 };
   F.dress = (obj, x, z) => {
@@ -358,7 +358,7 @@
     return false;
   };
   const easedG = new Map();
-  F.eased = ([w, h, d, k]) => { const key = [w, h, d, k].map(q => q.toFixed(3)).join(); let g = easedG.get(key); if (!g) { if (easedG.size > 600) easedG.clear(); const s = box(w, h, d, Math.min(0.012, 0.18 * Math.min(w, h, d))); g = new Z.S.BufferGeometry(); g.setAttribute('position', new Z.S.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new Z.S.Float32BufferAttribute(s.n, 3)); g.setAttribute('uv', new Z.S.Float32BufferAttribute(s.u.map(q => q * k), 2)); g.setIndex(s.i); g.userData.shared = true; easedG.set(key, g); } return g; };
+  F.eased = ([w, h, d, k]) => { const key = [w, h, d, k].map(q => q.toFixed(3)).join(); let g = easedG.get(key); if (!g) { if (easedG.size > 900) easedG.delete(easedG.keys().next().value); const s = box(w, h, d, Math.min(0.012, 0.18 * Math.min(w, h, d))); g = new Z.S.BufferGeometry(); g.setAttribute('position', new Z.S.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new Z.S.Float32BufferAttribute(s.n, 3)); g.setAttribute('uv', new Z.S.Float32BufferAttribute(s.u.map(q => q * k), 2)); g.setIndex(s.i); g.userData.shared = true; easedG.set(key, g); } return g; };
   F.loot = (tier) => { if (!F.on || !W().T || !W().T.veneer) return null; const g = new Z.S.Group(); for (const [q, m] of F.loose(tier >= 2 ? 'hardcase' : tier === 1 ? 'lootbox' : 'duffel', (Math.random() * 12) | 0)) { const o = new Z.S.Mesh(q, m); o.castShadow = o.receiveShadow = true; g.add(o); } return g; };
 
   // a fitting that stands in a room's own group (cupboards, curtains, pictures): the building joins these into its walls' batch

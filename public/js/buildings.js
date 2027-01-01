@@ -1269,6 +1269,7 @@
         if (motor && f === 0 && i === 0) clear.push({ x0: -hw + 0.6, x1: -hw + 4.1, z0: fz0 - 0.5, z1: fz0 + 5.0 });
         if (rec.esc && f < 2) clear.push({ x0: rec.esc.x0 - 0.2, x1: rec.esc.x1 + 0.1, z0: rec.esc.z0 - (f ? 0.1 : 1.3), z1: rec.esc.z1 + (f ? 1.4 : 0.1) });
         if (bigFloor && (use === 'firehouse' || use === 'autoshop') && !IN) clear.push({ x0: -hw, x1: Math.min(frontDoorX - 1.0, -hw + 4.3), z0: fz0 - 0.5, z1: fz1 - 1.6 }); // the engine's lane
+        yield;
         furnishRoom(fx0, fx1, fz0, fz1, y + 0.06, f, i, shopFloor, { clear, wins, doorPts });
         yield;
       }

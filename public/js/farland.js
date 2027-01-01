@@ -117,7 +117,7 @@
         if (rv.dist < rv.hw + 7) h = Math.min(h, rv.waterY - 0.6);
         H[j * N + i] = h - DROP;
       }
-      if (j % 4 === 3) yield;
+      yield;
     }
     const at = (i, j) => H[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
     // the mesh: position, normal, uv, colour
@@ -139,7 +139,7 @@
       let r = tint * (1.0 + (m - 0.5) * 0.2), g = tint * 1.04, b = tint * 0.88;
       if (snow > 0) { const s = snow * smooth(0.25, 0.05, slope) * (0.75 + m * 0.4); r = lerp(r, 2.4, s); g = lerp(g, 2.45, s); b = lerp(b, 2.6, s); }
       col[k * 3] = r; col[k * 3 + 1] = g; col[k * 3 + 2] = b;
-      if (k % 600 === 599) yield;
+      if (k % 120 === 119) yield;
     }
     const idx = [];
     for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; idx.push(a, c, b, b, c, d); }
@@ -200,10 +200,11 @@
             else out.house.push(x, y, z, 7 + r() * 3, 3.2 + r() * 2.6, rot, tint[0], tint[1], tint[2], 8 + r() * 3);
           }
         }
-        if (++n % 40 === 0) yield;
+        if (++n % 10 === 0) yield;
       }
     }
-    return { ccx, ccz, geo, out, surf };
+    const wood = meshes.wood ? yield* fillWood(out) : 0;
+    return { ccx, ccz, geo, out, surf, wood };
   }
 
   const _m = new Z.M.Matrix4(), _q = new Z.M.Quaternion(), _p = new Z.M.Vector3(), _s = new Z.M.Vector3(), _c = new Z.M.Color(), _y = new Z.M.Vector3(0, 1, 0);
@@ -222,10 +223,10 @@
     return k;
   }
 
-  function fillWood(out) {
+  function* fillWood(out) { // the instances are written ahead of the swap, a few hundred at a time; the count changes with the ground
     const im = meshes.wood, max = im.instanceMatrix.array.length / 16; let k = 0;
-    for (const [a, coni] of [[out.pine, true], [out.leafy, false]]) for (let i = 0; i + 9 <= a.length && k < max; i += 9, k++) { const x = a[i], z = a[i + 2], t = Z.Trees.tint(x, z); Z.Trees.putFar(im, k, x, a[i + 1], z, a[i + 5], a[i + 4] / Z.Trees.REF, Z.Trees.pick(coni, x, z), t[0], t[1]); }
-    im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; return k;
+    for (const [a, coni] of [[out.pine, true], [out.leafy, false]]) for (let i = 0; i + 9 <= a.length && k < max; i += 9, k++) { const x = a[i], z = a[i + 2], t = Z.Trees.tint(x, z); Z.Trees.putFar(im, k, x, a[i + 1], z, a[i + 5], a[i + 4] / Z.Trees.REF, Z.Trees.pick(coni, x, z), t[0], t[1]); if (k % 250 === 249) yield; }
+    return k;
   }
 
   function swapIn(res) {
@@ -234,7 +235,7 @@
     const g = new Z.S.Mesh(res.geo, mats.ground);
     g.castShadow = false; g.receiveShadow = false; g.frustumCulled = false; g.userData.farland = true; g.renderOrder = -1;
     meshes.ground = g; meshes.group.add(g);
-    if (meshes.wood) F.stats.trees = fillWood(res.out);
+    if (meshes.wood) { const im = meshes.wood; F.stats.trees = im.count = res.wood; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     else F.stats.trees = fill(meshes.pine, res.out.pine, 9, MAX_TREES) + fill(meshes.leafy, res.out.leafy, 9, MAX_TREES);
     F.stats.houses = fill(meshes.house, res.out.house, 10, MAX_HOUSES);
     F.stats.towers = fill(meshes.tower, res.out.tower, 10, MAX_TOWERS);

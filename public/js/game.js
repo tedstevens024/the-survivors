@@ -1600,7 +1600,7 @@
   G.step = (dt) => {
     const W = Z.World;
     const t = (G.time = (G.time || 0) + dt);
-    if (G.state === 'title' || (G.state === 'over' && !R)) { if (Z.Zombies && Z.Zombies.warmOne && !G.warmDone) G.warmDone = !Z.Zombies.warmOne(); if (Z.Beasts && !Z.Beasts.all && Z.T) Z.Beasts.all = !Z.Beasts.warm(4); titleCam(dt, t); render(dt, t); return; }
+    if (G.state === 'title' || (G.state === 'over' && !R)) { if (Z.Zombies && Z.Zombies.warmOne && !G.warmDone) G.warmDone = !Z.Zombies.warmOne(); if (Z.Beasts && !Z.Beasts.all && Z.T) Z.Beasts.all = !Z.Beasts.warm(4); else if (Z.Warm && typeof process === 'undefined') Z.Warm.step(5); titleCam(dt, t); render(dt, t); return; }
     const live = G.state === 'play';
     if (live && R) {
       R.t += dt;
@@ -1725,7 +1725,7 @@
     vm.root.visible = false; if (body) body.mesh.visible = false;
     renderer.setRenderTarget(scopeRT); renderer.render(scene, scopeCam); renderer.setRenderTarget(null);
     vm.root.visible = vv; if (body) body.mesh.visible = bv;
-    mat.uniforms.uView.value = scopeRT.texture; mat.uniforms.uOn.value = 1; if (mat.uniforms.uExp) mat.uniforms.uExp.value = G.post && G.post.hdr ? renderer.toneMappingExposure : 0;
+    mat.uniforms.uView.value = scopeRT.texture; mat.uniforms.uOn.value = 1; if (mat.uniforms.uExp) { mat.uniforms.uExp.value = G.post && G.post.hdr ? renderer.toneMappingExposure : 0; if (G.post) G.post.lookWith(mat.uniforms); }
     mat.uniforms.uOff.value.set(vm.swayX * 5 + vm.side * 4, -vm.swayY * 5 + vm.kick * 2).addScalar((1 - vm.ads) * 0.5);
   }
   G.renderScope = renderScope;
@@ -1800,18 +1800,14 @@
     }
     // Upgrade #11: Dynamic HDR Auto-Exposure Eye Adaptation (smoothly brightens dark interiors & recovers outdoors!)
     const post = G.post;
-    if (post && post.autoExp && post.lum > 0) {
-      // Overhaul 4: real eye adaptation. Steer exposure so the picture's measured brightness heads for a
-      // target (lower at night, so nights stay dark). Eyes adjust to bright light fast and to the dark slowly.
-      const target = lerp(0.17, 0.4, day) * (indoors ? 0.9 : 1);
-      const err = Math.log2(target / post.lum);
-      if (Math.abs(err) > 0.07) G.autoEv = clamp((G.autoEv || 0) + err * (err < 0 ? 2.2 : 0.75) * dt, -0.32, renderer.skylight && renderer.skylight.active && indoors ? lerp(0.44, 1.35, day) : 0.44); // round 13: rooms are truly darker than the street now, and eyes open up for them
-      G.adaptExp = Math.pow(2, G.autoEv || 0);
+    if (post && post.eyeOn) {
+      // Real eye adaptation, done on the card (post.js adapt): this says how bright the picture should come out (darker at
+      // night, so nights stay dark) and how far eyes can go; rooms are truly darker than the street, and they open up for them.
+      const E = post.eye; E.target = lerp(0.17, 0.4, day) * (indoors ? 0.9 : 1); E.lo = -0.32; E.hi = renderer.skylight && renderer.skylight.active && indoors ? lerp(0.44, 1.35, day) : 0.44; E.dt = dt; G.adaptExp = 1;
     } else {
       // round 13: eyes open up indoors by how little daylight reaches you (skylight.js), less so at night
       const dim = renderer.skylight && renderer.skylight.active ? 2.1 : 1.24;
       G.adaptExp = damp(G.adaptExp || 1.0, (G.state === 'play' && indoors) ? lerp(1.3, dim, day) : 1.0, 1.35, dt);
-      G.autoEv = Math.log2(G.adaptExp);
     }
     if (gradePass.uniforms.uNightVis) gradePass.uniforms.uNightVis.value = post && post.autoExp ? clamp(1 - day * 1.6, 0, 1) * (R && R.blood > 0.5 ? 0.4 : 1) : 0;
     renderer.toneMappingExposure = W.exposure * 1.34 * G.adaptExp * (1 + (Z.FX.lightning || 0) * 2);

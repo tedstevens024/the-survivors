@@ -251,6 +251,10 @@
     const p = _protos.get(type + ':' + v) || take(type, v); if (p) return p;
     const N = many(type); for (let i = 1; i < N; i++) { const q = _protos.get(type + ':' + ((v + i) % N)) || take(type, (v + i) % N); if (q) return q; }
     if (N < VARIANTS && crew) for (const o of Z.Kinds.of[Z.Kinds.K[type].side]) for (let i = 0; i < N; i++) { const q = _protos.get(o + ':' + i) || take(o, i); if (q) return q; } // someone else of their side, sooner than a wait
+    if (N === VARIANTS && crew && crew.length) { // the workers are still at it: another of the dead stands in this once, sooner than the game standing still
+      if (todo) { const i = todo.findIndex(j => j[0] === type); if (i > 0) todo.unshift(todo.splice(i, 1)[0]); }
+      for (const o of WARM) if (!(Z.Kinds && Z.Kinds.K[o])) for (let i = 0; i < 2; i++) { const q = _protos.get(o + ':' + i) || take(o, i); if (q) return q; }
+    }
     return store(type + ':' + v, buildZombie(type, protoSeed(v, type)));
   }
   ZM.prime = (type, v = 0) => { const k = type + ':' + v; return !!(_protos.get(k) || take(type, v) || store(k, buildZombie(type, protoSeed(v, type)))); }; // made now, whatever it takes (pictures and tests)

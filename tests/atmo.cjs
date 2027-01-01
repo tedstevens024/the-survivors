@@ -80,14 +80,10 @@ ok(/ATMO_R = vec3\(0\.04640/.test(A.GLSL) && /20\.0 \* Ts \* \(ins/.test(A.GLSL)
   ok(noonFog && noonFog.b > noonFog.r && noonFog.b < 1.2, 'noon fog is a pale blue (' + (noonFog ? [noonFog.r, noonFog.g, noonFog.b].map(x => x.toFixed(2)) : '') + ')');
   ok(nightDark < 0.2, 'night fog stays dark (' + nightDark.toFixed(3) + ')');
   ok(G.post.autoExp === true, 'eye adaptation is on');
-  // with a brightness reading, exposure moves the right way and stays in its range
-  G.tod = 0.5; G.post.lum = 0.9; G.autoEv = 0;
-  for (let i = 0; i < 40; i++) { G.post.lum = 0.9; keep(); await H.frames(1); }
-  const evBright = G.autoEv;
-  for (let i = 0; i < 200; i++) { G.post.lum = 0.05; keep(); await H.frames(1); }
-  const evDark = G.autoEv;
-  ok(evBright < 0, 'a bright view lowers exposure (' + evBright.toFixed(2) + ' stops)');
-  ok(evDark > evBright && evDark <= 0.44 + 1e-9, 'a dark view raises exposure, but no further than its limit (' + evDark.toFixed(2) + ' stops)');
+  // the eyes adapt on the card (post.js): the game only says how bright it should come out, and never reads the picture back
+  const E = G.post.eye; G.tod = 0.5; keep(); await H.frames(2); const noon = E.target; G.tod = 0.0; keep(); await H.frames(2);
+  ok(E.target < noon * 0.6 && E.lo < 0 && E.hi > 0 && E.hi < 1.4, 'nights are meant to come out darker than days (' + E.target.toFixed(2) + ' against ' + noon.toFixed(2) + '), and eyes only go so far');
+  for (const f of ['post', 'game', 'engine_gl']) ok(!/getBufferSubData|readPixels/.test(require('fs').readFileSync(require('path').join(__dirname, '../public/js/' + f + '.js'), 'utf8').split('\n').filter(l => !/reading a dot back/.test(l)).join('\n')), f + '.js never waits for the card to hand a picture back while you play');
   // switch both settings off: the old sky and fixed exposure come back
   Z.Settings.data.physSky = false; Z.Settings.data.autoExposure = false; Z.Settings.apply();
   for (let k = 0; k < 8; k++) { G.tod = k / 8; keep(); await H.frames(3); sample('off ' + k); }

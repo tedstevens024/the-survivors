@@ -181,7 +181,7 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
       const gl = this.gl, want = this._want(cam), far = !this.pubOrg || Math.hypot(want[0] - this.pubOrg[0], want[2] - this.pubOrg[2]) > 24 || Math.abs(want[1] - this.pubOrg[1]) > 5;
       if (this.dir === 0 && this.n === 0) {
         if (!this._coll || far) if (want[0] !== this.org[0] || want[1] !== this.org[1] || want[2] !== this.org[2]) { this.org = want; this.row = 0; this.rounds = 0; this._moving = true; this._coll = null; }
-        if (this.row < NX) { this._rows(far ? NX : 8); if (this.row < NX) { this._done(); return; } }
+        if (this.row < NX) { this._rows(!this.pubOrg ? NX : far ? 20 : 8); if (this.row < NX) { this._done(); return; } }
         else if (!this._coll && !this._moving && this.rounds >= 4 && !this.again && (this.tick++ % 90)) { this._ease(); this._done(); return; } // settled: one round now and then for doors and falling walls
         if (this.pubOrg && !this._same()) this.fade = 0; // the shown grid belongs to the old place until this round is in
         if (!this._collect(scene, far)) { if (this._same()) this._ease(); this._done(); return; }

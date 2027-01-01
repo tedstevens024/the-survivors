@@ -104,13 +104,16 @@
     return s;
   }
   let MT = null; const mats = () => MT || (MT = { soft: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide }), hard: new THREE.MeshStandardMaterial({ vertexColors: true, map: Z.T.rock, normalMap: Z.T.rockN, roughness: 0.86, metalness: 0 }) });
-  function build(b) {
-    strip(b); b.dirty = false; const w = W(), A = { soft: { p: [], n: [], c: [], u: [] }, hard: { p: [], n: [], c: [], u: [] } }, up = new V3();
+  // (a generator: a plant or a rock at a time, and the old bed stays until the new one is whole)
+  function build(b) { const g = building(b); while (!g.next().done); }
+  function* building(b) {
+    b.dirty = false; const w = W(), A = { soft: { p: [], n: [], c: [], u: [] }, hard: { p: [], n: [], c: [], u: [] } }, up = new V3();
     for (const n of b.L) {
-      if (n.gone) continue; if (n.free == null) { n.free = fits(b.c, n); if (!n.free) { n.gone = true; continue; } } const kd = K[n.k], full = ready(n); n.full = full; if (!full && !kd.stays) { solid(n, false); continue; } if (kd.hp) solid(n, true);
+      yield; if (n.gone) continue; if (n.free == null) { n.free = fits(b.c, n); if (!n.free) { n.gone = true; continue; } } const kd = K[n.k], full = ready(n); n.full = full; if (!full && !kd.stays) { solid(n, false); continue; } if (kd.hp) solid(n, true);
       const sh = shape(n.k, n.v), low = !full && /clay|sand/.test(n.k) ? 0.35 : 1; w.normalAt(n.x, n.z, up); const flat = /corn|berry|nettle/.test(n.k) ? 0.15 : /ore|coal/.test(n.k) ? 0.5 : 1; up.lerp(_p.set(0, 1, 0), 1 - flat).normalize(); const q0 = new Z.M.Quaternion().setFromUnitVectors(new V3(0, 1, 0), up).multiply(new Z.M.Quaternion().setFromAxisAngle(new V3(0, 1, 0), n.yaw)); _m.compose(new V3(n.x - b.c.ox, n.y - (kd.hp ? 0.05 : 0.005), n.z - b.c.oz), q0, new V3(n.s, n.s * low, n.s)); _n.getNormalMatrix(_m); const v = new V3();
       for (const src of full && sh.fruit ? [sh, sh.fruit] : [sh]) for (const o of ['soft', 'hard']) { const f = src[o], t = A[o], nv = f.p.length / 3; for (let i = 0; i < nv; i++) { v.set(f.p[i * 3], f.p[i * 3 + 1], f.p[i * 3 + 2]).applyMatrix4(_m); t.p.push(v.x, v.y, v.z); v.set(f.n[i * 3], f.n[i * 3 + 1], f.n[i * 3 + 2]).applyMatrix3(_n).normalize(); t.n.push(v.x, v.y, v.z); t.c.push(f.c[i * 3], f.c[i * 3 + 1], f.c[i * 3 + 2]); t.u.push(f.u[i * 2], f.u[i * 2 + 1]); } }
     }
+    yield; strip(b);
     for (const o of ['soft', 'hard']) { const t = A[o]; if (!t.p.length) continue; const g = new Z.S.BufferGeometry(); g.setAttribute('position', new Z.S.Float32BufferAttribute(t.p, 3)); g.setAttribute('normal', new Z.S.Float32BufferAttribute(t.n, 3)); g.setAttribute('color', new Z.S.Float32BufferAttribute(t.c, 3)); g.setAttribute('uv', new Z.S.Float32BufferAttribute(t.u, 2)); const m = new Z.S.Mesh(g, mats()[o]); m.position.set(b.c.ox, 0, b.c.oz); m.castShadow = m.receiveShadow = true; m.name = 'forage'; w.scene.add(m); b.mesh.push(m); }
   }
   function solid(n, on) { const w = W(); if (!on) { if (n.col) { w.removeCol(n.col); n.col = null; } return; } if (n.col) return; const k = K[n.k]; n.col = w.addCol({ t: 'c', x: n.x, z: n.z, r: k.w * 0.62 * n.s, y0: n.y - 0.3, y1: n.y + k.h * n.s, mat: 'stone', node: n }); }
@@ -118,10 +121,14 @@
   const drop = (b) => { strip(b); for (const n of b.L) if (n.col) solid(n, false); H.near.delete(b.c.key); };
   H.clear = () => { for (const b of [...H.near.values()]) drop(b); H.taken.clear(); H.carcass.length = 0; H.now = 0; };
   H.unloadChunk = (c) => { const b = H.near.get(c.key); if (b) drop(b); };
-  const REACH = 58; let look = 0; H.update = (dt, P) => {
-    if (!surv()) { if (H.near.size) for (const b of [...H.near.values()]) drop(b); return; } H.now += dt; if ((look -= dt) > 0) return; look = 0.12; const w = W(), x = P.pos.x, z = P.pos.z; let best = null, bd = REACH;
-    for (const b of H.near.values()) { const d = hypot(b.c.ox - x, b.c.oz - z); if (d > REACH + 14 || !w.chunks.has(b.c.key)) { drop(b); continue; } b.age += 0.12; if (b.age > 30) { b.age = 0; if (b.L.some(n => !n.gone && n.full === false && ready(n))) b.dirty = true; } if (b.dirty) { build(b); return; } }
-    for (const c of w.chunks.values()) { if (H.near.has(c.key) || !c.group || c.building === true) continue; const d = hypot(c.ox - x, c.oz - z); if (d < bd) { bd = d; best = c; } } if (best) { const b = { c: best, L: H.nodesOf(best), mesh: [], age: Math.random() * 20, dirty: false }; H.near.set(best.key, b); build(b); }
+  const REACH = 58; let look = 0, under = null; // under: the bed being put together, [bed, generator]
+  const go = (b) => { if (typeof process !== 'undefined' && !H.slices) return build(b); under = [b, building(b)]; };
+  H.update = (dt, P) => {
+    if (!surv()) { if (H.near.size) for (const b of [...H.near.values()]) drop(b); return; } H.now += dt;
+    if (under) { const [b, g] = under, t = performance.now(); if (H.near.get(b.c.key) !== b) under = null; else { do { if (g.next().done) { under = null; break; } } while (performance.now() - t < 1.2); return; } }
+    if ((look -= dt) > 0) return; look = 0.12; const w = W(), x = P.pos.x, z = P.pos.z; let best = null, bd = REACH;
+    for (const b of H.near.values()) { const d = hypot(b.c.ox - x, b.c.oz - z); if (d > REACH + 14 || !w.chunks.has(b.c.key)) { drop(b); continue; } b.age += 0.12; if (b.age > 30) { b.age = 0; if (b.L.some(n => !n.gone && n.full === false && ready(n))) b.dirty = true; } if (b.dirty) { go(b); return; } }
+    for (const c of w.chunks.values()) { if (H.near.has(c.key) || !c.group || c.building === true) continue; const d = hypot(c.ox - x, c.oz - z); if (d < bd) { bd = d; best = c; } } if (best) { const b = { c: best, L: H.nodesOf(best), mesh: [], age: Math.random() * 20, dirty: false }; H.near.set(best.key, b); go(b); }
   };
 
   // ---------------------------------------------------------------- taking it

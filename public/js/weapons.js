@@ -238,9 +238,9 @@
   function scopeLensMat() {
     if (mats.scopeLens) return mats.scopeLens;
     mats.scopeLens = new THREE.ShaderMaterial({
-      uniforms: { uView: { value: null }, uRet: { value: scopeReticle() }, uOn: { value: 0 }, uOff: { value: new Z.M.Vector2() }, uExp: { value: 0 } },
+      uniforms: { uView: { value: null }, uRet: { value: scopeReticle() }, uOn: { value: 0 }, uOff: { value: new Z.M.Vector2() }, uExp: { value: 0 }, tEye: { value: null }, uEyeOn: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D uView; uniform sampler2D uRet; uniform float uOn, uExp; uniform vec2 uOff; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D uView; uniform sampler2D uRet; uniform float uOn, uExp; uniform vec2 uOff; varying vec2 vUv; ${Z.Post.EYE}
         void main(){
           vec3 col = uOn > 0.5 ? texture2D(uView, vUv).rgb : vec3(0.02);
           vec4 ret = texture2D(uRet, vUv);
@@ -249,7 +249,7 @@
           float d = length(vUv - 0.5 + uOff * 0.5);
           col *= 1.0 - smoothstep(0.3, 0.5, d) * clamp(length(uOff) * 10.0, 0.0, 1.0);
           // round 13: the view through the scope is a finished picture; put back as light it comes out looking the same
-          if (uExp > 0.0) { col = min(col, vec3(0.985)); col = pow(col, vec3(2.2)); col = col * (0.62 + 0.9 * col * col) / uExp; }
+          if (uExp > 0.0) { col = min(col, vec3(0.985)); col = pow(col, vec3(2.2)); col = col * (0.62 + 0.9 * col * col) / (uExp * eye()); }
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
