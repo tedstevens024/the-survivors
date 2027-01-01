@@ -18,10 +18,10 @@
   });
 
   const LORE_FILES = [
-    { title: 'HELIOS LOG #01 — PATIENT ZERO', body: 'Bio-Lab Sublevel 2 breach confirmed. Aerosolized neural-mycelium spore escaped containment during power grid failover.' },
-    { title: 'HELIOS LOG #02 — BLOOD MOON RESONANCE', body: 'Solar-lunar electromagnetic spikes every 7th night hyper-stimulate infected motor cortices. Reinforce perimeter foundations.' },
-    { title: 'HELIOS LOG #03 — RAIDER ENCROACHMENT', body: 'Hostile scavenger militias breached perimeter checkpoints and looted security keycards from fallen guards. Clear their patrols to recover vault access.' },
-    { title: 'HELIOS LOG #04 — CONVOY EVACUATION', body: 'Bravo Convoy carried the final counter-agent serum toward the highway bridge before losing power. Recover the vault caches.' },
+    { title: 'Log 1: the first one', body: 'The power dropped for eleven seconds and the doors on level two did what doors do without power. It is a fungus, and it was in the air before anyone had a mask on.' },
+    { title: 'Log 2: the red nights', body: 'Every seventh night the moon comes up red and they run. We do not know why. We have stopped asking and started nailing things shut.' },
+    { title: 'Log 3: the living', body: 'Men with guns walked through the outer fence today and took the keycards off our dead. Whoever leads them can open the vault now. We cannot.' },
+    { title: 'Log 4: the last trucks', body: 'The serum went out with the second convoy, towards the bridge on the highway. They called in once. If you are reading this, go and look.' },
   ];
   POIs.LORE_FILES = LORE_FILES;
 
@@ -193,13 +193,13 @@
     for (const tm of POIs.terminals) {
       if (tm.read) continue;
       if (Math.hypot(tm.pos.x - P.pos.x, tm.pos.z - P.pos.z) < 2.8 && Math.abs(tm.pos.y - P.pos.y) < 2.2) {
-        return { kind: 'terminal', term: tm, hold: 1.0, text: `Hold F to download Outbreak Intel [${tm.name}]` };
+        return { kind: 'terminal', term: tm, hold: 1.0, text: "Hold F to read the log" };
       }
     }
     for (const vt of POIs.vaults) {
       if (vt.opened) continue;
       if (Math.hypot(vt.pos.x - P.pos.x, vt.pos.z - P.pos.z) < 2.8 && Math.abs(vt.pos.y - P.pos.y) < 2.2) {
-        return { kind: 'vault', vault: vt, hold: 1.3, text: `Hold F to unlock ${vt.name} [Requires HELIOS Keycard]` };
+        return { kind: 'vault', vault: vt, hold: 1.3, text: `Hold F to unlock ${vt.name} (takes a HELIOS keycard)` };
       }
     }
     return null;

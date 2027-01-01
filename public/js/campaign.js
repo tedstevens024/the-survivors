@@ -392,7 +392,7 @@
     if (CM.tower) {
       const cp = CM.tower.consolePos;
       if (CM.act === 4 && !CM.siegeActive && Math.hypot(cp.x - P.pos.x, cp.z - P.pos.z) < 3.4) {
-        return { kind: 'campaign_tower', obj: CM.tower, hold: 1.5, text: 'Hold F to transmit Counter-Agent & trigger Final Siege!' };
+        return { kind: 'campaign_tower', obj: CM.tower, hold: 1.5, text: 'Hold F to send it (they will all hear)' };
       }
       const pp = CM.tower.padPos;
       if (CM.act === 5 && CM.gunshipReady && CM.gunshipY < 1.2 && Math.hypot(pp.x - P.pos.x, pp.z - P.pos.z) < 5.5) {

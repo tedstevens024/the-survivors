@@ -1374,7 +1374,7 @@
       for (const s of Z.Base.list) {
         if (Math.hypot(s.x - P.pos.x, s.z - P.pos.z) >= 2.6 || s.def.id === 'mine' || s.def.surv) continue;
         if (s.def.id === 'chest') {
-          target = { chest: s, text: `Hold F to open Storage Chest (${s.grid ? s.grid.items.length : 0} items)`, hold: 0.35, key: 'chest:' + s.x + s.z };
+          target = { chest: s, text: `Hold F to open the chest (${s.grid ? s.grid.items.length : 0} items)`, hold: 0.35, key: 'chest:' + s.x + s.z };
           break;
         }
         if (s.def.id === 'bedroll') {
@@ -1382,7 +1382,7 @@
           break;
         }
         if (s.def.id === 'pswitch') {
-          target = { pswitch: s, text: `Hold F to toggle Power Switch (${s.switchOn !== false ? 'CIRCUIT ON' : 'CIRCUIT OFF'})`, hold: 0.3, key: 'sw:' + s.x + s.z };
+          target = { pswitch: s, text: `Hold F to switch the power (${s.switchOn !== false ? 'on' : 'off'})`, hold: 0.3, key: 'sw:' + s.x + s.z };
           break;
         }
         if (s.def.id === 'drawbridge') {
@@ -1407,7 +1407,7 @@
       }
     }
     if (!target && P.inWater) {
-      target = { collectWater: true, text: 'Hold F to fill canteen with Murky River Water (boil at Campfire)', hold: 0.7, key: 'river:water' };
+      target = { collectWater: true, text: 'Hold F to fill a bottle from the river (boil it before you drink)', hold: 0.7, key: 'river:water' };
     }
     G.prompt = target ? target.text : '';
     if (target && (kh('use', 'KeyF') || keys.KeyF) && !build.on) {
