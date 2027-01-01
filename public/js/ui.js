@@ -514,20 +514,20 @@
       const sp = R.spawnPos || { x: 0, z: 0 };
       const spDist = Math.round(Math.hypot(sp.x - G.P.pos.x, sp.z - G.P.pos.z));
 
-      el('div', 'ov-head bad', `<h1>YOU DIED</h1><p>DAY ${R.day || 1} · ${esc(G.theme ? G.theme.name : 'Survival Zone')} · Deaths: ${R.deaths || 1} · Your base, chests, quests &amp; gear remain intact</p>`, box);
+      el('div', 'ov-head bad', `<h1>YOU DIED</h1><p>Day ${R.day || 1} in ${esc(G.theme ? G.theme.name : 'the valley')}. What you built, what you carry and who lives with you are still there</p>`, box);
       el('div', 'ov-stats', [
         ['Day', R.day || 1],
         ['Kills', R.kills || 0],
-        ['Credits', (G.credits || 0).toLocaleString() + ' Cr'],
-        ['Base Pieces', Z.Base ? Z.Base.list.length : 0],
-        ['Bedroll', br ? `Set (${brDist}m)` : 'Not Placed'],
+        ['Credits', (G.credits || 0).toLocaleString()],
+        ['Built', Z.Base ? Z.Base.list.length : 0],
+        ['Bedroll', br ? `${brDist} m away` : 'None'],
       ].map(([k, v]) => `<div><label>${k}</label><b>${v}</b></div>`).join(''), box);
 
       const col = el('div', 'col', null, box);
       col.style.marginTop = '14px';
       const bBed = el('button', 'big ' + (br ? 'primary' : 'off'), br
-        ? `SPAWN ON MY BEDROLL (${brDist}m away)`
-        : 'SPAWN ON MY BEDROLL (Place a Bedroll with [B] first)', col);
+        ? `Wake up at your bedroll, ${brDist} m away`
+        : 'No bedroll yet: place one with B', col);
       bBed.onclick = () => {
         if (!br) { Z.Audio && Z.Audio.deny && Z.Audio.deny(); return; }
         click();
@@ -536,7 +536,7 @@
         G.lock();
       };
 
-      const bStart = el('button', 'big ' + (!br ? 'primary' : ''), `SPAWN AT STARTING DROP ZONE (${spDist}m away)`, col);
+      const bStart = el('button', 'big ' + (!br ? 'primary' : ''), `Start from where you landed, ${spDist} m away`, col);
       bStart.onclick = () => {
         click();
         closeModal(true);
@@ -544,7 +544,7 @@
         G.lock();
       };
 
-      const bMenu = el('button', 'big', 'Save Progress & Return to Main Menu', col);
+      const bMenu = el('button', 'big', 'Save and quit to the front page', col);
       bMenu.onclick = () => {
         click();
         // Respawn player safely at bedroll or starting zone before saving so loading resumes alive!
@@ -1271,20 +1271,20 @@
     openModal('over', box => {
       G.state = 'menu';
       const R = G.run || {};
-      el('div', 'ov-head ok', `<h1>PROJECT HELIOS NEUTRALIZED</h1><p>COUNTER-AGENT BROADCAST COMPLETE · APEX WARDEN DESTROYED · EXTRACTION SECURED</p>`, box);
+      el('div', 'ov-head ok', `<h1>IT IS OVER</h1><p>The counteragent is in the air, and you got out alive</p>`, box);
       el('div', 'ov-stats', [
-        ['Days Survived', R.day || 1],
-        ['Infected Killed', R.kills || 0],
+        ['Days', R.day || 1],
+        ['Dead put down', R.kills || 0],
         ['Headshots', R.heads || 0],
-        ['Raiders Downed', Z.NPCs ? Z.NPCs.raidersKilled : 0],
-        ['Intel Recovered', `${Z.POIs ? Z.POIs.loreFound : 0}/4`],
-        ['Credits Earned', ((G.credits || 0)).toLocaleString() + ' Cr'],
+        ['Raiders', Z.NPCs ? Z.NPCs.raidersKilled : 0],
+        ['Logs read', `${Z.POIs ? Z.POIs.loreFound : 0}/4`],
+        ['Credits', ((G.credits || 0)).toLocaleString() + ' Cr'],
       ].map(([k, v]) => `<div><label>${k}</label><b>${v}</b></div>`).join(''), box);
-      el('p', 'sub', 'Your Counter-Agent uplink from Radio Tower Alpha is neutralizing the atmospheric spore strain across the valley. You have earned the HELIOS Commendation — return to Hideout or keep surviving endlessly with your base and squad!', box);
+      el('p', 'sub', 'From the helicopter you can see the whole valley. It will take years to clear, and somebody has to be down there when it is. Your home, your people and everything you built are still where you left them.', box);
       const col = el('div', 'col', null, box); col.style.marginTop = '14px';
-      const bCont = el('button', 'big primary', 'CONTINUE ENDLESS SURVIVAL (Keep Base, Gear & Squad)', col);
+      const bCont = el('button', 'big primary', 'Go back down and carry on', col);
       bCont.onclick = () => { click(); closeModal(true); G.state = 'play'; G.lock(); G.saveSurvival(G.activeSaveSlot || 0, true); };
-      const bExit = el('button', 'big', 'SAVE & RETURN TO HIDEOUT', col);
+      const bExit = el('button', 'big', 'Save and quit to the front page', col);
       bExit.onclick = () => { click(); closeModal(true); G.exitSurvivalToMenu(true); };
     });
   };
