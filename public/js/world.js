@@ -2480,9 +2480,11 @@ void main(){
       const fl = e.flick ? 1 - e.flick * (e.flick >= 0.3
         ? clamp(0.5 + 0.22 * Math.sin(time * 9.7 + ph) + 0.16 * Math.sin(time * 13.3 + ph * 1.3) + 0.12 * Math.sin(time * 23.1 + ph * 0.7) + 0.1 * Math.sin(time * 31.7 + ph * 2.1), 0, 1)
         : 0.5 + 0.5 * Math.sin(time * 17 + e.x) * Math.sin(time * 7.3 + e.z)) : 1;
-      if (e.flick >= 0.3) l.position.set(e.x + Math.sin(time * 7.1 + ph) * 0.05, e.y + Math.sin(time * 11.3 + ph) * 0.06, e.z + Math.cos(time * 8.3 + ph) * 0.05);
+      // an open fire lights a whole yard at night: the light comes from the middle of its flames, not from the embers
+      const big = e.flick >= 0.3 && e.d >= 10, blaze = big ? 1 + 1.9 * (1 - (W.dayness || 0)) : 1; if (big) l.distance = e.d * 1.25;
+      if (e.flick >= 0.3) l.position.set(e.x + Math.sin(time * 7.1 + ph) * 0.05, e.y + (big ? 0.5 : 0) + Math.sin(time * 11.3 + ph) * 0.06, e.z + Math.cos(time * 8.3 + ph) * 0.05);
       const dead = e.dead ? (Math.sin(time * 23 + e.x * 3) > 0.6 ? 1 : 0.05) : 1;
-      l.intensity = e.i * fl * dead * clamp(1.5 - Math.sqrt(it[0]) / 40, 0, 1) * (e.always ? 1 : night);
+      l.intensity = e.i * blaze * fl * dead * clamp(1.5 - Math.sqrt(it[0]) / 40, 0, 1) * (e.always ? 1 : night);
     });
   };
 })();
