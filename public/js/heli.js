@@ -154,7 +154,7 @@
         H.phase = 'hover';
         H.t = 0;
         Z.Audio && Z.Audio.radio && Z.Audio.radio();
-        if (game && game.msg) game.msg('PILOT: "Boots on the ground, soldier! Find the Trader Outpost at dawn and trace the outbreak."');
+        if (game && game.msg) game.msg('Pilot: "This is as close as I get. Good luck down there."');
       }
     } else if (H.phase === 'hover') {
       const k = smooth(0, 1, clamp(H.t / 1.4, 0, 1));

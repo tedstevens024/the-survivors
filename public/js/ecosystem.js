@@ -462,7 +462,7 @@
         spawnZ(i === 0 ? 'runner' : 'walker', Math.cos(a) * 11, Math.sin(a) * 11);
       }
       Eco.emitHeat({ x: ex, y: W.heightAt(ex, ez), z: ez }, 42, 1.1, 'gunshot', 'survivors');
-      if (G && G.msg) G.msg(`Emergent Encounter: ${lead ? lead.name : 'Cautious Survivors'} pinned down by a zombie pack nearby!`);
+      if (G && G.msg) G.msg(`${lead ? lead.name : 'Somebody'} is surrounded by the dead not far from here.`);
     } else if (kind === 'raider_ambush' && Z.NPCs && Z.NPCs.spawnUnit && Eco.canSpawn('humans')) {
       // A Raider Nemesis Lieutenant ambushing a Survivor scavenger — loud firefight draws zombies into a 4-way battle!
       const s1 = Z.NPCs.spawnUnit('survivors', ex - 4, ez, { eventId: ev.id });
@@ -474,7 +474,7 @@
       if (s1) ev.actors.push(s1); if (r1) ev.actors.push(r1); if (r2) ev.actors.push(r2);
       for (let i = 0; i < 4; i++) spawnZ(i === 0 ? 'runner' : 'walker', Math.cos(i * 1.5) * 14, Math.sin(i * 1.5) * 14);
       Eco.emitHeat({ x: ex, y: W.heightAt(ex, ez), z: ez }, 48, 1.3, 'gunshot', 'raiders');
-      if (G && G.msg) G.msg(`Gunfire nearby — ${r1 ? r1.name : 'Raiders'} ambushing scavengers! Zombies closing in on the noise.`);
+      if (G && G.msg) G.msg(`Shots nearby. ${r1 ? r1.name : 'Raiders'} caught some scavengers, and the dead have heard it.`);
     } else if (kind === 'dead_pack' && Eco.canSpawn('zombies')) {
       // Arcade: the same packs the people's fights would have drawn, without the people
       const n = 4 + (Math.random() * 3 | 0);

@@ -1643,7 +1643,7 @@
         } else if (st && zb.type === 'demolisher' && !zb.fuseT) {
           zb.fuseT = 2.4;
           Z.Audio && Z.Audio.alarm && Z.Audio.alarm();
-          game.msg && game.msg('WARNING: Demolisher C4 armed at your walls — shoot its HEAD to stop it!');
+          game.msg && game.msg('One of them is carrying a charge to your walls. Hit the head to stop it.');
         } else if (st && (zb.intent === 'siege_weak' || zb.role === 'breacher' || !zb.navOk || zb.detour > 0 || zb.stuckT > 0.7)) {
           zb.attackT = 0.55; zb.atkCd = 0.95 + Math.random() * 0.45; zb.yaw = Math.atan2(st.x - zb.pos.x, st.z - zb.pos.z);
           const breachMul = zb.base.heavy ? 2.8 : zb.role === 'breacher' ? 2.1 : 1.5;

@@ -501,7 +501,7 @@
         return;
       }
       case 'trader': {
-        if (!S.isTraderOpen()) { game.msg('Trader Outpost is locked until 06:00 dawn!'); return A.deny(); }
+        if (!S.isTraderOpen()) { game.msg('Locked. They open at 06:00.'); return A.deny(); }
         game.openTrader && game.openTrader(st);
         return;
       }

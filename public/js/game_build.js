@@ -86,7 +86,7 @@
     I.R.structuresBuilt++; G.addXP(15);
     G.questProgress('build', 1);
     if (d.id === 'bedroll' && G.isSurvival()) {
-      G.msg('Bedroll placed! You can now choose to respawn here if you die.');
+      G.msg('If you die, you can wake up here.');
       G.saveSurvival(G.activeSaveSlot || 0, true);
     }
     return true;

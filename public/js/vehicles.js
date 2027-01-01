@@ -432,7 +432,7 @@
     Z.Audio && Z.Audio.impact && Z.Audio.impact(v.pos, 'metal');
     Z.FX && Z.FX.sparkle && Z.FX.sparkle(v.pos.clone().setY(v.pos.y + 1.1), new Z.M.Color(1, 0.82, 0.35), 10);
     game.addXP && game.addXP(45);
-    game.msg(`${v.name} repaired! Hold F to drive.`);
+    game.msg(`${v.name} runs again. Hold F to drive.`);
     return true;
   };
 

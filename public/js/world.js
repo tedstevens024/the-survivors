@@ -595,8 +595,9 @@ void main(){
  vec3 cloudLit = mix(cloudNight, cloudDay, uDay);
  cloudLit += vec3(0.8, 0.3, 0.12) * uHaze * uSet * pow(sd, 2.0) * 0.8 * (1.0 - uPhys);
  cloudLit = mix(cloudLit, vec3(0.09, 0.01, 0.01), uBlood);
- float disc = smoothstep(0.99935, 0.99955, md);
- float surf = 0.75 + 0.25 * fbm(d.xy * 260.0);
+ // the moon: a little over two degrees across (larger than life, since it is the only light at night), with its dark seas
+ float disc = smoothstep(0.99978, 0.99983, md);
+ float surf = mix(0.3, 0.62, smoothstep(0.34, 0.62, fbm(d.xy * 95.0 + d.z * 40.0))) + 0.06 * fbm(d.xy * 420.0);
  col += star * vec3(0.9, 0.95, 1.1) * 1.6;
  col += uMoonCol * disc * surf * (1.0 - c * 0.85) * (1.0 - uDay * 0.7);
  col += uMoonCol * (pow(md, 900.0) * 0.4 + pow(md, 60.0) * 0.06) * (1.0 - uDay);
@@ -659,7 +660,7 @@ void main(){
     W.grassGeo = merge(blades);
     { // the same tuft for further off: every other blade, twice as wide and with one bend less, a quarter of the corners
       const src = W.grassGeo.attributes, out = { position: [], normal: [], color: [] }; let at = 0;
-      blades.forEach((g, b) => { const n = g.attributes.position.count, seed = b >= 23; if (b % 2 === 0) { const q = seed ? [0, 1, 6, 1, 7, 8] : [0, 1, 6, 1, 7, 6, 12, 13, 14], P = src.position.array, put = (i, cx, cz) => { const k = (at + i) * 3; out.position.push(cx + (P[k] - cx) * 1.9, P[k + 1], cz + (P[k + 2] - cz) * 1.9); for (const a of ['normal', 'color']) out[a].push(src[a].array[k], src[a].array[k + 1], src[a].array[k + 2]); };
+      blades.forEach((g, b) => { const n = g.attributes.position.count, seed = b >= 23; if (b % 2 === 0) { const q = seed ? [0, 1, 6, 1, 7, 6, 6, 7, 8] : [0, 1, 12, 1, 13, 12, 12, 13, 14], P = src.position.array, put = (i, cx, cz) => { const k = (at + i) * 3; out.position.push(cx + (P[k] - cx) * 1.9, P[k + 1], cz + (P[k + 2] - cz) * 1.9); for (const a of ['normal', 'color']) out[a].push(src[a].array[k], src[a].array[k + 1], src[a].array[k + 2]); };
         const mid = (i, j) => [(P[(at + i) * 3] + P[(at + j) * 3]) / 2, (P[(at + i) * 3 + 2] + P[(at + j) * 3 + 2]) / 2], low = mid(0, 1), m1 = seed ? mid(6, 7) : mid(6, 7), hi = seed ? low : mid(12, 13);
         for (const i of q) { const c = i < 2 ? low : i === 14 || (seed && i === 8) ? [P[(at + i) * 3], P[(at + i) * 3 + 2]] : i < 12 ? m1 : hi; put(i, c[0], c[1]); } } at += n; });
       const g = W.grassFar = new Z.S.BufferGeometry(); for (const k in out) g.setAttribute(k, new Z.S.BufferAttribute(new Float32Array(out[k]), 3)); g.computeBoundingSphere(); g.userData.shared = true;

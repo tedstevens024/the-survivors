@@ -486,7 +486,7 @@
       Z.disposeObj && Z.disposeObj(u.mesh);
       syncSubsets();
       Z.Nemesis.handleEscape(u, cause, G);
-      G && G.msg && G.msg(`${prof.fullName} popped smoke and slipped away — expect them back scarred!`);
+      G && G.msg && G.msg(`${prof.fullName} got away in the smoke. You will meet again.`);
       return;
     }
 
@@ -520,7 +520,7 @@
       if (srcFaction === 'player' && prof && Z.Nemesis) {
         const res = Z.Nemesis.handleDefeatByPlayer(u, cause, G, !!opts.forceCheat);
         if (res.cheatedDeath && G && G.msg) {
-          G.msg(`⚠ ${prof.fullName} survived the blow and dragged themselves away — SCARRED (${res.scar ? res.scar.name : 'Adapted'})!`);
+          G.msg(`${prof.fullName} should be dead, and crawled away instead.`);
         }
       } else if (prof) {
         prof.status = 'dead'; prof.worldUnitId = null;
@@ -531,7 +531,7 @@
           const rew = prof ? (prof.rank === 'warlord' ? 420 : 260) : 140;
           G.credits = (G.credits || 0) + rew;
           G.addXP && G.addXP(prof ? 180 : 75);
-          G.msg && G.msg(`${prof ? prof.fullName : 'Raider'} down${head ? ' (HEADSHOT)' : ''} (+${rew} Cr · Loot dropped)`);
+          G.msg && G.msg(`${prof ? prof.fullName : 'Raider'} is down (+${rew} Cr)`);
           if (Z.Eco) {
             const nearSurv = NPCs.allies.some(a => a.alive && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) < 42);
             const nearMil = NPCs.militia.some(m => m.alive && Math.hypot(m.pos.x - u.pos.x, m.pos.z - u.pos.z) < 48);
@@ -539,7 +539,7 @@
             if (nearMil) Z.Eco.addRep('militia', prof ? 22 : 14, 'Eliminated Raiders near perimeter', G);
           }
           if ((prof || Math.random() < 0.25) && G.pack && !G.pack.items.some(i => i.id === 'keycard')) {
-            G.pack.place('keycard'); G.msg('Looted HELIOS Keycard off Raider commander!');
+            G.pack.place('keycard'); G.msg('They carried a HELIOS keycard.');
           }
         } else {
           G.msg && G.msg(`${u.name} (${u.faction.toUpperCase()}) killed.`);
@@ -708,8 +708,8 @@
           u.aiState = 'WARNING';
           if (!u.warnSpoken && G && G.msg) {
             u.warnSpoken = true;
-            if (u.faction === 'militia') G.msg(`${u.name} [HELIOS MILITIA]: "Restricted perimeter! Back off or we open fire!"`);
-            else G.msg(`${u.name} [SURVIVORS]: "Easy! Lower your weapon or back off our camp!"`);
+            if (u.faction === 'militia') G.msg(`${u.name}: "That is close enough. Turn round, or we shoot."`);
+            else G.msg(`${u.name}: "Easy. Put that gun down, or keep walking."`);
           }
           const grace = u.faction === 'militia' ? 3.2 : 5.5;
           if (u.warnT >= grace) playerHostile = true;
@@ -730,7 +730,7 @@
       let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && u.order !== 'follow') tgt = Z.Routine.sees(u, tgt, dt, P, G); // round 15: only what they could notice
       if (tgt && tgt.isHorde && (u.lastTargetKind === 'human' || u.lastTargetKind === 'player') && dP < 48) {
         if (prof && Z.Nemesis) Z.Nemesis.bark(prof, 'horde_interrupt', {});
-        else if (G && G.msg) G.msg(`${u.name}: "Horde incoming — shifting fire to the infected!"`);
+        else if (G && G.msg) G.msg(`${u.name}: "Forget them, the dead are coming!"`);
       }
       u.lastTargetKind = tgt ? tgt.kind : null;
 

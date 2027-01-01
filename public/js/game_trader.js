@@ -34,8 +34,8 @@
         if (q.prog >= q.need) {
           q.done = true;
           Z.Audio && Z.Audio.levelUp && Z.Audio.levelUp();
-          G.banner('QUEST READY TO CLAIM', `${q.title} · Return to Trader Outpost (06:00–22:00) for +${q.reward} Cr`, 3.6);
-          G.msg(`Quest complete: "${q.title}" — claim +${q.reward} Credits at the Trader Outpost!`);
+          G.banner('Job done', `${q.title} · a trader will pay you ${q.reward} Cr for it`, 3.6);
+          G.msg(`${q.title}: done. Collect ${q.reward} credits from a trader.`);
         }
       }
     }
@@ -103,7 +103,7 @@
   G.buyTrader = (offer) => {
     const disc = Z.Eco && Z.Eco.tradeDiscount ? Z.Eco.tradeDiscount() : 1.0;
     const cost = Math.max(10, Math.round(offer.price * disc));
-    if ((G.credits || 0) < cost) { Z.Audio && Z.Audio.deny(); G.msg('Not enough Credits — finish Quests & Bounties!'); return false; }
+    if ((G.credits || 0) < cost) { Z.Audio && Z.Audio.deny(); G.msg('Not enough credits. Traders pay for jobs and for what you sell.'); return false; }
     if (offer.ammo) {
       let any = false;
       for (const w of G.guns) if (w) { w.reserve += Math.round(w.magSize * offer.ammo); any = true; }
@@ -114,7 +114,7 @@
       G.giveGun(w);
     } else if (offer.item) {
       const placed = G.pack.place(offer.item);
-      if (!placed) { G.msg('Backpack full!'); Z.Audio && Z.Audio.deny(); return false; }
+      if (!placed) { G.msg('Your pack is full.'); Z.Audio && Z.Audio.deny(); return false; }
     }
     G.credits -= cost;
     if (Z.Eco) Z.Eco.addRep('survivors', 6, 'Traded supplies', G);
@@ -169,7 +169,7 @@
     Z.Audio && Z.Audio.buy && Z.Audio.buy();
     Z.Audio && Z.Audio.reload && Z.Audio.reload(w.def, 'rack');
     G.addXP(30);
-    G.msg(`Repaired ${w.name}! Load ammo [R] or craft/buy rounds.`);
+    G.msg(`${w.name} works again. Reload with R.`);
     return true;
   };
 

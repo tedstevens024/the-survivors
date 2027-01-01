@@ -9,46 +9,46 @@
 
   const ACTS = [
     {
-      id: 0, code: 'ACT I', title: 'LOCATE HELIOS BIO-LAB',
-      desc: 'Infiltrate the HELIOS Bio-Lab Bunker SW (-40, -40) and access the Intel Terminal [F].',
+      id: 0, code: 'Part 1', title: 'Find the HELIOS lab',
+      desc: 'The sickness started under the HELIOS lab, south-west of where you landed. Get inside and read the terminal.',
       target: { x: -40, z: -40, tag: 'HELIOS LAB', color: '#38f098' },
-      radio: ['OVERLORD-6', 'DROP CONFIRMED — FIND PATIENT ZERO', 'Soldier, satellite sweeps trace the spore origin to HELIOS Bio-Lab 56m southwest. Breach the bunker and pull the terminal logs.'],
+      radio: ['Radio · Captain Adair', 'It started here', 'You made it down. Whatever this is, it came out of the HELIOS lab, south-west of you. When you are ready, find a way in and read what is left on their terminal. And find shelter before dark.'],
     },
     {
-      id: 1, code: 'ACT II', title: 'RESTORE BUNKER POWER',
-      desc: 'Activate the Bio-Lab Power Relay [F] (needs Wire/Battery) OR place a Generator/Solar Bank within 20m.',
+      id: 1, code: 'Part 2', title: 'Get the lab its power back',
+      desc: 'Hold F at the power relay in the lab (it takes wire or a battery), or set a generator or solar battery within 20 m of it.',
       target: { x: -40, z: -40, tag: 'LAB POWER', color: '#ffd048' },
-      radio: ['DR. VANCE (HELIOS)', 'AUXILIARY POWER REQUIRED', 'Sublevel telemetry is dark. Flip the Bio-Lab Auxiliary Relay or wire a Generator outside so we can triangulate the Bravo Convoy bio-sample.'],
+      radio: ['Radio · Dr. Vance, HELIOS', 'Is somebody down there?', 'I worked there. The lower floor has no power, and without it I can not see where the convoy with the samples went. Mend the relay, or bring a generator.'],
     },
     {
-      id: 2, code: 'ACT III', title: 'RECOVER BIO-SAMPLE VIAL',
-      desc: 'Loot the Patient-Zero Bio-Sample from the Crashed Military Convoy (0, -80) or any HELIOS Keycard Vault.',
-      target: { x: 0, z: -80, tag: 'CONVOY SAMPLE', color: '#58b8ff' },
-      radio: ['OVERLORD-6', 'BRAVO CONVOY SIGNAL ACQUIRED', 'Power is online! We picked up Bravo Convoy\'s distress beacon 80m north of drop. Watch for armed raiders and recover the sealed Bio-Sample Vial.'],
+      id: 2, code: 'Part 3', title: 'Find the sample',
+      desc: 'Search the crashed army convoy to the north, or any vault that opens with a HELIOS keycard.',
+      target: { x: 0, z: -80, tag: 'CONVOY', color: '#58b8ff' },
+      radio: ['Radio · Captain Adair', 'The convoy never arrived', 'The lab has its lights back. The convoy went off the road north of where you landed, and it still carries the one sample that matters. You will not be the only one looking.'],
     },
     {
-      id: 3, code: 'ACT IV', title: 'SYNTHESIZE COUNTER-AGENT',
-      desc: 'Synthesize the HELIOS Counter-Agent Serum at the Bio-Lab Synthesis Bench [F] or a Chemistry Station [B -> F8].',
-      target: { x: -40, z: -40, tag: 'SYNTHESIS', color: '#4cffb0' },
-      radio: ['DR. VANCE (HELIOS)', 'BIO-SAMPLE SECURED', 'Outstanding work! Bring that vial back to the Bio-Lab Synthesis Bench — or your own Chemistry Station — to stabilize the Counter-Agent Serum.'],
+      id: 3, code: 'Part 4', title: 'Make the counteragent',
+      desc: 'Take the sample to the bench in the HELIOS lab, or to a chemistry table of your own.',
+      target: { x: -40, z: -40, tag: 'LAB BENCH', color: '#4cffb0' },
+      radio: ['Radio · Dr. Vance, HELIOS', 'That is it', 'That is the first sample. Bring it to the bench in the lab, or to a chemistry table if you have one, and I will talk you through it.'],
     },
     {
-      id: 4, code: 'ACT V', title: 'RADIO TOWER SIEGE & APEX WARDEN',
-      desc: 'Reach the HELIOS Radio Tower (0, -120), trigger the Broadcast Console [F], and destroy the APEX WARDEN!',
+      id: 4, code: 'Part 5', title: 'Send it from the radio tower',
+      desc: 'Hold F at the console of the radio tower in the north and stay alive while it sends. Something big lives there.',
       target: { x: 0, z: -120, tag: 'RADIO TOWER', color: '#ff4838' },
-      radio: ['OVERLORD-6', 'COUNTER-AGENT READY — CALL EXTRACTION', 'Head north to Extraction Radio Tower Alpha (0, -120) and transmit the cure telemetry. Expect heavy resistance — thermal scans show an Apex Bio-Mech nearby!'],
+      radio: ['Radio · Captain Adair', 'Tell everyone', 'The tower in the north still stands. Send what you have from there, and every doctor with a radio can make it. Bring everything you own. The tower is not empty.'],
     },
     {
-      id: 5, code: 'FINALE', title: 'BOARD RESCUE GUNSHIP',
-      desc: 'Apex Warden neutralized! Hold [F] at the green extraction flare by the Rescue Gunship at Radio Tower Alpha.',
-      target: { x: 0, z: -120, tag: 'GUNSHIP EXFIL', color: '#42ff88' },
-      radio: ['VANGUARD-1 (GUNSHIP)', 'APEX DOWN — COMING IN HOT', 'Target eliminated! We are touching down on the Radio Tower helipad now. Get to the green flare and board for extraction!'],
+      id: 5, code: 'Part 6', title: 'The helicopter is waiting',
+      desc: 'Hold F at the green flare by the helicopter under the radio tower.',
+      target: { x: 0, z: -120, tag: 'HELICOPTER', color: '#42ff88' },
+      radio: ['Radio · the pilot', 'I see your smoke', 'You did it. I am setting down under the tower. Go to the green flare. I will wait as long as I can.'],
     },
     {
-      id: 6, code: 'COMPLETE', title: 'PROJECT HELIOS NEUTRALIZED',
-      desc: 'Counter-Agent transmitted. Endless Survival active — expand your base and conquer Blood Moons.',
+      id: 6, code: 'Done', title: 'The cure is out there',
+      desc: 'It is being made all over the country. Here, life goes on: build, hold what is yours, and be ready for the Blood Moon.',
       target: null,
-      radio: ['OVERLORD-6', 'MISSION ACCOMPLISHED', 'The Counter-Agent broadcast is spreading across the sector. You can extract anytime or remain in the field to fortify and survive.'],
+      radio: ['Radio · Captain Adair', 'They heard you', 'Forty stations answered. It will take years, but it will end. Come home when you like, or stay. There are people there who need you.'],
     },
   ];
 
@@ -371,8 +371,8 @@
     CM.siegeWaveT = 1.0;
     CM.apexSpawned = false;
     Z.Audio && Z.Audio.alarm && Z.Audio.alarm();
-    G.banner && G.banner('FINAL RADIO TOWER SIEGE', 'Defend the broadcast — APEX WARDEN inbound!', 5.0);
-    CM.queueRadio('OVERLORD-6', 'BROADCAST LIVE — HOLD THE TOWER', 'Counter-Agent uplink transmitting! Every infected in the valley is converging on your tower. Stand fast!', 6.0);
+    G.banner && G.banner('Hold the tower', 'Something big is coming', 5.0);
+    CM.queueRadio('Radio · Captain Adair', 'It is sending', 'Every one of them in the valley can hear that tower. Hold on until it is through.', 6.0);
     return true;
   };
 
@@ -382,10 +382,10 @@
     for (const f of CM.bunkerFixtures) {
       if (Math.hypot(f.pos.x - P.pos.x, f.pos.z - P.pos.z) > 2.9 || Math.abs(f.pos.y - P.pos.y) > 2.4) continue;
       if (f.kind === 'bunker_power' && CM.act === 1 && !CM.bunkerPowered) {
-        return { kind: 'campaign_power', obj: f, hold: 1.4, text: 'Hold F to restore HELIOS Bio-Lab Auxiliary Power' };
+        return { kind: 'campaign_power', obj: f, hold: 1.4, text: 'Hold F to get the lab its power back' };
       }
       if (f.kind === 'bunker_synth' && CM.act === 3 && !CM.hasSerum) {
-        return { kind: 'campaign_synth', obj: f, hold: 1.6, text: 'Hold F to synthesize HELIOS Counter-Agent Serum' };
+        return { kind: 'campaign_synth', obj: f, hold: 1.6, text: 'Hold F to make the counteragent' };
       }
     }
     // Extraction Radio Tower Console (Act 4) & Rescue Gunship Extraction (Act 5)
@@ -396,7 +396,7 @@
       }
       const pp = CM.tower.padPos;
       if (CM.act === 5 && CM.gunshipReady && CM.gunshipY < 1.2 && Math.hypot(pp.x - P.pos.x, pp.z - P.pos.z) < 5.5) {
-        return { kind: 'campaign_extract', obj: CM.tower, hold: 1.6, text: 'Hold F to board Rescue Gunship & Complete Project HELIOS!' };
+        return { kind: 'campaign_extract', obj: CM.tower, hold: 1.6, text: 'Hold F to board the helicopter' };
       }
     }
     return null;
@@ -472,7 +472,7 @@
           CM.apexRef = apex;
           if (G.run) G.run.boss = apex;
           Z.Audio && Z.Audio.scream && Z.Audio.scream(apex.pos);
-          G.banner && G.banner('APEX WARDEN DETECTED', 'Armored Bio-Mech Juggernaut — destroy it to clear the LZ!', 5.0);
+          G.banner && G.banner('The Warden', 'Nothing lands here while it stands', 5.0);
         }
       }
       if (CM.apexSpawned && CM.apexRef && !CM.apexRef.alive && !CM.apexKilled) {

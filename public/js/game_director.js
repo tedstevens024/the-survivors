@@ -25,7 +25,7 @@
   G.onScreamerAlert = (screamPos, playerPos) => {
     if (!I.R || !Z.Zombies) return;
     const cap = Z.quality ? Z.quality.maxZ : 32;
-    G.msg && G.msg('A Screamer shrieked — nearby infected are converging!');
+    G.msg && G.msg('A screamer. Everything nearby heard it.');
     let added = 0;
     for (let i = 0; i < 3 && Z.Zombies.list.length < cap; i++) {
       const sp = spawnSpot(22, 38, playerPos || P.pos);
@@ -149,11 +149,11 @@
       I.R.day++;
       if (G.isSurvival()) {
         G._in.refreshTraderStock();
-        G.banner(`Day ${I.R.day} · 06:00`, 'Trader Outpost is now OPEN · New supplies in stock', 3.4);
+        G.banner(`Day ${I.R.day} · 06:00`, 'The traders are open, with new stock', 3.4);
       } else if (I.R.day > 1) G.banner(`Day ${I.R.day}`, 'The dead slow down in the light', 3);
     }
     if (G.isSurvival() && crossed(0.91)) {
-      G.msg('21:50 — Trader Outpost shuttered for the night! Reopens at 06:00 dawn.');
+      G.msg('The traders have locked up for the night. They open at 06:00.');
     }
     if (crossed(DUSK)) {
       I.R.nightN++;

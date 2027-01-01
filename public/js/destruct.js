@@ -477,7 +477,7 @@
           DS.collapseWave.push({ d: w, t: 0.45 + w.floor * 0.36 + Math.random() * 0.65, dustT: 0.06 });
         }
       }
-      if (Z.Game && Z.Game.banner) Z.Game.banner('BUILDING COLLAPSING', 'Structural failure — clear the rubble!', 2.6);
+      if (Z.Game && Z.Game.banner) Z.Game.banner('It is coming down', 'Get clear of the building', 2.6);
     }
 
     if (triggeredAny) {

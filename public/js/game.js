@@ -199,10 +199,11 @@
     const kit = up.kit || 0;
     const lo = sv.loadout || (sv.loadout = { primary: null, side: null, pack: [], box: [] });
     G.scav = !!opts.scav;
-    G.box = new PR.Grid(2, 2, G.scav ? [] : lo.box.map(it => Object.assign({}, it)));
+    // Survival starts from nothing and leaves your Arcade stash and loadout alone
+    G.box = new PR.Grid(2, 2, G.scav || surv ? [] : lo.box.map(it => Object.assign({}, it)));
     if (surv) G.box.toSlots(4, 1);
     // what you packed in the hideout comes with you (not found in raid)
-    if (!G.scav) for (const it of lo.pack) { const n = G.pack.place(it.id); if (n && !surv) { const keep = { x: n.x, y: n.y, rot: n.rot, uid: n.uid }; Object.assign(n, it, keep); n.fir = false; } else if (n && PR.ITEMS[it.id].gun) { n.att = Object.assign({}, it.att || {}); n.tier = it.tier; } }
+    if (!G.scav && !surv) for (const it of lo.pack) { const n = G.pack.place(it.id); if (n) { const keep = { x: n.x, y: n.y, rot: n.rot, uid: n.uid }; Object.assign(n, it, keep); n.fir = false; } }
     // a free ration + starter construction bundle (Survival drops you as a soldier with basic field gear!)
     const starterItems = surv
       ? ['water', 'cans', 'bandage', 'planks', 'planks', 'nails', 'scrap', 'scrap', 'cloth', 'cloth']
@@ -223,10 +224,8 @@
       for (const sl of ['optic', 'muzzle', 'laser']) if (Math.random() < 0.35) { const a = Z.Attach.LIST.filter(a => a.slot === sl && a.rare === 0 && Z.Attach.fits(a, w.def)); if (a.length) w.att[sl] = a[0].id; }
       Z.Attach.apply(w); G.giveGun(w, true);
     } else if (surv) {
-      // Soldier helicopter drop-off: deploy with ONE standard firearm & limited field ammo
-      const chosen = lo.primary || lo.side;
-      if (chosen) { const w = mkFromItem(chosen); G.giveGun(w, true); w.reserve = Math.min(w.reserve, w.magSize * 2); }
-      else { const w = Z.Guns.make('tallow-9', 0); w.fromStash = true; G.giveGun(w, true); w.reserve = w.magSize * 2; }
+      // one plain pistol and two spare magazines
+      const w = Z.Guns.make('tallow-9', 0); w.fromStash = true; G.giveGun(w, true); w.reserve = w.magSize * 2;
     } else {
       if (lo.side) G.giveGun(mkFromItem(lo.side), true);
       if (lo.primary) G.giveGun(mkFromItem(lo.primary), true);
@@ -235,7 +234,7 @@
         const w = Z.Guns.make(startId, m.startForged ? 1 : 0); w.fromStash = true; G.giveGun(w, true);
       }
     }
-    if (!G.scav) { lo.primary = lo.side = null; lo.pack = []; lo.box = []; } // the gear is now in the raid
+    if (!G.scav && !surv) { lo.primary = lo.side = null; lo.pack = []; lo.box = []; } // the gear is now in the raid
     if (!surv) {
       if (m.startLazarus) G.perks.add('lazarus');
       if (m.startFleet) G.perks.add('fleetfoot');
@@ -256,7 +255,7 @@
     setupExfils();
     if (Z.Campaign) Z.Campaign.reset(surv);
     Z.Levels.settle();
-    if (Z.Map) Z.Map.clearWaypoints();
+    if (Z.Map) Z.Map.clearWaypoints(); if (Z.Guide) Z.Guide.reset();
     if (surv) {
       // Morning helicopter insertion (06:30 dawn) so the Trader Outpost is open on Day 1!
       G.tod = 0.27;
@@ -265,19 +264,18 @@
       if (Z.Heli && !opts.skipHeli) {
         Z.Heli.startDrop(sx, sz, Math.random() * 6.28, () => {
           R.spawnPos = { x: P.pos.x, y: P.pos.y, z: P.pos.z };
-          G.banner('PROJECT HELIOS: DEPLOYED', 'Investigate the Bio-Lab SW (-40, -40) · Press [P] for Tactical Map', 4.2);
-          G.msg('Scavenge guns & loot, harvest [V], rescue Cpl. Vance NW, open Tactical Map [P], survive Night ' + mode.bloodEvery + ' Blood Moon!');
+          G.banner(th.name.toUpperCase(), 'DAY 1', 4.2);
           if (Z.Campaign) Z.Campaign.startIntro();
           G.saveSurvival(G.activeSaveSlot || 0, true);
         });
-        G.banner('HELICOPTER INSERTION', 'SOLDIER DEPLOYMENT · Press Space to fast-drop', 3.4);
+        G.banner('THE SURVIVORS', 'Space drops you in right away', 3.4);
       } else {
-        G.banner(th.name, `SURVIVAL · ${weatherName(th.weather)} · 06:30`, 4);
+        G.banner(th.name, `${weatherName(th.weather)} · 06:30`, 4);
         if (Z.Campaign) Z.Campaign.startIntro();
       }
     } else {
-      G.banner(th.name, `ARCADE · ${weatherName(th.weather)} · ${timeName(G.tod)}`, 4);
-      G.msg('Arcade Mode: buy wall guns & perks, spin caches, build defences [B], and reach an exfil.');
+      G.banner(th.name, `${weatherName(th.weather)} · ${timeName(G.tod)}`, 4);
+      G.msg('Points buy the guns on the walls and the perk machines. Leave by one of the three ways out before the zone closes.');
     }
     G.onRunStart && G.onRunStart();
   };
@@ -452,7 +450,7 @@
     if (zb.type === 'juggernaut' && zh.region === 'torso' && zb.weakpoints && zb.weakpoints.some(wp => !wp.broken)) mul *= 0.45;
     // Riot kit stops bullets from the front: the helmet until it has taken enough to split, the vest for good. Shoot the
     // legs, get round behind it, or use something that explodes.
-    let clang = false; if (zb.type === 'riot' && dir) { const front = Math.sin(zb.yaw) * dir.x + Math.cos(zb.yaw) * dir.z < 0.2; if (zh.region === 'head' && !(zb.helmet <= 0)) { zb.helmet = (zb.helmet == null ? zb.maxHp * 0.42 : zb.helmet) - dmg; mul *= 0.16; clang = true; if (zb.helmet <= 0) { zb.stagger = 1; G.msg && G.msg('The riot helmet split — the head is open!'); } } else if (zh.region === 'torso') { mul *= front ? 0.34 : 0.62; clang = front; } }
+    let clang = false; if (zb.type === 'riot' && dir) { const front = Math.sin(zb.yaw) * dir.x + Math.cos(zb.yaw) * dir.z < 0.2; if (zh.region === 'head' && !(zb.helmet <= 0)) { zb.helmet = (zb.helmet == null ? zb.maxHp * 0.42 : zb.helmet) - dmg; mul *= 0.16; clang = true; if (zb.helmet <= 0) { zb.stagger = 1; G.msg && G.msg('The helmet split. Aim for the head.'); } } else if (zh.region === 'torso') { mul *= front ? 0.34 : 0.62; clang = front; } }
     if (!turret && Math.random() < m.critChance) mul *= 3;
     const d = dmg * mul;
     if (clang) { Z.FX.impact && Z.FX.impact(zh.point, _v.copy(dir).negate(), 'metal'); Z.Audio.impact && Z.Audio.impact(zh.point, 'metal'); } else { Z.FX.blood(zh.point, dir, Math.min(2.6, d / 38), isCritSpot);
@@ -467,7 +465,7 @@
         zb.stagger = 1.0; zb.stumbleT = 0.75;
         Z.FX.blood(zh.point, dir, 3.4, true);
         Z.Audio && Z.Audio.impact && Z.Audio.impact(zh.point, 'metal');
-        G.msg && G.msg(`WEAK POINT SHATTERED on ${zb.type.toUpperCase()}!`);
+        G.msg && G.msg('You broke through its armour.');
       }
     }
     // Overhaul 14: the struck body part flinches away from the shot
@@ -487,7 +485,7 @@
     if (!turret && Math.random() < m.igniteChance) zb.burn = 4;
     // Pillar 4: Shooting a Demolisher's glowing chest C4 pack primes its breach charge early!
     if (zb.type === 'demolisher' && zh.region === 'torso' && zb.hp - d > 0) {
-      if (!zb.fuseT) G.msg('DEMOLISHER C4 ARMED — SHOOT THE HEAD OR FALL BACK!');
+      if (!zb.fuseT) G.msg('It armed its charge. Hit the head, or run.');
       zb.fuseT = zb.fuseT > 0 ? Math.min(zb.fuseT, 1.4) : 1.8;
       Z.Audio && Z.Audio.deny && Z.Audio.deny();
     }
@@ -532,7 +530,7 @@
     if (m.corpseBoom && Math.random() < m.corpseBoom) { const runRef = R, bp = zb.pos.clone().setY(zb.pos.y + 0.5); setTimeout(() => { if (R === runRef && G.state === 'play') Z.Physics.explode(bp, 4, 160, { src: 'player' }); }, 300); }
     if (zb.type === 'bloater') Z.Physics.explode(zb.pos.clone().setY(zb.pos.y + 0.8), 4.5, 120, { src: 'bloater' });
     if (zb.type === 'demolisher') {
-      if (head) { zb.fuseT = 0; G.msg('Demolisher C4 disarmed!'); }
+      if (head) { zb.fuseT = 0; G.msg('The charge went dead.'); }
       else if (zb.fuseT > 0) {
         const bp = zb.pos.clone().setY(zb.pos.y + 1.0);
         Z.Physics.explode(bp, 5.8, 230, { src: 'demolisher' });
@@ -584,7 +582,7 @@
       if (!P.arm && dmg >= 8 && Math.random() < 0.15) { P.arm = true; G.msg('Your arm is hurt: shaky aim, slow reloads, weak swings. Use a splint or medkit'); }
       // a crawler goes for your legs, and so does the odd low swipe
       if (!P.leg && !(P.limp > 0) && kind !== 'acid' && kind !== 'drown' && Math.random() < (kind === 'low' ? 0.3 : 0.05)) { P.limp = 90; G.msg('Your leg is hurt: you limp and tire faster. A splint, bandage or medkit fixes it'); }
-      if (G.isSurvival() && Math.random() < 0.18) { P.infect = clamp((P.infect || 0) + 12, 0, 100); G.msg('Wound infected! Take Antibiotics [X] or craft them [Tab]'); }
+      if (G.isSurvival() && Math.random() < 0.18) { P.infect = clamp((P.infect || 0) + 12, 0, 100); G.msg('A wound got infected. Take antibiotics (X), or make some (Tab).'); }
       if (src && (G.perks.has('ember') || Math.random() < m.thorns)) for (const zb of Z.Zombies.list) if (zb.alive && zb.pos.distanceTo(src) < 0.5) zb.burn = 4;
     }
     if (P.hp <= 0) {
@@ -638,7 +636,7 @@
     if (d.drink) { P.thirst = clamp(P.thirst + d.drink, 0, 100); used = true; }
     if (d.heal) { P.hp = Math.min(P.maxHp, P.hp + d.heal * m.medMul); used = true; }
     if (d.bandage) { P.bleed = 0; P.limp = 0; used = true; }
-    if (it.id === 'antib' || it.id === 'serum') { if (P.infect > 0) { P.infect = 0; G.msg('Infection cured!'); } used = true; }
+    if (it.id === 'antib' || it.id === 'serum') { if (P.infect > 0) { P.infect = 0; G.msg('The infection is gone.'); } used = true; }
     if (d.splint) { if (!P.leg && !P.arm && !(P.limp > 0)) { G.msg('Your arms and legs are fine'); return false; } P.leg = false; P.arm = false; P.limp = 0; used = true; }
     if (it.id === 'medkit' && (P.arm || P.limp > 0)) { P.arm = false; P.limp = 0; used = true; }
     if (!used) { G.msg(`${d.name} is for trading or crafting`); return false; }
@@ -814,7 +812,7 @@
   function fireWeapon() {
     const w = G.weapon(); if (!w) return;
     const d = w.def, m = G.mods;
-    if (w.broken) { Z.Audio.reload(d, 'empty'); fireCd = 0.35; G.msg(`${w.name} is BROKEN — repair in Pack [Tab] or at the Trader Outpost!`); return; }
+    if (w.broken) { Z.Audio.reload(d, 'empty'); fireCd = 0.35; G.msg(`${w.name} is broken. Mend it in your pack (Tab) or at a trader.`); return; }
     if (reloadT > 0) { if (d.reloadKind === 'shell' && w.mag > 0) reloadT = 0; else return; }
     if (cycleT > 0 || swapT > 0 || meleeT > 0 || throwT > THROW_D * 0.3 || fireCd > 0 || P.vault || P.ladder) return;
     if (P.sprinting || P.swimming || P.raiseT > 0) return; // no shooting while swimming, or before the gun is up after a sprint
@@ -1425,17 +1423,17 @@
         else if (target.npc) Z.NPCs.interact(target.npc, G);
         else if (target.st) Z.Stations.use(target.st, G);
         else if (target.chest) G.onMenu && G.onMenu('chest', target.chest);
-        else if (target.bedroll) { Z.Base.bedroll = target.bedroll; Z.Audio && Z.Audio.pickup && Z.Audio.pickup(); G.msg('Respawn Bedroll claimed!'); }
+        else if (target.bedroll) { Z.Base.bedroll = target.bedroll; Z.Audio && Z.Audio.pickup && Z.Audio.pickup(); G.msg('You will wake up here now.'); }
         else if (target.pswitch) {
           target.pswitch.switchOn = target.pswitch.switchOn === false ? true : false;
           Z.Structural && Z.Structural.rebuildPower && Z.Structural.rebuildPower();
           Z.Audio && Z.Audio.reload && Z.Audio.reload({ snd: {} }, 'empty');
-          G.msg(`Power Circuit ${target.pswitch.switchOn ? 'ENERGIZED' : 'CUT OFF'}`);
+          G.msg(`Power ${target.pswitch.switchOn ? 'on' : 'off'}`);
         }
         else if (target.drawbridge) {
           target.drawbridge.raised = !target.drawbridge.raised;
           Z.Audio && Z.Audio.creak && Z.Audio.creak(P.pos);
-          G.msg(`Drawbridge ${target.drawbridge.raised ? 'RAISED (defenses sealed)' : 'LOWERED (open for passage)'}`);
+          G.msg(`Drawbridge ${target.drawbridge.raised ? 'up' : 'down'}`);
         }
         else if (target.craftStation) { G.onMenu && G.onMenu('station', target.craftStation); }
         else if (target.collectWater) {

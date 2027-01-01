@@ -214,11 +214,11 @@
     G.questProgress && G.questProgress('loot', 2);
     Z.Audio && Z.Audio.radio && Z.Audio.radio();
     G.banner(tm.lore.title, tm.lore.body, 5.0);
-    G.msg(`Outbreak Intel Logged (+320 Cr, +120 XP) · ${POIs.loreFound}/${LORE_FILES.length} classified logs`);
+    G.msg(`You read the log (${POIs.loreFound} of ${LORE_FILES.length}). Somebody will pay for this: +320 Cr`);
     // Also drop a HELIOS Keycard in the first discovered bunker terminal if player doesn't have one!
     if (tm.kind === 'bunker' && G.pack && !G.pack.items.some(i => i.id === 'keycard')) {
       G.pack.place('keycard');
-      G.msg('Recovered HELIOS Keycard from desk console!');
+      G.msg('There was a HELIOS keycard in the desk.');
     }
     if (Z.Campaign && Z.Campaign.onTerminalRead) Z.Campaign.onTerminalRead(tm, G);
   };
@@ -228,7 +228,7 @@
     const card = G.pack && G.pack.items.find(it => it.id === 'keycard');
     if (!card) {
       Z.Audio && Z.Audio.deny && Z.Audio.deny();
-      G.msg('Vault locked — find a HELIOS Keycard in Bio-Lab terminals, Supply Drops, or Scavenger Raiders');
+      G.msg('Locked. A HELIOS keycard opens it: look in the lab, in supply drops, and on raiders who lead.');
       return false;
     }
     G.pack.take(card);
@@ -242,7 +242,7 @@
     for (const id of ['serum', 'medkit', 'forgediron', 'gunpowder']) G.pack && G.pack.place(id);
     G.credits = (G.credits || 0) + 450;
     G.addXP && G.addXP(180);
-    G.banner('HELIOS VAULT UNLOCKED', `Recovered ${pickDef.name}, Serum & Military Gear (+450 Cr)`, 3.5);
+    G.banner('The vault is open', `${pickDef.name}, serum and army gear (+450 Cr)`, 3.5);
     if (Z.Campaign && Z.Campaign.onVaultOpened) Z.Campaign.onVaultOpened(vt, G);
     return true;
   };

@@ -61,7 +61,7 @@
       guns,
       pack: { w: G.pack.w, h: G.pack.h, slots: true, items: G.pack.items.map(it => Object.assign({}, it)) },
       box: { w: G.box.w, h: G.box.h, slots: true, items: G.box.items.map(it => Object.assign({}, it)) },
-      trust: Z.Trust ? Z.Trust.save() : null, home: Z.Settle ? Z.Settle.save() : null, // what people think of you, and who lives with you
+      trust: Z.Trust ? Z.Trust.save() : null, home: Z.Settle ? Z.Settle.save() : null, guide: Z.Guide ? Z.Guide.save() : null, // what people think of you, and who lives with you
       land: Z.Harvest ? Z.Harvest.save() : null, // what you picked and broke out there, and when
       menu: Z.PackUI ? Z.PackUI.save() : null, // what is on the quick keys, lying on the ground and in the making
       quests: G.quests ? JSON.parse(JSON.stringify(G.quests)) : null,
@@ -206,14 +206,14 @@
     Z.Levels.settle(); if (Z.PackUI) Z.PackUI.load(snap.menu);
     if (Z.Map) Z.Map.restore(snap.waypoints || []);
     if (Z.Harvest) Z.Harvest.load(snap.land);
-    if (Z.Trust) Z.Trust.load(snap.trust); if (Z.Settle) Z.Settle.load(snap.home);
+    if (Z.Trust) Z.Trust.load(snap.trust); if (Z.Settle) Z.Settle.load(snap.home); if (Z.Guide) Z.Guide.load(snap.guide);
     I.setupExfils();
 
     G.state = 'play';
     G.preview = false;
     Z.Audio.init(); Z.Audio.setVolume(G.save.settings.vol, G.save.settings.music);
     Z.Audio && Z.Audio.powerup && Z.Audio.powerup();
-    G.banner(`DAY ${I.R.day} · ${th.name.toUpperCase()}`, `Loaded Slot ${slotIdx + 1} · ${G.timeClock24()} · ${Z.Base.list.length} base pieces intact`, 3.8);
+    G.banner(`DAY ${I.R.day} · ${th.name.toUpperCase()}`, `${G.timeClock24()}`, 3.8);
     G.onRunStart && G.onRunStart();
     return true;
   };
@@ -268,6 +268,6 @@
     I.R = G.run = null;
     G.state = 'title';
     G.newWorld((Math.random() * 1e9) | 0, true);
-    Z.UI && Z.UI.openHub && Z.UI.openHub('deploy');
+    Z.UI && Z.UI.openHub && Z.UI.openHub('front');
   };
 })();

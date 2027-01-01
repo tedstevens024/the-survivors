@@ -259,7 +259,7 @@
       const sub = reason === 'rescued_by_player'
         ? `SWORN ALLY · Will reinforce you in combat & drop loot caches`
         : `NEW ${fid.toUpperCase()} LIEUTENANT · Power ${prof.power} · ${(NM.getTraitDefs(prof)[0] || {}).name || 'Veteran'}`;
-      G.banner(`NEMESIS PROMOTED · ${prof.fullName}`, sub, 3.8);
+      G.banner(`${prof.fullName}`, sub, 3.8);
     }
     NM.bark(prof, reason, ctx);
     return prof;
@@ -314,7 +314,7 @@
     prof.status = 'dead';
     NM.addMemory(prof, 'killed_by_player', `Eliminated by player using ${wName}`, wName);
     logChronicle(`SLAIN: ${prof.fullName} eliminated by player (${wName})`, prof.faction, 'kill');
-    if (G && G.msg) G.msg(`NEMESIS SLAIN: ${prof.fullName}`);
+    if (G && G.msg) G.msg(`${prof.fullName} is dead. You saw to it.`);
     return { cheatedDeath: false, scar: null };
   };
 
@@ -368,7 +368,7 @@
     prof.power = clamp(prof.power + 3, 1, 20);
     NM.addMemory(prof, 'betrayed_by_player', wasAlly ? 'BETRAYED by Sworn Ally — vowed eternal Blood-Feud!' : 'Attacked unprovoked — hunting the player', weaponName);
     logChronicle(`BLOOD-FEUD: ${prof.fullName} defected to hunt the player after betrayal!`, prof.faction, 'betrayal');
-    if (G && G.banner) G.banner(`BLOOD-FEUD RIVAL · ${prof.fullName}`, 'Betrayed ally has defected and marked you for death!', 3.8);
+    if (G && G.banner) G.banner(`${prof.fullName}`, 'You left them behind, and they have not forgotten', 3.8);
     NM.bark(prof, 'betrayal', { weapon: weaponName });
     return prof;
   };
@@ -401,7 +401,7 @@
     }
     NM.pendingReanim.push(entry);
     logChronicle(`TURNED: ${prof.fullName} fell to zombies — reanimating as Named Special Infected!`, prof.faction, 'zombify');
-    if (G && G.msg) G.msg(`☠ ${prof.fullName} fell to the horde — body is reanimating!`);
+    if (G && G.msg) G.msg(`The dead got ${prof.fullName}. The body is moving.`);
     return true;
   };
 
@@ -422,7 +422,7 @@
     prof.lastPos = { x: entry.x, z: entry.z };
     NM.addMemory(prof, 'reanimated_infected', `Reanimated as Named ${zType.toUpperCase()} roaming with the horde`);
     logChronicle(`REANIMATED: ☠ ${prof.fullName} rose as a Named Infected ${zType.toUpperCase()}!`, 'zombies', 'zombify');
-    if (G && G.banner) G.banner(`☠ NEMESIS REANIMATED`, `${prof.fullName} rose as a Named Infected ${zType.toUpperCase()} — claim their gear!`, 3.8);
+    if (G && G.banner) G.banner(`${prof.fullName} got up again`, 'One of the dead now, and still wearing everything they owned', 3.8);
     if (Z.Audio && Z.Audio.screamerShriek) Z.Audio.screamerShriek(zb.pos);
     return zb;
   }
@@ -438,7 +438,7 @@
     if (Z.Stations && Z.Stations.addLoot) {
       Z.Stations.addLoot(zb.pos.clone(), 2);
     }
-    if (G && G.msg) G.msg(`☠ Put down Infected Nemesis ${prof.fullName} · Signature loot crate dropped!`);
+    if (G && G.msg) G.msg(`${prof.fullName} is at rest. Their things are in the crate.`);
   };
 
   // ---------------------------------------------------------------- CONTEXTUAL TAUNTS & BARK SYSTEM
@@ -657,7 +657,7 @@
       champ.squadSize = 2;
       NM.addMemory(champ, 'warlord_ascension', `Claimed the vacant ${fid.toUpperCase()} Warlord/Commander seat!`);
       logChronicle(`ASCENDED: ${champ.fullName} rose to ${fid.toUpperCase()} Commander!`, fid, 'struggle');
-      if (G && G.msg) G.msg(`⚔ Power Struggle: ${champ.fullName} seized ${fid.toUpperCase()} command!`);
+      if (G && G.msg) G.msg(`Word is that ${champ.fullName} leads the ${fid} now.`);
       return { type: 'ascension', winner: champ };
     }
 
@@ -765,7 +765,7 @@
         Z.FX && Z.FX.sparkle && Z.FX.sparkle(new Z.M.Vector3(tr.x, tr.y + 0.5, tr.z), new Z.M.Color(1, 0.25, 0.1), 16);
         // Trip-flare emits massive heat that pulls roaming zombies right to the ambush!
         if (Z.Eco && Z.Eco.emitHeat) Z.Eco.emitHeat({ x: tr.x, y: tr.y, z: tr.z }, 64, 2.0, 'flare_trap', 'raiders');
-        if (G && G.msg) G.msg(`⚠ Triggered ${tr.ownerName}'s Ambush Trip-Flare — horde alerted!`);
+        if (G && G.msg) G.msg(`A trip flare. ${tr.ownerName} left it for you, and the dead have seen it.`);
       }
     }
     // Sworn Ally dynamic reinforcement when player is wounded or swarmed

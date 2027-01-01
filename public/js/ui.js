@@ -143,7 +143,7 @@
     hud.innerHTML = `
       <div class="h-tl"><div class="h-timer">0:00</div><div class="h-threat"></div><div class="h-clock"></div><div class="h-attn"><b>ATTENTION</b><i><s></s></i></div><div class="h-region"></div><div class="h-limit"></div></div>
       <canvas class="h-compass" width="720" height="46"></canvas>
-      <div class="h-tr"><div class="h-exfils"></div><div class="h-event"></div></div>
+      <div class="h-tr"><div class="h-exfils"></div><div class="h-event"></div><div class="h-guide"></div></div>
       <div class="h-boss"><div class="nm">HULK</div><div class="bar"><i></i></div></div>
       <div class="h-banner"><div class="t"></div><div class="s"></div></div>
       <div class="h-feed"></div>
@@ -152,9 +152,9 @@
         <div class="h-points"><span class="v">0</span><div class="gains"></div></div>
         <div class="h-level"><span class="lv">1</span><div class="xp"><i></i></div><span class="sp"></span></div>
         <div class="h-vitals">
-          <div class="vb hp"><label>HEALTH</label><div class="bar"><i></i><em></em></div></div>
-          <div class="vb st"><label>STAMINA</label><div class="bar"><i></i></div></div>
-          <div class="needs"><div class="nd hu"><label>FOOD</label><div class="bar"><i></i></div></div><div class="nd th"><label>WATER</label><div class="bar"><i></i></div></div></div>
+          <div class="vb hp"><div class="bar"><i></i><em></em></div></div>
+          <div class="vb st"><div class="bar"><i></i></div></div>
+          <div class="needs"><div class="nd hu"><svg viewBox="0 0 16 16"><path d="M4 1v5a2 2 0 0 0 1.3 1.9V15h1.4V7.9A2 2 0 0 0 8 6V1H7v4H6.4V1h-.8v4H5V1zM11.6 1C10 1.6 9.6 4 9.8 6.6c.1 1 .5 1.7 1.1 1.9V15h1.4V1z"/></svg><div class="bar"><i></i></div></div><div class="nd th"><svg viewBox="0 0 16 16"><path d="M8 1C5.6 4.4 3.6 7 3.6 9.9a4.4 4.4 0 0 0 8.8 0C12.4 7 10.4 4.4 8 1z"/></svg><div class="bar"><i></i></div></div></div>
           <div class="status"></div>
         </div>
       </div>
@@ -168,11 +168,10 @@
       <div class="h-destr"><div class="dn"><span></span><em></em></div><div class="db"><i></i></div><div class="dy"></div></div>
       <div class="h-veh"><div class="vspd"><span>0</span><small>MPH</small></div><div class="vbars"><label>FUEL <em class="vft">100%</em></label><div class="bar vf"><i></i></div><label>CONDITION <em class="vht">100%</em></label><div class="bar vh"><i></i></div></div><div class="vmeta"><b></b><span class="vkeys"></span></div></div>
       <div class="h-reload"><i></i></div>
-      <div class="h-perf"></div>
-      <div class="h-hint">P/N: tactical map · F4: factions/nemesis · Tab: pack/3D mod · B: build · V/M: 3D melee · F: use/orders · H/U: stability/upgrade · T: laser · L: shadow light · K: skills</div>`;
+      <div class="h-perf"></div>`;
     compass = $('.h-compass', hud); cctx = compass.getContext('2d');
     arcs = $('.h-arcs', hud); actx = arcs.getContext('2d');
-    for (const k of ['timer', 'threat', 'clock', 'attn', 'region', 'limit', 'exfils', 'event', 'banner', 'feed', 'perks', 'points', 'level', 'gname', 'atts', 'ammo', 'mode', 'gren', 'wt', 'cross', 'hit', 'prompt', 'scope', 'build', 'destr', 'veh', 'boss', 'reload', 'perf', 'hint']) H[k] = $('.h-' + k, hud);
+    for (const k of ['timer', 'threat', 'clock', 'attn', 'region', 'limit', 'exfils', 'event', 'banner', 'feed', 'perks', 'points', 'level', 'gname', 'atts', 'ammo', 'mode', 'gren', 'wt', 'cross', 'hit', 'prompt', 'scope', 'build', 'destr', 'veh', 'boss', 'reload', 'perf', 'guide']) H[k] = $('.h-' + k, hud);
     H.status = $('.status', hud);
     // Pre-cache every HUD child element once (0 querySelector calls during 60Hz gameplay!)
     H.lvl = $('.lvl', H.cross); H.crossT = $('.t', H.cross); H.crossB = $('.b', H.cross); H.crossL = $('.l', H.cross); H.crossR = $('.r', H.cross);
@@ -195,9 +194,12 @@
     compassGrad.addColorStop(0.85, 'rgba(0,0,0,0.45)'); compassGrad.addColorStop(1, 'rgba(0,0,0,0)');
     hud.style.display = 'none';
   }
+  // what isn't needed right now steps back: shown while `need` holds and for a moment after
+  const shy = (node, need, hold = 3) => { if (!node) return; const now = performance.now(); if (need) node._till = now + hold * 1000; const on = !!need || now < (node._till || 0); if (node._on !== on) { node._on = on; node.classList.toggle('off', !on); } };
+  const was = {}, moved = (k, v) => { const c = was[k] !== undefined && was[k] !== v; was[k] = v; return c; };
   const setHTML = (node, html) => { if (node && node._lh !== html) { node._lh = html; node.innerHTML = html; } };
   let compassGrad = null;
-  let bannerT = 0, lastPoints = 0, hurtArcs = [], hintT = 30;
+  let bannerT = 0, lastPoints = 0, hurtArcs = [];
   UI.banner = (t, s, dur) => { H.bannerT.textContent = t; H.bannerS.textContent = s || ''; H.banner.classList.remove('show'); void H.banner.offsetWidth; H.banner.classList.add('show'); bannerT = dur || 2.5; };
   UI.feed = (text) => { const f = el('div', 'fl', esc(text), H.feed); setTimeout(() => f.classList.add('out'), 4200); setTimeout(() => f.remove(), 5000); while (H.feed.children.length > 6) H.feed.firstChild.remove(); };
   UI.toast = (text) => { const t = el('div', 'toast', esc(text), document.body); setTimeout(() => t.classList.add('out'), 3600); setTimeout(() => t.remove(), 4300); };
@@ -317,26 +319,26 @@
     aimTag();
     drawCompass();
     const surv = G.isSurvival && G.isSurvival();
-    H.timer.textContent = surv ? `DAY ${R.day}` : fmtT(R.t);
-    setHTML(H.threat, (surv ? 'GAMESTAGE ' : 'THREAT ') + '<i class="on"></i>'.repeat(G.threat || 1) + '<i></i>'.repeat(10 - (G.threat || 1)));
+    H.timer.textContent = surv ? `Day ${R.day}` : fmtT(R.t); const t0 = R !== was.run ? ((was.run = R), (was.t0 = performance.now())) : was.t0, early = performance.now() - t0 < 14000;
+    setHTML(H.threat, 'DANGER ' + '<i class="on"></i>'.repeat(G.threat || 1) + '<i></i>'.repeat(10 - (G.threat || 1)));
     H.region.textContent = (surv ? 'SURVIVAL · ' : G.scav ? 'SCAVENGER RUN · ' : 'ARCADE · ') + G.theme.name.toUpperCase();
     // day and night clock, blood moon warning, trader hours, quiet zone
     const dayNow = (Z.World.dayness || 0) > 0.5;
     let clk;
     if (surv) {
       const tOpen = Z.Stations && Z.Stations.isTraderOpen && Z.Stations.isTraderOpen();
-      clk = `${G.timeClock24 ? G.timeClock24() : '06:30'} · TRADER ${tOpen ? 'OPEN' : 'CLOSED (06:00)'}`;
+      clk = G.timeClock24 ? G.timeClock24() : '06:30'; const tr = Z.Stations && Z.Stations.traders && Z.Stations.traders.some(q => Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z) < 90); if (tr) clk += tOpen ? ' · TRADER OPEN UNTIL 22:00' : ' · TRADER OPENS AT 06:00';
       if (R.bloodTonight) clk = `${G.timeClock24()} · BLOOD MOON TONIGHT`;
-      else if (!dayNow) clk += ' · NIGHT FRENZY';
+      else if (!dayNow) clk += ' · NIGHT';
     } else {
       clk = dayNow ? `DAY ${R.day} · NIGHT IN ${fmtT(G.untilTod(0.72))}` : `NIGHT · DAWN IN ${fmtT(G.untilTod(0.25))}`;
       if (R.bloodTonight) clk = `BLOOD MOON IN ${fmtT(G.untilTod(0.79))}`;
     }
     if (G.inQuietZone()) clk += ' · BASE QUIET ZONE';
     H.clock.textContent = clk; H.clock.classList.toggle('warn', !!R.bloodTonight || !dayNow);
-    const at = G.attention || 0; H.attnS.style.width = at + '%'; H.attn.classList.toggle('hot', at > 55);
+    shy(H.region, early, 1); shy(H.limit, !surv || early, 1); const at = G.attention || 0; shy(H.attn, at > 6); H.attnS.style.width = at + '%'; H.attn.classList.toggle('hot', at > 55);
     if (surv) {
-      H.limit.textContent = `ENDLESS SURVIVAL · BLOOD MOON EVERY ${R.mode.bloodEvery} NIGHT${R.mode.bloodEvery > 1 ? 'S' : ''}`;
+      H.limit.textContent = R.mode.bloodEvery > 1 ? `BLOOD MOON EVERY ${R.mode.bloodEvery} NIGHTS` : 'BLOOD MOON EVERY NIGHT';
       H.limit.classList.remove('warn');
       // Top-right tracker: Project HELIOS Campaign Act + Outbreak Quests & Bounties!
       let campHtml = '';
@@ -370,7 +372,8 @@
     if (pv !== lastPoints) { H.points.classList.remove('bump'); void H.points.offsetWidth; H.points.classList.add('bump'); lastPoints = pv; }
     H.perks.style.display = surv ? 'none' : 'flex';
     if (!surv) setHTML(H.perks, [...G.perks].map(id => { const p = Z.Stations.perkById[id]; const c = '#' + ((p.color || 0xffffff) >>> 0).toString(16).padStart(6, '0'); return `<div class="perk" style="--c:${c}" title="${esc(p.name)}: ${esc(p.desc)}">${p.glyph || p.name[0]}</div>`; }).join('') + (G.perks.size < G.perkSlots ? '<div class="perk empty"></div>'.repeat(G.perkSlots - G.perks.size) : ''));
-    const tr = R.tree;
+    shy(H.points, !surv || moved('cr', pv) || (Z.UI.modal && /trad/.test(Z.UI.modal)), 6);
+    const tr = R.tree; shy(H.level, !surv || moved('xp', Math.round(tr.xp)) || tr.points || R.pendingBoons, 6);
     H.lv.textContent = tr.level; H.xpBar.style.width = (tr.xp / PR().levelXP(tr.level) * 100) + '%';
     H.sp.textContent = (tr.points ? `${tr.points} SKILL POINT${tr.points > 1 ? 'S' : ''} [K]` : '') + (R.pendingBoons ? `  ·  BOON READY [N]` : '');
     // vitals
@@ -380,7 +383,7 @@
     const air = P.underwater || (P.breath != null && P.breath < 0.995);
     H.stBar.style.width = (air ? P.breath * 100 : P.stamina) + '%'; H.stBox.classList.toggle('ex', !air && P.exhausted);
     H.stBar.style.background = air ? (P.breath < 0.25 ? '#e0574a' : '#4aa8e0') : '';
-    H.huBar.style.width = P.hunger + '%'; H.thBar.style.width = P.thirst + '%';
+    shy(H.stBox, air || P.stamina < 97 || P.exhausted, 1.5); H.huBar.style.width = P.hunger + '%'; H.thBar.style.width = P.thirst + '%';
     H.huBox.classList.toggle('low', P.hunger < 20); H.thBox.classList.toggle('low', P.thirst < 20);
     const st = [];
     if (P.bleed) st.push(`<span class="bad">BLEEDING ×${P.bleed}</span>`);
@@ -406,7 +409,7 @@
       H.mode.textContent = w.broken ? 'JAMMED · NEEDS REPAIR' : (w.def.mode.toUpperCase() + (w.def.variant && w.def.variant !== 'Standard' ? ' · ' + w.def.variant.toUpperCase() : '') + (w.def.suppressed ? ' · SUPPRESSED' : ''));
     }
     setHTML(H.gren, `<b>◉</b> ${G.grenades}` + (G.fireGrens ? `  <b class="fire">◉</b> ${G.fireGrens}` : ''));
-    const kg = G.carriedKg(), cap = G.carryCap();
+    const kg = G.carriedKg(), cap = G.carryCap(); shy(H.wt, kg > cap * 0.72 || moved('kg', Math.round(kg * 10)), 3); if (w) shy(H.mode, w.broken || moved('gun', w.def.id + w.def.mode), 4);
     H.wt.textContent = `${kg.toFixed(1)} / ${cap} KG`; H.wt.classList.toggle('warn', kg > cap); H.wt.classList.toggle('full', kg > cap * 0.75 && kg <= cap);
     // build bar
     if (Z.BuildUI) Z.BuildUI.hud();
@@ -444,7 +447,7 @@
       H.perf.style.display = 'block'; H.perf.style.whiteSpace = 'pre-line';
       if ((H.perfT = (H.perfT || 0) - 1) <= 0) { H.perfT = 5; H.perf.textContent = Z.Perf.line(); }
     } else if (H.perf) H.perf.style.display = 'none';
-    hintT -= 0.1; H.hint.style.opacity = hintT > 0 ? 1 : 0;
+    setHTML(H.guide, Z.Guide && !veh ? Z.Guide.html(0.1) : '');
   }
   function banner(dt) { if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) H.banner.classList.remove('show'); } }
 
@@ -906,12 +909,14 @@
   }
 
   // ---------------------------------------------------------------- the hideout hub
-  let hub = null, hubTab = 'deploy', zoneSeed = 0, zoneTheme = null;
-  const TABS = [['deploy', 'Deploy'], ['loadout', 'Stash & Loadout'], ['gunsmith', 'Gunsmith'], ['traders', 'Traders'], ['board', 'Swap Board'], ['contracts', 'Contracts'], ['character', 'Character'], ['hideout', 'Hideout'], ['records', 'Records'], ['settings', 'Settings']];
+  let hub = null, hubTab = 'front', zoneSeed = 0, zoneTheme = null;
+  // Everything that belongs to Arcade sits behind its own door; the front page stays short.
+  const TABS = [['deploy', 'Raid'], ['loadout', 'Stash & loadout'], ['gunsmith', 'Gunsmith'], ['traders', 'Traders'], ['board', 'Swap board'], ['contracts', 'Contracts'], ['hideout', 'Hideout']];
+  const PAGES = { survival: 'Survival', character: 'Your character', records: 'Records', settings: 'Settings', controls: 'Controls' };
   function openHub(tab) {
     if (tab) hubTab = tab;
     if (!hub) { hub = el('div', '', null, document.body); hub.id = 'hub'; }
-    hub.style.display = 'flex'; hud.style.display = 'none';
+    hub.style.display = 'flex'; hud.style.display = 'none'; const qb = $('#quickbar'); if (qb) qb.style.display = 'none';
     starterKit();
     Z.Hub.claimInsurance();
     drawHub();
@@ -932,104 +937,108 @@
     stopPreview();
     const s = sv();
     hub.innerHTML = '';
+    const arcade = TABS.some(t => t[0] === hubTab);
+    if (arcade || hubTab === 'survival') { const id = arcade ? 'arcade' : 'survival'; if (G.getMode().id !== id) G.setMode({ id }); }
+    hub.classList.toggle('front', hubTab === 'front');
+    if (hubTab === 'front') return tFront(el('div', 'hub-body front', null, hub));
+    const go = (id) => { click(); hubTab = id; drawHub(); };
     const top = el('div', 'hub-top', null, hub);
-    el('div', 'logo', 'THE SURVIVORS', top);
+    const back = el('button', 'hub-back', 'Back', top); back.title = 'Esc'; back.onclick = () => go('front');
+    el('div', 'logo', arcade ? 'ARCADE' : esc(PAGES[hubTab].toUpperCase()), top);
     const nav = el('div', 'hub-nav', null, top);
-    for (const [id, name] of TABS) { const b = el('button', id === hubTab ? 'on' : '', name, nav); b.onclick = () => { click(); hubTab = id; drawHub(); }; }
-    el('div', 'hub-wallet', `<span>SCRAP</span><b>${s.scrap.toLocaleString()}</b>`, top);
-    const body = el('div', 'hub-body ' + hubTab, null, hub);
-    ({ deploy: tDeploy, loadout: tLoadout, gunsmith: tGunsmith, traders: tTraders, board: tBoard, contracts: tContracts, character: tCharacter, hideout: tHideout, records: tRecords, settings: (b) => { el('h2', '', 'Settings & Keybinds', b); const fb = el('button', 'big primary', 'OPEN FULL GRAPHICS, AUDIO & KEYBIND REMAPPER', b); fb.style.marginBottom = '12px'; fb.onclick = () => { click(); if (Z.Settings) Z.Settings.toggle(true); }; settingsPanel(b); } })[hubTab](body);
-    const news = el('div', 'hub-news', null, hub);
-    news.innerHTML = Z.Hub.newsList.slice(0, 3).map(n => `<span>${esc(n.t)}</span>`).join('') || '<span>Raids are open. Find attachments, take contracts, and come home alive.</span>';
+    if (arcade) {
+      for (const [id, name] of TABS) { const b = el('button', id === hubTab ? 'on' : '', name, nav); b.onclick = () => go(id); }
+      el('div', 'hub-wallet', `<span>SCRAP</span><b>${s.scrap.toLocaleString()}</b>`, top);
+    }
+    const body = el('div', 'hub-body ' + (hubTab === 'deploy' ? 'raid' : hubTab), null, hub);
+    ({ deploy: tDeploy, survival: tSurvival, loadout: tLoadout, gunsmith: tGunsmith, traders: tTraders, board: tBoard, contracts: tContracts, character: tCharacter, hideout: tHideout, records: tRecords,
+      controls: (b) => el('div', 'controls', CONTROLS, b),
+      settings: (b) => { const fb = el('button', 'big', 'All graphics, sound and key settings', b); fb.style.marginBottom = '12px'; fb.onclick = () => { click(); if (Z.Settings) Z.Settings.toggle(true); }; settingsPanel(b); } })[hubTab](body);
+    if (arcade) { const news = el('div', 'hub-news', null, hub); news.innerHTML = Z.Hub.newsList.slice(0, 3).map(n => `<span>${esc(n.t)}</span>`).join('') || '<span>Find parts, take contracts, and come home alive.</span>'; }
+  }
+  // The first thing anyone sees: the place itself, the name, and a short list of doors.
+  function tFront(b) {
+    const col = el('div', 'fcol', null, b);
+    el('div', 'logo', 'THE SURVIVORS', col);
+    const list = el('div', 'flist', null, col);
+    const item = (name, sub, fn, cls) => { const x = el('button', 'fitem' + (cls ? ' ' + cls : ''), `<b>${name}</b>${sub ? `<small>${sub}</small>` : ''}`, list); x.onclick = () => { click(); fn(); }; return x; };
+    const page = (id) => () => { hubTab = id; drawHub(); };
+    const last = PR().latestSurvivalSlot ? PR().latestSurvivalSlot() : null;
+    if (last) item('Continue', `Day ${last.data.day} in ${esc(last.data.regionName)}, ${last.data.clock || '06:30'}`, () => loadSurvivalSave(last.slot), 'lead');
+    item('Survival', last ? 'Start again somewhere new, or load a save' : 'Alone in what is left of the world. Start here', page('survival'), last ? '' : 'lead');
+    item('Arcade', 'Only you and the dead. Get in, get rich, get out', page('deploy'));
+    item('Your character', '', page('character'), 'low'); item('Records', '', page('records'), 'low'); item('Settings', '', page('settings'), 'low'); item('Controls', '', page('controls'), 'low');
+    if (location.protocol === 'app:') item('Quit', '', () => window.close(), 'low');
+    const first = $('.fitem', list); if (first) first.focus({ preventScroll: true });
+  }
+  // Up and down walk the front page, and Esc steps back to it from any other page.
+  addEventListener('keydown', (e) => {
+    if (!hub || hub.style.display === 'none' || modalName || G.state !== 'title' || (Z.Settings && Z.Settings.open)) return;
+    if (e.code === 'Escape' && hubTab !== 'front') { e.preventDefault(); hubTab = 'front'; drawHub(); return; }
+    if (hubTab !== 'front' || (e.code !== 'ArrowDown' && e.code !== 'ArrowUp')) return;
+    const L = [...hub.querySelectorAll('.fitem')], at = L.indexOf(document.activeElement); e.preventDefault();
+    L[(at + (e.code === 'ArrowDown' ? 1 : L.length - 1) + (at < 0 && e.code === 'ArrowUp' ? 1 : 0)) % L.length].focus();
+  });
+  function zoneHead(L) {
+    if (!zoneSeed) { zoneSeed = (Math.random() * 1e9) | 0; zoneTheme = Z.World.makeTheme(zoneSeed); }
+    const t = zoneTheme.startTod, when = t < 0.2 || t > 0.85 ? 'at night' : t < 0.32 ? 'at dawn' : t < 0.68 ? 'by day' : 'at dusk', surv = G.getMode().ruleset === 'survival';
+    el('div', 'zone', `<small>WHERE</small><h1>${esc(zoneTheme.name)}</h1><p>${zoneTheme.hasCity ? (zoneTheme.townAt ? 'City blocks, small towns and open country.' : 'City blocks and open country.') : zoneTheme.townAt ? 'Small towns and open country.' : 'Open country.'} You arrive ${surv ? 'at dawn' : when}, ${esc(zoneTheme.weather)}.</p>`, L);
+    const rr = el('button', 'sm', 'Somewhere else', L); rr.onclick = () => { click(); zoneSeed = 0; drawHub(); };
+  }
+  function tSurvival(b) {
+    const z = el('div', 'deploy', null, b), L = el('div', 'dz', null, z), m = G.getMode();
+    zoneHead(L);
+    modePanel(L);
+    el('div', 'rules', `<h4>HOW IT WORKS</h4><ul>
+      <li><b>You land at dawn</b> with a pistol, a little food, and a question to answer: what started it?</li>
+      <li><b>Everything is found or made.</b> Most guns out there are broken or nearly empty. Tab shows what you carry and what you can make of it.</li>
+      <li><b>A home to hold.</b> Cut and dig with V, build with B, mend cars with F. Plant a flag, and people who trust you can live there.</li>
+      <li><b>Nights get worse.</b> ${m.bloodEvery === 1 ? 'The Blood Moon rises every night.' : `The Blood Moon rises every ${m.bloodEvery} nights.`}</li></ul>`, L);
+    const R = el('div', 'dr', null, z), saves = PR().listSurvivalSaves ? PR().listSurvivalSaves() : [null, null, null], full = saves.every(Boolean);
+    const go = el('button', 'big primary', 'Start new survival', R), ask = el('div', 'full', null, R);
+    // three saves and no more: with all of them in use, you choose what goes
+    go.onclick = () => { click(); if (!full) return deploy(false); ask.innerHTML = '<h4>ALL THREE SAVES ARE IN USE</h4><p class="sub">Choose the one this new game may replace.</p>'; saves.forEach((d, i) => { const x = el('button', 'sm danger', `Replace save ${i + 1}: day ${d.day}, ${esc(d.regionName)}`, ask); x.onclick = () => { click(); deploy(false, i); }; }); };
+    el('h4', '', 'SAVES', R);
+    saves.forEach((d, i) => {
+      const row = el('div', 'save' + (d ? '' : ' none'), d ? `<div><b>Day ${d.day}, ${esc(d.regionName)}</b><small>${d.clock || '06:30'} · ${d.credits || 0} credits · ${(d.structures || []).length} built · ${fmtSavedAt(d.savedAt)}</small></div>` : '<div><small>Empty</small></div>', R);
+      if (!d) return;
+      const lb = el('button', 'sm on', 'Load', row); lb.onclick = () => { click(); loadSurvivalSave(i); };
+      const db = el('button', 'sm danger', 'Delete', row); db.onclick = () => { click(); if (confirm(`Delete save ${i + 1}, day ${d.day} in ${d.regionName}?`)) { PR().deleteSurvivalSlot(i); drawHub(); } };
+    });
+    el('p', 'sub', 'The game saves itself as you play. Click the game to look around, and press Esc to pause.', R);
   }
   function tDeploy(b) {
     const s = sv(), lo = s.loadout;
-    if (!zoneSeed) { zoneSeed = (Math.random() * 1e9) | 0; zoneTheme = Z.World.makeTheme(zoneSeed); }
     const z = el('div', 'deploy', null, b);
     const L = el('div', 'dz', null, z);
-    el('div', 'zone', `<small>NEXT ZONE</small><h1>${esc(zoneTheme.name)}</h1><p>${zoneTheme.hasCity ? 'City blocks and ' : ''}${zoneTheme.townAt ? 'small towns, ' : ''}open country · starts at ${['night', 'dawn', 'day', 'dusk'][zoneTheme.startTod < 0.2 || zoneTheme.startTod > 0.85 ? 0 : zoneTheme.startTod < 0.32 ? 1 : zoneTheme.startTod < 0.68 ? 2 : 3]} · ${zoneTheme.weather}</p><p class="seed">Seed ${zoneSeed}</p>`, L);
-    const rr = el('button', 'sm', 'Scout a different zone', L); rr.onclick = () => { click(); zoneSeed = 0; drawHub(); };
+    zoneHead(L);
     modePanel(L);
-    const m = G.getMode();
-    if (m.ruleset === 'survival') {
-      el('div', 'rules', `<h4>HOW SURVIVAL WORKS</h4><ul>
-        <li><b>Dropped in at dawn:</b> one gun, a little food, and a question to answer: what started the outbreak?</li>
-        <li><b>Everything is found or made:</b> all 156 guns lie out there somewhere, most of them <b>broken</b> or <b>nearly empty</b>. Tab shows what you carry and what you can make of it.</li>
-        <li><b>Traders and jobs:</b> credits come from jobs, bounties and what you sell. Outposts trade from <b>06:00 to 22:00</b> and lock up at night.</li>
-        <li><b>A home to hold:</b> cut and dig with V, build with B, mend cars with F. ${m.bloodEvery === 1 ? 'The Blood Moon rises every night.' : `The Blood Moon rises every ${m.bloodEvery} nights.`}</li></ul>`, L);
-    } else {
-      el('div', 'rules', `<h4>HOW ARCADE WORKS</h4><ul>
-        <li><b>Only you and the dead:</b> no survivors, raiders or militia. Zombies come for you, and so do infected animals.</li>
-        <li>Guns chalked on the walls, 8 perk machines, scavenger caches, the forge and power-up drops, all paid with the points you earn.</li>
-        <li>Three extraction ways out: <b style="color:#ff4a3a">Radio Pickup</b>, <b style="color:#ffc040">Toll Gate</b> (2000 pts), and <b style="color:#50ff80">Storm Drain</b> (20 kg max).</li>
-        <li>Buildings break, bases can be built, and vehicles can be driven.</li></ul>`, L);
-    }
+    el('div', 'rules', `<h4>HOW IT WORKS</h4><ul>
+      <li><b>Only you and the dead.</b> No other people. Zombies come for you, and so do infected animals.</li>
+      <li><b>Points buy everything:</b> guns chalked on the walls, 8 perk machines, caches, the forge and power-ups.</li>
+      <li><b>Three ways out:</b> the radio pickup, the toll gate (2000 points) and the storm drain (20 kg at most).</li>
+      <li><b>What you carry out is yours.</b> Die, and it stays there.</li></ul>`, L);
     const R = el('div', 'dr', null, z);
     el('h4', '', 'YOUR KIT', R);
     const kit = el('div', 'kit', null, R);
     const gunCard = (it, label) => { const c = el('div', 'kc', `<small>${label}</small>`, kit); if (it) { c.insertAdjacentHTML('beforeend', `<img src="${UI.gunIcon(PR().ITEMS[it.id].gun, it.att)}"><b>${esc(PR().ITEMS[it.id].name)}</b><span>${Object.keys(it.att || {}).length} parts${it.insured ? ' · insured' : ''}</span>`); } else c.insertAdjacentHTML('beforeend', '<i>empty</i>'); };
     gunCard(lo.primary, 'PRIMARY'); gunCard(lo.side, 'SIDEARM');
-    el('p', 'sub', m.ruleset === 'survival'
-      ? `Soldier insertion: 1 firearm + field rations · Scavenge & repair all 156 weapons in the world`
-      : `Backpack: ${lo.pack.length} items · Lockbox: ${lo.box.length} items${!lo.primary && !lo.side ? ' · You will get a basic pistol' : ''}`, R);
-    const go = el('button', 'big primary', m.ruleset === 'survival' ? 'START NEW SURVIVAL (CHOPPER DROP)' : 'DEPLOY INTO ARCADE RAID', R);
+    el('p', 'sub', `Backpack: ${lo.pack.length} items · Lockbox: ${lo.box.length} items${!lo.primary && !lo.side ? ' · You will get a basic pistol' : ''}`, R);
+    const go = el('button', 'big primary', 'Start the raid', R);
     go.onclick = () => { click(); deploy(false); };
 
-    // Survival Mode Save Slots & 1-Click Load / Continue right on the Main Menu!
-    const survSaves = PR().listSurvivalSaves ? PR().listSurvivalSaves() : [null, null, null];
-    const latest = PR().latestSurvivalSlot ? PR().latestSurvivalSlot() : null;
-    if (latest) {
-      const ld = latest.data;
-      const cont = el('button', 'big', `CONTINUE SURVIVAL — Slot ${latest.slot + 1} · Day ${ld.day} (${esc(ld.regionName)})`, R);
-      cont.style.borderColor = '#6dff9b';
-      cont.style.color = '#d9ffe6';
-      cont.onclick = () => { click(); loadSurvivalSave(latest.slot); };
-    }
-    const hasAnySave = survSaves.some(Boolean);
-    if (m.ruleset === 'survival' || hasAnySave) {
-      const svBox = el('div', 'rules', `<h4>LOAD SURVIVAL SAVE (${survSaves.filter(Boolean).length} / ${PR().SURV_SLOTS || 3} SLOTS)</h4>`, R);
-      svBox.style.marginTop = '8px';
-      for (let i = 0; i < survSaves.length; i++) {
-        const sd = survSaves[i];
-        const row = el('div', 'srow', '', svBox);
-        row.style.margin = '4px 0';
-        row.style.gap = '8px';
-        row.style.alignItems = 'center';
-        if (sd) {
-          const meta = `<b>Slot ${i + 1}: Day ${sd.day} · ${esc(sd.regionName)}</b><br><small style="opacity:.78">${sd.clock || '06:30'} · ${sd.credits || 0} Cr · ${(sd.structures || []).length} built${sd.hasBedroll ? ' · Bedroll Set' : ''} · ${fmtSavedAt(sd.savedAt)}</small>`;
-          const lbl = el('div', '', meta, row);
-          lbl.style.flex = '1'; lbl.style.fontSize = '12px'; lbl.style.lineHeight = '1.3';
-          const lb = el('button', 'sm on', 'Load', row);
-          lb.onclick = () => { click(); loadSurvivalSave(i); };
-          const db = el('button', 'sm danger', 'Delete', row);
-          db.onclick = () => { click(); if (confirm(`Delete Survival Save Slot ${i + 1} (Day ${sd.day} · ${sd.regionName})?`)) { PR().deleteSurvivalSlot(i); drawHub(); } };
-        } else {
-          const lbl = el('div', '', `<small style="opacity:.55">Slot ${i + 1} — Empty (Save from Pause Menu [Esc] in Survival)</small>`, row);
-          lbl.style.flex = '1';
-        }
-      }
-    }
-
-    const scav = el('button', 'big', Z.Hub.scavReady() ? 'SCAVENGER RUN (free random kit, nothing at risk)' : `SCAVENGER RUN · ready in ${fmtT((s.scavAt - Date.now()) / 1000)}`, R);
+    const scav = el('button', 'big', Z.Hub.scavReady() ? 'Go in with nothing (free random kit, nothing at risk)' : `Go in with nothing · ready in ${fmtT((s.scavAt - Date.now()) / 1000)}`, R);
     if (!Z.Hub.scavReady()) scav.classList.add('off');
     scav.onclick = () => { if (!Z.Hub.scavReady()) return Z.Audio.deny(); click(); Z.Hub.useScav(); deploy(true); };
-    el('p', 'sub', 'Click the game to capture the mouse. Esc pauses.', R);
+    el('p', 'sub', 'Click the game to look around, and press Esc to pause.', R);
   }
-  // Two flagship modes: Survival and Arcade
   function modePanel(parent) {
-    const m = G.getMode(), box = el('div', 'modes', '<h4>GAME MODE</h4>', parent);
-    const row = el('div', 'mrow', null, box);
-    for (const id of Object.keys(G.MODES)) {
-      const lbl = id === 'survival' ? 'Survival' : 'Arcade';
-      const b = el('button', 'sm' + (m.id === id ? ' on' : ''), lbl, row);
-      b.onclick = () => { click(); G.setMode({ id }); drawHub(); };
-    }
-    el('p', 'mdesc', esc(G.MODES[m.id].desc), box);
+    const m = G.getMode(), box = el('div', 'modes', '<h4>HOW HARD</h4>', parent);
     if (m.id === 'survival') {
       const brow = el('div', 'mrow', null, box);
-      brow.style.marginBottom = '6px';
+      brow.style.marginBottom = '6px'; el('span', 'mlab', 'Blood Moon', brow);
       for (const n of [7, 3, 2, 1]) {
-        const b = el('button', 'sm' + (m.bloodEvery === n ? ' on' : ''), n === 1 ? 'Blood Moon Every Night' : `Blood Moon Day ${n}`, brow);
+        const b = el('button', 'sm' + (m.bloodEvery === n ? ' on' : ''), n === 1 ? 'Every night' : `Every ${n} nights`, brow);
         b.onclick = () => { click(); G.setMode({ id: 'survival', density: m.density, escalation: m.escalation, bloodEvery: n }); drawHub(); };
       }
     } else if (G.ARCADE_PRESETS) {
@@ -1048,39 +1057,39 @@
       r.oninput = show; r.onchange = () => { const cur = G.getMode(); G.setMode({ id: cur.id, preset: cur.preset, density: cur.density, escalation: cur.escalation, bloodEvery: cur.bloodEvery, [key]: +r.value }); drawHub(); };
       w.title = hint;
     };
-    slider('density', 'Zombie density', 'How many dead are about at once');
-    slider('escalation', 'Escalation speed', 'How fast the world gets harder');
-    el('p', 'mdesc', m.id === 'survival' ? `XP Multiplier: ${Math.round(m.reward * 100)}% · Credits earned via Quests & Bounties` : `Points and XP: ${Math.round(m.reward * 100)}%`, box);
+    slider('density', 'How many dead', 'How many dead are about at once');
+    slider('escalation', 'How fast it gets worse', 'How fast the world gets harder');
+    el('p', 'mdesc', m.id === 'survival' ? `You learn ${Math.round(m.reward * 100)}% as fast` : `Points and XP: ${Math.round(m.reward * 100)}%`, box);
   }
-  function deploy(scav) {
+  function deploy(scav, saveSlot) {
     hub.style.display = 'none'; stopPreview();
-    UI.loading('Deploying', 0.5); $('#loading').classList.remove('gone');
+    UI.loading('Getting there', 0.5); $('#loading').classList.remove('gone');
     setTimeout(() => {
       Z.playerLook = sv().look; G.rebuildBody && G.rebuildBody();
       Z.Guns.warm();
-      G.startRun({ seed: zoneSeed, scav });
+      G.startRun(saveSlot == null ? { seed: zoneSeed, scav } : { seed: zoneSeed, scav, saveSlot });
       zoneSeed = 0;
       G.warmUp && G.warmUp();
-      hud.style.display = 'block'; hintT = 30;
+      hud.style.display = 'block';
       UI.loading('Ready', 1);
       G.lock();
     }, 60);
   }
   function loadSurvivalSave(slotIdx) {
     hub.style.display = 'none'; stopPreview();
-    UI.loading(`Loading Survival Slot ${slotIdx + 1}`, 0.5); $('#loading').classList.remove('gone');
+    UI.loading('Back to where you were', 0.5); $('#loading').classList.remove('gone');
     setTimeout(() => {
       Z.playerLook = sv().look; G.rebuildBody && G.rebuildBody();
       Z.Guns.warm();
       const ok = G.loadSurvival(slotIdx);
       if (!ok) {
         UI.loading('Ready', 1);
-        openHub('deploy');
-        UI.toast('Could not load save slot');
+        openHub('survival');
+        UI.toast('That save could not be opened. Nothing in it was changed.');
         return;
       }
       G.warmUp && G.warmUp();
-      hud.style.display = 'block'; hintT = 30;
+      hud.style.display = 'block';
       UI.loading('Ready', 1);
       G.lock();
     }, 60);
@@ -1176,7 +1185,6 @@
     const show = () => { Z.playerLook = L; const body = Z.Zombies.build('player', 4242); pv.set(body.mesh, 1.2); pv.pitch = 0.08; pv.yaw = 0.5; };
     show();
     const f = el('div', 'cform', null, cols);
-    el('h2', '', 'Character', f);
     const nm = el('div', 'srow', `<label>Name</label><input type="text" maxlength="18" value="${esc(L.name)}">`, f);
     $('input', nm).oninput = (e) => { L.name = e.target.value; PR().save(); };
     const pick = (label, key, values, fmt) => {
@@ -1190,7 +1198,7 @@
     pick('Trousers', 'bottom', ['denim', 'khaki', 'overall'], x => ({ denim: 'Denim', khaki: 'Work trousers', overall: 'Overalls' }[x]));
     pick('Trouser colour', 'bottomColor', [0x2b2a26, 0x24304a, 0x4a4030, 0x30302c, 0x3a3226], swatch);
     pick('Build', 'build', [0, 1, 2], x => ['Lean', 'Average', 'Heavy'][x]);
-    el('p', 'sub', 'You see your own body when you look down in a raid.', f);
+    el('p', 'sub', 'This is you in both modes, when you look down and from behind the wheel.', f);
   }
   function tHideout(b) {
     const s = sv();
@@ -1205,7 +1213,6 @@
   }
   function tRecords(b) {
     const s = sv(), st = s.stats;
-    el('h2', '', 'Records', b);
     el('div', 'ov-stats', [['Raids', st.runs], ['Extracted', st.extracts], ['Died', st.deaths], ['Survival rate', st.runs ? Math.round(st.extracts / Math.max(1, st.extracts + st.deaths) * 100) + '%' : '-'], ['Kills', st.kills], ['Longest raid', fmtT(st.best)], ['Best haul', st.bestValue]].map(([k, v]) => `<div><label>${k}</label><b>${v}</b></div>`).join(''), b);
     el('h4', '', 'RECENT RAIDS', b);
     el('div', 'raids', (s.raids || []).slice().reverse().map(r => `<div class="${r.ex ? 'ok' : 'bad'}"><b>${r.ex ? 'Extracted' : 'Lost'}</b><span>${esc(r.region)}${r.scav ? ' · scav' : ''}</span><span>${fmtT(r.time)}</span><span>${r.kills} kills</span><span>${r.value} value</span></div>`).join('') || '<p class="sub">No raids yet.</p>', b);
@@ -1249,7 +1256,7 @@
     radioEl.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.24em;color:#52f0a8;margin-bottom:3px;">
         <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#52f0a8;box-shadow:0 0 8px #52f0a8;"></span>
-        ENCRYPTED RADIO · ${esc(callsign)}
+        ${esc(callsign.toUpperCase())}
       </div>
       <div style="font-size:16px;font-weight:700;letter-spacing:.06em;color:#ffdc88;margin-bottom:3px;">${esc(title)}</div>
       <div style="font-size:14px;line-height:1.35;color:#d6e4dc;">${esc(body)}</div>`;
@@ -1280,5 +1287,6 @@
       bExit.onclick = () => { click(); closeModal(true); G.exitSurvivalToMenu(true); };
     });
   };
-  UI.showTitle = () => openHub('deploy');
+  UI.showTitle = () => openHub('front');
+  UI.hubTab = () => hubTab;
 })();

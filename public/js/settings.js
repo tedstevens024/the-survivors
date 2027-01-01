@@ -71,6 +71,7 @@
       turf: true,
       ssr: true,
       godRays: true,
+      firstSteps: true,
       motionBlur: true,
       dof: true,
       lensFx: true,
@@ -287,6 +288,7 @@
         ${toggleRow('autoExposure', 'Eye Adaptation', d.autoExposure, 'Exposure follows how bright the view is; colour fades in the dark')}
         ${toggleRow('godRays', 'Volumetric Sun God Rays', d.godRays, 'Crepuscular light shafts through trees & buildings')}
         ${toggleRow('motionBlur', 'Motion Blur', d.motionBlur, 'Blur from turning and moving the camera (the gun stays sharp)')}
+        ${toggleRow('firstSteps', 'First Steps', d.firstSteps !== false, 'Survival: what to do next, one line at a time, until you know your way')}
         ${toggleRow('dof', 'Depth of Field', d.dof, 'Aiming focuses on the target and softens what is behind it; menus blur the world')}
         ${toggleRow('lensFx', 'Lens Effects', d.lensFx, 'Colour fringes at the edges, and a blurred double image when badly hurt')}
         ${toggleRow('bloom', 'Anamorphic Cinema Bloom & Lens Dirt', d.bloom, 'Horizontal flares on headlights, fire & muzzle flashes')}
