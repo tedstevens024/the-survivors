@@ -28,7 +28,7 @@
     if (from && Z.AI) for (const o of Z.POIs.wildlife) if (o !== a && o.alive && o.def.role === 'bird' && gap(a, o.pos) < 14 && o.mode !== 'fly') { o.mode = 'fly'; o.flyT = a.flyT + R(); o.cruise = o.kind === 'vulture' ? 16 : a.cruise + R(); o.hd = o.yaw = a.hd + (R() - 0.5) * 0.4; o.v = max(o.v || 0, 2); o.shy = from; o.goalP = null; o.wing = o.flock === a.flock ? a : null; }
   }
   L.bird = (a, dt, P, G, t, distP) => {
-    const w = W(), BE = Z.Beasts, k = a.kind, D = a.def; if (!a.mode) { a.mode = 'fly'; a.flyT = 2 + R() * 4; a.cruise = 9; a.hd = a.yaw; a.v = D.spd * 0.6; a.pos.y = max(a.pos.y, w.heightAt(a.pos.x, a.pos.z) + 9); }
+    const w = W(), BE = Z.Beasts, k = a.kind, D = a.def; if (!Number.isFinite(a.hd)) a.hd = a.yaw; if (!a.mode) { a.mode = 'fly'; a.flyT = 2 + R() * 4; a.cruise = 9; a.hd = a.yaw; a.v = D.spd * 0.6; a.pos.y = max(a.pos.y, w.heightAt(a.pos.x, a.pos.z) + 9); }
     a.tick = (a.tick || R() * 0.3) - dt; const due = a.tick <= 0; if (due) a.tick = 0.22 + R() * 0.12;
     if (a.mode === 'sit') {
       a.state = 'graze'; const s = a.seat || (a.seat = { x: a.pos.x, z: a.pos.z, y: a.pos.y }), g = w.heightAt(a.pos.x, a.pos.z), wy = w.waterAt ? w.waterAt(a.pos.x, a.pos.z, g) : null, wet = wy != null && wy - g > 0.12;

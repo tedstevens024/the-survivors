@@ -255,7 +255,7 @@
   // Round 6: searching. Each zombie takes its own direction from the spot where the trail ended, looks into the bushes
   // on its way, stops to look round, and works outward, so a group combs the ground instead of milling about.
   function searchStep(zb, dt) {
-    if (!zb.searchPt) { zb.searchPt = { x: zb.investPos.x, z: zb.investPos.z }; zb.searchN = 0; zb.searchWait = 0; zb.searchAge = 0; }
+    if (!zb.searchPt) { zb.searchPt = { x: zb.investPos.x, z: zb.investPos.z }; zb.searchN = 0; zb.searchWait = 0; zb.searchAge = Math.hypot(zb.investPos.x - zb.pos.x, zb.investPos.z - zb.pos.z) < 3.2 ? 7 : 0; } // already there: off on its own way at once, not all to the same spot first
     zb.searchAge += dt;
     const d = Math.hypot(zb.searchPt.x - zb.pos.x, zb.searchPt.z - zb.pos.z);
     if (zb.searchWait > 0) {
