@@ -78,37 +78,37 @@
     if (MAP._el || typeof document === 'undefined') return;
     const wrap = document.createElement('div');
     wrap.id = 'tac-map-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:42;display:none;align-items:center;justify-content:center;background:rgba(6,9,12,0.82);backdrop-filter:blur(6px);font-family:"Barlow Condensed",sans-serif;color:#ebe4d6;';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:42;display:none;align-items:center;justify-content:center;background:rgba(6,9,12,0.82);backdrop-filter:blur(6px);font-family:var(--f);color:#ebe4d6;';
     wrap.innerHTML = `
       <div style="width:min(1080px,95vw);background:linear-gradient(180deg,rgba(16,21,26,0.97),rgba(10,13,17,0.98));border:1px solid rgba(110,190,150,0.38);box-shadow:0 24px 64px rgba(0,0,0,0.75);padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
         <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;">
           <div>
-            <div style="font-size:11px;letter-spacing:.28em;color:#52e8a8;text-transform:uppercase;">HELIOS TACTICAL FIELD PDA · SATELLITE TOPOGRAPHY</div>
-            <div style="font-size:24px;font-weight:700;letter-spacing:.08em;">SECTOR WORLD MAP & BASE COMMAND</div>
+            <div style="font-size:11px;letter-spacing:.28em;color:#52e8a8;text-transform:uppercase;">Map</div>
+            <div style="font-size:24px;font-weight:700;letter-spacing:.08em;">WHERE YOU ARE</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <button data-act="center" style="padding:6px 12px;background:rgba(82,232,168,0.14);border:1px solid rgba(82,232,168,0.45);color:#aef8d8;cursor:pointer;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">CENTER ON ME</button>
+            <button data-act="center" style="padding:6px 12px;background:rgba(82,232,168,0.14);border:1px solid rgba(82,232,168,0.45);color:#aef8d8;cursor:pointer;font:600 13px var(--f);letter-spacing:.1em;">FIND ME</button>
             <button data-act="zoomin" style="padding:6px 11px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.18);color:#fff;cursor:pointer;font:700 14px monospace;">+</button>
             <button data-act="zoomout" style="padding:6px 11px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.18);color:#fff;cursor:pointer;font:700 14px monospace;">-</button>
-            <button data-act="clearwp" style="padding:6px 12px;background:rgba(255,90,70,0.14);border:1px solid rgba(255,90,70,0.45);color:#ffb4aa;cursor:pointer;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">CLEAR PINS</button>
-            <button data-act="close" style="padding:6px 14px;background:rgba(255,182,72,0.18);border:1px solid rgba(255,182,72,0.6);color:#ffd89a;cursor:pointer;font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.12em;">CLOSE [P / ESC]</button>
+            <button data-act="clearwp" style="padding:6px 12px;background:rgba(255,90,70,0.14);border:1px solid rgba(255,90,70,0.45);color:#ffb4aa;cursor:pointer;font:600 13px var(--f);letter-spacing:.1em;">REMOVE PINS</button>
+            <button data-act="close" style="padding:6px 14px;background:rgba(255,182,72,0.18);border:1px solid rgba(255,182,72,0.6);color:#ffd89a;cursor:pointer;font:700 14px var(--f);letter-spacing:.12em;">CLOSE</button>
           </div>
         </div>
         <div style="display:flex;gap:14px;align-items:stretch;">
           <div style="flex:1;position:relative;border:1px solid rgba(110,190,150,0.28);background:#091014;overflow:hidden;">
             <canvas id="tac-map-cv" width="740" height="500" style="display:block;width:100%;height:auto;cursor:crosshair;"></canvas>
-            <div id="tac-map-coords" style="position:absolute;left:10px;bottom:8px;padding:3px 8px;background:rgba(6,10,14,0.78);border:1px solid rgba(255,255,255,0.12);font-size:12px;letter-spacing:.12em;color:#b8d4c8;">LMB Click: Drop Waypoint · Drag: Pan · Wheel: Zoom · RMB: Delete Pin</div>
+            <div id="tac-map-coords" style="position:absolute;left:10px;bottom:8px;padding:3px 8px;background:rgba(6,10,14,0.78);border:1px solid rgba(255,255,255,0.12);font-size:12px;letter-spacing:.12em;color:#b8d4c8;">Click to set a pin · drag to move · Wheel: Zoom · RMB: Delete Pin</div>
           </div>
           <div style="width:275px;flex:none;display:flex;flex-direction:column;gap:10px;font-size:14px;">
             <div id="tac-map-info" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);padding:10px 12px;line-height:1.45;"></div>
             <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);padding:10px 12px;flex:1;overflow:auto;max-height:225px;">
-              <div style="font-size:11px;letter-spacing:.22em;color:#ffd068;margin-bottom:6px;">CUSTOM COMPASS WAYPOINTS</div>
+              <div style="font-size:11px;letter-spacing:.22em;color:#ffd068;margin-bottom:6px;">YOUR PINS</div>
               <div id="tac-map-wplist" style="display:flex;flex-direction:column;gap:5px;"></div>
             </div>
             <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);padding:8px 12px;font-size:12px;color:#b2bab4;line-height:1.5;">
               <div><span style="color:#4aa8ff;">■</span> River &nbsp;<span style="color:#d4b884;">■</span> Bridges &nbsp;<span style="color:#888c92;">■</span> Roads/Towns</div>
-              <div><span style="color:#38f098;">▲</span> Story POI &nbsp;<span style="color:#ffb648;">◆</span> Trader &nbsp;<span style="color:#ff4838;">◎</span> Campaign</div>
-              <div><span style="color:#58d8ff;">●</span> Power Grid &nbsp;<span style="color:#a4ff68;">▣</span> Vehicles <span id="tac-map-people"> &nbsp;<span style="color:#ff5454;">◆</span> Raiders</span></div>
+              <div><span style="color:#38f098;">▲</span> Places &nbsp;<span style="color:#ffb648;">◆</span> Trader &nbsp;<span style="color:#ff4838;">◎</span> The story</div>
+              <div><span style="color:#58d8ff;">●</span> Power &nbsp;<span style="color:#a4ff68;">▣</span> Vehicles <span id="tac-map-people"> &nbsp;<span style="color:#ff5454;">◆</span> Raiders</span></div>
             </div>
           </div>
         </div>

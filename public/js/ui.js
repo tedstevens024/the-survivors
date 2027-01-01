@@ -561,25 +561,25 @@
       const R = G.run;
       const surv = G.isSurvival && G.isSurvival();
       el('p', 'sub', surv
-        ? `SURVIVAL · DAY ${R.day} (${G.timeClock24 ? G.timeClock24() : '06:30'}) · ${G.theme.name} · ${R.kills} kills · Slot ${(G.activeSaveSlot || 0) + 1}`
+        ? `Day ${R.day}, ${G.timeClock24 ? G.timeClock24() : '06:30'} · ${G.theme.name} · ${R.kills} kills · save ${(G.activeSaveSlot || 0) + 1}`
         : `${G.theme.name} · ${fmtT(R.t)} survived · ${R.kills} kills`, box);
       const b = el('div', 'col', null, box);
       const btn = (t, fn, cls) => { const x = el('button', 'big ' + (cls || ''), t, b); x.onclick = () => { click(); fn(); }; };
       btn('Resume', () => closeModal());
       if (surv) {
-        btn(`Save Game (Slot ${(G.activeSaveSlot || 0) + 1})`, () => {
+        btn('Save', () => {
           const res = G.saveSurvival(G.activeSaveSlot || 0, false);
-          if (res && res.ok) UI.toast(`Survival saved to Slot ${(G.activeSaveSlot || 0) + 1} (Day ${R.day})`);
+          if (res && res.ok) UI.toast(`Saved: day ${R.day}, save ${(G.activeSaveSlot || 0) + 1}`);
         }, 'primary');
-        btn('Save to Slot… (3 Slots)', () => saveSlotModal(pauseMenu));
+        btn('Save somewhere else', () => saveSlotModal(pauseMenu));
       }
-      btn('Tactical World Map [P]', () => { closeModal(true); if (Z.Map) Z.Map.toggle(true); });
-      btn('Backpack & Crafting', () => (surv ? G.onMenu('inventory') : inventory()));
-      btn('Skill Tree', () => (surv ? G.onMenu('tree') : treeMenu()));
-      btn('Settings & Keybind Remapper', () => { closeModal(true); if (Z.Settings) Z.Settings.toggle(true); });
-      btn('Controls Reference', () => openModal('controls', bx => { header(bx, 'Controls'); el('div', 'controls', CONTROLS, bx); el('button', 'big', 'Back', bx).onclick = () => pauseMenu(); }));
+      btn('Map', () => { closeModal(true); if (Z.Map) Z.Map.toggle(true); });
+      btn(surv ? 'Inventory & crafting' : 'Backpack', () => (surv ? G.onMenu('inventory') : inventory()));
+      btn('Skills & perks', () => (surv ? G.onMenu('tree') : treeMenu()));
+      btn('Settings', () => { closeModal(true); if (Z.Settings) Z.Settings.toggle(true); });
+      btn('Controls', () => openModal('controls', bx => { header(bx, 'Controls'); el('div', 'controls', CONTROLS, bx); el('button', 'big', 'Back', bx).onclick = () => pauseMenu(); }));
       if (surv) {
-        btn('Save & Exit to Main Menu', () => { closeModal(true); G.exitSurvivalToMenu(true); UI.toast('Survival world saved!'); });
+        btn('Save and quit to the front page', () => { closeModal(true); G.exitSurvivalToMenu(true); UI.toast('Saved.'); });
       } else {
         btn(G.scav ? 'Leave the scavenger run' : 'Give up the raid (lose your gear)', () => { if (confirm('Give up this raid? Everything you carry except the lockbox and insured guns will be lost.')) { closeModal(true); G.abandon(); } }, 'danger');
       }
@@ -931,7 +931,7 @@
     Hb.toStash({ id: 'g:halberd-a3-cqb' });
     for (const id of ['a_pin', 'a_hush', 'a_vgrip', 'a_ext', 'bandage', 'bandage', 'water', 'cans']) Hb.toStash({ id });
     s.scrap += 450; PR().save();
-    Hb.news('Welcome. You have a pistol, an SMG, a Tactical CQB rifle and parts. Try them at the Gunsmith, then deploy.');
+    Hb.news('You start with a pistol, a submachine gun, a rifle and some parts. Put them together at the Gunsmith, then go in.');
   }
   function drawHub() {
     stopPreview();
@@ -1250,7 +1250,7 @@
     if (!radioEl) {
       radioEl = document.createElement('div');
       radioEl.id = 'helios-radio';
-      radioEl.style.cssText = 'position:fixed;left:22px;top:172px;z-index:28;max-width:390px;background:linear-gradient(90deg,rgba(10,22,18,0.92),rgba(8,14,18,0.84));border:1px solid rgba(68,240,162,0.52);border-left:4px solid #44f0a2;padding:10px 14px;color:#e8f4ee;font-family:"Barlow Condensed",sans-serif;pointer-events:none;transition:opacity 0.35s ease;box-shadow:0 12px 32px rgba(0,0,0,0.55);';
+      radioEl.style.cssText = 'position:fixed;left:22px;top:172px;z-index:28;max-width:390px;background:linear-gradient(90deg,rgba(10,22,18,0.92),rgba(8,14,18,0.84));border:1px solid rgba(68,240,162,0.52);border-left:4px solid #44f0a2;padding:10px 14px;color:#e8f4ee;font-family:var(--f);pointer-events:none;transition:opacity 0.35s ease;box-shadow:0 12px 32px rgba(0,0,0,0.55);';
       document.body.appendChild(radioEl);
     }
     radioEl.innerHTML = `

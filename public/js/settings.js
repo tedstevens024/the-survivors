@@ -34,28 +34,28 @@
   };
 
   const KEY_LABELS = {
-    forward: 'Move Forward',
-    back: 'Move Backward',
-    left: 'Strafe Left',
-    right: 'Strafe Right',
-    sprint: 'Sprint / Boost',
-    crouch: 'Crouch / Slide / Vehicle Cam',
-    jump: 'Jump / Vault / Handbrake',
-    reload: 'Reload Weapon',
-    use: 'Interact / Loot / Drive / Orders',
-    map: 'Tactical World Map (PDA)',
-    build: 'Toggle Build Mode',
-    melee: 'Swing 3D Melee Tool',
-    meleeCycle: 'Cycle 3D Melee Tool',
-    flashlight: 'Tactical Flashlight / Headlights',
-    laser: 'Tactical Laser Sight',
-    pack: 'Backpack & 3D Workbench',
-    skills: 'In-Run Skill Tree',
-    trunk: 'Vehicle Trunk Storage',
-    stability: 'Structural Stability Overlay',
-    upgrade: 'Upgrade Structure Tier',
-    grenade: 'Throw Grenade',
-    inspect: 'Inspect Weapon',
+    forward: 'Forward',
+    back: 'Back',
+    left: 'Left',
+    right: 'Right',
+    sprint: 'Sprint',
+    crouch: 'Crouch, slide, view in a car',
+    jump: 'Jump, climb, handbrake',
+    reload: 'Reload',
+    use: 'Use, search, drive, talk',
+    map: 'Map',
+    build: 'Build',
+    melee: 'Swing your tool',
+    meleeCycle: 'Change tool',
+    flashlight: 'Flashlight, headlights',
+    laser: 'Laser sight',
+    pack: 'Inventory & crafting',
+    skills: 'Skills & perks',
+    trunk: 'Trunk of a car',
+    stability: 'Show how firmly it stands',
+    upgrade: 'Better material',
+    grenade: 'Grenade',
+    inspect: 'Look at your gun',
   };
 
   function defaults() {
@@ -219,7 +219,7 @@
     if (S._el || typeof document === 'undefined') return;
     const el = document.createElement('div');
     el.id = 'dz-settings-modal';
-    el.style.cssText = 'position:fixed;inset:0;z-index:48;display:none;align-items:center;justify-content:center;background:rgba(5,7,10,0.84);backdrop-filter:blur(7px);font-family:"Barlow Condensed",sans-serif;color:#ebe4d6;';
+    el.style.cssText = 'position:fixed;inset:0;z-index:48;display:none;align-items:center;justify-content:center;background:rgba(5,7,10,0.84);backdrop-filter:blur(7px);font-family:var(--f);color:#ebe4d6;';
     document.body.appendChild(el);
     S._el = el;
 
@@ -241,7 +241,7 @@
   function renderModal() {
     if (!S._el) return;
     const d = S.data, tab = S._tab;
-    const tabBtn = (id, label) => `<button data-tab="${id}" style="padding:8px 18px;background:${tab === id ? 'rgba(255,182,72,0.22)' : 'rgba(255,255,255,0.04)'};border:1px solid ${tab === id ? 'rgba(255,182,72,0.8)' : 'rgba(255,255,255,0.12)'};color:${tab === id ? '#ffd894' : '#b8b4aa'};cursor:pointer;font:700 15px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;">${label}</button>`;
+    const tabBtn = (id, label) => `<button data-tab="${id}" style="padding:8px 18px;background:${tab === id ? 'rgba(255,182,72,0.22)' : 'rgba(255,255,255,0.04)'};border:1px solid ${tab === id ? 'rgba(255,182,72,0.8)' : 'rgba(255,255,255,0.12)'};color:${tab === id ? '#ffd894' : '#b8b4aa'};cursor:pointer;font:700 15px var(--f);letter-spacing:.14em;text-transform:uppercase;">${label}</button>`;
     const sliderRow = (id, label, min, max, step, val, fmt) => `
       <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.07);">
         <span style="font-size:16px;">${label}</span>
@@ -262,43 +262,43 @@
         <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.07);">
           <span style="font-size:16px;">Quality Preset</span>
           <div style="display:flex;gap:6px;">
-            ${Object.keys(PRESETS).map(q => `<button data-preset="${q}" style="padding:4px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:#fff;cursor:pointer;text-transform:uppercase;font:600 13px 'Barlow Condensed',sans-serif;">${q}</button>`).join('')}
+            ${Object.keys(PRESETS).map(q => `<button data-preset="${q}" style="padding:4px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:#fff;cursor:pointer;text-transform:uppercase;font:600 13px var(--f);">${q}</button>`).join('')}
           </div>
         </div>
-        ${sliderRow('fov', 'Field of View (FOV)', 60, 110, 1, d.fov, v => v + '°')}
-        ${sliderRow('renderScale', 'Resolution Scale', 0.75, 1.0, 0.05, d.renderScale, v => Math.round(v * 100) + '%')}
+        ${sliderRow('fov', 'Field of view', 60, 110, 1, d.fov, v => v + '°')}
+        ${sliderRow('renderScale', 'Resolution', 0.75, 1.0, 0.05, d.renderScale, v => Math.round(v * 100) + '%')}
         <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.07);">
           <span style="font-size:16px;">Shadow Map Quality</span>
           <div style="display:flex;gap:6px;">
-            ${['off', 'low', 'high', 'ultra'].map(q => `<button data-sh="${q}" style="padding:4px 12px;background:${d.shadows === q ? 'rgba(255,182,72,0.24)' : 'rgba(255,255,255,0.05)'};border:1px solid ${d.shadows === q ? '#ffb648' : 'rgba(255,255,255,0.15)'};color:#fff;cursor:pointer;text-transform:uppercase;font:600 13px 'Barlow Condensed',sans-serif;">${q}</button>`).join('')}
+            ${['off', 'low', 'high', 'ultra'].map(q => `<button data-sh="${q}" style="padding:4px 12px;background:${d.shadows === q ? 'rgba(255,182,72,0.24)' : 'rgba(255,255,255,0.05)'};border:1px solid ${d.shadows === q ? '#ffb648' : 'rgba(255,255,255,0.15)'};color:#fff;cursor:pointer;text-transform:uppercase;font:600 13px var(--f);">${q}</button>`).join('')}
           </div>
         </div>
-        ${toggleRow('csm', '2-Cascade Shadow Maps (CSM)', d.csm, 'Razor-sharp near shadows + distant landscape shadows')}
-        ${toggleRow('taa', 'Temporal Anti-Aliasing (TAA)', d.taa, 'Clean, steady edges on grass, wires and fences (FXAA is skipped while on)')}
-        ${toggleRow('dynRes', 'Dynamic Resolution', d.dynRes, 'Lowers the 3D resolution a little when the frame rate drops below about 50')}
-        ${toggleRow('groundDetail', 'Ground Detail', d.groundDetail, 'Wild flowers and pebbles on the ground')}
+        ${toggleRow('csm', 'Far shadows', d.csm, 'Sharp shadows near you, and shadows across the land')}
+        ${toggleRow('taa', 'Smooth edges over time (TAA)', d.taa, 'Clean, steady edges on grass, wires and fences (FXAA is skipped while on)')}
+        ${toggleRow('dynRes', 'Resolution that adapts', d.dynRes, 'Lowers the 3D resolution a little when the frame rate drops below about 50')}
+        ${toggleRow('groundDetail', 'Ground detail', d.groundDetail, 'Wild flowers and pebbles on the ground')}
         ${toggleRow('turf', 'Turf', d.turf, 'Short grass that covers lawns and fields blade by blade')}
-        ${toggleRow('flashShadow', 'Real-Time Flashlight Shadows', d.flashShadow, 'Dynamic perspective spotlight shadows inside bunkers & night')}
-        ${toggleRow('pom', 'Parallax Occlusion Mapping (POM)', d.pom, '3D micro-relief on 1024px brick mortar, asphalt & bark')}
-        ${toggleRow('skyLight', 'Sky Light', d.skyLight, 'Daylight finds its way in through windows and doors, and fades deeper inside')}
-        ${toggleRow('ssao', 'Contact Shading (GTAO)', d.ssao, 'Soft shade in corners, folds and where things touch the ground')}
-        ${toggleRow('ssr', 'Screen-Space Reflections (SSR)', d.ssr, 'Reflective wet roads, puddles & flowing river water')}
-        ${toggleRow('physSky', 'Physically Based Sky & Height Fog', d.physSky, 'Real sky colours from scattering, lit clouds, mist in low ground')}
-        ${toggleRow('farLand', 'Distant Land', d.farLand, 'Hills, woods and towns drawn out to about 640 m instead of fog')}
-        ${toggleRow('autoExposure', 'Eye Adaptation', d.autoExposure, 'Exposure follows how bright the view is; colour fades in the dark')}
-        ${toggleRow('godRays', 'Volumetric Sun God Rays', d.godRays, 'Crepuscular light shafts through trees & buildings')}
-        ${toggleRow('motionBlur', 'Motion Blur', d.motionBlur, 'Blur from turning and moving the camera (the gun stays sharp)')}
-        ${toggleRow('firstSteps', 'First Steps', d.firstSteps !== false, 'Survival: what to do next, one line at a time, until you know your way')}
-        ${toggleRow('dof', 'Depth of Field', d.dof, 'Aiming focuses on the target and softens what is behind it; menus blur the world')}
-        ${toggleRow('lensFx', 'Lens Effects', d.lensFx, 'Colour fringes at the edges, and a blurred double image when badly hurt')}
-        ${toggleRow('bloom', 'Anamorphic Cinema Bloom & Lens Dirt', d.bloom, 'Horizontal flares on headlights, fire & muzzle flashes')}
-        ${toggleRow('fxaa', 'FXAA 3.11 Edge Anti-Aliasing', d.fxaa, 'Smooths polygon edges on weapons, foliage & architecture')}`;
+        ${toggleRow('flashShadow', 'Flashlight shadows', d.flashShadow, 'Your flashlight throws real shadows')}
+        ${toggleRow('pom', 'Deep surfaces', d.pom, 'Brick, asphalt and bark with real depth')}
+        ${toggleRow('skyLight', 'Sky light', d.skyLight, 'Daylight finds its way in through windows and doors, and fades deeper inside')}
+        ${toggleRow('ssao', 'Soft shade in corners', d.ssao, 'Soft shade in corners, folds and where things touch the ground')}
+        ${toggleRow('ssr', 'Reflections', d.ssr, 'In wet roads, puddles and rivers')}
+        ${toggleRow('physSky', 'Real sky and mist', d.physSky, 'Real sky colours from scattering, lit clouds, mist in low ground')}
+        ${toggleRow('farLand', 'Distant land', d.farLand, 'Hills, woods and towns drawn out to about 640 m instead of fog')}
+        ${toggleRow('autoExposure', 'Eyes that adjust', d.autoExposure, 'Exposure follows how bright the view is; colour fades in the dark')}
+        ${toggleRow('godRays', 'Sun shafts', d.godRays, 'Beams of light through trees and windows')}
+        ${toggleRow('motionBlur', 'Motion blur', d.motionBlur, 'Blur from turning and moving the camera (the gun stays sharp)')}
+        ${toggleRow('firstSteps', 'First steps', d.firstSteps !== false, 'Survival: what to do next, one line at a time, until you know your way')}
+        ${toggleRow('dof', 'Depth of field', d.dof, 'Aiming focuses on the target and softens what is behind it; menus blur the world')}
+        ${toggleRow('lensFx', 'Lens effects', d.lensFx, 'Colour fringes at the edges, and a blurred double image when badly hurt')}
+        ${toggleRow('bloom', 'Glow', d.bloom, 'Headlights, fire and muzzle flashes glow')}
+        ${toggleRow('fxaa', 'Smooth edges (FXAA)', d.fxaa, 'The quick way, used when the one over time is off')}`;
     } else if (tab === 'audio') {
       body = `
-        ${sliderRow('masterVol', 'Master Volume', 0, 1, 0.02, d.masterVol, v => Math.round(v * 100) + '%')}
-        ${sliderRow('sfxVol', 'SFX / Gunshots / Foley', 0, 1, 0.02, d.sfxVol, v => Math.round(v * 100) + '%')}
-        ${sliderRow('musicVol', '4-Stem Adaptive Music', 0, 1, 0.02, d.musicVol, v => Math.round(v * 100) + '%')}
-        ${sliderRow('radioVol', 'Tactical Radio Comms', 0, 1, 0.02, d.radioVol, v => Math.round(v * 100) + '%')}
+        ${sliderRow('masterVol', 'Everything', 0, 1, 0.02, d.masterVol, v => Math.round(v * 100) + '%')}
+        ${sliderRow('sfxVol', 'Sounds', 0, 1, 0.02, d.sfxVol, v => Math.round(v * 100) + '%')}
+        ${sliderRow('musicVol', 'Music', 0, 1, 0.02, d.musicVol, v => Math.round(v * 100) + '%')}
+        ${sliderRow('radioVol', 'Radio', 0, 1, 0.02, d.radioVol, v => Math.round(v * 100) + '%')}
         <div style="margin-top:12px;padding:10px 12px;background:rgba(82,232,168,0.08);border:1px solid rgba(82,232,168,0.28);font-size:14px;color:#bde8d6;">
           100% Procedural Web Audio DSP: Room-size Convolution Reverb (Outdoor / Indoor / Bio-Lab Bunker), closed Vehicle Cabin muffle, supersonic bullet cracks & material-tuned brass casing clinks.
         </div>`;
@@ -306,14 +306,14 @@
       body = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:4px 0 10px;">
           <span style="font-size:15px;color:#b8b4aa;">How fast the game has been running, and what the slowest frames were busy with. Play for a minute or two first, then copy it.</span>
-          <button data-act="perfcopy" style="flex:none;padding:8px 18px;background:rgba(82,232,168,0.18);border:1px solid rgba(82,232,168,0.6);color:#d6fff0;cursor:pointer;font:700 15px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">COPY REPORT</button>
+          <button data-act="perfcopy" style="flex:none;padding:8px 18px;background:rgba(82,232,168,0.18);border:1px solid rgba(82,232,168,0.6);color:#d6fff0;cursor:pointer;font:700 15px var(--f);letter-spacing:.1em;">COPY REPORT</button>
         </div>
         <pre id="perf-text" style="margin:0;padding:12px;max-height:46vh;overflow:auto;background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.1);font:13px/1.45 Consolas,Menlo,monospace;color:#dfe6e2;white-space:pre-wrap;user-select:text;"></pre>`;
     } else {
       body = `
-        ${sliderRow('sens', 'Mouse Sensitivity', 0.2, 3.0, 0.05, d.sens, v => v.toFixed(2) + 'x')}
-        ${toggleRow('invertY', 'Invert Look Y-Axis', d.invertY)}
-        ${toggleRow('adsToggle', 'Toggle Aim Down Sights (instead of Hold)', d.adsToggle)}
+        ${sliderRow('sens', 'Mouse speed', 0.2, 3.0, 0.05, d.sens, v => v.toFixed(2) + 'x')}
+        ${toggleRow('invertY', 'Invert up and down', d.invertY)}
+        ${toggleRow('adsToggle', 'Press once to aim (instead of holding)', d.adsToggle)}
         <div style="font-size:12px;letter-spacing:.22em;color:#ffd068;margin:10px 0 6px;">KEYBIND REMAPPER — CLICK ANY BIND AND PRESS NEW KEY</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;max-height:280px;overflow:auto;padding-right:4px;">
           ${Object.keys(KEY_LABELS).map(act => {
@@ -334,9 +334,9 @@
             <div style="font-size:26px;font-weight:700;letter-spacing:.08em;">SETTINGS & KEYBINDS</div>
           </div>
           <div style="display:flex;gap:8px;">
-            <button data-act="crashlog" style="padding:7px 13px;margin-right:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.25);color:#ddd;cursor:pointer;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">COPY CRASH LOG</button>
-            <button data-act="reset" style="padding:7px 13px;background:rgba(255,90,70,0.14);border:1px solid rgba(255,90,70,0.48);color:#ffb4aa;cursor:pointer;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.1em;">RESET DEFAULTS</button>
-            <button data-act="close" style="padding:7px 16px;background:rgba(255,182,72,0.22);border:1px solid rgba(255,182,72,0.7);color:#ffe0a4;cursor:pointer;font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.12em;">APPLY & CLOSE</button>
+            <button data-act="crashlog" style="padding:7px 13px;margin-right:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.25);color:#ddd;cursor:pointer;font:600 13px var(--f);letter-spacing:.1em;">COPY CRASH LOG</button>
+            <button data-act="reset" style="padding:7px 13px;background:rgba(255,90,70,0.14);border:1px solid rgba(255,90,70,0.48);color:#ffb4aa;cursor:pointer;font:600 13px var(--f);letter-spacing:.1em;">RESET DEFAULTS</button>
+            <button data-act="close" style="padding:7px 16px;background:rgba(255,182,72,0.22);border:1px solid rgba(255,182,72,0.7);color:#ffe0a4;cursor:pointer;font:700 14px var(--f);letter-spacing:.12em;">APPLY & CLOSE</button>
           </div>
         </div>
         <div style="display:flex;gap:8px;">

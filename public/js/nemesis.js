@@ -452,38 +452,27 @@
     const betrayed = prof.relationTag === 'BLOOD_FEUD';
     const allied = prof.relationTag === 'SWORN_ALLY';
 
+    // what they say, in their own words: short, and never their own full name
+    const me = `${prof.prefix} ${prof.name}`, say = (...L) => L[(Math.random() * L.length) | 0];
     let line = '';
-    if (trigger === 'betrayal') {
-      line = `I trusted you against the dead and you shot me with ${wName}?! Blood for blood — you're a dead soldier!`;
-    } else if (trigger === 'sworn_ally' || trigger === 'reinforce') {
-      line = trigger === 'reinforce'
-        ? `Hold your ground! You pulled me out of that horde — ${prof.prefix} ${prof.name} has your six!`
-        : `You saved my hide back there. From here on out, ${prof.fullName} owes you a life.`;
-    } else if (trigger === 'killed_player') {
-      line = `Ha! They sent YOU into the Dead Zone? Remember my name when you wake up — ${prof.fullName}!`;
-    } else if (trigger === 'cheated_death' || trigger === 'escape') {
-      const scName = ctx.scar ? ctx.scar.name : 'scars';
-      line = `Think ${wName} finished me?! I'm crawling out of this with ${scName} — next time I won't miss!`;
-    } else if (trigger === 'horde_interrupt') {
-      line = `Damn gunfire drew a horde! Drop the infected first before they tear us both apart!`;
-    } else if (trigger === 'spotted_return') {
-      if (betrayed) line = `Remember me, traitor?! Still gripping ${wName}? Time to settle our blood-feud!`;
-      else if (hasFireScar) line = `Tried to roast me alive last time! Look at this respirator — your fire can't touch me now!`;
-      else if (hasHeadScar) line = `Aiming for my skull with ${wName} again? Bolted half-inch titanium over it just for you!`;
-      else if (hasCqbScar) line = `Thought you could rush me again? Brought a close-quarters equalizer this time!`;
-      else if (killedBefore) line = `Back for round two? Put you in the dirt once — happy to do it again!`;
-      else line = `${prof.fullName} remembers your face — and ${wName}. Let's finish what we started!`;
-    } else if (trigger === 'trap_spring') {
-      line = `Walked right into my trip-flare! ${prof.fullName} sends regards — and so does the horde!`;
-    } else if (trigger === 'cache_drop') {
-      line = `Left a marked supply stash nearby for you, friend. Stay alive out there.`;
-    } else if (allied) {
-      line = `Good to see you breathing! Keep your head low — the infected are thick tonight.`;
-    } else if (prof.faction === 'militia') {
-      line = `HELIOS restricted perimeter. Step back or ${prof.fullName} authorizes lethal force.`;
-    } else {
-      line = `Fresh gear walking right into my sights! ${prof.fullName} claims everything you're carrying!`;
-    }
+    if (trigger === 'betrayal') line = say('You shot me. I stood next to you, and you shot me.', 'We had each other. Remember that when I find you.');
+    else if (trigger === 'reinforce') line = say('Hold on, we are coming to you!', 'You got me out once. My turn.');
+    else if (trigger === 'sworn_ally') line = say('You did not have to do that. I will not forget it.', 'I owe you one. I mean it.');
+    else if (trigger === 'killed_player') line = say('That one is done. Check the pockets.', `If you wake up, tell them it was ${me}.`);
+    else if (trigger === 'cheated_death' || trigger === 'escape') line = say('You will have to do better than that!', `I am still breathing. Next time you will not hear me coming.`);
+    else if (trigger === 'horde_interrupt') line = say('They heard us. Shoot them, not me!', 'Later! The dead first, or neither of us walks away.');
+    else if (trigger === 'spotted_return') {
+      if (betrayed) line = say('There you are. I have been looking for you.', 'You left me to die out there. I did not.');
+      else if (hasFireScar) line = say('You see what the fire did? I see it every day.', 'No fire this time. I came ready.');
+      else if (hasHeadScar) line = say('The head again? I have a plate there now.', 'You had one good shot. That was it.');
+      else if (hasCqbScar) line = say('Come close again. Go on.', 'This time I brought something for close up.');
+      else if (killedBefore) line = say('You again? I buried you once.', 'Some people do not learn.');
+      else line = say('I know that face.', `You and me are not finished.`);
+    } else if (trigger === 'trap_spring') line = say('Right where I wanted you.', 'That light is for the dead. They will be along.');
+    else if (trigger === 'cache_drop') line = say('I left something for you close by. Stay alive.', 'There is a box near you with your name on it. Well, no name. But it is yours.');
+    else if (allied) line = say('Good to see you in one piece.', 'Quiet night so far. Keep it that way.', 'You look like you need sleep.');
+    else if (prof.faction === 'militia') line = say('That is close enough. Turn around.', 'This is ours. Keep walking.', 'Hands where I can see them, and go back the way you came.');
+    else line = say('Put the bag down and walk away.', 'Look at that. Someone brought us supplies.', 'Wrong road, friend.');
 
     showBarkUI(prof, line);
     if (Z.Audio && Z.Audio.radioBlip) Z.Audio.radioBlip();
@@ -495,10 +484,8 @@
     if (!NM._barkEl) {
       const el = document.createElement('div');
       el.id = 'nemesis-bark';
-      el.style.cssText = 'position:fixed;bottom:148px;left:50%;transform:translateX(-50%);z-index:115;'
-        + 'max-width:560px;padding:10px 16px;background:rgba(10,12,16,0.92);border-left:4px solid #ff4a3a;'
-        + 'border-radius:5px;box-shadow:0 8px 26px rgba(0,0,0,0.65);pointer-events:none;'
-        + 'font-family:system-ui,-apple-system,sans-serif;color:#eef2f7;display:none;';
+      el.style.cssText = 'position:fixed;bottom:15%;left:50%;transform:translateX(-50%);z-index:15;max-width:min(620px,70vw);padding:5px 14px;text-align:center;'
+        + 'background:linear-gradient(90deg,rgba(8,8,8,0),rgba(8,8,8,.58) 18%,rgba(8,8,8,.58) 82%,rgba(8,8,8,0));pointer-events:none;font-family:var(--f);font-size:20px;line-height:1.3;color:#f1e8d2;text-shadow:0 1px 3px #000;display:none;';
       document.body.appendChild(el);
       NM._barkEl = el;
     }
@@ -506,14 +493,7 @@
       : prof.relationTag === 'SWORN_ALLY' ? '#44ff99'
       : prof.faction === 'militia' ? '#f2b84b'
       : prof.faction === 'survivors' ? '#52e09b' : '#ff4a3a';
-    const badge = prof.relationTag === 'BLOOD_FEUD' ? 'BLOOD-FEUD RIVAL'
-      : prof.relationTag === 'SWORN_ALLY' ? 'SWORN ALLY'
-      : `${prof.faction.toUpperCase()} ${prof.rank.toUpperCase()}`;
-    const scarsTxt = prof.immunities.length ? ` · [${prof.immunities.join(' · ')}]` : '';
-    NM._barkEl.style.borderLeftColor = fCol;
-    NM._barkEl.innerHTML = `<div style="font-size:10px;letter-spacing:1.2px;font-weight:800;color:${fCol};margin-bottom:3px">`
-      + `${badge} · ${prof.fullName} (PWR ${prof.power})${scarsTxt}</div>`
-      + `<div style="font-size:13px;line-height:1.35;font-style:italic;color:#f4f7fb">"${line}"</div>`;
+    NM._barkEl.innerHTML = `<b style="color:${fCol};font-weight:600">${prof.prefix} ${prof.name}</b>&ensp;${line}`;
     NM._barkEl.style.display = 'block';
     NM._barkT = 5.4;
   }
