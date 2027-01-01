@@ -88,7 +88,7 @@
   D.clock = 0; const box4 = [0, 0, 0, 0];
   function take(r) {
     const A = r.at; for (let o = 0; o < A.length; o += 14) { const b = D.by[A[o]]; if (!b || born[A[o]] > r.n) continue; b.p.set(A[o + 1], A[o + 2], A[o + 3]); b.q.set(A[o + 4], A[o + 5], A[o + 6], A[o + 7]); b.v.set(A[o + 8], A[o + 9], A[o + 10]); b.w.set(A[o + 11], A[o + 12], A[o + 13]); if (b.asleep) { b.asleep = false; if (b.col) { W().removeCol(b.col); b.col = null; } } b.seen = r.n; place(b); }
-    for (const e of r.hits) { const b = D.by[e[0]]; if (b && born[e[0]] <= r.n && D.onHit) D.onHit(b, e[1] >= 0 ? (e[9] ? who[e[9] - 1] : e[1] <= CAP + 20 ? D.by[e[1]] : null) : null, e[2], e, !!e[9]); }
+    for (const e of r.hits) { const b = D.by[e[0]]; if (b && born[e[0]] <= r.n && D.onHit) { const o = e[1] >= 0 ? (e[9] ? who[e[9] - 1] : e[1] <= CAP + 20 ? D.by[e[1]] : null) : null; D.onHit(b, o || null, e[2], e, !!(e[9] && o)); } } // (whoever it struck may be gone by now)
     for (const t of r.torn) if (D.onTorn) D.onTorn(D.by[t[0]], D.by[t[1]], t[2]);
     for (const i of r.slept) { const b = D.by[i]; if (b && born[i] <= r.n && !b.asleep) { b.asleep = true; b.v.set(0, 0, 0); b.w.set(0, 0, 0); if (b.p.y < -250) { D.stats.lost = (D.stats.lost || 0) + 1; D.remove(b); } else if (D.onRest) D.onRest(b); } } D.stats.ms = r.ms; D.stats.live = r.live;
   }

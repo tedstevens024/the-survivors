@@ -233,7 +233,7 @@
     }
     if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
     // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
-    if (held > 0.02 && (npc.poseWas === 'sit' || npc.poseWas === 'eat' || npc.poseWas === 'sleep' || npc.poseWas === 'kneel')) Z.Gait.off(npc, b, B);
+    if (held > 0.02 && (npc.poseWas === 'sit' || npc.poseWas === 'eat' || npc.poseWas === 'sleep' || npc.poseWas === 'kneel' || npc.poseWas === 'wound')) Z.Gait.off(npc, b, B);
     else if ((npc.lodD || 0) < 45) {
       const F = FEET; F.dt = dt; F.phase = npc.phase; F.cadence = npc.cadence; F.vx = npc.gvx; F.vz = npc.gvz;
       F.duty = Z.Gait.dutyFor(gs); F.lift = 0.06 + m * 0.09; F.hipW = Math.abs(b[B.lTh].position.x) * (1.1 - m * 0.35 + c * 0.35);
@@ -357,7 +357,8 @@
     if (!c || (c.cx === 0 && c.cz === 0) || NPCs.none()) return;
     // 1. Guaranteed rescueable Cautious Survivor (Cpl. Vance) NW of spawn
     if (c.cx === -1 && c.cz === 0 && !NPCs.allies.length) {
-      NPCs.spawnUnit('survivors', -22, -16, { recruited: false, rescueTarget: true, name: 'Cpl. Vance' });
+      const met = Z.Trust && Z.Trust.book && Z.Trust.book.has('nCpl. Vance'), gone = NPCs.campDead['-1,0']; if (gone && gone.length) return; // (dead, or gone with you)
+      const u = NPCs.spawnUnit('survivors', -22, -16, { recruited: false, rescueTarget: !met, name: 'Cpl. Vance', kindQ: 0.31 }); if (u) { u.tid = 'nCpl. Vance'; u.camp = '-1,0'; u.campIdx = 0; u.lives = met; u.hp = met ? u.maxHp : u.maxHp * 0.6; }
       return;
     }
     // round 10b, phase 4: a faction camp's people live there (camps.js lays out where); the camp is their home
@@ -394,7 +395,7 @@
       if (!W.riverInfo || !W.riverInfo(rx, rz).inWater) {
         const roll = (W.hash(c.cx, c.cz, 119) % 10);
         const fac = roll < 4 ? 'raiders' : roll < 8 ? 'survivors' : 'militia';
-        NPCs.spawnUnit(fac, rx, rz, { chunkKey: c.key });
+        if (NPCs.campDead[c.key] && NPCs.campDead[c.key].length) return; const u = NPCs.spawnUnit(fac, rx, rz, { chunkKey: c.key, kindQ: ((W.hash(c.cx * 31, c.cz * 17, 4409) >>> 0) % 997) / 997 }); if (u) { u.tid = 'k' + c.key; u.camp = c.key; u.campIdx = 0; }
       }
     }
   };
@@ -571,7 +572,7 @@
     if (cand.kind === 'ally_talk') return Z.Trust.open(al);
     if (cand.kind === 'ally_up') { al.down = 0; al.poseName = null; al.hp = Math.max(al.hp, al.maxHp * 0.4); if (Z.Craft.count('bandage')) { Z.Craft.spend({ bandage: 1 }); al.hp = Math.max(al.hp, al.maxHp * 0.65); } Z.Trust.add(al, 6, 'you got them back up'); Z.Audio && Z.Audio.pickup && Z.Audio.pickup(); return true; }
     if (cand.kind === 'ally_rescue') { // helped, not hired: they thank you, and think well of you from now on
-      al.rescueTarget = false; al.stay = -1e9; al.homeX = al.pos.x; al.homeZ = al.pos.z; al.tid = al.tid || 'n' + al.name; Z.Trust.add(al, Math.max(0, 52 - Z.Trust.of(al).v), 'you came when nobody else did'); if (Z.Eco) Z.Eco.addRep('survivors', 8, `Helped ${al.name}`, G); Z.Audio && Z.Audio.buy && Z.Audio.buy(); G.addXP && G.addXP(110);
+      al.rescueTarget = false; al.lives = true; al.hp = al.maxHp; if (al.C && Z.Routine) { Z.Routine.leave(al); al.C = null; } al.homeX = al.pos.x; al.homeZ = al.pos.z; al.tid = al.tid || 'n' + al.name; Z.Trust.add(al, Math.max(0, 52 - Z.Trust.of(al).v), 'you came when nobody else did'); if (Z.Eco) Z.Eco.addRep('survivors', 8, `Helped ${al.name}`, G); Z.Audio && Z.Audio.buy && Z.Audio.buy(); G.addXP && G.addXP(110);
       G.msg && G.msg(`${al.name}: "I thought that was it for me. Talk to me when I have caught my breath."`); return true;
     }
     return false;
@@ -640,7 +641,7 @@
     const playerArmed = !!(G && G.weapon && G.weapon() && !(G.buildMode));
     const playerAiming = !!(G && G.vm && G.vm.ads > 0.3);
 
-    if (Z.Kinds) Z.Kinds.update(dt, P);
+    if (Z.Kinds) Z.Kinds.update(dt, P); if (Z.Roam) Z.Roam.frame();
     for (let i = NPCs.units.length - 1; i >= 0; i--) {
       const u = NPCs.units[i];
       if (!u.alive) { NPCs.units.splice(i, 1); syncSubsets(); continue; }
@@ -658,9 +659,9 @@
         if (!u.chunkKey) NPCs.leave(u); // people who came with an event or a hunt go on their way
         continue;
       }
-      if (!u.recruited && !u.chunkKey && !u.rescueTarget) { // passing through: after a while with nothing to fight they move on, away from you
+      if (!u.recruited && !u.chunkKey && !u.rescueTarget && !u.lives) { // passing through: after a while with nothing to fight they move on, away from you
         u.stay = (u.stay || 0) + dt;
-        if (u.stay > 80 && !u.lastTargetKind) { u.stay = 45; const a = Math.atan2(u.pos.z - P.pos.z, u.pos.x - P.pos.x); u.homeX = P.pos.x + Math.cos(a) * 170; u.homeZ = P.pos.z + Math.sin(a) * 170; }
+        if (u.stay > 80 && !u.lastTargetKind) { u.stay = 45; u.passing = true; if (u.C && u.C.roam) Z.Routine.leave(u), u.C = null; u.hold = null; const a = Math.atan2(u.pos.z - P.pos.z, u.pos.x - P.pos.x); u.homeX = P.pos.x + Math.cos(a) * 170; u.homeZ = P.pos.z + Math.sin(a) * 170; }
       }
       const prof = (u.nemesisId && Z.Nemesis) ? Z.Nemesis.get(u.nemesisId) : null;
       if (prof) prof.lastPos = { x: u.pos.x, z: u.pos.z };
@@ -683,16 +684,7 @@
       if (u.down > 0) { u.down -= dt; u.poseName = 'sleep'; u.poseH = 0; u.pos.y = W.groundAt(u.pos.x, u.pos.z, u.pos.y); u.mesh.position.copy(u.pos); u.mesh.rotation.y = u.yaw; animateNPC(u, dt, 0, false, false); if (u.down <= 0) { if (u.settler) u.poseName = null; else { u.down = 0; u.gone = true; NPCs.damageUnit(u, u.maxHp * 4, _v.set(0, 1, 0), { G, srcFaction: 'zombies' }); } } continue; }
       if (u.recruited && u.order === 'guard' && !u.C && Z.Settle) Z.Settle.nest(u);
 
-      // Unrecruited rescue target (Cpl. Vance) stays crouched with SOS beacon until rescued
-      if (u.rescueTarget && !u.recruited) {
-        if (Math.random() < dt * 5 && Z.FX && Z.FX.sparkle) {
-          Z.FX.sparkle(_v.set(u.pos.x, u.pos.y + 1.8, u.pos.z), _sosCol, 2);
-        }
-        u.pos.y = W.groundAt(u.pos.x, u.pos.z, u.pos.y);
-        u.mesh.position.copy(u.pos);
-        animateNPC(u, dt, 0, false, true);
-        continue;
-      }
+      if (!u.recruited && Z.Roam) { Z.Roam.tick(u, dt, dP); if (u.rescueTarget && dP < 60 && Math.random() < dt * 1.2 && Z.FX && Z.FX.sparkle) Z.FX.sparkle(_v.set(u.pos.x, u.pos.y + 1.95, u.pos.z), _sosCol, 1); } // everybody out here has a day of their own (roam.js)
 
       // ---- THREE-TIER PLAYER STANCE, NEMESIS BLOOD-FEUD & PERIMETER WARNING LOGIC ----
       let playerHostile = u.provokedT > 0 || (prof && prof.relationTag === 'BLOOD_FEUD');
@@ -702,7 +694,7 @@
       if (rel === 'hostile') playerHostile = true;
       else if (rel === 'cautious' && !u.recruited && !P.dead) {
         const warnDist = u.faction === 'militia' ? 20 : 14;
-        const trespass = !(u.poseName === 'sleep') && (u.faction === 'militia' && dP < warnDist) || (u.faction === 'survivors' && (dP < (u.C ? 3.2 : 7.5) || (dP < warnDist && playerAiming && playerArmed)));
+        const trespass = !(u.poseName === 'sleep') && (u.faction === 'militia' && dP < warnDist) || (u.faction === 'survivors' && dP < warnDist && playerAiming && playerArmed);
         if (trespass) {
           u.warnT += dt;
           u.aiState = 'WARNING';
@@ -812,8 +804,7 @@
         u.aiState = 'PATROL';
         const hdx = u.homeX - u.pos.x, hdz = u.homeZ - u.pos.z, hd = Math.hypot(hdx, hdz);
         if (hd > 8) {
-          u.pos.x += (hdx / hd) * 1.8 * dt; u.pos.z += (hdz / hd) * 1.8 * dt;
-          moveSpd = 1.8; u.yaw += angDiff(u.yaw, Math.atan2(hdx, hdz)) * Math.min(1, dt * 5);
+          moveSpd = Z.Roam ? Z.Roam.walk(u, u.homeX, u.homeZ, 1.8, dt) : 0;
         }
       }
 
@@ -899,7 +890,7 @@
   NPCs.clear = () => {
     const W = Z.World;
     for (const u of NPCs.units) { W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); }
-    if (Z.Kinds) Z.Kinds.fires.length = 0;
+    if (Z.Kinds) Z.Kinds.fires.length = 0; if (Z.Roam) Z.Roam.clear();
     NPCs.units.length = 0; NPCs.campDead = {}; if (Z.Routine) Z.Routine.clear();
     syncSubsets();
   };
@@ -921,6 +912,7 @@
     syncSubsets();
     if (Array.isArray(d.allies)) {
       // one walks with you; from before there could be more, and the others stay near where they were (settle.js)
+      if (d.allies.some(a => a.tid === 'nCpl. Vance')) for (const u of NPCs.units.slice()) if (u.tid === 'nCpl. Vance' && !u.recruited) { if (Z.Routine) Z.Routine.leave(u); NPCs.leave(u); NPCs.campDead['-1,0'] = [0]; }
       let one = false; for (const a of d.allies) { let order = a.order === 'follow' && !one ? 'follow' : 'guard'; if (order === 'follow') one = true; const u = NPCs.spawnUnit('survivors', a.x, a.z, { ...a, order, guardX: a.order === 'follow' ? a.x : a.guardX, guardZ: a.order === 'follow' ? a.z : a.guardZ, recruited: true, rescueTarget: false }); if (u) { if (a.tid) u.tid = a.tid; if (a.sheet) u.sheet = a.sheet; } }
     }
   };
