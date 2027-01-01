@@ -27,6 +27,7 @@
     }
     let b = drive(norm(o, 1), sup ? 1.3 : 2.1 + 0.5 * big); b = hs(pk(ls(b, 110, 0.7, 2.5), 2900, 0.9, 1.5), 9000, 0.7, sup ? 1 : 2);
     const M = q.mech; if (M === 'bolt' || M === 'slide') { const t0 = M === 'slide' ? 0.030 : 0.026, k = sup ? 0.30 : 0.15, v = (f, d) => mix(0.08, [ring(0.08, [[f, 0.6, d], [f * 1.53, 0.5, d * 0.8], [f * 2.31, 0.5, d * 0.6], [f * 3.37, 0.35, d * 0.4]], r, 1)], [env(hp(white(0.06, r), 3000), 0.0003, 0.004), 0.5]); add(b, v(1500 * jit(r, 0.06), 0.011), t0, k); add(b, v(1180 * jit(r, 0.06), 0.014), t0 + 0.034, k * 1.15); }
+    for (let i = 0; i < b.length; i++) b[i] *= (sup ? 0.8 : 0.52) + (sup ? 0.5 : 0.95) * exp(-i / SR / 0.0085); // the crack stands out in front of its own weight
     return done(b, sup ? 0.20 : 0.34, 0.06);
   };
   // the sound rolling away over the land (field) or back off house fronts (street), by size of gun 0..2
@@ -255,7 +256,7 @@
   R.m_snare = [3, (r) => both(() => mix(0.8, [env(hp(white(0.6, r), 1300), 0.0008, 0.055), 0.7], [ring(0.3, [[184, 1, 0.05], [331, 0.7, 0.035]], r, 0.9), 0.8], [tail(0.8, r, 0.12, 0.9, 0.01), 0.18, 0.005]), 0.22, 0.2)];
   R.m_shaker = [4, (r) => done(hill(hp(white(0.09, r), 5200), 0.35, 1.3), 0.08, 0.02)];
   R.m_metal = [3, (r) => both(() => mix(2.6, [ring(2.6, METAL(r, rr(r, 180, 260), 0.55), r, 0.8), 0.7], [env(lp(pink(0.2, r), 500), 0.001, 0.03), 1], [tail(2.6, r, 0.4, 0.6, 0.02), 0.14, 0.01]), 0.18, 0.5)];
-  R.m_braam = [2, (r) => both((c) => { const s = 3.4, b = chorus(s, 55, c, 6); return env(drive(norm(mix(s, [lp(b, (t) => 130 + 1500 * pow(sin(PI * min(1, t / 1.5)), 2) * exp(-t * 0.6)), 1], [lp(chorus(s, 82.4, c, 3), 620), 0.35], [env(sine(s, 55), 0.02, 0.9), 0.6]), 1), 2.4), 0.05, 0.9, 0.9); void r; }, 0.27, 0.6)];
+  R.m_braam = [2, (r) => both((c) => { const s = 3.4, k = jit(r, 0.006), b = chorus(s, 55 * k, c, 5 + ((r() * 3) | 0)); return env(drive(norm(mix(s, [lp(b, (t) => 130 + 1500 * pow(sin(PI * min(1, t / 1.5)), 2) * exp(-t * 0.6)), 1], [lp(chorus(s, 82.4 * k, c, 3), 620), rr(r, 0.25, 0.45)], [env(sine(s, 55), 0.02, 0.9), 0.6]), 1), 2.4), 0.05, 0.9, 0.9); }, 0.27, 0.6)];
   R.m_bell = [1, () => both((c) => ring(3.6, [[440 * (1 + 0.001 * c), 1, 0.9], [880, 0.35, 0.6], [1216, 0.3, 0.5], [2350, 0.14, 0.25], [3520, 0.06, 0.15]], null, 0.15), 0.13, 0.8)];
   R.m_riser = [1, (r) => both(() => hill(mix(4, [bp(white(4, r), (t) => 300 * pow(2, t * 1.15), 1.6), 1], [lp(saw(4, (t) => 55 * pow(2, t * 0.5)), 900), 0.35]), 0.93, 1.2), 0.2, 0.06)];
 
