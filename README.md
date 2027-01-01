@@ -22,7 +22,7 @@ Double-click `Start Game.bat` (or run `node launch.cjs`). It starts a zero-depen
 ```bash
 npm install
 npm run dev      # Dev server at http://127.0.0.1:5173/
-npm run check    # Syntax-checks all 42 modules in public/js/
+npm run check    # Syntax-checks every module in public/js/
 npm run build    # Builds production bundle into dist/
 ```
 
@@ -33,13 +33,13 @@ npm run perf     # Walks a straight line for 90 s and counts long frames while t
 ```
 See [`docs/PLAN.md`](docs/PLAN.md) for the current plan and handoff notes, and [`docs/REVIEW.md`](docs/REVIEW.md) for the code review.
 
-## Two Game Modes
-1. **Survival Mode:** Dawn helicopter insertion (`Operation: Blackroot`), 156 scavenged world weapons (broken or low-ammo), daytime-only Trader Outpost (`06:00–22:00`), Quest/Bounty Credits, 5-Act Project HELIOS Story Campaign & Rescue Gunship Finale, 7-day Blood Moon cycles, Bedroll respawns, 3-slot Survival Save/Load, survival vitals (hunger, thirst, temperature, bleeding, broken legs, infection), and structural base building & power grids.
-2. **Arcade Mode:** Hideout Hub, wall-buys, Perk Machines, Scavenger Caches, the Forge, Points, and 45-minute extraction raids.
+## Two ways to play
+1. **Survival:** you land at dawn with a pistol, a little food and a question: what started it? Everything else is found, gathered or made. Cut timber, dig clay and ore, hunt, grow food; build in wood, stone, concrete and steel; make tools, guns and medicine at six stations. Tools wear and can be mended. People remember what you do: win enough trust and they travel with you, or live and work in the place you claim with a flag. Traders open from 06:00 to 22:00. Every few nights the moon comes up red. There is a story in six parts to follow, or not. Three saves.
+2. **Arcade:** only you and the dead, with infected animals among them. Points buy guns from the walls, perks, caches and the forge; get out by radio pickup, toll gate or storm drain with what you carry. Between raids there is a stash, a gunsmith, traders and contracts.
 
 ## Architecture & Module Map (`public/js/`)
 
-All 41 engine and gameplay modules live in `public/js/` and are loaded in order by `index.html`:
+The engine and gameplay modules live in `public/js/` and are loaded in order by `index.html`:
 
 | Layer | Files | Responsibilities |
 |---|---|---|
@@ -47,15 +47,21 @@ All 41 engine and gameplay modules live in `public/js/` and are loaded in order 
 | **Procedural World & Destruction** | `world.js`, `farland.js`, `terrain_worker.js`, `buildings.js`, `destruct.js`, `pois.js` | Chunk-streamed infinite open world (off-thread Web Worker terrain) with distant land, woods and towns drawn out to about 640 m, meandering rivers you can wade, swim and dive in (waves, ripples, buoyancy and current, `water.js`) & bridges, 100%-enterable multi-story buildings, wall breaching & cascading collapses, Story POIs (HELIOS Bio-Lab, Bravo Convoy, Gas Station, Hospital, Police, Firehouse, Radio Tower) |
 | **Base Building & Physics** | `physics.js`, `litter.js`, `structural.js`, `base.js`, `vehicles.js`, `heli.js` | True ballistic drop/penetration/ricochet, material support & collapse solver (`Wood → Stone → Concrete → Steel`), 22 buildable structures & traps (`1–9, 0, -, =, [, ], \, F1–F2, F5–F9`), 3D sagging power cables, drivable vehicles with 1st-person cockpits, trunk storage & roadkill ragdolls, and loose cans, bottles and boxes that roll, get kicked and are thrown by blasts |
 | **4-Layer Zombie AI** | `zombie_body.js`, `zombie.js` | Seeded body generation and shared body prototypes (`zombie_body.js`); active Ragdoll + terrain-conforming 2-bone foot IK, locational leg crippling/crawlers, knockdown & push-up recovery, zero-omniscience sensory perception & cover prediction, Utility AI brain, 6 coordinated archetypes (`screamer`, `stalker`, `runner`, `bloater`, `juggernaut`, `spitter`) |
-| **80/15/5 Ecosystem, Factions & Human Nemesis System** | `ecosystem.js`, `nemesis.js`, `npcs.js`, `pois.js` | 80/15/5 Zombies/Wildlife/Humans threat budget, Global Acoustic/Heat field, 5 off-screen migrating hordes, 3-tier human faction reputation (`Hostile Raiders -100`, `Cautious Survivors 0`, `HELIOS Militia -25`), Shadow-of-Mordor Human Nemesis hierarchy (`Grunts → Lieutenants → Warlords`) with persistent memory, 3D bone-attached visual scars/adaptations, Sworn Allies, Blood-Feud betrayals, Nemesis Zombification, and Split Healthy vs. Infected Wildlife with live viral conversion |
+| **Living world: balance of the dead, animals and people, factions, rivals** | `ecosystem.js`, `nemesis.js`, `npcs.js`, `pois.js` | 80/15/5 Zombies/Wildlife/Humans threat budget, Global Acoustic/Heat field, 5 off-screen migrating hordes, 3-tier human faction reputation (`Hostile Raiders -100`, `Cautious Survivors 0`, `HELIOS Militia -25`), Shadow-of-Mordor Human Nemesis hierarchy (`Grunts → Lieutenants → Warlords`) with persistent memory, 3D bone-attached visual scars/adaptations, Sworn Allies, Blood-Feud betrayals, Nemesis Zombification, and Split Healthy vs. Infected Wildlife with live viral conversion |
+| **Survival: things, building, people** | `items.js`, `craft.js`, `harvest.js`, `pack_ui.js`, `pieces.js`, `builder.js`, `build_ui.js`, `toolcare.js`, `trust.js`, `company.js`, `settle.js`, `settle_ui.js`, `people.js`, `guide.js` | Every item with its shape, picture, words and use; recipes with stations, time and a queue; what grows and lies about; the pack; building pieces that snap to each other and carry weight; tools that wear; what people think of you; companions; your settlement with its jobs, needs and attacks; camp life; the first steps |
 | **Weapons, Progression, Audio & UI** | `weapons.js`, `attach.js`, `progression.js`, `stations.js`, `campaign.js`, `audio.js`, `fx.js`, `map.js`, `settings.js`, `hub.js`, `game.js`, `game_trader.js`, `game_build.js`, `game_input.js`, `game_director.js`, `game_save.js`, `ui.js` | 156 procedural firearms + 5 3D melee tools, 3D interactive weapon mod workbench, 26 crafting recipes, zero-asset procedural Web Audio DSP (3 room-size convolution reverbs + 4-stem adaptive music), `[P]` Tactical World Map & waypoints, `[F4]` Faction & Nemesis Hierarchy Overlay, full Settings & 22-action Keybind Remapper |
 
-## Key Controls
-- `W A S D` / `Shift` / `Space` / `C` / `Q E`: Move, sprint, jump/vault, crouch/slide, lean (in deep water: swim, swim faster, come up, dive)
-- `LMB` / `RMB` / `R` / `1–3` / `V` / `M`: Fire, ADS, reload, swap guns, 3D melee/harvest, cycle melee tools
-- `F` (Hold): Interact, scavenge, trade, drive/repair vehicles, companion orders, extract
-- `B` / `H` / `U`: Build Mode (`F5–F9` advanced traps/stations), Stability Overlay, Upgrade Tier
-- `Tab` / `K` / `P` (or `N`): Backpack & 3D Mod Workbench, Skill Tree, Tactical World Map
-- `F3` / `F4`: WebGL2 Performance Telemetry / Faction, Nemesis Hierarchy & Ecosystem Debug Overlay
+## Controls
+- `W A S D`, `Shift`, `Space`, `C` or `Ctrl`, `Q` / `E`: move, sprint, jump or climb, crouch or slide, lean
+- Left and right mouse, `R`, `1` `2` `3`, `G`: fire, aim, reload, change guns, grenade
+- `V` / `M`: swing your tool (fight, chop, mine) / change tool
+- `F` (hold): use, search, gather, talk, drive, mend
+- `B`: build (Survival: the whole catalogue; `T` material, `R` turn, `H` shows how firmly it stands)
+- `Tab` / `K`: inventory, crafting, settlement, skills and perks; `4` to `9`: your quick keys
+- `P`: map. `X`: patch yourself up. `Z`: eat or drink. `L`: flashlight
+- Driving: `C` view from inside or behind, `H` horn, `L` lights, `Space` handbrake
+- `F3`: speed readout (`F8` copies the report)
+
+Every key can be changed in Settings.
 
 See [`GAME_SUMMARY_AND_NOTES.md`](GAME_SUMMARY_AND_NOTES.md) for the complete architecture log and refinement history.
