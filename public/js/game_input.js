@@ -5,7 +5,9 @@
   const G = Z.Game, I = G._in, P = G.P;
   const build = G.build, keys = I.keys, mouse = I.mouse;
   const _v = new Z.M.Vector3(), _v2 = new Z.M.Vector3();
+  // a key that was given another job in Settings stops doing its old one
   const km = (act, code) => Z.Settings ? Z.Settings.keyMatches(act, code) : false;
+  const kn = act => Z.Settings ? Z.Settings.prettyKey(Z.Settings.keyCode(act)) : '';
   G.onOverlayToggle = (isOpen) => {
     if (isOpen && G.state === 'play') G.state = 'menu';
     else if (!isOpen && G.state === 'menu' && !(Z.Map && Z.Map.open) && !(Z.Settings && Z.Settings.open)) G.state = 'play';
@@ -20,15 +22,15 @@
         return;
       }
       if (Z.Map && Z.Map.open) {
-        if (e.code === 'Escape' || km('map', e.code) || e.code === 'KeyP' || e.code === 'KeyN') {
+        if (e.code === 'Escape' || km('map', e.code)) {
           e.preventDefault(); Z.Map.toggle(false);
         }
         return;
       }
       if (G.state !== 'play') { G.onKeyMenu && G.onKeyMenu(e); return; }
-      if (km('pack', e.code) || e.code === 'Tab') { e.preventDefault(); G.onMenu && G.onMenu('inventory'); return; }
+      if (km('pack', e.code)) { e.preventDefault(); G.onMenu && G.onMenu('inventory'); return; }
       if (e.code === 'Escape') { if (build.on) { G.toggleBuild(false); return; } G.onMenu && G.onMenu('pause'); return; }
-      if (km('map', e.code) || e.code === 'KeyP') {
+      if (km('map', e.code)) {
         if (e.code === 'KeyN' && I.R && I.R.pendingBoons > 0) { G.onMenu && G.onMenu('boon'); return; }
         e.preventDefault(); if (Z.Map) Z.Map.toggle(true); return;
       }
@@ -43,31 +45,31 @@
       }
       // Active vehicle driving keybinds (WASD + Space handled smoothly in Z.Vehicles.update)
       if (Z.Vehicles && Z.Vehicles.active) {
-        if (km('use', e.code) || e.code === 'KeyF') { Z.Vehicles.leave(G); return; }
-        if (km('flashlight', e.code) || e.code === 'KeyL') { Z.Vehicles.toggleLights(); return; }
-        if (km('crouch', e.code) || e.code === 'KeyC') { Z.Vehicles.toggleCam(); return; }
-        if (e.code === 'KeyH') { Z.Vehicles.honk(G); return; }
+        if (km('use', e.code)) { Z.Vehicles.leave(G); return; }
+        if (km('flashlight', e.code)) { Z.Vehicles.toggleLights(); return; }
+        if (km('crouch', e.code)) { Z.Vehicles.toggleCam(); return; }
+        if (km('stability', e.code)) { Z.Vehicles.honk(G); return; }
         return;
       }
-      if (km('trunk', e.code) || e.code === 'KeyJ') { if (Z.Vehicles && Z.Vehicles.openNearestTrunk && Z.Vehicles.openNearestTrunk(P, G)) return; }
-      if (km('skills', e.code) || e.code === 'KeyK') { G.onMenu && G.onMenu('tree'); return; }
-      if (km('build', e.code) || e.code === 'KeyB') { if (Z.BuildUI && G.isSurvival()) { if (build.on || !Z.BuildUI.seen) { Z.BuildUI.seen = true; if (!build.on) G.toggleBuild(true); Z.BuildUI.open(); } else G.toggleBuild(true); return; } G.toggleBuild(); return; }
+      if (km('trunk', e.code)) { if (Z.Vehicles && Z.Vehicles.openNearestTrunk && Z.Vehicles.openNearestTrunk(P, G)) return; }
+      if (km('skills', e.code)) { G.onMenu && G.onMenu('tree'); return; }
+      if (km('build', e.code)) { if (Z.BuildUI && G.isSurvival()) { if (build.on || !Z.BuildUI.seen) { Z.BuildUI.seen = true; if (!build.on) G.toggleBuild(true); Z.BuildUI.open(); } else G.toggleBuild(true); return; } G.toggleBuild(); return; }
       if (build.on && Z.Builder && G.isSurvival() && Z.Builder.key(e)) return;
-      if (km('inspect', e.code) || e.code === 'KeyI') { if (I.vm && I.vm.startInspect) I.vm.startInspect(); return; }
-      if (km('flashlight', e.code) || e.code === 'KeyL') { G.flashlight = !G.flashlight; Z.Audio && Z.Audio.reload && Z.Audio.reload(G.weapon() ? G.weapon().def : { snd: {} }, 'empty'); G.msg(G.flashlight ? 'Tactical flashlight ON (Shadow Casting)' : 'Tactical flashlight OFF'); return; }
-      if (km('laser', e.code) || e.code === 'KeyT') { G.laserOn = !G.laserOn; Z.Audio && Z.Audio.reload && Z.Audio.reload(G.weapon() ? G.weapon().def : { snd: {} }, 'empty'); G.msg(G.laserOn ? 'Tactical laser sight ON' : 'Tactical laser sight OFF'); return; }
-      if (km('meleeCycle', e.code) || e.code === 'KeyM') {
+      if (km('inspect', e.code)) { if (I.vm && I.vm.startInspect) I.vm.startInspect(); return; }
+      if (km('flashlight', e.code)) { G.flashlight = !G.flashlight; Z.Audio && Z.Audio.reload && Z.Audio.reload(G.weapon() ? G.weapon().def : { snd: {} }, 'empty'); G.msg(G.flashlight ? 'Flashlight on' : 'Flashlight off'); return; }
+      if (km('laser', e.code)) { G.laserOn = !G.laserOn; Z.Audio && Z.Audio.reload && Z.Audio.reload(G.weapon() ? G.weapon().def : { snd: {} }, 'empty'); G.msg(G.laserOn ? 'Laser on' : 'Laser off'); return; }
+      if (km('meleeCycle', e.code)) {
         const list = Z.Guns.MELEE_TOOLS || [];
         if (list.length) {
           const idx = (list.findIndex(t => t.id === G.meleeTool) + 1) % list.length;
           G.meleeTool = list[idx].id;
           Z.Audio && Z.Audio.pickup && Z.Audio.pickup();
-          G.msg(`Melee/Harvest Tool: ${list[idx].name} [V to swing]`);
+          G.msg(`${list[idx].name} in hand: swing it with ${kn('melee')}`);
         }
         return;
       }
-      if (km('stability', e.code) || e.code === 'KeyH') { if (Z.Structural) { Z.Structural.showOverlay = !Z.Structural.showOverlay; Z.Structural.recompute(); G.msg(Z.Structural.showOverlay ? 'Showing how firmly everything stands' : 'Back to normal view'); } return; }
-      if (km('upgrade', e.code) || e.code === 'KeyU') {
+      if (km('stability', e.code)) { if (Z.Structural) { Z.Structural.showOverlay = !Z.Structural.showOverlay; Z.Structural.recompute(); G.msg(Z.Structural.showOverlay ? 'Showing how firmly everything stands' : 'Back to normal view'); } return; }
+      if (km('upgrade', e.code)) {
         if (Z.Builder && G.isSurvival()) { const h = Z.World.ray(G.camera.getWorldPosition(_v), G.camera.getWorldDirection(_v2), 6.5), s = h && h.col && h.col.struct; if (s && s.def.surv) { if (!Z.Builder.upgrade(s)) { if (!s.def.upgradable || s.def.cls === 'prop') G.msg('This can\'t be made any stronger'); else if (s.tier >= 3) G.msg('That is already steel'); } return; } }
         if (Z.Structural && Z.Base.list.length) {
           const eye = G.camera.getWorldPosition(_v), fwd = G.camera.getWorldDirection(_v2);
@@ -77,7 +79,7 @@
             let bd = 4.2;
             for (const s of Z.Base.list) { const d = Math.hypot(s.x - P.pos.x, s.z - P.pos.z); if (d < bd && Z.Structural.canUpgrade(s)) { bd = d; best = s; } }
           }
-          if (best) Z.Structural.upgrade(best, G); else G.msg('Look at a Wood, Stone, or Concrete structure to upgrade [U]');
+          if (best) Z.Structural.upgrade(best, G); else G.msg(`Look at something of wood, stone or concrete, then press ${kn('upgrade')} to strengthen it`);
         }
         return;
       }
@@ -89,16 +91,16 @@
         if (Z.Base.DEFS[idx]) G.selectBuild(Z.Base.DEFS[idx]);
         return;
       }
-      if (build.on && (km('reload', e.code) || e.code === 'KeyR')) { build.yaw += Math.PI / 2; build.manualYawOff += Math.PI / 2; return; }
+      if (build.on && (km('reload', e.code))) { build.yaw += Math.PI / 2; build.manualYawOff += Math.PI / 2; return; }
       if (build.on && (e.code === 'Backspace' || e.code === 'Delete')) { e.preventDefault(); G.demolishBuild(); return; }
-      if (km('reload', e.code) || e.code === 'KeyR') G.reload();
+      if (km('reload', e.code)) G.reload();
       if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') G.swap(+e.code.slice(5) - 1);
       if (/^Digit[4-9]$/.test(e.code) && Z.PackUI && G.isSurvival()) { Z.PackUI.press(+e.code.slice(5) - 4); return; }
-      if (km('melee', e.code) || e.code === 'KeyV') G.melee();
-      if (km('grenade', e.code) || e.code === 'KeyG') G.throwGrenade();
+      if (km('melee', e.code)) G.melee();
+      if (km('grenade', e.code)) G.throwGrenade();
       if (e.code === 'KeyX') G.quickHeal();
       if (e.code === 'KeyZ') G.quickEat();
-      if (km('crouch', e.code) || e.code === 'KeyC' || e.code === 'ControlLeft') {
+      if (km('crouch', e.code) || e.code === 'ControlLeft') {
         if (P.sprinting && P.onGround && P.slideT <= 0 && P.stamina >= 14) {
           P.slideT = 0.56; P.crouchWant = true; P.stamina = Math.max(0, P.stamina - 14);
           P.slideDir.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
@@ -106,7 +108,7 @@
           Z.FX && Z.FX.dirtBurst && Z.FX.dirtBurst(P.pos, 0.55);
         } else P.crouchWant = !P.crouchWant;
       }
-      if (km('jump', e.code) || e.code === 'Space') I.tryJump();
+      if (km('jump', e.code)) I.tryJump();
     });
     addEventListener('keyup', (e) => { keys[e.code] = false; });
     addEventListener('mousemove', (e) => { if (document.pointerLockElement || G.noLock) { mouse.dx += e.movementX || 0; mouse.dy += e.movementY || 0; } });

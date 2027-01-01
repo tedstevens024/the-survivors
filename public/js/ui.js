@@ -312,7 +312,7 @@
     }
     H.hit.style.opacity = G.hitmark > 0 ? Math.min(1, G.hitmark * 6) : 0; H.hit.classList.toggle('kill', !!G.hitmarkKill);
     // prompt
-    if (G.prompt) { H.prompt.style.display = 'flex'; H.promptSpan.textContent = G.prompt; H.promptFg.style.strokeDashoffset = String(100.5 * (1 - Math.min(1, Math.max(0, G.holdK || 0)))); } else H.prompt.style.display = 'none';
+    if (G.prompt) { H.prompt.style.display = 'flex'; H.promptSpan.textContent = useKey(G.prompt); H.promptFg.style.strokeDashoffset = String(100.5 * (1 - Math.min(1, Math.max(0, G.holdK || 0)))); } else H.prompt.style.display = 'none';
     // reload bar
     banner(dt);
     drawArcs(dt);
@@ -503,6 +503,9 @@
       bk.onclick = () => { click(); onBack ? onBack() : pauseMenu(); };
     });
   }
+
+  // the words on screen name the key you chose for "use", if it is no longer F
+  const useKey = (t) => { const k = Z.Settings && Z.Settings.keyCode ? Z.Settings.keyCode('use') : 'KeyF'; return k === 'KeyF' ? t : String(t).replace(/\b(Hold|Press|press|hold|with) F\b|\[F\]/g, (m, w) => (w ? w + ' ' : '') + Z.Settings.prettyKey(k)); };
 
   // Death & Respawn Choice Modal (NEVER forces player back to Main Menu!)
   function respawnMenu() {

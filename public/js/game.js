@@ -1210,7 +1210,7 @@
     const trP = tr * (Math.sin(tt * 7.3) * 0.6 + Math.sin(tt * 12.9 + 1.1) * 0.4), trY = tr * (Math.sin(tt * 5.1 + 2.3) * 0.6 + Math.sin(tt * 11.7) * 0.4);
     const swv = swingView() * (G.opt && G.opt.reduceMotion ? 0.3 : 1);
     camera.rotation.set(P.pitch + trP + swv * 0.016 + (Math.random() - 0.5) * sh, P.yaw + trY - swv * 0.010 + (Math.random() - 0.5) * sh, -swv * 0.020 - P.lean * 0.13 + Math.sin(P.bobPhase) * 0.006 * P.bob - (G.strafeRoll || 0) + slideRoll + lm * 0.022 + G.killKick * 0.018);
-    G.strafeRoll = damp(G.strafeRoll || 0, ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)) * 0.012, 6, dt);
+    G.strafeRoll = damp(G.strafeRoll || 0, ((kh('right', 'KeyD') ? 1 : 0) - (kh('left', 'KeyA') ? 1 : 0)) * 0.012, 6, dt);
     // aim zoom
     const w = G.weapon();
     // the main view only zooms a little; a magnified scope shows its own picture in the eyepiece
@@ -1412,7 +1412,7 @@
       target = { collectWater: true, text: 'Hold F to fill a bottle from the river (boil it before you drink)', hold: 0.7, key: 'river:water' };
     }
     G.prompt = target ? target.text : '';
-    if (target && (kh('use', 'KeyF') || keys.KeyF) && !build.on) {
+    if (target && kh('use', 'KeyF') && !build.on) {
       if (holdTarget !== target.key) { holdTarget = target.key; holdT = 0; }
       holdT += dt;
       G.holdK = holdT / target.hold;
@@ -1684,7 +1684,7 @@
         if (wh && wh.t < 0.92) wallPull = clamp((0.92 - wh.t) / 0.52, 0, 1);
       }
       if (G.laserOn === undefined) G.laserOn = true;
-      const strafeIn = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+      const strafeIn = (kh('right', 'KeyD') ? 1 : 0) - (kh('left', 'KeyA') ? 1 : 0);
       const atWheel = drivingNow && Z.Vehicles.atWheel(); vm.root.visible = !G._hideVm && (!drivingNow || atWheel) && !heliNow;
       const vaultK = P.vault ? clamp(P.vault.t / Math.max(0.05, P.vault.dur), 0, 1) : 0;
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);

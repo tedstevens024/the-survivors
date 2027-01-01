@@ -578,7 +578,9 @@ Tests: `tests/round15.cjs` (people, bosses, frenzy), `tests/round15b.cjs` (the n
 
 ## Where it stands (2027-01-01)
 
-Released: destruction (1.0.27), creatures, driving and rubble (1.0.28), destruction by weight (1.0.29). The Tab menu, items, stations, building and the identity clean-up are 1.0.30 (branch `craft`); trust, company, settlements and living camps are 1.0.31 (branch `settle`). After that one last round over the whole game, a version for the owner to test, and then nothing new until the owner says so.
+Released: destruction (1.0.27), creatures, driving and rubble (1.0.28), destruction by weight (1.0.29), the Tab menu, items, stations and building (1.0.30), trust, company, settlements and living camps (1.0.31), and the round over the whole game (1.0.32). Nothing new starts until the owner says so.
+
+**The round over the whole game.** A front page that leads to Survival (three saves, asks before one is replaced) or Arcade (stash, loadout, contracts); `guide.js` first steps; `toolcare.js` tools that wear and are mended; the map as a folded paper map that learns what you have seen; every item and recipe with a picture of its own; speech and menus in plain words; keys given another job in Settings leave their old one; zombies who search spread out; sitting birds are drawn. `tests/front.cjs` plays the first minutes, and checks that every station and piece can be reached from what you find outside.
 
 **Destruction, second round (owner, 2026-12-30: "almost mimics real life").** `rigid.js` is a solver for boxes with weight, spin and friction, run in a worker (`rigid_worker.js`, `rigid_do.js`); `debris.js` draws every loose piece with one bone each from shared lists; `load.js` works out what each part of a wall carries, and what carries too much cracks, leans and gives way; `fracture.js` holds the patterns, what falls, and how a piece breaks where it strikes. Wooden walls are boards on a frame: two thin skins with uprights between, which come down as strips, single boards and uprights (`sheets`, `studs`, `splinter`). Brick doesn't hang together in strips under three courses (`thin`). A blast thins out fast (`F.hit`): a grenade opens a hole in brick.
 
@@ -590,7 +592,7 @@ Released: destruction (1.0.27), creatures, driving and rubble (1.0.28), destruct
 
 **Camps.** `people.js`: guards walk a round outside and change posts, others work, haul, search the ground outside, garden, cook, wash, eat, talk and sleep by the hour.
 
-Waiting on the owner: the speed report (F3, then F8) once their graphics card is free.
+Waiting on the owner: how 1.0.32 plays, and the speed report (F3, then F8) once their graphics card is free.
 
 ## Building, crafting and inventory (owner, 2026-12-29)
 

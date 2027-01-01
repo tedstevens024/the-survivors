@@ -597,9 +597,10 @@
 
       let throttle = 0, steerIn = 0, handbrake = false;
       if (driven && game.state === 'play') {
-        throttle = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
-        steerIn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
-        handbrake = !!keys.Space;
+        const down = (act, def) => keys[Z.Settings && Z.Settings.keyCode ? Z.Settings.keyCode(act) : def] ? 1 : 0;
+        throttle = down('forward', 'KeyW') - down('back', 'KeyS');
+        steerIn = down('left', 'KeyA') - down('right', 'KeyD');
+        handbrake = !!down('jump', 'Space');
         if (v.fuel <= 0) throttle = 0;
         if (v._seq) { if (v._seq.out || v._seq.t < v._seq.dur * 0.9) throttle = 0; if (v._seq.out) handbrake = true; }
       }
