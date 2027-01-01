@@ -1,13 +1,10 @@
-// ============================================================================
-// TACTICAL WORLD MAP / PDA ([P] / [N]) — LIVE TOPOGRAPHIC SATELLITE VIEW,
-// CUSTOM CLICK-TO-DROP COMPASS WAYPOINTS, BASE POWER GRID & VEHICLE TRACKER
-// ============================================================================
+// The map: a folded paper map of the land, with what you know drawn on it. Click sets a pin that shows on the compass.
 (() => {
   'use strict';
   const Z = window.Z;
   const { clamp } = Z;
 
-  const WP_COLORS = ['#38e8ff', '#ffcf48', '#ff64a8', '#78ff64', '#ff8844'];
+  const WP_COLORS = ['#3a8fb0', '#e0a830', '#b04a78', '#5a9a48', '#d06a30'];
   const MAP = (Z.Map = {
     open: false,
     waypoints: [],
@@ -30,13 +27,13 @@
       id,
       x: Math.round(x),
       z: Math.round(z),
-      label: label || `WP-${id}`,
+      label: label || `Pin ${id}`,
       color: color || WP_COLORS[(id - 1) % WP_COLORS.length],
     };
     MAP.waypoints.push(wp);
     if (MAP.waypoints.length > 8) MAP.waypoints.shift();
     if (Z.Audio && Z.Audio.pickup) Z.Audio.pickup();
-    if (Z.Game && Z.Game.msg) Z.Game.msg(`Waypoint ${wp.label} pinned at (${wp.x}, ${wp.z})`);
+    if (Z.Game && Z.Game.msg) Z.Game.msg(`${wp.label} is on your compass`);
     if (MAP.open) MAP.render();
     return wp;
   };
@@ -78,48 +75,33 @@
     if (MAP._el || typeof document === 'undefined') return;
     const wrap = document.createElement('div');
     wrap.id = 'tac-map-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:42;display:none;align-items:center;justify-content:center;background:rgba(6,9,12,0.82);backdrop-filter:blur(6px);font-family:var(--f);color:#ebe4d6;';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:42;display:none;align-items:center;justify-content:center;background:rgba(8,6,4,.72);backdrop-filter:blur(6px);font-family:var(--f);color:#f1e8d2;';
     wrap.innerHTML = `
-      <div style="width:min(1080px,95vw);background:linear-gradient(180deg,rgba(16,21,26,0.97),rgba(10,13,17,0.98));border:1px solid rgba(110,190,150,0.38);box-shadow:0 24px 64px rgba(0,0,0,0.75);padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;">
-          <div>
-            <div style="font-size:11px;letter-spacing:.28em;color:#52e8a8;text-transform:uppercase;">Map</div>
-            <div style="font-size:24px;font-weight:700;letter-spacing:.08em;">WHERE YOU ARE</div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <button data-act="center" style="padding:6px 12px;background:rgba(82,232,168,0.14);border:1px solid rgba(82,232,168,0.45);color:#aef8d8;cursor:pointer;font:600 13px var(--f);letter-spacing:.1em;">FIND ME</button>
-            <button data-act="zoomin" style="padding:6px 11px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.18);color:#fff;cursor:pointer;font:700 14px monospace;">+</button>
-            <button data-act="zoomout" style="padding:6px 11px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.18);color:#fff;cursor:pointer;font:700 14px monospace;">-</button>
-            <button data-act="clearwp" style="padding:6px 12px;background:rgba(255,90,70,0.14);border:1px solid rgba(255,90,70,0.45);color:#ffb4aa;cursor:pointer;font:600 13px var(--f);letter-spacing:.1em;">REMOVE PINS</button>
-            <button data-act="close" style="padding:6px 14px;background:rgba(255,182,72,0.18);border:1px solid rgba(255,182,72,0.6);color:#ffd89a;cursor:pointer;font:700 14px var(--f);letter-spacing:.12em;">CLOSE</button>
-          </div>
+      <style>
+        #tac-map-modal .mp { width:min(1180px,96vw); background:linear-gradient(180deg,#1b1612,#120f0c); border:1px solid rgba(255,214,150,.16); padding:16px 18px 18px; }
+        .mp-h { display:flex; align-items:center; gap:8px; margin-bottom:12px; } .mp-h h2 { flex:1; font-size:30px; font-weight:600; margin:0; }
+        .mp-h button { background:none; border:1px solid rgba(255,214,150,.2); color:#f1e8d2; font:600 16px var(--f); padding:6px 14px; cursor:pointer; } .mp-h button:hover { border-color:#ffb648; color:#ffb648; }
+        .mp-b { display:flex; gap:16px; align-items:stretch; } .mp-m { flex:1; position:relative; min-width:0; } .mp-m canvas { display:block; width:100%; height:auto; cursor:crosshair; box-shadow:0 6px 22px rgba(0,0,0,.6); }
+        .mp-m small { display:block; margin-top:7px; font-size:14px; color:rgba(241,232,210,.55); } .mp-s { width:270px; flex:none; font-size:16px; line-height:1.35; }
+        .mp-s h4 { font-size:14px; color:#ffb648; font-weight:600; margin:0 0 2px; } .mp-s p { color:rgba(241,232,210,.66); font-size:15px; margin:3px 0 12px; } .mp-t { font-size:21px; font-weight:600; }
+        .mp-r { display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-top:1px solid rgba(255,255,255,.07); } .mp-r span { color:rgba(241,232,210,.6); } .mp-r b { font-weight:600; text-align:right; }
+        .mp-p { margin-top:18px; } .mp-w { display:flex; align-items:center; gap:9px; padding:4px 0; } .mp-w i { width:11px; height:11px; border-radius:50%; } .mp-w span { flex:1; } .mp-w small { color:rgba(241,232,210,.55); margin-left:8px; } .mp-w button { background:none; border:none; color:#ff8a74; font-size:20px; cursor:pointer; padding:0 6px; }
+      </style>
+      <div class="mp">
+        <div class="mp-h"><h2>Map</h2><button data-act="center">Find me</button><button data-act="zoomin">Closer</button><button data-act="zoomout">Further</button><button data-act="clearwp">Remove pins</button><button data-act="close">Close</button></div>
+        <div class="mp-b">
+          <div class="mp-m"><canvas id="tac-map-cv" width="860" height="560"></canvas><small id="tac-map-coords">Click to set a pin. Drag to move, scroll to zoom, right click a pin to remove it.</small></div>
+          <div class="mp-s"><div id="tac-map-info"></div><div class="mp-p"><h4>Your pins</h4><div id="tac-map-wplist"></div></div><span id="tac-map-people" hidden></span></div>
         </div>
-        <div style="display:flex;gap:14px;align-items:stretch;">
-          <div style="flex:1;position:relative;border:1px solid rgba(110,190,150,0.28);background:#091014;overflow:hidden;">
-            <canvas id="tac-map-cv" width="740" height="500" style="display:block;width:100%;height:auto;cursor:crosshair;"></canvas>
-            <div id="tac-map-coords" style="position:absolute;left:10px;bottom:8px;padding:3px 8px;background:rgba(6,10,14,0.78);border:1px solid rgba(255,255,255,0.12);font-size:12px;letter-spacing:.12em;color:#b8d4c8;">Click to set a pin · drag to move · Wheel: Zoom · RMB: Delete Pin</div>
-          </div>
-          <div style="width:275px;flex:none;display:flex;flex-direction:column;gap:10px;font-size:14px;">
-            <div id="tac-map-info" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);padding:10px 12px;line-height:1.45;"></div>
-            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);padding:10px 12px;flex:1;overflow:auto;max-height:225px;">
-              <div style="font-size:11px;letter-spacing:.22em;color:#ffd068;margin-bottom:6px;">YOUR PINS</div>
-              <div id="tac-map-wplist" style="display:flex;flex-direction:column;gap:5px;"></div>
-            </div>
-            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);padding:8px 12px;font-size:12px;color:#b2bab4;line-height:1.5;">
-              <div><span style="color:#4aa8ff;">■</span> River &nbsp;<span style="color:#d4b884;">■</span> Bridges &nbsp;<span style="color:#888c92;">■</span> Roads/Towns</div>
-              <div><span style="color:#38f098;">▲</span> Places &nbsp;<span style="color:#ffb648;">◆</span> Trader &nbsp;<span style="color:#ff4838;">◎</span> The story</div>
-              <div><span style="color:#58d8ff;">●</span> Power &nbsp;<span style="color:#a4ff68;">▣</span> Vehicles <span id="tac-map-people"> &nbsp;<span style="color:#ff5454;">◆</span> Raiders</span></div>
-            </div>
-          </div>
-        </div>
-      </div>`;
+      </div>
+    `;
     document.body.appendChild(wrap);
     MAP._el = wrap;
     MAP._cv = wrap.querySelector('#tac-map-cv');
     MAP._ctx = MAP._cv.getContext('2d');
     MAP._infoEl = wrap.querySelector('#tac-map-info');
     MAP._wpListEl = wrap.querySelector('#tac-map-wplist');
-    const coordsEl = wrap.querySelector('#tac-map-coords');
+    
 
     wrap.addEventListener('click', (e) => {
       const act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
@@ -166,9 +148,6 @@
           MAP.render();
         }
       }
-      if (coordsEl && sx >= 0 && sx <= cv.width && sy >= 0 && sy <= cv.height) {
-        coordsEl.textContent = `GRID (${Math.round(wx)}m, ${Math.round(wz)}m) · Zoom ${MAP.zoom.toFixed(1)}x · LMB: Drop Pin · Drag: Pan · RMB: Remove Pin`;
-      }
     });
     window.addEventListener('mouseup', (e) => {
       if (!MAP.open || !MAP._drag) return;
@@ -194,299 +173,112 @@
     if (Z.Game && Z.Game.onOverlayToggle) Z.Game.onOverlayToggle(MAP.open);
   };
 
+  // ---------------------------------------------------------------- the paper
+  // A folded road map drawn in ink: relief, contours, woods, water, roads and rails come from the land itself. Houses
+  // are drawn in once you have been near them. What moves is only there when you could know about it.
+  const INK = '#3a2a1c', FONT = '"Barlow Condensed", Bahnschrift, "Arial Narrow", Arial, sans-serif', seen = (MAP.seen = new Map());
+  MAP.forget = () => { seen.clear(); kindOf.clear(); paperKey = ''; };
+  MAP.learn = (L) => { for (const b of L || []) if (b && b.x1 > b.x0) seen.set(Math.round(b.x0) + ',' + Math.round(b.z0), [b.x0, b.z0, b.x1, b.z1]); };
+  const hash = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return n - Math.floor(n); }, sm = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  let paper = null, paperKey = '', grain = null, small = null;
+  const kindOf = new Map();
+  const biome = (cx, cz) => { const k = cx + ',' + cz; let v = kindOf.get(k); if (v === undefined) { const inf = Z.World.chunkInfo ? Z.World.chunkInfo(cx, cz) : null; v = !inf ? 0 : inf.biome === 'forest' ? 1 : inf.biome === 'city' || inf.biome === 'town' ? 2 : 0; kindOf.set(k, v); } return v; };
+  // how much wood, and how much town, is here: blocks run into each other instead of ending on a straight line
+  const mix = [0, 0];
+  const cover = (wx, wz) => { const C = Z.World.CH, u = wx / C + (hash(Math.round(wx / 9), Math.round(wz / 9)) - 0.5) * 0.10, v = wz / C + (hash(Math.round(wz / 9), Math.round(wx / 7)) - 0.5) * 0.10, x0 = Math.floor(u), z0 = Math.floor(v), fx = sm(0.25, 0.75, u - x0), fz = sm(0.25, 0.75, v - z0); mix[0] = mix[1] = 0; for (let i = 0; i < 4; i++) { const k = biome(x0 + (i & 1), z0 + (i >> 1)); if (k) mix[k - 1] += (i & 1 ? fx : 1 - fx) * (i >> 1 ? fz : 1 - fz); } return mix; };
+  function iso(c, F, nx, ny, q, lv) { // the line along which a field has one value
+    c.beginPath(); for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const k = j * nx + i, a = F[k] - lv, b = F[k + 1] - lv, d = F[k + nx] - lv, e = F[k + nx + 1] - lv, n = (a > 0 ? 1 : 0) + (b > 0 ? 1 : 0) + (d > 0 ? 1 : 0) + (e > 0 ? 1 : 0); if (n === 0 || n === 4) continue; let first = true; const P = (x, y) => { if (first) c.moveTo((i + x) * q, (j + y) * q); else c.lineTo((i + x) * q, (j + y) * q); first = !first; }; if (a > 0 !== b > 0) P(a / (a - b), 0); if (b > 0 !== e > 0) P(1, b / (b - e)); if (d > 0 !== e > 0) P(d / (d - e), 1); if (a > 0 !== d > 0) P(0, a / (a - d)); } c.stroke();
+  }
+  function drawPaper(cw, ch, s) {
+    const W = Z.World, q = MAP._drag && MAP._drag.moved ? 14 : 7, key = [MAP.panX.toFixed(1), MAP.panZ.toFixed(1), MAP.zoom.toFixed(3), q, W.seed, seen.size].join('|'); if (paper && key === paperKey) return paper; paperKey = key;
+    if (!paper) { paper = document.createElement('canvas'); paper.width = cw; paper.height = ch; small = document.createElement('canvas'); grain = document.createElement('canvas'); grain.width = grain.height = 160; const g = grain.getContext('2d'), D = g.createImageData(160, 160); for (let i = 0; i < 25600; i++) { const v = hash(i % 160, (i / 160) | 0) * 0.6 + hash((i % 160) >> 3, (i / 1280) | 0) * 0.4; D.data[i * 4] = D.data[i * 4 + 1] = 40; D.data[i * 4 + 2] = 20; D.data[i * 4 + 3] = v * 26; } g.putImageData(D, 0, 0); }
+    const c = paper.getContext('2d'), nx = Math.ceil(cw / q) + 2, ny = Math.ceil(ch / q) + 2, H = new Float32Array(nx * ny), R = new Float32Array(nx * ny); small.width = nx; small.height = ny; const g = small.getContext('2d'), D = g.createImageData(nx, ny), A = D.data;
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) { const [x, z] = screenToWorld(i * q, j * q, cw, ch), rv = W.riverInfo ? W.riverInfo(x, z) : null; H[k] = W.heightAt ? W.heightAt(x, z) : 0; R[k] = rv ? rv.dist - rv.hw : 99; }
+    const step = q / s; for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+      const [x, z] = screenToWorld(i * q, j * q, cw, ch), m = cover(x, z), up = i && j ? k - 1 - nx : k, lit = clamp(1 + (H[k] - H[up]) / step * 0.55, 0.80, 1.16), w = sm(1.2, -1.2, R[k]), f = m[0], t = m[1];
+      let r = 224, gg = 209, b = 176; r += (176 - r) * f * 0.8; gg += (186 - gg) * f * 0.8; b += (138 - b) * f * 0.8; r += (205 - r) * t * 0.8; gg += (186 - gg) * t * 0.8; b += (160 - b) * t * 0.8; r *= lit; gg *= lit; b *= lit; r += (122 - r) * w; gg += (152 - gg) * w; b += (158 - b) * w; A[k * 4] = r; A[k * 4 + 1] = gg; A[k * 4 + 2] = b; A[k * 4 + 3] = 255;
+    }
+    g.putImageData(D, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(small, 0, 0, nx, ny, -q * 0.5, -q * 0.5, nx * q, ny * q);
+    for (let y = 0; y < ch; y += 160) for (let x = 0; x < cw; x += 160) c.drawImage(grain, x, y);
+    c.lineCap = c.lineJoin = 'round'; let lo = 1e9, hi = -1e9; for (const h of H) { if (h < lo) lo = h; if (h > hi) hi = h; } const gap = hi - lo > 26 ? 4 : 2; for (let l = Math.ceil(lo / gap) * gap; l < hi; l += gap) { const main = Math.round(l / gap) % 5 === 0; c.strokeStyle = main ? 'rgba(122,82,44,.42)' : 'rgba(122,82,44,.22)'; c.lineWidth = main ? 1.3 : 0.8; iso(c, H, nx, ny, q, l); }
+    c.strokeStyle = 'rgba(52,80,92,.75)'; c.lineWidth = 1.4; iso(c, R, nx, ny, q, 0);
+    // trees, a few strokes each, where the woods are
+    const sp = MAP.zoom < 0.8 ? 16 : 9, [ax, az] = screenToWorld(0, 0, cw, ch), [bx, bz] = screenToWorld(cw, ch, cw, ch); c.strokeStyle = 'rgba(58,80,44,.62)'; c.lineWidth = 1; c.beginPath();
+    for (let x = Math.floor(ax / sp); x <= bx / sp; x++) for (let z = Math.floor(az / sp); z <= bz / sp; z++) { const u = hash(x, z), v = hash(z + 9, x - 4), wx = (x + u * 0.8) * sp, wz = (z + v * 0.8) * sp, f = cover(wx, wz)[0]; if (u * 0.9 + 0.1 > f) continue; const rv = W.riverInfo ? W.riverInfo(wx, wz) : null; if (rv && rv.dist < rv.hw + 2) continue; const [X, Y] = worldToScreen(wx, wz, cw, ch), h = 3.2 + v * 2.4; c.moveTo(X - h * 0.5, Y); c.lineTo(X, Y - h * 1.5); c.lineTo(X + h * 0.5, Y); c.moveTo(X, Y); c.lineTo(X, Y + h * 0.4); }
+    c.stroke();
+    // roads and rails, block by block: a dark edge with the pale road on it
+    const a0 = Math.floor(ax / W.CH) - 1, a1 = Math.ceil(bx / W.CH) + 1, b0 = Math.floor(az / W.CH) - 1, b1 = Math.ceil(bz / W.CH) + 1, half = W.CH * 0.5, road = [], rail = [], bridge = [];
+    for (let cx = a0; cx <= a1; cx++) for (let cz = b0; cz <= b1; cz++) { const inf = W.chunkInfo ? W.chunkInfo(cx, cz) : null; if (!inf) continue; const ox = cx * W.CH, oz = cz * W.CH; if (inf.roadEW) { road.push([ox - half, oz, ox + half, oz]); const rx = W.riverCenterX ? W.riverCenterX(oz) : 1e9; if (Math.abs(rx - ox) < half) bridge.push([rx, oz]); } if (inf.roadNS) road.push([ox, oz - half, ox, oz + half]); if (inf.rail) rail.push([ox - half, oz, ox + half, oz]); }
+    const lines = (L) => { c.beginPath(); for (const r of L) { const [x0, y0] = worldToScreen(r[0], r[1], cw, ch), [x1, y1] = worldToScreen(r[2], r[3], cw, ch); c.moveTo(x0, y0); c.lineTo(x1, y1); } c.stroke(); }, rw = Math.max(2.4, 6.4 * s * 0.55);
+    c.lineCap = 'butt'; c.strokeStyle = 'rgba(74,54,36,.85)'; c.lineWidth = rw + 2; lines(road); c.strokeStyle = '#efe2c0'; c.lineWidth = rw; lines(road); c.strokeStyle = 'rgba(60,44,32,.9)'; c.lineWidth = 1.6; lines(rail); c.lineWidth = 1; c.beginPath(); for (const r of rail) for (let k = 0; k < 10; k++) { const [X, Y] = worldToScreen(r[0] + (r[2] - r[0]) * (k + 0.5) / 10, r[1], cw, ch); c.moveTo(X, Y - 3.5); c.lineTo(X, Y + 3.5); } c.stroke();
+    c.strokeStyle = 'rgba(50,36,24,.95)'; c.lineWidth = 1.5; for (const [x, z] of bridge) { const [X, Y] = worldToScreen(x, z, cw, ch), L = 11 * s * 0.55 + 5, d = rw * 0.5 + 2.5; c.beginPath(); for (const e of [-1, 1]) { c.moveTo(X - L - 3, Y + e * (d + 3)); c.lineTo(X - L, Y + e * d); c.lineTo(X + L, Y + e * d); c.lineTo(X + L + 3, Y + e * (d + 3)); } c.stroke(); }
+    c.fillStyle = 'rgba(92,66,46,.82)'; c.strokeStyle = 'rgba(48,32,20,.9)'; c.lineWidth = 0.9; for (const b of seen.values()) { const [x0, y0] = worldToScreen(b[0], b[1], cw, ch), [x1, y1] = worldToScreen(b[2], b[3], cw, ch); if (x1 < 0 || y1 < 0 || x0 > cw || y0 > ch) continue; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.strokeRect(x0, y0, x1 - x0, y1 - y0); }
+    // the folds
+    for (const f of [0.25, 0.5, 0.75]) { const x = cw * f, L = c.createLinearGradient(x - 9, 0, x + 9, 0); L.addColorStop(0, 'rgba(60,36,16,0)'); L.addColorStop(0.48, 'rgba(60,36,16,.13)'); L.addColorStop(0.52, 'rgba(255,248,226,.20)'); L.addColorStop(1, 'rgba(255,248,226,0)'); c.fillStyle = L; c.fillRect(x - 9, 0, 18, ch); }
+    { const y = ch * 0.5, L = c.createLinearGradient(0, y - 9, 0, y + 9); L.addColorStop(0, 'rgba(60,36,16,0)'); L.addColorStop(0.48, 'rgba(60,36,16,.12)'); L.addColorStop(0.52, 'rgba(255,248,226,.18)'); L.addColorStop(1, 'rgba(255,248,226,0)'); c.fillStyle = L; c.fillRect(0, y - 9, cw, 18); }
+    const V = c.createRadialGradient(cw / 2, ch / 2, ch * 0.45, cw / 2, ch / 2, cw * 0.66); V.addColorStop(0, 'rgba(70,40,14,0)'); V.addColorStop(1, 'rgba(70,40,14,.30)'); c.fillStyle = V; c.fillRect(0, 0, cw, ch);
+    return paper;
+  }
+
   MAP.render = () => {
     if (!MAP._ctx || !Z.World) return;
     const ctx = MAP._ctx, cw = MAP._cv.width, ch = MAP._cv.height;
     const W = Z.World, P = Z.Game && Z.Game.P;
     const s = pxPerM();
-    ctx.fillStyle = '#0c1518';
-    ctx.fillRect(0, 0, cw, ch);
+    if (W.buildings) MAP.learn(W.buildings);
+    ctx.globalAlpha = 1; ctx.drawImage(drawPaper(cw, ch, s), 0, 0);
+    // words lie on the paper where there is room for them: what matters most is written first
+    const taken = [], put = (x, y, text, size, color, bold) => {
+      ctx.font = `${bold ? 700 : 600} ${size}px ${FONT}`; const w = ctx.measureText(text).width || text.length * size * 0.5; for (const [dx, dy] of [[9, size * 0.35], [-9 - w, size * 0.35], [-w / 2, -10], [-w / 2, size + 9]]) { const b = [x + dx - 2, y + dy - size * 0.85, x + dx + w + 2, y + dy + size * 0.2]; if (b[0] < 2 || b[2] > cw - 2 || b[1] < 2 || b[3] > ch - 2 || taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) continue; taken.push(b); ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(238,226,196,.88)'; ctx.strokeText(text, x + dx, y + dy); ctx.fillStyle = color; ctx.fillText(text, x + dx, y + dy); return; }
+    };
+    const spot = (x, y, r) => taken.push([x - r, y - r, x + r, y + r]), on = (x, y) => x > -20 && y > -20 && x < cw + 20 && y < ch + 20, dot = (x, y, r, c, rim = INK) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = rim; ctx.stroke(); spot(x, y, r); };
+    const far = (o) => (P ? Math.hypot(o.x - P.pos.x, o.z - P.pos.z) : 1e9);
 
-    // 1. Topographic elevation & biome relief grid (fast 10px cells)
-    const step = 10;
-    for (let sy = 0; sy < ch; sy += step) {
-      for (let sx = 0; sx < cw; sx += step) {
-        const [wx, wz] = screenToWorld(sx + step * 0.5, sy + step * 0.5, cw, ch);
-        const rv = W.riverInfo ? W.riverInfo(wx, wz) : null;
-        if (rv && rv.dist < rv.hw + 0.6) {
-          ctx.fillStyle = rv.dist < rv.hw * 0.65 ? '#1c5c8c' : '#2b78a8';
-        } else {
-          const h = W.heightAt ? W.heightAt(wx, wz) : 0;
-          const cx = Math.round(wx / W.CH), cz = Math.round(wz / W.CH);
-          const inf = W.chunkInfo ? W.chunkInfo(cx, cz) : null;
-          const shade = clamp(Math.round((h + 6) * 4.5), 0, 52);
-          if (inf && (inf.biome === 'city' || inf.biome === 'town')) {
-            ctx.fillStyle = `rgb(${38 + (shade >> 1)},${41 + (shade >> 1)},${45 + (shade >> 1)})`;
-          } else if (inf && inf.biome === 'forest') {
-            ctx.fillStyle = `rgb(${22 + (shade >> 1)},${44 + shade},${28 + (shade >> 1)})`;
-          } else {
-            ctx.fillStyle = `rgb(${30 + (shade >> 1)},${50 + shade},${32 + (shade >> 1)})`;
-          }
-          // Subtle contour lines every 2.5m elevation
-          if (Math.abs(((h % 2.5) + 2.5) % 2.5) < 0.16) {
-            ctx.fillStyle = 'rgba(220,235,210,0.08)';
-          }
-        }
-        ctx.fillRect(sx, sy, step, step);
-      }
-    }
+    // where the story goes: ringed twice in red pencil
+    const act = Z.Campaign && Z.Campaign.active ? Z.Campaign.current() : null;
+    if (act && act.target) { const [x, y] = worldToScreen(act.target.x, act.target.z, cw, ch); ctx.strokeStyle = 'rgba(168,34,22,.85)'; ctx.lineWidth = 2; for (const k of [0, 1]) { ctx.beginPath(); for (let i = 0; i <= 26; i++) { const a = i / 24 * Math.PI * 2 + k, r = 15 + k * 2 + Math.sin(a * 3 + k * 2) * 1.1; if (i) ctx.lineTo(x + Math.cos(a) * r * 1.15, y + Math.sin(a) * r); else ctx.moveTo(x + Math.cos(a) * r * 1.15, y + Math.sin(a) * r); } ctx.stroke(); } }
 
-    // 2. Road grid & bridges across visible chunks
-    const minCx = Math.floor((MAP.panX - cw * 0.5 / s) / W.CH) - 1;
-    const maxCx = Math.ceil((MAP.panX + cw * 0.5 / s) / W.CH) + 1;
-    const minCz = Math.floor((MAP.panZ - ch * 0.5 / s) / W.CH) - 1;
-    const maxCz = Math.ceil((MAP.panZ + ch * 0.5 / s) / W.CH) + 1;
-    ctx.strokeStyle = 'rgba(130,136,144,0.62)';
-    ctx.lineWidth = Math.max(2, 6 * s * 0.12);
-    for (let cx = minCx; cx <= maxCx; cx++) {
-      for (let cz = minCz; cz <= maxCz; cz++) {
-        const inf = W.chunkInfo ? W.chunkInfo(cx, cz) : null;
-        if (!inf) continue;
-        const ox = cx * W.CH, oz = cz * W.CH;
-        if (inf.roadEW) {
-          const [x0, y0] = worldToScreen(ox - W.CH * 0.5, oz, cw, ch);
-          const [x1, y1] = worldToScreen(ox + W.CH * 0.5, oz, cw, ch);
-          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-          // Bridge highlight over river crossing
-          const rX = W.riverCenterX ? W.riverCenterX(oz) : 9999;
-          if (Math.abs(rX - ox) < W.CH * 0.48) {
-            const [bx, by] = worldToScreen(rX, oz, cw, ch);
-            ctx.fillStyle = '#d4b884';
-            ctx.fillRect(bx - 8 * MAP.zoom, by - 3 * MAP.zoom, 16 * MAP.zoom, 6 * MAP.zoom);
-          }
-        }
-        if (inf.rail) { // round 11j: the railway, a dark line with ties across it
-          const [x0, y0] = worldToScreen(ox - W.CH * 0.5, oz, cw, ch), [x1, y1] = worldToScreen(ox + W.CH * 0.5, oz, cw, ch);
-          ctx.save(); ctx.strokeStyle = 'rgba(205,170,120,0.85)'; ctx.lineWidth = Math.max(1, 1.6 * MAP.zoom); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-          ctx.lineWidth = Math.max(1, 1.2 * MAP.zoom); const n = 6, h = Math.max(2, 4 * MAP.zoom); ctx.beginPath(); for (let k = 0; k < n; k++) { const x = x0 + (x1 - x0) * (k + 0.5) / n; ctx.moveTo(x, y0 - h); ctx.lineTo(x, y0 + h); } ctx.stroke(); ctx.restore();
-        }
-        if (inf.roadNS) {
-          const [x0, y0] = worldToScreen(ox, oz - W.CH * 0.5, cw, ch);
-          const [x1, y1] = worldToScreen(ox, oz + W.CH * 0.5, cw, ch);
-          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-        }
-      }
-    }
+    // places
+    const places = [{ x: -40, z: -40, t: 'HELIOS lab' }, { x: 0, z: -80, t: 'Crashed convoy' }, { x: -80, z: 0, t: 'Gas station' }, { x: 0, z: -120, t: 'Radio tower' }], nameOf = { BUNKER: 'HELIOS lab', POLICE: 'Police station', HOSPITAL: 'Hospital', GAS: 'Gas station', FIREHOUSE: 'Fire station', CONVOY: 'Crashed convoy' };
+    if (Z.POIs && Z.POIs.list) for (const p of Z.POIs.list) if (!places.some(k => Math.hypot(k.x - p.x, k.z - p.z) < 12)) places.push({ x: p.x, z: p.z, t: nameOf[p.tag] || (p.tag ? p.tag[0] + p.tag.slice(1).toLowerCase() : 'Place') });
+    for (const p of places) { const [x, y] = worldToScreen(p.x, p.z, cw, ch); if (!on(x, y)) continue; ctx.fillStyle = '#8c2a1c'; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 5.5, y + 4.5); ctx.lineTo(x - 5.5, y + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke(); spot(x, y, 6); p.at = [x, y]; }
+    const home = Z.Settle && Z.Settle.list ? Z.Settle.list : []; for (const h of home) { const [x, y] = worldToScreen(h.x, h.z, cw, ch); ctx.beginPath(); ctx.arc(x, y, (h.r || 40) * s, 0, Math.PI * 2); ctx.fillStyle = 'rgba(40,96,60,.13)'; ctx.fill(); ctx.setLineDash && ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(30,84,50,.8)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash && ctx.setLineDash([]); if (on(x, y)) { dot(x, y, 4.5, '#2c6a44'); h._at = [x, y]; } }
+    if (Z.Stations && Z.Stations.traders) for (const t of Z.Stations.traders) { const [x, y] = worldToScreen(t.pos.x, t.pos.z, cw, ch); if (!on(x, y)) continue; ctx.fillStyle = '#c07a1c'; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.fill(); ctx.stroke(); spot(x, y, 6); t._at = [x, y]; }
+    if (Z.Base && Z.Base.list) for (const b of Z.Base.list) { const [x, y] = worldToScreen(b.x, b.z, cw, ch); if (!on(x, y)) continue; if (b.def.powerGen > 0) { ctx.strokeStyle = 'rgba(30,90,130,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 16 * s, 0, Math.PI * 2); ctx.stroke(); } const q = Math.max(2.5, 1.5 * s); ctx.fillStyle = b.def.id === 'bedroll' ? '#1f6a48' : 'rgba(44,58,72,.85)'; ctx.fillRect(x - q / 2, y - q / 2, q, q); }
+    const bed = Z.Base && Z.Base.bedroll; if (bed) { const [x, y] = worldToScreen(bed.x, bed.z, cw, ch); if (on(x, y)) put(x, y, 'You sleep here', 13, '#1f5a3c'); }
+    if (P) spot(...worldToScreen(P.pos.x, P.pos.z, cw, ch), 9);
+    for (const p of places) if (p.at) put(p.at[0], p.at[1], p.t, 15, '#6c1e14', true);
+    for (const h of home) if (h._at) put(h._at[0], h._at[1], h.name || 'Home', 16, '#1f5234', true);
+    const open = Z.Stations && Z.Stations.isTraderOpen ? Z.Stations.isTraderOpen() : true; if (Z.Stations && Z.Stations.traders) for (const t of Z.Stations.traders) if (t._at) { put(t._at[0], t._at[1], open ? 'Trader' : 'Trader, closed', 13, '#74480e'); t._at = null; }
+    if (Z.Vehicles && Z.Vehicles.list) for (const v of Z.Vehicles.list) { if (!v.alive || (far(v.pos) > 150 && !v.trunkUsed)) continue; const [x, y] = worldToScreen(v.pos.x, v.pos.z, cw, ch); if (!on(x, y)) continue; const good = v.state === 'drivable'; ctx.fillStyle = good ? '#2c5a78' : '#8a7a66'; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.fillRect(x - 4.5, y - 2.6, 9, 5.2); ctx.strokeRect(x - 4.5, y - 2.6, 9, 5.2); spot(x, y, 5); if (good ? MAP.zoom > 0.75 : MAP.zoom > 1.7) put(x, y, (v.kind || 'car').replace(/_/g, ' ').toLowerCase() + (good ? '' : ', broken'), 11, good ? '#24465e' : '#655843'); }
 
-    // 3. Tactical coordinate grid lines (every 40m)
-    ctx.strokeStyle = 'rgba(130,210,175,0.11)';
-    ctx.lineWidth = 1;
-    for (let gx = Math.floor((MAP.panX - cw / s) / 40) * 40; gx <= MAP.panX + cw / s; gx += 40) {
-      const [sx] = worldToScreen(gx, 0, cw, ch);
-      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, ch); ctx.stroke();
-    }
-    for (let gz = Math.floor((MAP.panZ - ch / s) / 40) * 40; gz <= MAP.panZ + ch / s; gz += 40) {
-      const [, sy] = worldToScreen(0, gz, cw, ch);
-      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(cw, sy); ctx.stroke();
-    }
-
-    // 4. Base Structures, Power Grid Coverage Rings & Bedroll
-    if (Z.Base && Z.Base.list) {
-      for (const st of Z.Base.list) {
-        const [sx, sy] = worldToScreen(st.x, st.z, cw, ch);
-        if (st.def.powerGen > 0) {
-          ctx.beginPath();
-          ctx.arc(sx, sy, 16 * s, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(60,210,255,0.10)';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(60,210,255,0.45)';
-          ctx.stroke();
-        }
-        ctx.fillStyle = st.def.id === 'bedroll' ? '#48ff98' : st.def.id === 'turret' ? '#ffcf58' : '#b8d0e0';
-        ctx.fillRect(sx - 2.5, sy - 2.5, 5, 5);
-        if (st.def.id === 'bedroll') {
-          ctx.font = '700 11px "Barlow Condensed", sans-serif';
-          ctx.fillText('BEDROLL', sx + 6, sy + 4);
-        }
-      }
-    }
-
-    // 5. Parked / Drivable Vehicles
-    if (Z.Vehicles && Z.Vehicles.list) {
-      for (const v of Z.Vehicles.list) {
-        if (!v.alive) continue;
-        const [sx, sy] = worldToScreen(v.pos.x, v.pos.z, cw, ch);
-        ctx.fillStyle = v.state === 'drivable' ? '#a4ff68' : '#e8a248';
-        ctx.fillRect(sx - 4, sy - 3, 8, 6);
-        ctx.font = '600 10px "Barlow Condensed", sans-serif';
-        ctx.fillText((v.kind || 'VEH').toUpperCase(), sx + 6, sy + 3);
-      }
-    }
-
-    // 6. Guaranteed + Discovered Story POIs & Radio Tower
-    const knownPois = [
-      { x: -40, z: -40, tag: 'HELIOS BIO-LAB', color: '#38f098' },
-      { x: 0, z: -80, tag: 'BRAVO CONVOY', color: '#98d868' },
-      { x: -80, z: 0, tag: 'ROUTE 9 GAS', color: '#ffb648' },
-      { x: 0, z: -120, tag: 'RADIO TOWER', color: '#ff4838' },
-    ];
-    if (Z.POIs && Z.POIs.list) {
-      for (const p of Z.POIs.list) {
-        if (!knownPois.some(k => Math.hypot(k.x - p.x, k.z - p.z) < 12)) {
-          knownPois.push({ x: p.x, z: p.z, tag: p.tag, color: p.color });
-        }
-      }
-    }
-    for (const p of knownPois) {
-      const [sx, sy] = worldToScreen(p.x, p.z, cw, ch);
-      ctx.fillStyle = p.color;
-      ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx - 5.5, sy + 5); ctx.lineTo(sx + 5.5, sy + 5); ctx.closePath(); ctx.fill();
-      ctx.font = '700 11px "Barlow Condensed", sans-serif';
-      ctx.fillText(p.tag, sx + 8, sy + 4);
-    }
-
-    // 7. Trader Outposts
-    if (Z.Stations && Z.Stations.traders) {
-      const open = Z.Stations.isTraderOpen ? Z.Stations.isTraderOpen() : true;
-      for (const tr of Z.Stations.traders) {
-        const [sx, sy] = worldToScreen(tr.pos.x, tr.pos.z, cw, ch);
-        ctx.fillStyle = open ? '#ffb648' : '#a86a42';
-        ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 6, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 6, sy); ctx.closePath(); ctx.fill();
-        ctx.font = '700 11px "Barlow Condensed", sans-serif';
-        ctx.fillText(open ? 'TRADER (OPEN)' : 'TRADER (CLOSED)', sx + 8, sy + 4);
-      }
-    }
-
-    // 8. Active Campaign Objective Ring
-    if (Z.Campaign && Z.Campaign.active) {
-      const act = Z.Campaign.current();
-      if (act && act.target) {
-        const [sx, sy] = worldToScreen(act.target.x, act.target.z, cw, ch);
-        ctx.strokeStyle = act.target.color || '#ff4838';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(sx, sy, 13, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(sx, sy, 19, 0, Math.PI * 2); ctx.stroke();
-      }
-    }
-
-    // 9. Three-Tier Human Factions + Migrating Zombie Hordes + Global Heat Rings
+    // what moves: noise you heard, the dead where there are many, and people near enough to have been seen
     if (Z.Eco) {
-      // Global acoustic heat pulses
-      for (const h of (Z.Eco.heatSources || [])) {
-        const [sx, sy] = worldToScreen(h.x, h.z, cw, ch);
-        ctx.strokeStyle = 'rgba(255,176,72,0.36)'; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.arc(sx, sy, Math.max(6, h.radius * s), 0, Math.PI * 2); ctx.stroke();
-      }
-      // Off-screen migrating zombie hordes
-      for (const hr of (Z.Eco.hordes || [])) {
-        const [sx, sy] = worldToScreen(hr.x, hr.z, cw, ch);
-        ctx.fillStyle = hr.state === 'drawn_to_heat' ? 'rgba(255,95,45,0.28)' : 'rgba(220,42,42,0.22)';
-        ctx.strokeStyle = hr.state === 'materialized' ? '#ff3838' : '#ff7b4a'; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ff9884'; ctx.font = '700 10px "Barlow Condensed", sans-serif';
-        ctx.fillText(`${hr.id} (${hr.size}z)`, sx + 12, sy + 3);
-      }
+      for (const h of Z.Eco.heatSources || []) { const [x, y] = worldToScreen(h.x, h.z, cw, ch); ctx.strokeStyle = 'rgba(170,90,20,.4)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, Math.max(6, h.radius * s), 0, Math.PI * 2); ctx.stroke(); }
+      for (const h of Z.Eco.hordes || []) { const [x, y] = worldToScreen(h.x, h.z, cw, ch); if (!on(x, y)) continue; const r = 9 + Math.min(10, h.size * 0.5); ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip(); ctx.strokeStyle = 'rgba(150,26,18,.7)'; ctx.lineWidth = 1.1; ctx.beginPath(); for (let k = -r * 2; k < r * 2; k += 4) { ctx.moveTo(x + k, y - r); ctx.lineTo(x + k + r, y + r); } ctx.stroke(); ctx.restore(); spot(x, y, r); put(x, y, h.size > 14 ? 'a great many dead' : h.size > 8 ? 'many dead' : 'the dead', 12, '#8a1c12'); }
     }
     if (Z.NPCs) {
-      for (const r of (Z.NPCs.raiders || [])) {
-        if (!r.alive) continue;
-        const [sx, sy] = worldToScreen(r.pos.x, r.pos.z, cw, ch);
-        ctx.fillStyle = r.nemesisId ? '#ff2a55' : '#ff4444';
-        ctx.beginPath(); ctx.arc(sx, sy, r.nemesisId ? 6 : 4, 0, Math.PI * 2); ctx.fill();
-        if (r.nemesisId) {
-          ctx.strokeStyle = '#ffd070'; ctx.lineWidth = 1.6; ctx.stroke();
-          ctx.font = '700 10px "Barlow Condensed", sans-serif';
-          ctx.fillText(r.name.toUpperCase(), sx + 8, sy + 3);
-        }
-      }
-      for (const m of (Z.NPCs.militia || [])) {
-        if (!m.alive) continue;
-        const [sx, sy] = worldToScreen(m.pos.x, m.pos.z, cw, ch);
-        ctx.fillStyle = '#f2b84b';
-        ctx.beginPath(); ctx.arc(sx, sy, m.nemesisId ? 6 : 4.5, 0, Math.PI * 2); ctx.fill();
-        ctx.font = '700 10px "Barlow Condensed", sans-serif';
-        ctx.fillText(m.nemesisId ? m.name.toUpperCase() : 'MILITIA', sx + 7, sy + 3);
-      }
-      for (const al of (Z.NPCs.allies || [])) {
-        if (!al.alive) continue;
-        const [sx, sy] = worldToScreen(al.pos.x, al.pos.z, cw, ch);
-        const prof = al.nemesisId && Z.Nemesis ? Z.Nemesis.get(al.nemesisId) : null;
-        ctx.fillStyle = (prof && prof.relationTag === 'BLOOD_FEUD') ? '#ff2a85' : (al.recruited ? '#44e8ff' : '#52e09b');
-        ctx.beginPath(); ctx.arc(sx, sy, al.nemesisId ? 6 : 5, 0, Math.PI * 2); ctx.fill();
-        ctx.font = '700 10px "Barlow Condensed", sans-serif';
-        ctx.fillText((prof && prof.relationTag === 'BLOOD_FEUD') ? `FEUD: ${al.name.toUpperCase()}` : (al.recruited ? al.name.toUpperCase() : (al.rescueTarget ? 'SOS SURVIVOR' : 'SURVIVOR')), sx + 7, sy + 3);
-      }
+      for (const r of Z.NPCs.raiders || []) if (r.alive && far(r.pos) < 70) { const [x, y] = worldToScreen(r.pos.x, r.pos.z, cw, ch); dot(x, y, r.nemesisId ? 5 : 3.5, '#b02418'); put(x, y, r.nemesisId ? r.name : 'raider', 11, '#8a1c12'); }
+      for (const m of Z.NPCs.militia || []) if (m.alive && far(m.pos) < 70) { const [x, y] = worldToScreen(m.pos.x, m.pos.z, cw, ch); dot(x, y, m.nemesisId ? 5 : 3.5, '#b88420'); put(x, y, m.nemesisId ? m.name : 'militia', 11, '#6c4a0c'); }
+      for (const a of Z.NPCs.allies || []) if (a.alive && (a.recruited || a.rescueTarget || a.settler || far(a.pos) < 90)) { const [x, y] = worldToScreen(a.pos.x, a.pos.z, cw, ch); if (!on(x, y)) continue; const feud = a.nemesisId && Z.Nemesis && (Z.Nemesis.get(a.nemesisId) || {}).relationTag === 'BLOOD_FEUD'; dot(x, y, a.recruited && !a.settler ? 5 : 3.5, feud ? '#b02418' : a.recruited ? '#1f7a86' : '#3a7a4c'); put(x, y, a.rescueTarget ? `${a.name} needs help` : a.recruited || feud || (Z.Trust && Z.Trust.book && Z.Trust.book.has && Z.Trust.book.has(a.trustId)) ? a.name : 'somebody', 12, feud ? '#8a1c12' : '#1c4c54'); }
     }
-    // Zombified Named Nemeses roaming with the horde!
-    if (Z.Zombies && Z.Zombies.list) {
-      for (const zb of Z.Zombies.list) {
-        if (!zb.alive || !zb.nemesisId) continue;
-        const [sx, sy] = worldToScreen(zb.pos.x, zb.pos.z, cw, ch);
-        ctx.fillStyle = '#99ff33'; ctx.strokeStyle = '#ff3838'; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.arc(sx, sy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.font = '700 10px "Barlow Condensed", sans-serif';
-        ctx.fillText(zb.nemesisName || '☠ INFECTED NEMESIS', sx + 9, sy + 3);
-      }
-    }
+    if (Z.Zombies && Z.Zombies.list) for (const q of Z.Zombies.list) if (q.alive && q.nemesisId) { const [x, y] = worldToScreen(q.pos.x, q.pos.z, cw, ch); dot(x, y, 5, '#5a6a20', '#8a1c12'); put(x, y, q.nemesisName || 'one you knew', 12, '#8a1c12'); }
 
-    // 10. Custom Waypoints
-    for (const wp of MAP.waypoints) {
-      const [sx, sy] = worldToScreen(wp.x, wp.z, cw, ch);
-      ctx.strokeStyle = wp.color; ctx.fillStyle = wp.color; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, Math.PI * 2); ctx.fill();
-      ctx.font = '700 12px "Barlow Condensed", sans-serif';
-      ctx.fillText(wp.label, sx + 9, sy + 4);
-    }
+    // your pins, and you
+    for (const w of MAP.waypoints) { const [x, y] = worldToScreen(w.x, w.z, cw, ch); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 4, y - 11); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 5, y - 14, 4.6, 0, Math.PI * 2); ctx.fillStyle = w.color; ctx.fill(); ctx.lineWidth = 1; ctx.stroke(); put(x + 5, y - 14, w.label, 13, INK, true); }
+    if (P) { const [x, y] = worldToScreen(P.pos.x, P.pos.z, cw, ch), a = -P.yaw - Math.PI * 0.5; ctx.fillStyle = 'rgba(176,30,20,.16)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 40, a - 0.5, a + 0.5); ctx.closePath(); ctx.fill(); ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fillStyle = '#b81e14'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#f4ead0'; ctx.stroke(); ctx.restore(); }
+    // north, and how far a hundred metres is
+    { const x = cw - 30, y = 34; ctx.strokeStyle = ctx.fillStyle = INK; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y - 20); ctx.lineTo(x + 6, y + 8); ctx.lineTo(x, y + 2); ctx.lineTo(x - 6, y + 8); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y - 20); ctx.lineTo(x + 6, y + 8); ctx.lineTo(x, y + 2); ctx.closePath(); ctx.fill(); ctx.font = `700 14px ${FONT}`; ctx.fillText('N', x - 4, y + 22); const L = 100 * s, X = cw - 18 - L, Y = ch - 16; ctx.fillRect(X, Y, L / 2, 4); ctx.strokeRect(X, Y, L, 4); ctx.fillText('100 m', X, Y - 5); }
 
-    // 11. Player Position + Facing Cone
-    if (P) {
-      const [px, py] = worldToScreen(P.pos.x, P.pos.z, cw, ch);
-      const fwdAng = -P.yaw - Math.PI * 0.5;
-      ctx.fillStyle = 'rgba(255,220,120,0.18)';
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.arc(px, py, 34, fwdAng - 0.45, fwdAng + 0.45);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ffcf58'; ctx.lineWidth = 2; ctx.stroke();
-    }
-
-    // Side status panel & Waypoint list
+    // beside the map: the story, your people, where you sleep
     if (MAP._infoEl) {
-      const act = Z.Campaign && Z.Campaign.active ? Z.Campaign.current() : null;
-      const ps = Z.Structural ? Z.Structural.powerStats : { generators: 0, capacity: 0, load: 0 };
-      const allies = Z.NPCs ? Z.NPCs.allies.filter(a => a.alive && a.recruited) : [];
-      const tOpen = Z.Stations && Z.Stations.isTraderOpen ? Z.Stations.isTraderOpen() : true;
-      const nobody = !!(Z.NPCs && Z.NPCs.none && Z.NPCs.none());
-      const ecoBlock = Z.Eco && !nobody ? (() => {
-        const c = Z.Eco.getCounts();
-        const nm = Z.Nemesis ? (() => {
-          const all = Z.Nemesis.list();
-          const alliesN = all.filter(p => p.relationTag === 'SWORN_ALLY' && p.status === 'active').length;
-          const feudN = all.filter(p => p.relationTag === 'BLOOD_FEUD' && (p.status === 'active' || p.status === 'escaped')).length;
-          const zomN = all.filter(p => p.status === 'zombified').length;
-          return `<div><b>Nemesis Ranks:</b> ${all.filter(p => p.status === 'active' || p.status === 'escaped').length} Active · ${alliesN} Sworn · ${feudN} Feud · ${zomN} ☠ Infected</div>`;
-        })() : '';
-        return `<div style="margin-top:6px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.1);">
-          <div><b>World Ratio:</b> Z ${c.pct.zombies}% · W ${c.pct.wildlife}% · H ${c.pct.humans}% <span style="opacity:.65">[F4 Hierarchy]</span></div>
-          <div><b>Survivors:</b> ${Z.Eco.getRep('survivors')} (${Z.Eco.getStance('survivors')}) · <b>Militia:</b> ${Z.Eco.getRep('militia')} (${Z.Eco.getStance('militia')})</div>${nm}
-        </div>`;
-      })() : '';
-      MAP._infoEl.innerHTML = `
-        <div style="font-size:11px;letter-spacing:.22em;color:#52e8a8;margin-bottom:4px;">MISSION & BASE COMMAND</div>
-        ${act ? `<div><b style="color:#ffd068;">${act.code}:</b> ${act.title}</div><div style="font-size:12px;color:#b8c2bc;margin-bottom:6px;">${act.desc}</div>` : '<div><b>Arcade Mode</b> — Survive & Extract</div>'}
-        ${nobody ? '' : `<div><b>Trader Outpost:</b> <span style="color:${tOpen ? '#78ff98' : '#ff8a64'};">${tOpen ? 'OPEN (06:00-22:00)' : 'CLOSED (Reopens 06:00)'}</span></div>`}
-        <div><b>Power Grid:</b> ${ps.generators} Gen · ${ps.load}/${ps.capacity}W</div>
-        <div><b>Bedroll Spawn:</b> ${Z.Base && Z.Base.bedroll ? '<span style="color:#78ff98;">ACTIVE</span>' : '<span style="color:#aaa;">None placed</span>'}</div>
-        ${nobody ? '' : `<div><b>Squad Allies:</b> ${allies.length ? allies.map(a => `${a.name} (${a.order.toUpperCase()})`).join(', ') : 'None recruited'}</div>`}${ecoBlock}`;
+      const ps = Z.Structural ? Z.Structural.powerStats : { generators: 0, capacity: 0, load: 0 }, nobody = !!(Z.NPCs && Z.NPCs.none && Z.NPCs.none()), mates = Z.NPCs ? Z.NPCs.allies.filter(a => a.alive && a.recruited && !a.settler) : [], row = (k, v) => `<div class="mp-r"><span>${k}</span><b>${v}</b></div>`, feel = (f) => { const r = Z.Eco.getRep(f); return r >= 50 ? 'friendly' : r >= 15 ? 'warming to you' : r > -15 ? 'wary' : r > -50 ? 'cold' : 'they shoot first'; };
+      MAP._infoEl.innerHTML = `${act ? `<h4>${act.code}</h4><div class="mp-t">${act.title}</div><p>${act.desc}</p>` : '<h4>Arcade</h4><p>Get what you can, and get out alive.</p>'}${nobody ? '' : row('Traders', open ? 'open until 22:00' : 'open at 06:00')}${ps.generators ? row('Power', `${ps.load} of ${ps.capacity} W used`) : ''}${nobody ? '' : row('You sleep', Z.Base && Z.Base.bedroll ? 'where your bedroll is' : 'nowhere yet')}${home.map(h => row(h.name, `${h.people.length} live there`)).join('')}${nobody ? '' : row('With you', mates.length ? mates.map(a => a.name).join(', ') : 'nobody')}${Z.Eco && !nobody ? row('Survivors', feel('survivors')) + row('Militia', feel('militia')) : ''}`;
       if (MAP._legendPeople) MAP._legendPeople.style.display = nobody ? 'none' : '';
     }
     if (MAP._wpListEl) {
-      MAP._wpListEl.innerHTML = MAP.waypoints.length
-        ? MAP.waypoints.map(w => {
-          const dist = P ? Math.round(Math.hypot(w.x - P.pos.x, w.z - P.pos.z)) : 0;
-          return `<div style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.04);padding:4px 7px;border-left:3px solid ${w.color};">
-            <span><b style="color:${w.color};">${w.label}</b> (${w.x}, ${w.z}) · ${dist}m</span>
-            <button data-rm="${w.id}" style="background:none;border:none;color:#ff8478;cursor:pointer;font:700 13px sans-serif;">×</button>
-          </div>`;
-        }).join('')
-        : '<div style="color:#86908a;font-size:13px;">Click anywhere on the map to pin a custom compass waypoint.</div>';
-      MAP._wpListEl.querySelectorAll('[data-rm]').forEach(btn => {
-        btn.onclick = () => MAP.removeWaypoint(parseInt(btn.getAttribute('data-rm'), 10));
-      });
+      MAP._wpListEl.innerHTML = MAP.waypoints.length ? MAP.waypoints.map(w => `<div class="mp-w"><i style="background:${w.color}"></i><span>${w.label}<small>${P ? Math.round(far(w)) + ' m away' : ''}</small></span><button data-rm="${w.id}" title="Remove">×</button></div>`).join('') : '<p>Click the map to set one. It shows on your compass.</p>';
+      MAP._wpListEl.querySelectorAll('[data-rm]').forEach(btn => { btn.onclick = () => MAP.removeWaypoint(parseInt(btn.getAttribute('data-rm'), 10)); });
     }
   };
 })();

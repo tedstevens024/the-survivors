@@ -255,7 +255,7 @@
     setupExfils();
     if (Z.Campaign) Z.Campaign.reset(surv);
     Z.Levels.settle();
-    if (Z.Map) Z.Map.clearWaypoints(); if (Z.Guide) Z.Guide.reset(); if (Z.ToolCare) Z.ToolCare.reset();
+    if (Z.Map) { Z.Map.clearWaypoints(); Z.Map.forget(); } if (Z.Guide) Z.Guide.reset(); if (Z.ToolCare) Z.ToolCare.reset();
     if (surv) {
       // Morning helicopter insertion (06:30 dawn) so the Trader Outpost is open on Day 1!
       G.tod = 0.27;

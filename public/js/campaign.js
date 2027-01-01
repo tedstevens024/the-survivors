@@ -10,9 +10,9 @@
   const ACTS = [
     {
       id: 0, code: 'Part 1', title: 'Find the HELIOS lab',
-      desc: 'The sickness started under the HELIOS lab, south-west of where you landed. Get inside and read the terminal.',
+      desc: 'The sickness started under the HELIOS lab, north-west of where you landed. Get inside and read the terminal.',
       target: { x: -40, z: -40, tag: 'HELIOS LAB', color: '#38f098' },
-      radio: ['Radio · Captain Adair', 'It started here', 'You made it down. Whatever this is, it came out of the HELIOS lab, south-west of you. When you are ready, find a way in and read what is left on their terminal. And find shelter before dark.'],
+      radio: ['Radio · Captain Adair', 'It started here', 'You made it down. Whatever this is, it came out of the HELIOS lab, north-west of you. When you are ready, find a way in and read what is left on their terminal. And find shelter before dark.'],
     },
     {
       id: 1, code: 'Part 2', title: 'Get the lab its power back',

@@ -2148,7 +2148,7 @@ void main(){
     Z.NPCs && Z.NPCs.populateChunk && Z.NPCs.populateChunk(c);
     if (c.site) W.sites.push(c.site);
     if (c.tower && Z.High) Z.High.populateChunk(c);
-    W.buildings.push(...c.buildings);
+    W.buildings.push(...c.buildings); if (Z.Map && Z.Map.learn) Z.Map.learn(c.buildings);
     W.emitters.push(...c.emitters.filter(e => !W.emitters.includes(e))); W.fires.push(...c.fires);
     yield;
     if (Z.Stations) yield* Z.Stations.populateChunkGen(c, rng(hash(cx, cz, SEED) ^ 0x51ed27));
