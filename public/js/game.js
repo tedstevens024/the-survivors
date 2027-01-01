@@ -494,7 +494,7 @@
   G.damageZombie = (zb, dmg, dir, kind, imp, pos) => {
     if (!zb.alive) return;
     if (R && R.power.reaper > 0 && kind !== 'fire') dmg = zb.hp + 1;
-    zb.hp -= dmg; zb.flash = 1;
+    zb.hp -= dmg; zb.flash = 1; if (zb.hp > 0 && dmg > 8 && Z.Audio.painCry) Z.Audio.painCry(zb.pos, zb.type, zb.seed);
     Z.AI && Z.AI.learn.credit(zb, zb.hp <= 0 ? -1 : -Math.min(0.6, dmg / Math.max(1, zb.maxHp || 100))); // round 10b: its tactic cost it
     if (dir) { zb.hitDir.copy(dir); zb.stagger = Math.min(1, zb.stagger + dmg / (zb.base && zb.base.heavy ? 260 : 90)); }
     if ((kind === 'melee' || kind === 'blast') && Z.Zombies.hitReact) Z.Zombies.hitReact(zb, 'torso', null, dir || _v3.subVectors(zb.pos, P.pos).normalize(), Math.min(1.6, dmg / 50));
@@ -882,7 +882,7 @@
   G.melee = () => {
     if (P.vault || P.ladder) return; if (meleeCd > 0) { if (meleeCd < 0.22) meleeBuf = 0.25; return; } // pressed a moment early still counts
     const made = (Z.Guns.meleeById && Z.Guns.meleeById[G.meleeTool]) || { id: 'axe', name: 'Fire Axe', dmg: 165, harvest: 85, cd: 0.72, woodMul: 1.85, stoneMul: 1.0, metalMul: 0.9, sever: 0.52, reach: 2.45 }, tool = Z.ToolCare ? Z.ToolCare.now(made) : made;
-    const dur = Z.Guns.meleeTime(tool); meleeT = Math.min(0.55, dur); meleeCd = tool.cd; meleeBuf = 0; reloadT = Math.min(reloadT, 0); swingT = 0; swingD = dur;
+    const dur = Z.Guns.meleeTime(tool); meleeT = Math.min(0.55, dur); meleeCd = tool.cd; meleeBuf = 0; reloadT = Math.min(reloadT, 0); swingT = 0; swingD = dur; if (Z.Audio.swing) Z.Audio.swing(tool.sever > 0.45 ? 1 : 0.85);
     if (vm && vm.startMelee) vm.startMelee(tool.id, dur);
     Z.Audio && Z.Audio.thud && Z.Audio.thud(P.pos, 0.25);
     // the damage is done when the blade gets there, in game time (a pause used to let it through)
@@ -1600,7 +1600,7 @@
   G.step = (dt) => {
     const W = Z.World;
     const t = (G.time = (G.time || 0) + dt);
-    if (G.state === 'title' || (G.state === 'over' && !R)) { if (Z.Zombies && Z.Zombies.warmOne && !G.warmDone) G.warmDone = !Z.Zombies.warmOne(); if (Z.Beasts && !Z.Beasts.all && Z.T) Z.Beasts.all = !Z.Beasts.warm(4); else if (Z.Warm && typeof process === 'undefined') Z.Warm.step(5); titleCam(dt, t); render(dt, t); return; }
+    if (G.state === 'title' || (G.state === 'over' && !R)) { if (Z.Zombies && Z.Zombies.warmOne && !G.warmDone) G.warmDone = !Z.Zombies.warmOne(); if (Z.Beasts && !Z.Beasts.all && Z.T) Z.Beasts.all = !Z.Beasts.warm(4); else if (Z.Warm && typeof process === 'undefined') Z.Warm.step(5); if (Z.Audio && Z.Audio.title) Z.Audio.title(dt, camera); titleCam(dt, t); render(dt, t); return; }
     const live = G.state === 'play';
     if (live && R) {
       R.t += dt;

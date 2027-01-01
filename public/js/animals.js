@@ -184,7 +184,7 @@
   const ballM = (c, r, a = 12, b = 9) => { const g = Z.Geo.sphere(r, a, b), P = g.attributes.position.array, n = P.length / 3, pos = new Float32Array(P.length); for (let i = 0; i < n; i++) { pos[i * 3] = P[i * 3] + c[0]; pos[i * 3 + 1] = P[i * 3 + 1] + c[1]; pos[i * 3 + 2] = P[i * 3 + 2] + c[2]; } return { pos, nor: new Float32Array(g.attributes.normal.array), idx: Array.from(g.index.array), n }; };
 
   // ---- gather: hide, hard parts and glowing eyes in one geometry
-  function gather(parts, scale) {
+  function* gather(parts, scale) {
     const pos = [], nor = [], uv = [], col = [], body = [], si = [], sw = [], index = [], groups = [], w = new Float32Array(NB), o = [1, 1, 1, 0, 0, 0]; let nv = 0;
     for (const gname of ['hide', 'hard', 'glow']) {
       const start = index.length;
@@ -194,7 +194,7 @@
           const x = m.pos[i * 3], y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], a = m.nor[i * 3], b = m.nor[i * 3 + 1], c = m.nor[i * 3 + 2]; pos.push(x * scale, y * scale, z * scale); nor.push(a, b, c); uv.push(abs(x) * 0.8 + y, z - y * 0.35);
           if (p.tint) { p.tint(x, y, z, a, b, c, o); const ao = m.ao ? Math.pow(m.ao[i], 1.1) : 1, s = (p.shade || 1) * ao; col.push(max(0, o[0]) * s, max(0, o[1]) * s, max(0, o[2]) * s); body.push(o[3], o[4], o[5]); } else { col.push(...p.rgb); body.push(0, 0, 0); }
           if (p.bone != null) { si.push(p.bone, 0, 0, 0); sw.push(1, 0, 0, 0); } else { p.weigh(x, y, z, w); let t = 0; const B4 = [0, 0, 0, 0], V4 = [0, 0, 0, 0]; for (let q = 0; q < 4; q++) { let bi = -1, bv = 0.004; for (let j = 0; j < NB; j++) if (w[j] > bv) { bv = w[j]; bi = j; } if (bi < 0) break; B4[q] = bi; V4[q] = bv; w[bi] = 0; t += bv; } t = t || 1; si.push(...B4); sw.push(V4[0] / t, V4[1] / t, V4[2] / t, V4[3] / t); }
-          nv++;
+          nv++; if (nv % 300 === 299) yield;
         }
         for (const i of m.idx) index.push(base + i);
       }
@@ -245,8 +245,8 @@
     if (k.claws || k.fangs) for (const [L, b0] of [[k.F, B.FL], [k.H, B.HL]]) for (const sx of [0, 1]) for (const o of [-0.62, -0.22, 0.22, 0.62]) { const T = L[4], pr = k.pawR, l = k.claws ? 0.042 : 0.013, m = rodM([[T[0] + o * pr, pr * 0.44, T[2] - pr * abs(o) * 0.5 - 0.004, pr * 0.13], [T[0] + o * pr * 1.04, pr * 0.36, T[2] - pr * abs(o) * 0.5 + l * 0.6, pr * 0.10], [T[0] + o * pr * 1.05, pr * 0.08, T[2] - pr * abs(o) * 0.5 + l, pr * 0.015]], 4); hard.push({ group: 'hard', m: sx ? flipM(m) : m, rgb: k.claws ? [0.16, 0.12, 0.08] : [0.03, 0.026, 0.022], bone: b0 + sx * 4 + 3 }); }
     void bone; yield;
     const hide = (ms) => ms.map(m => ({ group: 'hide', m, tint, weigh })), T = tufts(nearM[0], k, base, tint, inf, rnd); yield;
-    const near = gather([...hide(nearM), { group: 'hide', m: T, tint, weigh, shade: 1.12 }, ...hard], scale); yield;
-    const far = gather([...hide(farM), ...hard.slice(0, k.farHard || (base === 'deer' ? 4 : 2))], scale);
+    const near = yield* gather([...hide(nearM), { group: 'hide', m: T, tint, weigh, shade: 1.12 }, ...hard], scale); yield;
+    const far = yield* gather([...hide(farM), ...hard.slice(0, k.farHard || (base === 'deer' ? 4 : 2))], scale);
     // joints in the scaled model, each bone's place under its parent, and how each leg stands at rest
     const jt = new Array(NB), set = (i, x, y, z) => { jt[i] = [x * scale, y * scale, z * scale]; }, c3 = (n) => [0, J[n][0], J[n][1]];
     for (const n of ['root', 'chest', 'neck1', 'neck2', 'head', 'jaw', 'tail1', 'tail2']) set(B[n], ...c3(n)); set(B.earL, ...J.ear); set(B.earR, -J.ear[0], J.ear[1], J.ear[2]);
@@ -455,7 +455,7 @@
     const parts = []; for (const [mm, o0] of [[wing, 0], [flipM(wing), 4]]) parts.push({ group: 'hide', m: mm, tint: dk, weigh: wt(o0) }); for (const [mm, o0] of [[am, 0], [flipM(am), 4]]) parts.push({ group: 'hide', m: mm, tint: dk, weigh: (x, y, z, w) => { w.fill(0); const q = abs(x), a = st(x2 - 0.03, x2 + 0.03, q), b = st(x3 - 0.03, x3 + 0.03, q); w[RB.w1L + o0] = 1 - a; w[RB.w2L + o0] = a * (1 - b); w[RB.w3L + o0] = b; } });
     wp.length = wn.length = wi.length = wb.length = 0; for (let q = -4; q <= 4; q++) if (!lost()) feather([q * 0.006, 0.006 - abs(q) * 0.0012, -0.185], q * 0.075, -1, 0.215 - abs(q) * 0.012, 0.040, 0.006, RB.tail); parts.push({ group: 'hide', m: { pos: new Float32Array(wp), nor: new Float32Array(wn), idx: wi.slice(), n: wp.length / 3 }, tint: dk, bone: RB.tail });
     for (const sx of [1, -1]) { const sh = rodM([[sx * 0.030, -0.080, -0.010, 0.0065], [sx * 0.032, -0.105, -0.075, 0.0045], [sx * 0.032, -0.100, -0.105, 0.0040]], 5); hard.push({ group: 'hard', m: sh, rgb: [0.03, 0.028, 0.028], bone: RB.legs }); for (const o of [-0.35, 0, 0.35]) hard.push({ group: 'hard', m: rodM([[sx * 0.032, -0.100, -0.105, 0.0035], [sx * 0.032 + o * 0.03, -0.108, -0.135, 0.0026], [sx * 0.032 + o * 0.04, -0.118, -0.150, 0.0006]], 4), rgb: [0.03, 0.028, 0.028], bone: RB.legs }); } yield;
-    const near = gather([{ group: 'hide', m: bN, tint, weigh }, ...parts, ...hard], s); for (const p of parts) if (p.weigh && p.m.n === wing.n) p.weigh = wt(p.m === wing ? 0 : 4); const far = gather([{ group: 'hide', m: bF, tint, weigh }, ...parts, ...hard.slice(0, 2)], s);
+    const near = yield* gather([{ group: 'hide', m: bN, tint, weigh }, ...parts, ...hard], s); for (const p of parts) if (p.weigh && p.m.n === wing.n) p.weigh = wt(p.m === wing ? 0 : 4); const far = yield* gather([{ group: 'hide', m: bF, tint, weigh }, ...parts, ...hard.slice(0, 2)], s);
     const jt = Array.from({ length: NB }, () => [0, 0, 0]), par = new Int8Array(NB).fill(0), set = (i, p, x, y, z) => { jt[i] = [x * s, y * s, z * s]; par[i] = p; }; set(0, -1, 0, 0, 0); set(RB.neck, 0, 0, 0.012, 0.12); set(RB.head, RB.neck, 0, 0.045, 0.215); set(RB.jaw, RB.head, 0, 0.038, 0.272); set(RB.tail, 0, 0, 0.004, -0.165); set(RB.legs, 0, 0, -0.07, -0.01); for (const [q, sx] of [[RB.w1L, 1], [RB.w1R, -1]]) { set(q, 0, sx * x1, 0.028, 0.01); set(q + 1, q, sx * x2, 0.031, 0.008); set(q + 2, q + 1, sx * x3, 0.033, 0.028); }
     return { kind, base: 'raven', inf, bird: true, near, far, jt, par, legs: [], scale: s, L: 0.55, k: { L: 0.55 }, tri: [near.index.count / 3, far.index.count / 3], fallPose, caps: [[0, [0, 0, -0.15 * s], RB.head, [0, 0.05 * s, 0.25 * s], 0.105 * s, 'torso'], [RB.w1L, jt[RB.w1L], RB.w3L, jt[RB.w3L], 0.075 * s, 'leg'], [RB.w1R, jt[RB.w1R], RB.w3R, jt[RB.w3R], 0.075 * s, 'leg'], [RB.head, [0, 0.05 * s, 0.24 * s], RB.head, [0, 0.045 * s, 0.33 * s], 0.045 * s, 'head']] };
   }

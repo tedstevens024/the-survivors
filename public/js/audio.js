@@ -1,618 +1,287 @@
-// All sound is synthesised at runtime with WebAudio: gunshots built from crack, body, thump and an echo tail
-// shaped per gun, HRTF-positioned zombie voices, footsteps per surface, impacts, explosions, weather beds,
-// a generated soundtrack that rises with the danger, and an original jingle for every perk machine.
+// The mixing desk. Every sound in the game is made ahead by a background worker (sound_worker.js, sound_bank.js) and only
+// played here, which costs next to nothing: a player, a volume and a direction each. So a big fight can't drown the part of
+// the game that makes sound any more. This file decides who is heard: a fixed number of voices, the near and the important
+// first; the nearest through a model of the human head; one room's echo at a time; a limiter at the end of it all.
+// A watchman looks twice a second whether sound really comes out, and puts it right if not.
 (() => {
-  const Z = window.Z;
+  'use strict';
+  const Z = window.Z, { min, max, abs, exp, sqrt, floor, sin, cos, atan2, hypot, PI } = Math;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), fin = (v, d) => (typeof v === 'number' && v - v === 0 ? v : d);
   // own random numbers: sounds are cosmetic, so they never draw from (and shift) the game's shared Math.random
-  let fseed = 0x5a0d1e;
-  const frand = () => { fseed = (fseed + 0x6d2b79f5) | 0; let x = Math.imul(fseed ^ (fseed >>> 15), 1 | fseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-  const A = (Z.Audio = { ready: false, vol: 0.8, musicVol: 0.45, zone: 'outdoor' });
-  let ctx, master, sfx, sfxFilter, music, amb, verbOut, verbIn, verbSendOut, verbSendRoom, verbSendBunk, noiseBuf, pinkBuf, listener, driveCurve;
-  const _v = new Z.M.Vector3(), _lPos = new Z.M.Vector3(), _oDir = new Z.M.Vector3();
-
-  function makeImpulse(dur, decay, earlyTaps) {
-    const len = Math.floor(ctx.sampleRate * dur), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        d[i] = (frand() * 2 - 1) * Math.pow(1 - t, decay) * (i < 320 ? i / 320 : 1);
-      }
-      if (earlyTaps) {
-        for (const [ms, amp] of earlyTaps) {
-          const idx = Math.floor((ms / 1000) * ctx.sampleRate) + (c * 29);
-          if (idx < len) d[idx] += amp * (c ? -1 : 1);
-        }
-      }
-    }
-    return ir;
-  }
-
-  A.init = () => {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    // Soft-clipping WaveShaper saturation curve for authentic punchy firearm crack
-    driveCurve = new Float32Array(512);
-    for (let i = 0; i < 512; i++) { const x = (i / 255.5) - 1; driveCurve[i] = Math.tanh(x * 2.8); }
-    master = ctx.createGain(); master.gain.value = A.vol;
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
-    master.connect(comp); comp.connect(ctx.destination);
-    // Master SFX concussion/cabin-muffle lowpass bus
-    sfx = ctx.createGain();
-    sfxFilter = ctx.createBiquadFilter(); sfxFilter.type = 'lowpass'; sfxFilter.frequency.value = 20000; sfxFilter.Q.value = 0.7;
-    sfx.connect(sfxFilter); sfxFilter.connect(master);
-    music = ctx.createGain(); music.gain.value = A.musicVol; music.connect(master);
-    amb = ctx.createGain(); amb.gain.value = 0.6; amb.connect(master);
-    // Pillar 5: 3 Room-Size Procedural Convolution Reverbs (Outdoor Open Field, Wood House Room, Concrete Bio-Lab Bunker!)
-    const convOut = ctx.createConvolver(); convOut.buffer = makeImpulse(1.85, 3.8, [[45, 0.25], [95, 0.16]]);
-    const convRoom = ctx.createConvolver(); convRoom.buffer = makeImpulse(0.95, 2.6, [[14, 0.45], [29, 0.34], [52, 0.22]]);
-    const convBunk = ctx.createConvolver(); convBunk.buffer = makeImpulse(2.85, 2.1, [[18, 0.65], [38, 0.52], [74, 0.42], [118, 0.32]]);
-    verbIn = ctx.createGain(); verbIn.gain.value = 0.55;
-    verbSendOut = ctx.createGain(); verbSendOut.gain.value = 0.55;
-    verbSendRoom = ctx.createGain(); verbSendRoom.gain.value = 0.0;
-    verbSendBunk = ctx.createGain(); verbSendBunk.gain.value = 0.0;
-    verbOut = ctx.createGain(); verbOut.gain.value = 0.62;
-    verbIn.connect(verbSendOut); verbSendOut.connect(convOut); convOut.connect(verbOut);
-    verbIn.connect(verbSendRoom); verbSendRoom.connect(convRoom); convRoom.connect(verbOut);
-    verbIn.connect(verbSendBunk); verbSendBunk.connect(convBunk); convBunk.connect(verbOut);
-    verbOut.connect(master);
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = frand() * 2 - 1; }
-    pinkBuf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate); { const d = pinkBuf.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++) { const w = frand() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048; d[i] = (b0 + b1 + b2) * 2.2; } }
-    listener = ctx.listener;
-    A.ready = true;
-    startAmbience(); startMusic();
-  };
-  A.setVolume = (v, m) => { A.vol = v; A.musicVol = m; if (master) { master.gain.value = v; music.gain.value = m; } };
-  A.suspend = (on) => { if (ctx) on ? ctx.suspend() : ctx.resume(); };
-
-  // ---------------------------------------------------------------- helpers
+  let fseed = 0x5a0d1e; const frand = () => { fseed = (fseed + 0x6d2b79f5) | 0; let x = Math.imul(fseed ^ (fseed >>> 15), 1 | fseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const rr = (a, b) => a + (b - a) * frand();
+  const A = (Z.Audio = { ready: false, vol: 0.8, musicVol: 0.45, zone: 'outdoor', verbAmt: 1 });
+  let ctx = null, N = null, worker = null, paused = false;
   const now = () => ctx.currentTime;
-  function noise(dur, t0 = now(), pink = false) { const s = ctx.createBufferSource(); s.buffer = pink ? pinkBuf : noiseBuf; s.loop = true; s.start(t0, frand() * 1.5); s.stop(t0 + dur + 0.05); return s; }
-  function env(node, t0, a, peak, d, sustain = 0) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(Math.max(0.0001, sustain), t0 + a + d); node.connect(g); return g; }
-  function filt(node, type, f, q = 0.7) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; node.connect(b); return b; }
-  function osc(type, f0, f1, t0, dur) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur); o.start(t0); o.stop(t0 + dur + 0.05); return o; }
-  // Positioned 3D output with Upgrade #13 Wall-Ray Acoustic Occlusion + #14 Air-Absorption Distance Filter!
-  function out(pos, gain = 1, verb = 0.2) {
-    const g = ctx.createGain();
-    let effGain = gain;
-    if (pos) {
-      const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 2.5; p.maxDistance = 200; p.rolloffFactor = 1.1;
-      if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
-      const dx = pos.x - _lPos.x, dy = (pos.y || 0) - _lPos.y, dz = pos.z - _lPos.z;
-      const dist = Math.hypot(dx, dy, dz);
-      let occluded = false;
-      if (dist > 2.4 && dist < 110 && Z.World && Z.World.ray) {
-        _oDir.set(dx / dist, dy / dist, dz / dist);
-        const h = Z.World.ray(_lPos, _oDir, dist - 0.55);
-        if (h && h.t < dist - 0.55) occluded = true;
-      }
-      if (occluded || dist > 18) {
-        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.65;
-        const airFreq = dist > 18 ? Math.max(1900, 16000 - (dist - 18) * 115) : 16000;
-        lp.frequency.value = occluded ? Math.min(760, airFreq) : airFreq;
-        if (occluded) effGain *= 0.64;
-        g.connect(lp); lp.connect(p);
-      } else {
-        g.connect(p);
-      }
-      p.connect(sfx);
-    } else g.connect(sfx);
-    g.gain.value = effGain;
-    if (verb > 0) { const v = ctx.createGain(); v.gain.value = verb * A.verbAmt; g.connect(v); v.connect(verbIn); }
-    return g;
+
+  // ---------------------------------------------------------------- the desk: everything between a sound and the ears
+  const VOICES = 60, HEADS = 9; // voices at once, and how many of those go through the head model
+  function wire() {
+    const g = (v) => { const q = ctx.createGain(); q.gain.value = v; return q; }, n = {};
+    n.out = g(0.92); n.out.connect(ctx.destination);
+    // nothing leaves louder than the speakers can play: a fast limiter, then a curve that rounds what slips through
+    const clip = ctx.createWaveShaper(), c = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.5, a = abs(x); c[i] = a < 0.8 ? x : (x < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)); } clip.curve = c;
+    const pre = g(1 / 1.5), lim = ctx.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09; lim.connect(pre); pre.connect(clip); clip.connect(n.out);
+    const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -19; glue.knee.value = 14; glue.ratio.value = 2.2; glue.attack.value = 0.012; glue.release.value = 0.2; glue.connect(lim);
+    n.master = g(A.vol); n.master.connect(glue); n.tap = ctx.createAnalyser(); n.tap.fftSize = 256; clip.connect(n.tap);
+    n.sfxLp = ctx.createBiquadFilter(); n.sfxLp.type = 'lowpass'; n.sfxLp.frequency.value = 20000; n.sfxLp.Q.value = 0.6; n.sfxLp.connect(n.master); // a blast in the ears, a closed cab, under water
+    n.sfx = g(1); n.sfx.connect(n.sfxLp); n.ui = g(0.9); n.ui.connect(n.master); n.amb = g(0.75); n.ambDuck = g(1); n.amb.connect(n.ambDuck); n.ambDuck.connect(n.sfxLp);
+    n.music = g(A.musicVol); n.musDuck = g(1); n.music.connect(n.musDuck); n.musDuck.connect(n.master);
+    n.verbIn = g(1); n.verbOut = g(1); n.verbOut.connect(n.sfxLp); n.room = null; n.roomKind = ''; n.listener = ctx.listener;
+    return n;
   }
-  // Upgrade #14: Realistic speed-of-sound propagation delay for distant blasts & collapses
-  function speedDelay(pos) {
-    if (!pos) return 0;
-    const d = Math.hypot(pos.x - _lPos.x, (pos.y || 0) - _lPos.y, pos.z - _lPos.z);
-    return d > 20 ? Math.min(0.42, (d - 14) / 343) : 0;
-  }
-  // Upgrade #15: Near-blast concussion / shellshock audio ducking + fading subtle tinnitus ring!
-  let _concussEnd = 0;
-  A.concussion = (k = 0.7) => {
-    if (!A.ready || !sfxFilter) return;
-    const t = now(), amt = Math.max(0.15, Math.min(1, k));
-    _concussEnd = t + 1.6 + amt * 1.4;
-    sfxFilter.frequency.cancelScheduledValues(t);
-    sfxFilter.frequency.setValueAtTime(Math.max(360, 1100 - amt * 680), t);
-    sfxFilter.frequency.exponentialRampToValueAtTime(20000, _concussEnd);
-    const o = ctx.createGain(); o.gain.value = 0.032 * amt; o.connect(master);
-    env(osc('sine', 3180, 3040, t, 1.8 + amt * 1.2), t, 0.06, 1.0, 1.7 + amt * 1.1).connect(o);
-    env(osc('sine', 52, 26, t, 0.45), t, 0.005, 0.65 * amt, 0.4).connect(master);
-  };
-  A.verbAmt = 1;
-  // Ring-buffer sound polyphony governor (zero setTimeout closures during intense combat!)
-  const _sndTs = [];
-  const allow = () => {
-    if (!A.ready) return false;
-    const tMs = performance.now();
-    while (_sndTs.length && _sndTs[0] < tMs - 400) _sndTs.shift();
-    if (_sndTs.length >= 40) return false;
-    _sndTs.push(tMs);
+  function open() {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return false;
+    try { ctx = new C({ latencyHint: 0.03, sampleRate: 48000 }); } catch (e) { // (the rate the sounds are made at: nothing has to be converted as it plays)
+      try { ctx = new C(); } catch (q) { ctx = null; return false; } }
+    if (typeof ctx.sampleRate !== 'number') { ctx = null; return false; } // (a stand-in, as in the tests: nothing to play on)
+    N = wire(); A.setVolume(A.vol, A.musicVol);
     return true;
+  }
+  A.init = () => {
+    if (ctx) { if (ctx.state !== 'running' && !paused && ctx.resume) ctx.resume(); return; }
+    if (!open()) return; A.ready = true; hire(); watch.start();
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { watch.check = 4; });
   };
+  A.setVolume = (v, m) => { A.vol = fin(v, 0.8); A.musicVol = fin(m, 0.45); if (N) { N.master.gain.value = A.vol; N.music.gain.value = A.vol > 0.001 ? min(4, 0.8 * A.musicVol / A.vol) : 0; } };
+  A.suspend = (on) => { paused = !!on; if (ctx) on ? ctx.suspend() : ctx.resume(); };
+
+  // ---------------------------------------------------------------- the sounds themselves, as the worker hands them over
+  const bank = new Map(), inbox = []; A.bank = bank; // name -> takes (the sound card's own buffers)
+  function hire() {
+    if (worker || typeof Worker !== 'function') return;
+    try { worker = new Worker('/js/sound_worker.js'); } catch (e) { return; }
+    worker.onmessage = (e) => { const m = e.data; if (m.name) inbox.push(m); else if (m.error) console.warn('sound:', m.error); else if (m.done) A.complete = true; };
+    worker.onerror = (e) => console.warn('sound worker:', e.message || 'stopped'); worker.postMessage({ go: true }); for (const q of want) worker.postMessage(q); want.length = 0;
+  }
+  const want = []; const ask = (q) => (worker ? worker.postMessage(q) : want.push(q));
+  const fitTo = (d, k) => { const n = floor(d.length / k), o = new Float32Array(n); for (let i = 0; i < n; i++) { const p = i * k, j = floor(p), t = p - j; o[i] = (d[j] || 0) * (1 - t) + (d[j + 1] || 0) * t; } return o; };
+  A.take = (m) => { if (m.name.startsWith('ir_') && m.rate !== ctx.sampleRate) { m.ch = m.ch.map(d => fitTo(d, m.rate / ctx.sampleRate)); m.rate = ctx.sampleRate; } const b = ctx.createBuffer(m.ch.length, m.ch[0].length, m.rate); m.ch.forEach((d, c) => (b.copyToChannel ? b.copyToChannel(d, c) : b.getChannelData(c).set(d))); let L = bank.get(m.name); if (!L) bank.set(m.name, (L = [])); L[m.i] = b; if (m.name.startsWith('ir_')) irs(m.name); };
+  const unpack = () => { let left = 90000; while (inbox.length && left > 0) { const m = inbox.shift(); left -= m.ch.length * m.ch[0].length; A.take(m); } }; // a little each time, never a pile in one frame
+  const last = new Map(); // a take is never played twice running
+  const pickTake = (name) => { const L = bank.get(name); if (!L) return null; let n = 0; for (const b of L) if (b) n++; if (!n) return null; let i = (frand() * L.length) | 0; if (n > 1 && i === last.get(name)) i = (i + 1) % L.length; for (let k = 0; k < L.length && !L[i]; k++) i = (i + 1) % L.length; last.set(name, i); return L[i]; };
+
+  // ---------------------------------------------------------------- voices
+  const live = []; let limit = VOICES, heads = 0; A.live = live; const stat = (A.stat = { played: 0, dropped: 0, stolen: 0, rebuilt: 0, peak: 0, slow: 0 });
+  const ear = { x: 0, y: 0, z: 0, fx: 0, fz: -1 }, _o = new Z.M.Vector3(), _d = new Z.M.Vector3();
+  const free = (v) => { if (v.gone) return; v.gone = true; const i = live.indexOf(v); if (i >= 0) live.splice(i, 1); if (v.head) heads--; v.src.onended = null; for (const n of v.nodes) try { n.disconnect(); } catch (e) { /* already */ } };
+  const hush = (v, t = 0.012) => { if (v.gone || v.ending) return; v.ending = true; try { const a = now(); v.g.gain.cancelScheduledValues(a); v.g.gain.setTargetAtTime(0, a, t / 3); v.src.stop(a + t * 2); } catch (e) { free(v); } };
+  // is there a wall between? Asked once for each place and a third of a second, and no more than a few times a frame
+  const walls = new Map(); let rays = 0;
+  const behind = (x, y, z, d) => {
+    if (d < 2.4 || d > 110 || !Z.World || !Z.World.ray) return false; const k = ((x / 2) | 0) + ',' + ((y / 2) | 0) + ',' + ((z / 2) | 0), t = performance.now(), w = walls.get(k); if (w && t - w.t < 330) return w.on; if (rays >= 5) return w ? w.on : false; rays++;
+    let on = false; try { _o.set(ear.x, ear.y, ear.z); _d.set((x - ear.x) / d, (y - ear.y) / d, (z - ear.z) / d); const h = Z.World.ray(_o, _d, d - 0.55); on = !!(h && h.t < d - 0.55); } catch (e) { on = false; } if (walls.size > 200) walls.clear(); walls.set(k, { t, on }); return on;
+  };
+  const side = (x, z, d) => { const dx = (x - ear.x) / max(d, 0.001), dz = (z - ear.z) / max(d, 0.001), rx = -ear.fz, rz = ear.fx; return clamp((dx * rx + dz * rz) * min(1, d / 1.2), -1, 1); };
+  const fall = (d, ref) => ref / (ref + max(0, d - ref) * 1.1);
+  const often = new Map();
+  // Play a sound. o: pos, g (loudness), rate, near (metres at which it starts to fade, 2.5), verb (how much room), rank (0..3, how
+  // much it matters), at (seconds from now), loop, bus, lp (dulled to this many hertz), pan, gap (least ms between two), most (at once)
+  function play(name, o = {}) {
+    if (!A.ready || !ctx || paused) return null; const b = typeof name === 'string' ? pickTake(name) : name; if (!b) return null;
+    const key = o.group || name; if (o.gap || o.most) { const t = performance.now(), q = often.get(key) || -1e9; if (o.gap && t - q < o.gap) { stat.dropped++; return null; } if (o.most) { let n = 0, old = null; for (const v of live) if (v.key === key && !v.ending) { n++; if (!old || v.t0 < old.t0) old = v; } if (n >= o.most) { if (o.keep) { stat.dropped++; return null; } hush(old, 0.03); } } often.set(key, t); }
+    let g = clamp(fin(o.g, 1), 0, 4), d = 0, x = 0, y = 0, z = 0, lp = o.lp || 0, pan = o.pan || 0; const P = o.pos, ok = P && fin(P.x, null) !== null && fin(P.y, null) !== null && fin(P.z, null) !== null, near = o.near || 2.5; if (P && !ok) return null;
+    if (ok) { x = P.x; y = P.y; z = P.z; d = hypot(x - ear.x, y - ear.y, z - ear.z); g *= fall(d, near); if (d > 14) lp = min(lp || 22000, max(1500, 19000 * exp(-(d - 14) / 75))); if (!o.open && behind(x, y, z, d)) { g *= 0.62; lp = min(lp || 22000, 900 + 2200 / (1 + d * 0.12)); } }
+    if (g < 0.0035) return null; const score = g * (1 + 2.2 * (o.rank || 0)); let wait = o.at || 0; if (ok && o.far && d > 20) wait += min(0.5, (d - 14) / 343);
+    if (live.length >= limit) { let low = null, ls = score; for (const v of live) if (!v.loop && !v.ending) { const s = v.score * (1 - 0.6 * clamp((now() - v.t0) / v.dur, 0, 1)); if (s < ls) { ls = s; low = v; } } if (!low) { stat.dropped++; return null; } stat.stolen++; hush(low, 0.008); if (live.length > limit + 10) free(low); }
+    try {
+      const t = now() + wait, src = ctx.createBufferSource(), G = ctx.createGain(), nodes = [src, G], v = { key, src, g: G, nodes, score, t0: t, loop: !!o.loop, x, y, z, near, base: clamp(fin(o.g, 1), 0, 4), ok, gone: false, ending: false, pan: null, d };
+      src.buffer = b; const rate = clamp(fin(o.rate, 1), 0.2, 4); src.playbackRate.value = rate; v.dur = b.duration / rate; v.rate = rate; let head = null; src.connect(G); let tail = G; if (lp && lp < 18000) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = clamp(lp, 200, 20000); tail.connect(f); tail = f; nodes.push(f); v.lp = f; } G.gain.value = g;
+      const bus = N[o.bus || 'sfx'];
+      if (ok && b.numberOfChannels === 1 && d > 0.9 && d < 34 && heads < HEADS && limit > 24) { const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; p.refDistance = 1; p.maxDistance = 10000; if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); tail.connect(p); p.connect(bus); nodes.push(p); v.head = true; heads++; }
+      else if ((ok && d > 0.5) || pan) { const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) { p.pan.value = ok ? side(x, z, d) * 0.85 : pan; tail.connect(p); p.connect(bus); nodes.push(p); if (ok) v.pan = p; } else tail.connect(bus); } else tail.connect(bus);
+      const wet = (o.verb == null ? 0.18 : o.verb) * A.verbAmt; if (wet > 0.01) { const s = ctx.createGain(); s.gain.value = wet * (ok ? 1 + min(1.6, d / 22) : 1); tail.connect(s); s.connect(N.verbIn); nodes.push(s); } void head;
+      if (o.loop) { src.loop = true; src.start(t, rr(0, b.duration * 0.9)); } else { src.start(t, o.from || 0); } src.onended = () => free(v); live.push(v); stat.played++; if (live.length > stat.peak) stat.peak = live.length; return v;
+    } catch (e) { A.fault = e.message; return null; }
+  }
+  A.play = play;
+  const glide = (p, v, k) => { if (v - v === 0) p.setTargetAtTime(v, now(), k); };
+  // loud things push the quiet ones back for a moment
+  const duck = (amt, hold) => { const t = now(); for (const [n, k] of [[N.ambDuck, 1], [N.musDuck, 0.7]]) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(1 - amt * k, t, 0.012); n.gain.setTargetAtTime(1, t + hold, 0.35); } };
+
+  // ---------------------------------------------------------------- where you are
+  const ROOMK = { outdoor: 0.5, street: 0.62, room: 0.72, bunker: 0.95, cabin: 0.22, underwater: 0.5 }, IRS = { outdoor: 'ir_field', street: 'ir_street', room: 'ir_room', cabin: 'ir_room', bunker: 'ir_bunker', underwater: 'ir_bunker' };
+  function irs(name) { if (N && name === 'ir_' + N.roomKind && !N.room) setRoom(N.roomKind); }
+  function setRoom(kind) {
+    const L = bank.get('ir_' + kind), old = N.room; N.roomKind = kind; if (!L || !L[0]) { N.room = null; if (old) retire(old); return; }
+    const c = ctx.createConvolver(); c.normalize = false; c.buffer = L[0]; const i = ctx.createGain(), q = ctx.createGain(); q.gain.value = 0; q.gain.setTargetAtTime(1, now(), 0.12); N.verbIn.connect(i); i.connect(c); c.connect(q); q.connect(N.verbOut); N.room = { i, c, q }; if (old) retire(old);
+  }
+  const retire = (r) => { glide(r.q.gain, 0, 0.12); const n = N; setTimeout(() => { try { n.verbIn.disconnect(r.i); r.i.disconnect(); r.c.disconnect(); r.q.disconnect(); } catch (e) { /* already */ } }, 900); };
+  let deafT = 0, _cam = new Z.M.Vector3(), _f = new Z.M.Vector3(), _u = new Z.M.Vector3(), turn = 0, urban = false, urbanT = 0;
   A.updateListener = (cam, indoors, zone = null) => {
-    if (!A.ready) return;
-    cam.getWorldPosition(_v); _lPos.copy(_v);
-    const f = new Z.M.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), u = new Z.M.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-    if (!isFinite(_v.x + _v.y + _v.z + f.x + f.y + f.z + u.x + u.y + u.z)) return;
-    if (listener.positionX) { listener.positionX.value = _v.x; listener.positionY.value = _v.y; listener.positionZ.value = _v.z; listener.forwardX.value = f.x; listener.forwardY.value = f.y; listener.forwardZ.value = f.z; listener.upX.value = u.x; listener.upY.value = u.y; listener.upZ.value = u.z; }
-    else { listener.setPosition(_v.x, _v.y, _v.z); listener.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
-    const z = zone || (indoors ? 'room' : 'outdoor');
-    A.zone = z;
-    A.verbAmt = z === 'bunker' ? 2.1 : z === 'room' ? 1.45 : z === 'cabin' ? 0.35 : 0.85;
-    const t = now();
-    if (verbSendOut) {
-      verbSendOut.gain.setTargetAtTime(z === 'outdoor' ? 0.62 : 0.04, t, 0.15);
-      verbSendRoom.gain.setTargetAtTime(z === 'room' ? 0.85 : z === 'cabin' ? 0.25 : 0.02, t, 0.15);
-      verbSendBunk.gain.setTargetAtTime(z === 'bunker' ? 1.15 : 0.0, t, 0.15);
-    }
-    // Authentic muffled bass inside closed vehicle cabins (while preserving concussion sweeps!)
-    if (sfxFilter && t > _concussEnd) {
-      sfxFilter.frequency.setTargetAtTime(z === 'cabin' ? 2600 : z === 'underwater' ? 480 : 20000, t, 0.12); // round 9: muffled under water
-    }
+    if (!A.ready) return; rays = 0; unpack(); cam.getWorldPosition(_cam); _f.set(0, 0, -1).applyQuaternion(cam.quaternion); _u.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    { const q = _cam.x + _cam.y + _cam.z + _f.x + _f.y + _f.z + _u.x + _u.y + _u.z; if (q - q !== 0) return; }
+    ear.x = _cam.x; ear.y = _cam.y; ear.z = _cam.z; { const l = hypot(_f.x, _f.z) || 1; ear.fx = _f.x / l; ear.fz = _f.z / l; }
+    const L = N.listener; if (L.positionX) { L.positionX.value = _cam.x; L.positionY.value = _cam.y; L.positionZ.value = _cam.z; L.forwardX.value = _f.x; L.forwardY.value = _f.y; L.forwardZ.value = _f.z; L.upX.value = _u.x; L.upY.value = _u.y; L.upZ.value = _u.z; } else if (L.setPosition) { L.setPosition(_cam.x, _cam.y, _cam.z); L.setOrientation(_f.x, _f.y, _f.z, _u.x, _u.y, _u.z); }
+    if (++turn % 2 === 0) for (const v of live) if (v.ok && !v.ending) { const d = hypot(v.x - ear.x, v.y - ear.y, v.z - ear.z); if (v.pan) glide(v.pan.pan, side(v.x, v.z, d) * 0.85, 0.03); if (v.dur > 0.6 || v.loop) glide(v.g.gain, v.base * (v.k == null ? 1 : v.k) * fall(d, v.near), 0.06); } // what goes on sounding stays where it is as you turn and walk
+    if ((urbanT -= 1) <= 0) { urbanT = 40; const c = Z.World && Z.World.chunkAt && Z.World.chunkAt(ear.x, ear.z); urban = !!c && (c.biome === 'town' || c.biome === 'city'); }
+    const z = zone || (indoors ? 'room' : 'outdoor'); A.zone = z; A.verbAmt = z === 'outdoor' && urban ? ROOMK.street : ROOMK[z] == null ? 0.5 : ROOMK[z];
+    const k = (z === 'outdoor' && urban ? IRS.street : IRS[z] || 'ir_field').slice(3); if (k !== N.roomKind || !N.room) setRoom(k);
+    if (now() > deafT) glide(N.sfxLp.frequency, z === 'cabin' ? 3400 : z === 'underwater' ? 420 : 20000, 0.12);
+  };
+  // a blast too near: everything dull and far away, and a thin ringing that fades
+  A.concussion = (k = 0.7) => {
+    if (!A.ready) return; const t = now(), a = clamp(fin(k, 0.7), 0.15, 1), f = N.sfxLp.frequency; deafT = t + 1.6 + a * 1.4; f.cancelScheduledValues(t); f.setValueAtTime(max(380, 1200 - a * 760), t); f.exponentialRampToValueAtTime(20000, deafT);
+    play('tinnitus', { g: 0.10 * a, bus: 'ui', verb: 0, rank: 2, most: 1, keep: true }); play('hurt', { g: 0.5 * a, rate: 0.6, bus: 'ui', verb: 0 });
   };
 
-  // ---------------------------------------------------------------- guns (Pass 36: WaveShaper transient punch + indoor slapback)
+  // ---------------------------------------------------------------- guns
+  const gunKey = (s, sup) => 'gun:' + [s.pitch, s.body, s.crack, s.mech, s.thump ? 1 : 0, s.bow ? 1 : 0, sup ? 1 : 0].join('/');
+  const specOf = (def) => { const s = (def && def.snd) || {}; const pitch = s.pitch != null ? s.pitch : s.f ? clamp(s.f / 220, 0.45, 2.2) : 1; return { pitch: fin(pitch, 1), body: fin(s.body, fin(s.punch, 0.9)), crack: fin(s.crack, fin(s.punch, 0.9)), tail: fin(s.tail, 0.6), mech: s.mech, thump: !!s.thump, bow: !!s.bow, sup: !!(def && def.suppressed) }; };
+  const asked = new Set(); const shotOf = (def) => { const q = specOf(def), k = gunKey(q, q.sup); if (!asked.has(k)) { asked.add(k); ask({ gun: k, q, n: 4 }); } return [k, q]; };
+  A.warmGun = (def) => { if (A.ready && def) shotOf(def); };
+  const anyGun = (q) => { let best = null, bs = 1e9; for (const k of bank.keys()) if (k.startsWith('gun:')) { const a = k.slice(4).split('/'); const s = abs(a[0] - q.pitch) * 2 + abs(a[1] - q.body) + ((a[6] === '1') !== q.sup ? 9 : 0); if (s < bs) { bs = s; best = k; } } return best; };
+  let lastRoll = null;
   A.gunshot = (def, pos, tier = 0) => {
-    if (!allow()) return;
-    const s = (def && def.snd) || {}, t = now();
-    const basePitch = s.pitch != null ? s.pitch : (s.f ? Math.max(0.45, Math.min(2.2, s.f / 220)) : 1.0);
-    const p = basePitch * (0.96 + frand() * 0.08), sup = !!(def && def.suppressed);
-    const crackV = s.crack != null ? s.crack : (s.punch != null ? s.punch : 0.9);
-    const bodyV = s.body != null ? s.body : (s.punch != null ? s.punch : 0.9);
-    const tailV = s.tail != null ? s.tail : 0.35;
-    const o = out(pos, pos ? 1.6 : 0.92, sup ? 0.14 : 0.48 * tailV);
-    const shaper = ctx.createWaveShaper(); shaper.curve = driveCurve; shaper.connect(o);
-    if (s.bow) { // crossbow: a string snap and a whoosh
-      env(filt(noise(0.2, t), 'bandpass', 1800, 2), t, 0.002, 0.5, 0.12).connect(o);
-      env(osc('triangle', 220, 90, t, 0.15), t, 0.002, 0.4, 0.14).connect(o); return;
-    }
-    // crack: saturated supersonic snap
-    env(filt(noise(0.065, t), 'highpass', sup ? 2600 : 1550 * p), t, 0.0006, (sup ? 0.15 : 1.05) * crackV, sup ? 0.028 : 0.048).connect(shaper);
-    // body: saturated powder boom
-    const body = filt(filt(noise(0.42, t, true), 'lowpass', (sup ? 950 : 2800) * p), 'peaking', 175 * p, 1.1);
-    env(body, t, 0.0018, (sup ? 0.36 : 1.1) * bodyV, 0.13 + bodyV * 0.12).connect(shaper);
-    // sub-bass punch: chest-thumping transient sine sweep
-    env(osc('sine', 155 * p, 34, t, 0.26), t, 0.0015, (sup ? 0.42 : 1.08) * bodyV, 0.15 + bodyV * 0.08).connect(o);
-    if (s.thump) env(osc('sine', 90, 30, t, 0.35), t, 0.005, 1.0, 0.3).connect(o);
-    // Indoor early-reflection slapback echo when firing inside a building!
-    if (!pos && !sup && A.verbAmt > 1.2) {
-      env(filt(noise(0.18, t + 0.042, true), 'bandpass', 1100 * p, 0.8), t + 0.042, 0.004, 0.42 * bodyV, 0.15).connect(o);
-    }
-    // tail: low rumble rolling away + subtle delayed brass casing clink
-    if (!sup) env(filt(noise(1.2, t + 0.02, true), 'lowpass', 520 * p), t + 0.02, 0.03, 0.25 * tailV, 0.55 + tailV * 0.5).connect(o);
-    if (!pos && def && def.projectile === 'bullet' && def.cls !== 'revolver' && def.cls !== 'breach') {
-      const ct = t + 0.36 + frand() * 0.14;
-      const co = out(null, 0.16, 0.08);
-      env(osc('sine', 4200 + frand() * 900, 3900, ct, 0.045), ct, 0.001, 0.5, 0.04).connect(co);
-      env(osc('sine', 4800 + frand() * 700, 4400, ct + 0.075, 0.032), ct + 0.075, 0.001, 0.25, 0.03).connect(co);
-    }
-    if (tier) env(osc('sawtooth', 900, 1800, t, 0.12), t, 0.002, 0.08, 0.1).connect(o); // forged guns zap
-    // mechanism
-    mech(s.mech, t + 60 / def.rpm * 0.35, pos, s.mech === 'boltAction' || s.mech === 'pump' || s.mech === 'lever' ? 0 : 0.35);
+    if (!A.ready) return; let [k, q] = shotOf(def); if (!bank.get(k)) k = anyGun(q) || 'nail'; const own = !pos, rate = rr(0.975, 1.025), out = A.zone === 'outdoor', size = q.body > 1.1 || q.pitch < 0.7 ? 'L' : q.body > 0.6 ? 'M' : 'S';
+    if (q.bow) { play(k, { pos, g: own ? 0.8 : 0.9, rate, near: 3, verb: 0.15, rank: 2 }); return; }
+    const d = own ? 0 : hypot(pos.x - ear.x, pos.y - ear.y, pos.z - ear.z), loud = (q.sup ? 0.5 : 0.82 + 0.2 * min(1.3, q.body));
+    if (d > 85 && !q.sup) { play('farShot', { pos, g: 0.9 * (0.7 + 0.5 * q.body), rate: rr(0.9, 1.1) * clamp(q.pitch, 0.75, 1.25), near: 26, verb: 0, rank: 1, far: true, open: true, group: 'far', gap: 45, most: 5 }); return; }
+    play(k, { pos, g: own ? loud : loud * 1.25, rate, near: q.sup ? 5 : 11, verb: q.sup ? 0.10 : out ? 0.16 : 0.42, rank: own ? 3 : 2, far: true, group: own ? 'own' : 'shot', most: own ? 5 : 7 });
+    if (!q.sup && (out || !own)) { const s = { pos, g: (own ? 0.34 : 0.42) * clamp(q.tail, 0.3, 1.4), rate: rr(0.94, 1.06), near: 20, verb: 0, rank: 1, far: true, open: true, at: 0.012, group: own ? 'roll' : 'rollO', most: own ? 2 : 3 }; const v = play((urban && out ? 'rollStreet' : 'rollField') + size, s); if (own) { if (lastRoll && !lastRoll.gone && lastRoll !== v) hush(lastRoll, 0.22); lastRoll = v; } }
+    if (tier) play('electric', { pos, g: 0.10, rate: 1.5, verb: 0.05 }); if (own && !q.sup) duck(0.45, 0.10);
   };
-  function click(t, f, g, o, dur = 0.02, q = 6) { env(filt(noise(dur + 0.02, t), 'bandpass', f, q), t, 0.0008, g, dur).connect(o); }
-  function mech(kind, t, pos, g = 1) {
-    if (!g) return;
-    const o = out(pos, g, 0.05);
-    if (kind === 'slide' || kind === 'bolt') { click(t, 3200, 0.5, o); click(t + 0.03, 2200, 0.35, o); }
-    else if (kind === 'hammer') click(t, 2600, 0.4, o);
-    else if (kind === 'nail') click(t, 4500, 0.6, o, 0.01);
-  }
-  A.cycle = (def, t0 = 0) => { // pump, bolt or lever worked after a shot
-    if (!A.ready) return; const t = now() + t0, o = out(null, 0.8, 0.05);
-    const k = def.snd.mech;
-    if (k === 'pump') { click(t, 1400, 0.8, o, 0.05, 3); click(t + 0.16, 1700, 0.9, o, 0.05, 3); }
-    else if (k === 'boltAction') { click(t, 2500, 0.5, o); click(t + 0.12, 1500, 0.6, o, 0.04, 3); click(t + 0.32, 1800, 0.6, o, 0.04, 3); click(t + 0.45, 2800, 0.5, o); }
-    else if (k === 'lever') { click(t, 1800, 0.6, o, 0.04, 3); click(t + 0.18, 2200, 0.7, o, 0.04, 3); }
-    else if (k === 'string') { env(filt(noise(0.5, t), 'bandpass', 700, 3), t, 0.05, 0.3, 0.4).connect(o); click(t + 0.45, 2200, 0.5, o); }
-  };
+  const MECH = { pump: 'pump', lever: 'lever', boltAction: 'boltAction', string: 'string', break: 'breakOpen' };
+  A.cycle = (def, t0 = 0) => { const k = def && def.snd && MECH[def.snd.mech]; if (k && k !== 'breakOpen') play(k, { g: 0.55, at: t0, verb: 0.08, rank: 1, rate: rr(0.97, 1.03) }); };
   A.reload = (def, phase) => {
-    if (!A.ready) return; const t = now(), o = out(null, 0.7, 0.05);
-    if (phase === 'out') { click(t, 1600, 0.6, o, 0.04, 2); env(filt(noise(0.2, t + 0.05), 'bandpass', 900, 1), t + 0.05, 0.01, 0.15, 0.15).connect(o); }
-    else if (phase === 'in') { click(t, 1100, 0.9, o, 0.05, 2); click(t + 0.05, 2600, 0.5, o); }
-    else if (phase === 'shell') { click(t, 900, 0.7, o, 0.05, 2); click(t + 0.06, 1900, 0.4, o); }
-    else if (phase === 'rack') { click(t, 2000, 0.7, o, 0.04, 3); click(t + 0.12, 2800, 0.7, o); }
-    else if (phase === 'empty') click(t, 3800, 0.4, o, 0.015);
+    const m = def && def.snd && def.snd.mech, p = clamp(fin(specOf(def).pitch, 1), 0.7, 1.35), rate = (0.8 + 0.2 * p) * rr(0.97, 1.03), o = { g: 0.42, verb: 0.08, rank: 1, rate };
+    play(phase === 'out' ? (m === 'break' ? 'breakOpen' : 'magOut') : phase === 'in' ? 'magIn' : phase === 'shell' ? 'shell' : phase === 'rack' ? MECH[m] || 'rack' : 'empty', phase === 'empty' ? { g: 0.4, verb: 0.05, rank: 1 } : o);
   };
-  // ---------------------------------------------------------------- world sounds
-  A.impact = (pos, mat) => {
-    if (!allow() || frand() < 0.3) return; const t = now(), o = out(pos, 0.5, 0.1);
-    const f = { metal: 3500, glass: 5000, wood: 900, flesh: 400, dirt: 500, brick: 1200, concrete: 1400, asphalt: 1200, plaster: 1000 }[mat] || 1000;
-    env(filt(noise(0.12, t), 'bandpass', f * (0.8 + frand() * 0.4), mat === 'metal' ? 8 : 1.5), t, 0.001, mat === 'metal' ? 0.6 : 0.4, mat === 'metal' ? 0.15 : 0.06).connect(o);
-    if (mat === 'metal') env(osc('sine', 2400 + frand() * 1500, 2000, t, 0.3), t, 0.001, 0.08, 0.25).connect(o);
-    if (mat === 'glass') for (let i = 0; i < 5; i++) env(osc('sine', 3000 + frand() * 5000, 3000, t + i * 0.03, 0.1), t + i * 0.03, 0.001, 0.05, 0.08).connect(o);
-  };
-  // Overhaul 16: litter knocking about (no noise buffer, so no shared random numbers): a tin tink, a glass clink or a cardboard tap
-  A.clink = (pos, mat, k = 0.5) => {
-    if (!allow()) return; const t = now(), o = out(pos, 0.32 * k, 0.08);
-    if (mat === 'metal') { env(osc('triangle', 1900 + k * 600, 1500, t, 0.12), t, 0.001, 0.5, 0.11).connect(o); env(osc('sine', 3100, 2900, t, 0.08), t, 0.001, 0.25, 0.07).connect(o); }
-    else if (mat === 'glass') { env(osc('sine', 3600 + k * 900, 3500, t, 0.14), t, 0.001, 0.45, 0.13).connect(o); env(osc('sine', 5200, 5100, t + 0.01, 0.08), t + 0.01, 0.001, 0.2, 0.07).connect(o); }
-    else env(osc('sine', 180 + k * 60, 90, t, 0.07), t, 0.001, 0.7, 0.06).connect(o);
-  };
-  // a pane of glass goes: the crack, the sheet coming down, and the ring of the last bits on the floor
-  A.shatter = (pos, k = 1) => { if (!allow()) return; const t = now() + speedDelay(pos), o = out(pos, 1.0 * k, 0.3); env(filt(noise(0.09, t), 'highpass', 2600), t, 0.001, 1.0, 0.07).connect(o); env(filt(noise(0.7, t + 0.03), 'bandpass', 5200, 0.8), t + 0.03, 0.02, 0.42, 0.6).connect(o); for (let i = 0; i < 11; i++) { const s = t + 0.04 + frand() * frand() * 0.95, f = 2300 + frand() * 5200; env(osc('sine', f, f * 0.985, s, 0.22), s, 0.001, 0.07 + frand() * 0.12, 0.05 + frand() * 0.16).connect(o); } };
-  // animals: a growl before it goes for you, the snap of teeth, a yelp when it is hurt
-  A.growl = (pos, size = 0.5, sick) => { if (!allow()) return; const t = now(), o = out(pos, 0.95, 0.25), lo = size > 0.8 ? 46 : 78, L = size > 0.8 ? 0.95 : 0.62; for (const k of [1, 1.51]) { const s = osc('sawtooth', lo * k * (sick ? 0.86 : 1), lo * k * 1.25, t, L), am = ctx.createGain(), lf = ctx.createOscillator(), lg = ctx.createGain(); lf.frequency.value = sick ? 19 : 27; lg.gain.value = 0.5; am.gain.value = 0.5; lf.connect(lg); lg.connect(am.gain); lf.start(t); lf.stop(t + L); filt(s, 'lowpass', 620, 1.5).connect(am); env(am, t, 0.09, 0.55 / k, L * 0.8).connect(o); } env(filt(noise(L, t), 'bandpass', sick ? 900 : 640, 2), t, 0.1, 0.35, L * 0.7).connect(o); };
-  A.jaws = (pos, size = 0.5) => { if (!allow()) return; const t = now(), o = out(pos, 0.8, 0.1); env(filt(noise(0.07, t), 'bandpass', size > 0.8 ? 900 : 1900, 1.6), t, 0.002, 0.8, 0.05).connect(o); env(osc('triangle', 260, 90, t, 0.07), t, 0.002, 0.5, 0.06).connect(o); };
-  // calls: every kind of animal has its own voice, and a cracked one once it is infected
-  const VOICE = {
-    raven: (t, o, s) => { for (const d of [0, 0.24, 0.47]) env(filt(osc('sawtooth', 620 * s, 470 * s, t + d, 0.16), 'bandpass', 1450 * s, 2.2), t + d, 0.012, 0.75, 0.13).connect(o); }, owl: (t, o, s) => { for (const [d, l] of [[0, 0.16], [0.30, 0.12], [0.46, 0.12], [0.80, 0.34]]) env(osc('sine', 345 * s, 318 * s, t + d, l), t + d, 0.03, 0.55, l).connect(o); },
-    goose: (t, o, s) => { for (const d of [0, 0.32]) { env(filt(osc('sawtooth', 330 * s, 300 * s, t + d, 0.09), 'bandpass', 1050, 3), t + d, 0.008, 0.9, 0.08).connect(o); env(filt(osc('sawtooth', 520 * s, 400 * s, t + d + 0.09, 0.15), 'bandpass', 1350, 3), t + d + 0.09, 0.008, 0.9, 0.13).connect(o); } }, vulture: (t, o) => env(filt(noise(0.6, t), 'bandpass', 2300, 1.2), t, 0.08, 0.35, 0.45).connect(o),
-    dog: (t, o, s) => { for (const d of [0, 0.26]) { env(filt(osc('sawtooth', 430 * s, 210 * s, t + d, 0.13), 'bandpass', 900 * s, 1.6), t + d, 0.004, 1, 0.11).connect(o); env(filt(noise(0.07, t + d), 'bandpass', 1300, 1), t + d, 0.003, 0.5, 0.06).connect(o); } }, fox: (t, o, s) => env(filt(osc('sawtooth', 900 * s, 520 * s, t, 0.42), 'bandpass', 1700, 2.5), t, 0.03, 0.6, 0.36).connect(o),
-    cow: (t, o, s) => { const g = osc('sawtooth', 118 * s, 150 * s, t, 1.25); env(filt(g, 'lowpass', 620), t, 0.16, 0.85, 1.0).connect(o); env(filt(osc('sawtooth', 119 * s, 92 * s, t + 0.7, 0.7), 'lowpass', 460), t + 0.7, 0.08, 0.6, 0.6).connect(o); }, goat: (t, o, s) => { for (let i = 0; i < 6; i++) env(filt(osc('sawtooth', (420 - i * 9) * s, (400 - i * 9) * s, t + i * 0.085, 0.075), 'bandpass', 1250, 1.8), t + i * 0.085, 0.01, 0.7, 0.06).connect(o); },
-    moose: (t, o, s) => env(filt(osc('sawtooth', 165 * s, 120 * s, t, 0.9), 'bandpass', 420, 1.3), t, 0.10, 0.9, 0.75).connect(o), deer: (t, o, s) => env(filt(osc('triangle', 520 * s, 330 * s, t, 0.3), 'bandpass', 800, 1.5), t, 0.03, 0.5, 0.25).connect(o), boar: (t, o, s) => { for (const d of [0, 0.18, 0.31]) env(filt(osc('sawtooth', 95 * s, 70 * s, t + d, 0.12), 'bandpass', 420, 1.4), t + d, 0.01, 0.8, 0.1).connect(o); },
-    wolf: (t, o, s) => { env(osc('triangle', 330 * s, 560 * s, t, 0.7), t, 0.12, 0.4, 0.6).connect(o); env(osc('triangle', 560 * s, 380 * s, t + 0.7, 1.3), t + 0.7, 0.05, 0.4, 1.2).connect(o); }, bear: (t, o, s) => env(filt(osc('sawtooth', 82 * s, 58 * s, t, 0.9), 'lowpass', 520), t, 0.08, 1, 0.8).connect(o), otter: (t, o, s) => { for (const d of [0, 0.15, 0.27]) env(osc('sine', 2300 * s, 3000 * s, t + d, 0.09), t + d, 0.01, 0.25, 0.07).connect(o); },
-    alligator: (t, o, s) => env(filt(osc('sawtooth', 44 * s, 36 * s, t, 1.3), 'lowpass', 260), t, 0.15, 1, 1.1).connect(o), turtle: (t, o) => env(filt(noise(0.3, t), 'highpass', 1800), t, 0.03, 0.2, 0.22).connect(o),
-  };
-  A.call = (pos, kind, k = 0.7) => { const base = kind.replace('infected_', ''), v = VOICE[base]; if (!v || !allow()) return; const sick = base !== kind, t = now() + speedDelay(pos), o = out(pos, k, 0.35); v(t, o, (sick ? 0.74 : 1) * (0.94 + frand() * 0.12)); if (sick) env(filt(noise(0.35, t), 'bandpass', 700, 2), t, 0.03, 0.35, 0.3).connect(o); };
-  A.birdCall = A.call; A.wings = (pos, size = 0.4) => { if (!allow()) return; const t = now(), o = out(pos, 0.45, 0.12); for (let i = 0; i < 6; i++) env(filt(noise(0.09, t + i * 0.11), 'bandpass', 700 - size * 300, 0.9), t + i * 0.11, 0.02, 0.5 - i * 0.05, 0.07).connect(o); };
-  A.yelp = (pos, size = 0.5, sick) => { if (!allow()) return; const t = now(), o = out(pos, 0.9, 0.25), f = size > 0.8 ? 210 : sick ? 430 : 720; env(filt(osc(sick ? 'sawtooth' : 'triangle', f * 1.5, f * 0.7, t, 0.24), 'bandpass', f * 2.2, 1.2), t, 0.012, 0.9, 0.2).connect(o); };
-  A.flesh = (pos, head) => {
-    if (!allow()) return; const t = now(), o = out(pos, 0.95, 0.06);
-    env(filt(noise(0.16, t, true), 'lowpass', head ? 1850 : 720), t, 0.002, 0.92, 0.11).connect(o);
-    env(osc('sine', 145, 58, t, 0.11), t, 0.001, 0.55, 0.09).connect(o);
-    // Pass 36b: Visceral skull/bone crunch transient on headshots
-    if (head) {
-      env(filt(noise(0.08, t + 0.004), 'bandpass', 2400, 2.2), t + 0.004, 0.001, 0.85, 0.065).connect(o);
-      env(filt(noise(0.06, t + 0.025), 'bandpass', 3600, 3.0), t + 0.025, 0.001, 0.55, 0.045).connect(o);
-    }
-  };
-  A.breath = (k = 0.5) => { if (!allow()) return; const t = now(), o = out(null, 0.16 * k, 0.02); env(filt(noise(0.52, t, true), 'bandpass', 620, 1.6), t, 0.09, 0.65, 0.42).connect(o); };
-  A.hitmark = (kill, head) => { if (!A.ready) return; const t = now(), o = out(null, 0.25, 0); env(osc('square', head ? 2400 : 1700, head ? 2300 : 1600, t, 0.04), t, 0.001, 0.4, 0.035).connect(filt(o, 'highpass', 800)); if (kill) env(osc('triangle', 600, 300, t + 0.02, 0.12), t + 0.02, 0.002, 0.5, 0.1).connect(o); };
-  A.thud = (pos, k = 1) => { if (!allow()) return; const t = now(), o = out(pos, 0.6 * k, 0.1); env(osc('sine', 110 / Math.sqrt(k), 45, t, 0.2), t, 0.002, 0.8, 0.18).connect(o); env(filt(noise(0.15, t), 'bandpass', 1500, 4), t, 0.001, 0.3, 0.1).connect(o); };
-  A.ricochet = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 0.55, 0.18); const f0 = 2600 + frand() * 1400; env(osc('sine', f0, f0 * 0.38, t, 0.22), t, 0.002, 0.65, 0.2).connect(o); env(filt(noise(0.08, t), 'highpass', 3000), t, 0.001, 0.35, 0.06).connect(o); };
-  // Pillar 5: Supersonic Bullet Whiz Crack (Doppler whip-snap when high-speed rounds pass close!)
-  A.whiz = (pos) => {
-    if (!allow()) return;
-    const t = now(), o = out(pos, 0.72, 0.15);
-    env(filt(noise(0.055, t), 'highpass', 3400), t, 0.0005, 0.95, 0.042).connect(o);
-    env(osc('triangle', 2200, 420, t, 0.14), t, 0.001, 0.45, 0.12).connect(o);
-    env(filt(noise(0.16, t + 0.015), 'bandpass', 1800, 1.4), t + 0.015, 0.01, 0.38, 0.13).connect(o);
-  };
-  // Pillar 5: Material-Tuned Brass Shell Casing Floor Clinks (concrete/metal ping vs wood tick vs grass thud vs water plink!)
-  A.casingClink = (surf = 'concrete') => {
-    if (!allow()) return;
-    const t = now(), o = out(null, 0.22, 0.08);
-    if (surf === 'water') {
-      env(osc('sine', 780, 1380, t, 0.05), t, 0.002, 0.35, 0.045).connect(o);
-      return;
-    }
-    if (surf === 'grass' || surf === 'dirt' || surf === 'snow' || surf === 'mud') {
-      env(filt(noise(0.035, t, true), 'bandpass', 620, 1.5), t, 0.001, 0.28, 0.028).connect(o);
-      return;
-    }
-    if (surf === 'wood' || surf === 'carpet') {
-      env(osc('triangle', 1850 + frand() * 350, 1420, t, 0.038), t, 0.001, 0.42, 0.032).connect(o);
-      env(osc('sine', 420, 290, t, 0.04), t, 0.001, 0.26, 0.035).connect(o);
-      return;
-    }
-    // Hard concrete / asphalt / metal / tile: bright high-Q metallic brass double-bounce ping!
-    const f1 = (surf === 'metal' ? 5400 : 4500) + frand() * 800;
-    env(osc('sine', f1, f1 * 0.94, t, 0.055), t, 0.0008, 0.55, 0.048).connect(o);
-    env(osc('sine', f1 * 1.18, f1 * 1.12, t + 0.068, 0.036), t + 0.068, 0.0008, 0.28, 0.030).connect(o);
-  };
-  // Something broken off strikes something: what it is made of, how much there was behind it (joules)
-  A.debris = (pos, mat, E, v = 3) => {
-    if (!allow()) return; const t = now(), k = Math.min(1.6, Math.pow(E / 900, 0.36)), o = out(pos, 0.22 + 0.62 * k, 0.12 + 0.16 * k), big = Math.min(1, E / 6000), r = 0.85 + frand() * 0.3;
-    if (mat === 'metal') { const f = (420 + frand() * 700) / (0.6 + k * 0.7); for (const [m, a, d] of [[1, 0.5, 0.5], [2.76, 0.28, 0.32], [5.4, 0.16, 0.2]]) env(osc('sine', f * m, f * m * 0.99, t, d), t, 0.001, a, d).connect(o); env(filt(noise(0.1, t), 'bandpass', 3200, 2), t, 0.001, 0.5, 0.05).connect(o); return; }
-    if (mat === 'wood') { const f = (330 / (0.55 + k)) * r; env(osc('triangle', f, f * 0.72, t, 0.16), t, 0.001, 0.8, 0.13).connect(o); env(filt(noise(0.12, t), 'bandpass', 900 * r, 3), t, 0.001, 0.6, 0.06).connect(o); if (E > 300) env(filt(noise(0.09, t + 0.02), 'highpass', 2300), t + 0.02, 0.001, 0.4, 0.05).connect(o); return; }
-    env(osc('sine', (150 / (0.7 + k * 0.8)) * r, 38, t, 0.22 + 0.2 * big), t, 0.002, 0.75 * Math.min(1, k), 0.18 + 0.25 * big).connect(o); env(filt(noise(0.16, t), 'bandpass', (1500 / (0.7 + k * 0.6)) * r, 1.6), t, 0.001, 0.55, 0.07 + 0.08 * k).connect(o); // a knock and its grit
-    if (E > 200) for (let i = 0; i < 2 + 3 * big; i++) { const u = t + 0.03 + frand() * (0.12 + 0.3 * big); env(filt(noise(0.05, u), 'bandpass', 1800 + frand() * 2200, 3), u, 0.001, 0.22, 0.03).connect(o); }
-  };
-  // a building comes down: a deep roll for as long as it lasts, with stones in it
-  A.rumble = (pos, k = 1, dur = 3) => { if (!allow()) return; const t = now() + speedDelay(pos), o = out(pos, 1.1 + 0.6 * k, 0.6); env(filt(noise(dur, t, true), 'lowpass', 190), t, 0.25, 1.0, dur * 0.9).connect(o); env(filt(noise(dur * 0.8, t + 0.1), 'bandpass', 420, 0.8), t + 0.1, 0.2, 0.42, dur * 0.7).connect(o); env(osc('sine', 44, 26, t, dur), t, 0.15, 0.7, dur * 0.8).connect(o); };
-  // it cracks somewhere inside before it goes
-  A.crack = (pos, mat, k = 1) => { if (!allow()) return; const t = now(), o = out(pos, 0.7 * k, 0.3), n = 1 + (frand() * 3 | 0); for (let i = 0; i < n; i++) { const u = t + i * (0.04 + frand() * 0.09), f = mat === 'wood' ? 1300 : 2100; env(filt(noise(0.05, u), 'bandpass', f * (0.7 + frand() * 0.6), 1.2), u, 0.0006, 0.9, 0.028).connect(o); env(osc('sine', mat === 'wood' ? 240 : 120, 60, u, 0.08), u, 0.001, 0.5, 0.06).connect(o); } if (mat === 'metal') env(filt(osc('sawtooth', 160, 96, t, 0.9), 'bandpass', 700, 9), t, 0.1, 0.5, 0.8).connect(o); };
-  A.collapse = (pos) => { if (!allow()) return; const t = now() + speedDelay(pos), o = out(pos, 1.5, 0.55); env(filt(noise(1.1, t, true), 'lowpass', 480), t, 0.01, 0.95, 0.95).connect(o); env(osc('sine', 78, 28, t, 0.65), t, 0.006, 0.9, 0.6).connect(o); for (let i = 0; i < 4; i++) { const tt = t + 0.06 + i * 0.09; env(filt(noise(0.14, tt), 'bandpass', 850 + i * 320, 2.5), tt, 0.002, 0.45, 0.11).connect(o); } };
-  A.creak = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 0.9, 0.35); env(filt(osc('sawtooth', 92, 54, t, 0.75), 'bandpass', 320, 5), t, 0.08, 0.7, 0.65).connect(o); env(filt(osc('sawtooth', 142, 118, t + 0.12, 0.55), 'bandpass', 620, 6), t + 0.12, 0.06, 0.45, 0.48).connect(o); };
-  A.electric = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 0.45, 0.08); env(filt(osc('sawtooth', 120, 118, t, 0.16), 'bandpass', 1900, 3), t, 0.002, 0.6, 0.14).connect(o); env(filt(noise(0.12, t), 'highpass', 3600), t, 0.001, 0.55, 0.1).connect(o); };
-  // Synthesized drivable vehicle engine loop + dual-tone horn
-  let eng = null;
-  A.engineStart = (truck) => {
-    if (!A.ready) return;
-    A.engineStop();
-    const t = now();
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
-    o1.type = 'sawtooth'; o2.type = 'triangle';
-    const base = truck ? 34 : 46;
-    o1.frequency.setValueAtTime(base * 0.7, t); o1.frequency.exponentialRampToValueAtTime(base, t + 0.35);
-    o2.frequency.setValueAtTime(base * 1.4, t); o2.frequency.exponentialRampToValueAtTime(base * 2.0, t + 0.35);
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = truck ? 190 : 240; f.Q.value = 1.6;
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.35);
-    o1.connect(f); o2.connect(f); f.connect(g); g.connect(sfx);
-    o1.start(t); o2.start(t);
-    eng = { o1, o2, f, g, base };
-  };
-  A.engineUpdate = (spdK, thr) => {
-    if (!eng || !ctx) return;
-    const t = now(), rpm = 1.0 + Math.min(1.6, Math.abs(spdK) * 1.35 + thr * 0.38);
-    eng.o1.frequency.setTargetAtTime(eng.base * rpm, t, 0.08);
-    eng.o2.frequency.setTargetAtTime(eng.base * 2.0 * rpm, t, 0.08);
-    eng.f.frequency.setTargetAtTime(170 + rpm * 150 + thr * 90, t, 0.08);
-    eng.g.gain.setTargetAtTime(0.12 + thr * 0.09 + Math.abs(spdK) * 0.05, t, 0.1);
-  };
-  A.engineStop = () => {
-    if (!eng) return;
-    try { const t = now(); eng.g.gain.setTargetAtTime(0.0001, t, 0.06); eng.o1.stop(t + 0.18); eng.o2.stop(t + 0.18); } catch (e) {}
-    eng = null;
-  };
-  A.horn = (truck) => {
-    if (!A.ready) return; const t = now(), o = out(null, 0.36, 0.25);
-    const f1 = truck ? 260 : 390, f2 = truck ? 328 : 492;
-    env(filt(osc('sawtooth', f1, f1, t, 0.42), 'bandpass', f1 * 2.2, 2.2), t, 0.015, 0.7, 0.38).connect(o);
-    env(filt(osc('sawtooth', f2, f2, t, 0.42), 'bandpass', f2 * 2.2, 2.2), t, 0.015, 0.6, 0.38).connect(o);
-  };
-  A.boom = (pos, r = 5) => {
-    if (!A.ready) return; const t = now() + speedDelay(pos), o = out(pos, 2.6, 0.9);
-    env(filt(noise(2.2, t, true), 'lowpass', 1200), t, 0.005, 1.0, 1.8).connect(o);
-    env(osc('sine', 80, 22, t, 1.2), t, 0.004, 1.0, 1.0).connect(o);
-    env(filt(noise(0.3, t), 'highpass', 1200), t, 0.001, 0.7, 0.2).connect(o);
-    for (let i = 0; i < 8; i++) { const tt = t + 0.3 + frand() * 1.2; env(filt(noise(0.1, tt), 'bandpass', 1500 + frand() * 3000, 4), tt, 0.001, 0.08, 0.06).connect(o); } // debris
-  };
-  A.thunder = (dist) => { if (!A.ready) return; const t = now() + dist / 340, o = out(null, 1.1 / (1 + dist / 600), 1.2); env(filt(noise(5, t, true), 'lowpass', 300 + 3000 / (1 + dist / 100)), t, 0.02 + dist / 4000, 1.0, 3.5).connect(o); env(osc('sine', 50, 25, t, 3), t, 0.05, 0.6, 2.5).connect(o); };
-  // zombie voices: formant-filtered buzz, a little different per zombie
-  A.groan = (pos, type, seed) => {
-    if (!allow()) return;
-    const t = now(), r = Z.rng(seed + ((t * 10) | 0)), boss = type === 'boss' || type === 'brute';
-    const base = (boss ? 55 : type === 'runner' ? 120 : 85) * (0.8 + (seed % 100) / 250), dur = type === 'runner' ? 0.5 + r() * 0.4 : 0.9 + r() * 1.2;
-    const o = out(pos, boss ? 1.4 : 0.9, 0.3);
-    const src = osc('sawtooth', base * (1 + r() * 0.3), base * (0.7 + r() * 0.3), t, dur);
-    const lfo = osc('sine', 5 + r() * 9, 5, t, dur); const lg = ctx.createGain(); lg.gain.value = base * 0.15; lfo.connect(lg); lg.connect(src.frequency);
-    const mixG = ctx.createGain(); src.connect(mixG);
-    const nz = filt(noise(dur, t), 'bandpass', 900, 1); const ng = ctx.createGain(); ng.gain.value = 0.35; nz.connect(ng); ng.connect(mixG);
-    const f1 = filt(mixG, 'bandpass', 350 + r() * 400, 4), f2 = filt(mixG, 'bandpass', 900 + r() * 900, 6);
-    const sum = ctx.createGain(); f1.connect(sum); f2.connect(sum);
-    env(sum, t, 0.08, 0.8, dur).connect(o);
-  };
-  A.scream = (pos) => { if (!allow()) return; const t = now(), o = out(pos, 1.3, 0.4); const s = osc('sawtooth', 380, 220, t, 1.1); const f = filt(s, 'bandpass', 1400, 3); env(f, t, 0.03, 0.8, 1.0).connect(o); env(filt(noise(1, t), 'bandpass', 2500, 2), t, 0.03, 0.4, 0.9).connect(o); };
-  // Grounded biological infected vocalizations & telegraphs (state shifts, Screamer shriek, Spitter bile, Juggernaut roar)
-  A.zombieAlert = (pos, state, seed = 1) => {
-    if (!allow()) return;
-    const t = now(), r = Z.rng((seed | 0) + ((t * 10) | 0));
-    if (state === 'investigate') {
-      // Low inquisitive throat rasp / sniffing rattle when hearing a distant noise
-      const o = out(pos, 0.72, 0.25);
-      const s = osc('sawtooth', 78 + r() * 35, 62 + r() * 25, t, 0.48);
-      env(filt(s, 'bandpass', 520 + r() * 240, 4.5), t, 0.04, 0.55, 0.42).connect(o);
-      env(filt(noise(0.32, t), 'bandpass', 1650 + r() * 500, 3.2), t + 0.05, 0.03, 0.35, 0.24).connect(o);
-    } else {
-      // Sudden ragged predatory snarl/gasp when locking visual contact
-      const o = out(pos, 1.15, 0.32);
-      const s = osc('sawtooth', 145 + r() * 55, 92 + r() * 25, t, 0.55);
-      env(filt(s, 'bandpass', 960 + r() * 320, 3.0), t, 0.02, 0.78, 0.50).connect(o);
-      env(filt(noise(0.42, t), 'bandpass', 2100, 2.2), t, 0.015, 0.48, 0.38).connect(o);
-    }
-  };
-  A.screamerShriek = (pos) => {
-    if (!allow()) return;
-    // Ruptured-vocal-cord high-decibel human shriek that carries far across the valley
-    const t = now(), o = out(pos, 1.85, 0.75);
-    const s1 = osc('sawtooth', 520, 890, t, 0.38);
-    const s2 = osc('sawtooth', 880, 410, t + 0.35, 1.05);
-    const lfo = osc('sine', 29, 18, t, 1.4); const lg = ctx.createGain(); lg.gain.value = 65; lfo.connect(lg); lg.connect(s2.frequency);
-    env(filt(s1, 'bandpass', 1650, 2.8), t, 0.02, 0.9, 0.36).connect(o);
-    env(filt(s2, 'bandpass', 1950, 2.4), t + 0.34, 0.04, 1.0, 1.02).connect(o);
-    env(filt(noise(1.3, t), 'bandpass', 3100, 1.8), t + 0.05, 0.04, 0.55, 1.2).connect(o);
-  };
-  A.spitterCharge = (pos) => {
-    if (!allow()) return;
-    // Wet bubbling throat retch/gagging telegraph before corrosive bile launch
-    const t = now(), o = out(pos, 1.1, 0.25);
-    const s = osc('triangle', 120, 260, t, 0.55);
-    const lfo = osc('sine', 16, 28, t, 0.55); const lg = ctx.createGain(); lg.gain.value = 48; lfo.connect(lg); lg.connect(s.frequency);
-    env(filt(s, 'bandpass', 720, 3.8), t, 0.05, 0.72, 0.52).connect(o);
-    env(filt(noise(0.5, t), 'bandpass', 1450, 2.5), t + 0.04, 0.05, 0.52, 0.44).connect(o);
-  };
-  A.bileSplash = (pos) => {
-    if (!allow()) return;
-    // Wet splat + high-frequency sizzling acid hiss
-    const t = now(), o = out(pos, 1.15, 0.3);
-    env(filt(noise(0.18, t, true), 'bandpass', 680, 1.2), t, 0.004, 0.85, 0.16).connect(o);
-    env(filt(noise(1.1, t + 0.06), 'highpass', 3400), t + 0.06, 0.03, 0.45, 0.95).connect(o);
-  };
-  A.juggernautRoar = (pos) => {
-    if (!allow()) return;
-    // Massive sub-bass chest bellow before charge/slam/rubble throw
-    const t = now(), o = out(pos, 1.8, 0.65);
-    const s = osc('sawtooth', 78, 42, t, 1.25);
-    env(filt(s, 'lowpass', 480), t, 0.05, 1.0, 1.18).connect(o);
-    env(osc('sine', 58, 28, t, 1.1), t, 0.04, 0.88, 1.0).connect(o);
-    env(filt(noise(0.95, t, true), 'bandpass', 420, 1.8), t + 0.04, 0.06, 0.62, 0.88).connect(o);
-  };
-  // Upgrade #16: Rich multi-layer surface footstep DSP (heel-toe transient, hollow wood, steel ring, puddle splash, snow crunch!)
+  A.click = (pos) => play('magIn', { pos, g: 0.5, verb: 0.1 });
+  const SOFT = { grass: 1, dirt: 1, snow: 1, mud: 1, sand: 1 }; A.casingClink = (surf = 'concrete') => play(surf === 'water' ? 'caseWater' : SOFT[surf] ? 'caseSoft' : surf === 'wood' || surf === 'carpet' ? 'caseWood' : 'caseHard', { g: 0.26, rate: rr(0.92, 1.1) * (surf === 'metal' ? 1.12 : 1), pan: rr(0.1, 0.55), verb: 0.14, group: 'case', gap: 35, most: 4, keep: true });
+
+  // ---------------------------------------------------------------- hits, and things that break
+  const HIT = { metal: 'hitMetal', glass: 'hitGlass', wood: 'hitWood', dirt: 'hitDirt', sand: 'hitDirt', grass: 'hitDirt', brick: 'hitStone', concrete: 'hitStone', stone: 'hitStone', asphalt: 'hitStone', tile: 'hitStone', plaster: 'hitPlaster', cloth: 'hitCloth', fabric: 'hitCloth', rubber: 'hitCloth', carpet: 'hitCloth', water: 'hitWater', flesh: 'flesh' };
+  A.impact = (pos, mat) => play(mat === 'fire' ? 'bile' : HIT[mat] || 'hitStone', { pos, g: mat === 'fire' ? 0.3 : 0.62, rate: rr(0.9, 1.12), near: 3.2, verb: 0.2, group: 'hit', gap: 22, most: 9 });
+  A.clink = (pos, mat, k = 0.5) => play(mat === 'metal' ? 'tink' : mat === 'glass' ? 'clinkGlass' : 'card', { pos, g: 0.18 + 0.4 * k, rate: rr(0.9, 1.15), verb: 0.16, group: 'clink', gap: 45, most: 4, keep: true });
+  A.shatter = (pos, k = 1) => play('shatter', { pos, g: 0.85 * k, rate: rr(0.92, 1.1), near: 4, verb: 0.3, rank: 1, far: true, group: 'glass', gap: 60, most: 3 });
+  A.flesh = (pos, head) => play(head ? 'skull' : 'flesh', { pos, g: head ? 0.95 : 0.8, rate: rr(0.9, 1.12), near: 3.4, verb: 0.1, rank: 1, group: 'flesh', gap: 25, most: 5 });
+  A.thud = (pos, k = 1) => play('thud', { pos, g: 0.6 * sqrt(max(0.05, fin(k, 1))), rate: clamp(1.15 / Math.pow(max(0.1, fin(k, 1)), 0.18), 0.7, 1.5) * rr(0.94, 1.06), near: 3, verb: 0.12, group: 'thud', gap: 25, most: 5 });
+  A.swing = (k = 1) => play('swing', { g: 0.32 * k, rate: rr(0.88, 1.12), pan: rr(-0.2, 0.2), verb: 0.04 });
+  A.ricochet = (pos) => play('ricochet', { pos, g: 0.5, rate: rr(0.85, 1.2), near: 3.5, verb: 0.3, group: 'ric', gap: 70, most: 2 });
+  A.whiz = (pos) => play('whiz', { pos, g: 0.75, rate: rr(0.9, 1.12), near: 3, verb: 0.1, rank: 1, group: 'whiz', gap: 40, most: 3 });
+  const STUFF = { wood: 'fallWood', metal: 'fallMetal' };
+  A.debris = (pos, mat, E) => { const e = max(0, fin(E, 200)), z = e > 3200 ? 2 : e > 420 ? 1 : 0, k = min(1.5, Math.pow(e / 900, 0.3)); if (mat === 'glass') return play('hitGlass', { pos, g: 0.3 + 0.3 * k, rate: rr(0.85, 1.1), verb: 0.2, group: 'debris', gap: 28, most: 9 }); return play((STUFF[mat] || 'fallStone') + z, { pos, g: 0.22 + 0.5 * k, rate: rr(0.86, 1.14), near: 2.5 + 2 * z, verb: 0.16 + 0.06 * z, rank: z * 0.4, far: z > 1, group: 'debris' + z, gap: z ? 30 : 42, most: [5, 6, 4][z] }); };
+  A.rumble = (pos, k = 1, dur = 3) => { const v = play('rumble', { pos, g: 0.75 + 0.45 * k, rate: clamp(6 / max(2.2, fin(dur, 3) * 1.5), 0.85, 1.5), near: 14, verb: 0.2, rank: 2, far: true, open: true, group: 'rumble', gap: 250, most: 2 }); duck(0.3, min(3, dur * 0.6)); return v; };
+  A.crack = (pos, mat, k = 1) => { if (mat === 'metal') play('groanMetal', { pos, g: 0.55 * k, rate: rr(0.8, 1.15), near: 4, verb: 0.3, group: 'strain', gap: 200, most: 2 }); return play(mat === 'wood' ? 'crackWood' : mat === 'metal' ? 'fallMetal1' : 'crackStone', { pos, g: 0.9 * k, rate: rr(0.86, 1.12), near: 5, verb: 0.28, rank: 1, far: true, group: 'crack', gap: 50, most: 4 }); };
+  A.collapse = (pos) => { play('collapse', { pos, g: 1.25, rate: rr(0.9, 1.08), near: 12, verb: 0.2, rank: 3, far: true, open: true, group: 'collapse', gap: 160, most: 3 }); if (A.ready) duck(0.4, 1.2); };
+  A.creak = (pos, k = 1) => play('creakWood', { pos, g: 0.5 * fin(k, 1), rate: rr(0.85, 1.15), near: 3, verb: 0.3, group: 'creak', gap: 90, most: 3 });
+  A.hinge = (pos) => play('hinge', { pos, g: 0.4, rate: rr(0.85, 1.15), verb: 0.25 });
+  A.electric = (pos) => play('electric', { pos, g: 0.5, rate: rr(0.9, 1.12), verb: 0.1, group: 'zap', gap: 60, most: 3 });
+  A.boom = (pos, r = 5) => { if (!A.ready) return; const z = r > 5.5 ? 2 : r > 2.2 ? 1 : 0; play('boom' + z, { pos, g: [1.0, 1.5, 1.9][z], rate: rr(0.94, 1.06), near: [9, 16, 24][z], verb: 0.22, rank: 3, far: true, open: true, group: 'boom', gap: 60, most: 4 }); duck(0.65, 0.7); };
+  A.thunder = (delay = 0.4, k = 1) => { let t = fin(delay, 0.4), g = fin(k, 1); if (t > 5) { g = clamp(1.15 - t / 1900, 0.3, 1); t = min(4, t / 343); } play(t < 0.7 ? 'thunderNear' : 'thunderFar', { g: 0.95 * clamp(g, 0.2, 1.2), rate: rr(0.88, 1.08), at: max(0.03, t), pan: rr(-0.5, 0.5), verb: 0.1, rank: 2, bus: 'amb', group: 'thunder', most: 2 }); };
+
+  // ---------------------------------------------------------------- the dead
+  const BIG = /boss|brute|jugg|demol|hulk|apex/, WET = /drown|bloat|spit/, THIN = /runner|crawl|stalk|climb/;
+  const who = (type, seed) => (BIG.test(type) ? 'brute' : WET.test(type) ? 'wet' : THIN.test(type) ? 'thin' : type === 'screamer' ? 'woman' : ['man', 'woman', 'man', 'thin', 'woman', 'wet'][abs(seed | 0) % 6]);
+  const own = (seed) => 0.88 + ((abs(seed | 0) * 37) % 100) / 400; // everyone keeps their own pitch
+  const throat = (kind, pos, type, seed, o) => { const w = who(type || '', seed); return play(kind + '_' + w, Object.assign({ pos, rate: own(seed) * rr(0.96, 1.04), near: w === 'brute' ? 5 : 3, verb: 0.24, group: 'dead' + kind, gap: 60, most: 5 }, o)); };
+  A.groan = (pos, type, seed = 1) => throat('groan', pos, type, seed, { g: 0.72, keep: true });
+  A.attackCry = (pos, type, seed = 1, k = 1) => throat('attack', pos, type, seed, { g: 0.95 * k, rank: 1.5, most: 4 });
+  A.painCry = (pos, type, seed = 1) => throat('pain', pos, type, seed, { g: 0.7, gap: 110, most: 3, keep: true });
+  A.deathCry = (pos, type, seed = 1) => frand() < 0.35 ? null : throat('death', pos, type, seed, { g: 0.8, rank: 0.6, gap: 90, most: 3 });
+  A.zombieAlert = (pos, state, seed = 1, type = '') => { if (state === 'investigate') { play('sniff', { pos, g: 0.5, rate: own(seed), verb: 0.15, group: 'sniff', gap: 200, most: 2 }); throat('groan', pos, type, seed, { g: 0.45, keep: true, at: 0.35 }); } else throat('alert', pos, type, seed, { g: 1.0, rank: 1.2, most: 4 }); };
+  A.scream = (pos) => play('scream', { pos, g: 1.05, rate: rr(0.85, 1.1), near: 7, verb: 0.35, rank: 1.5, far: true, group: 'scream', gap: 150, most: 2 });
+  A.screamerShriek = (pos) => { if (!A.ready) return; play('shriek', { pos, g: 1.35, rate: rr(0.93, 1.06), near: 13, verb: 0.5, rank: 3, far: true, open: true, group: 'shriek', gap: 200, most: 2 }); duck(0.4, 0.8); };
+  A.spitterCharge = (pos) => play('retch', { pos, g: 0.95, rate: rr(0.92, 1.08), near: 4, verb: 0.2, rank: 2 }); A.bileSplash = (pos) => play('bile', { pos, g: 0.9, rate: rr(0.9, 1.1), near: 4, verb: 0.2, rank: 1 });
+  A.juggernautRoar = (pos) => { if (!A.ready) return; play('roar', { pos, g: 1.5, rate: rr(0.92, 1.06), near: 12, verb: 0.45, rank: 3, far: true, open: true, group: 'roar', gap: 300, most: 2 }); duck(0.45, 1.0); };
+  // ---------------------------------------------------------------- beasts
+  const CALL = { bear: 0.95, cow: 0.9, moose: 0.95, alligator: 1, boar: 0.8, dog: 0.95, wolf: 0.9, fox: 0.7, deer: 0.7, goat: 0.75, raven: 0.75, vulture: 0.6, owl: 0.7, goose: 0.8, otter: 0.5, turtle: 0.4 }, sick = (k) => (k ? 0.76 : 1);
+  A.call = (pos, kind, k = 0.7) => { const b = String(kind).replace('infected_', ''), s = b !== kind; if (!CALL[b]) return; play('call_' + b, { pos, g: CALL[b] * k * 1.25, rate: sick(s) * rr(0.93, 1.08), near: 6, verb: 0.35, far: true, group: 'call', gap: 120, most: 4 }); if (s) play('groan_wet', { pos, g: 0.35 * k, rate: 1.25, near: 5, verb: 0.2 }); };
+  A.birdCall = A.call;
+  A.growl = (pos, size = 0.5, ill) => play(size > 0.8 ? 'growlBig' : 'growl', { pos, g: 0.95, rate: (ill ? 0.84 : 1) * rr(0.93, 1.07), near: 4, verb: 0.22, rank: 1.5, group: 'growl', gap: 90, most: 4 });
+  A.jaws = (pos, size = 0.5) => play('jaws', { pos, g: 0.9, rate: (size > 0.8 ? 0.72 : 1) * rr(0.93, 1.08), near: 3.5, verb: 0.1, rank: 1.5 });
+  A.yelp = (pos, size = 0.5, ill) => play(size > 0.8 ? 'growl' : 'yelp', { pos, g: 0.85, rate: (size > 0.8 ? 0.8 : 1) * (ill ? 0.72 : 1) * rr(0.9, 1.1), near: 4, verb: 0.25, rank: 1, group: 'yelp', gap: 90, most: 3 });
+  A.wings = (pos, size = 0.4) => play('wings', { pos, g: 0.5, rate: (1.25 - 0.5 * clamp(size, 0, 1)) * rr(0.94, 1.06), near: 3, verb: 0.12 });
+
+  // ---------------------------------------------------------------- your own body
+  const GROUND = { grass: 'grass', dirt: 'dirt', mud: 'mud', wood: 'wood', metal: 'metal', asphalt: 'asphalt', concrete: 'concrete', stone: 'stone', rock: 'stone', brick: 'stone', snow: 'snow', tile: 'tile', carpet: 'carpet', cloth: 'carpet', water: 'water', gravel: 'gravel', sand: 'dirt', plaster: 'concrete', glass: 'tile' }; let foot = 1;
   A.step = (surf, run, pos, wet = 0) => {
-    if (!A.ready) return; const t = now(), o = out(pos, pos ? 0.42 : (run ? 0.34 : 0.20), 0.06);
-    const f = { grass: 2400, dirt: 920, mud: 780, wood: 520, metal: 2100, asphalt: 1380, concrete: 1580, stone: 1520, snow: 1900, tile: 2300, carpet: 580 }[surf] || 1100;
-    const jit = 0.86 + frand() * 0.28;
-    // Heel strike + delayed toe push-off double transient
-    env(filt(noise(0.11, t, surf !== 'grass' && surf !== 'snow'), 'bandpass', f * jit, surf === 'metal' ? 4.5 : 1.3), t, 0.003, 0.65, surf === 'grass' || surf === 'snow' ? 0.095 : 0.048).connect(o);
-    env(filt(noise(0.08, t + 0.042, true), 'bandpass', f * 1.25 * jit, 1.6), t + 0.042, 0.004, 0.34, 0.045).connect(o);
-    if (surf === 'wood' || surf === 'carpet') env(osc('sine', 96 * jit, 56, t, 0.09), t, 0.002, 0.48, 0.07).connect(o);
-    if (surf === 'metal') env(osc('triangle', 680 * jit, 520, t, 0.11), t, 0.001, 0.22, 0.09).connect(o);
-    if (surf === 'water') {
-      env(filt(noise(0.20, t), 'bandpass', 1850 * jit, 0.9), t, 0.008, 0.62, 0.18).connect(o);
-      env(osc('sine', 240 * jit, 110, t, 0.12), t, 0.004, 0.34, 0.10).connect(o);
-      return;
-    }
-    if (surf === 'mud' || wet > 0.35) {
-      // Wet rain-puddle splash transient!
-      env(filt(noise(0.14, t + 0.01), 'bandpass', 2900 * jit, 1.1), t + 0.01, 0.006, 0.42 * Math.max(wet, surf === 'mud' ? 0.65 : 0), 0.12).connect(o);
-    }
+    if (!A.ready) return; const s = GROUND[surf] || 'dirt', mine = !pos || hypot(pos.x - ear.x, pos.z - ear.z) < 1.1, rate = rr(0.92, 1.09) * (run ? 1.04 : 0.97); foot = -foot;
+    const o = mine ? { g: run ? 0.38 : 0.24, rate, pan: foot * 0.11, verb: 0.12, rank: 1.2, group: 'mine', most: 4 } : { pos, g: 0.55, rate, near: 2.2, verb: 0.14, group: 'step', gap: 30, most: 7, keep: true };
+    play('step_' + s, o); if (wet > 0.35 && s !== 'water' && s !== 'snow') play('wetStep', Object.assign({}, o, { g: o.g * clamp(wet, 0, 1) * 0.8, group: 'wet' })); if (mine && run) play('gear', { g: 0.5, rate: rr(0.9, 1.12), pan: -foot * 0.08, verb: 0.05, group: 'gear', most: 2 });
   };
-  A.hurt = () => { if (!A.ready) return; const t = now(), o = out(null, 0.7, 0); env(filt(noise(0.3, t, true), 'lowpass', 600), t, 0.004, 0.9, 0.22).connect(o); env(osc('sine', 70, 40, t, 0.25), t, 0.002, 0.9, 0.2).connect(o); };
-  A.heartbeat = (k) => { if (!A.ready) return; const t = now(), o = out(null, 0.5 * k, 0); for (const d of [0, 0.16]) env(osc('sine', 55, 40, t + d, 0.12), t + d, 0.005, 1, 0.1).connect(o); };
-  // ---------------------------------------------------------------- interface and jingles
-  const notes = (seq, step, type = 'triangle', g = 0.25, root = 220, dest) => {
-    if (!A.ready) return;
-    const t = now(); const o = dest || out(null, g, 0.3);
-    seq.forEach((n, i) => { if (n == null) return; const f = root * Math.pow(2, n / 12), tt = t + i * step; env(osc(type, f, f, tt, step * 1.4), tt, 0.006, 0.6, step * 1.3).connect(o); });
-  };
-  A.buy = () => notes([0, 7, 12], 0.06, 'square', 0.12, 880);
-  A.deny = () => notes([0, -1], 0.09, 'square', 0.12, 160);
-  A.pickup = () => notes([0, 4, 7, 12], 0.05, 'triangle', 0.2, 660);
-  A.levelUp = () => notes([0, 4, 7, 12, 16, 19, 24], 0.07, 'triangle', 0.25, 330);
-  A.powerup = () => { notes([0, 7, 12, 7, 12, 19], 0.08, 'sawtooth', 0.12, 220); };
-  A.crate = () => { if (!A.ready) return; const t = now(), o = out(null, 0.3, 0.6); for (let i = 0; i < 14; i++) { const f = 300 + frand() * 900; env(osc('sine', f, f, t + i * 0.12, 0.1), t + i * 0.12, 0.004, 0.4, 0.1).connect(o); } };
-  A.alarm = () => notes([0, 5, 0, 5, 0, 5], 0.22, 'square', 0.14, 440);
-  A.radio = () => { if (!A.ready) return; const t = now(), o = out(null, 0.35, 0.1); env(filt(noise(0.9, t), 'bandpass', 1600, 0.8), t, 0.02, 0.5, 0.8).connect(o); notes([0, 0, 12], 0.15, 'sine', 0.2, 1000); };
-  // Tactical Military Radio Comms Voice Cadence (PTT squelch click + bandpass vocal formants + roger beep!)
-  A.radioVoice = (dur = 1.6) => {
-    if (!A.ready) return;
-    const t = now(), o = out(null, 0.32, 0.08);
-    // PTT squelch burst
-    env(filt(noise(0.11, t), 'bandpass', 2200, 1.4), t, 0.004, 0.65, 0.09).connect(o);
-    // Bandpass-filtered formant syllables simulating tactical radio speech
-    const steps = Math.max(4, Math.min(12, Math.round(dur * 5)));
-    for (let i = 0; i < steps; i++) {
-      const st = t + 0.12 + i * 0.16;
-      const f = 140 + ((i * 53) % 70);
-      const fm = 900 + ((i * 211) % 950);
-      env(filt(osc('sawtooth', f, f * 0.95, st, 0.13), 'bandpass', fm, 4.5), st, 0.012, 0.26, 0.11).connect(o);
-    }
-    // Classic tactical roger beep + tail squelch
-    const endT = t + 0.14 + steps * 0.16;
-    env(osc('sine', 1680, 1680, endT, 0.08), endT, 0.003, 0.28, 0.07).connect(o);
-    env(filt(noise(0.09, endT + 0.08), 'bandpass', 2100, 1.2), endT + 0.08, 0.004, 0.48, 0.08).connect(o);
-  };
-  A.radioBlip = () => {
-    if (!A.ready) return;
-    const t = now(), o = out(null, 0.24, 0.05);
-    env(filt(noise(0.06, t), 'bandpass', 2200, 1.5), t, 0.003, 0.55, 0.05).connect(o);
-    env(osc('sine', 1320, 1580, t + 0.04, 0.09), t + 0.04, 0.004, 0.25, 0.08).connect(o);
-  };
-  // Dramatic Rolling Storm Thunder (near crack + rumbling sub-bass tail with speed-of-sound delay!)
-  A.thunder = (delay = 0.4, intensity = 1.0) => {
-    if (!A.ready) return;
-    const t = now() + Math.max(0.05, delay), o = out(null, 0.88 * intensity, 0.65);
-    env(filt(noise(0.55, t), 'bandpass', 520, 0.7), t, 0.008, 0.85, 0.45).connect(o);
-    env(filt(noise(3.4, t + 0.08, true), 'lowpass', 210), t + 0.08, 0.08, 0.95, 3.1).connect(o);
-    env(osc('sine', 62, 24, t + 0.04, 1.6), t + 0.04, 0.04, 0.72, 1.5).connect(o);
-  };
-  // every perk machine gets an original melody generated from its own seed
+  A.rustle = (pos) => play('rustle', { pos, g: 0.6, rate: rr(0.9, 1.15), verb: 0.08 });
+  A.hurt = () => { play('hurt', { g: 0.85, rate: rr(0.92, 1.08), verb: 0.04, rank: 3, group: 'hurt', gap: 60, most: 2 }); play('breathOut', { g: 0.5, rate: rr(1.3, 1.5), at: 0.05, verb: 0.03, rank: 1, group: 'gasp', gap: 500, most: 1, keep: true }); };
+  let inhale = false; A.breath = (k = 0.5) => { inhale = !inhale; play(inhale ? 'breathIn' : 'breathOut', { g: 0.22 + 0.5 * clamp(fin(k, 0.5), 0, 1), rate: rr(0.94, 1.08) * (1 + 0.15 * k), verb: 0.02, rank: 1, group: 'breath', most: 2 }); };
+  A.heartbeat = (k) => play('heart', { g: 0.5 * clamp(fin(k, 0.5), 0, 1.2), verb: 0, rank: 2, bus: 'ui', group: 'heart', most: 2 });
+  A.hitmark = (kill, head) => { play('hitmark', { g: 0.32, rate: head ? 1.28 : 1, bus: 'ui', verb: 0, rank: 2, group: 'mark', gap: 20, most: 3 }); if (kill) play('killmark', { g: 0.5, bus: 'ui', verb: 0, rank: 2, at: 0.02 }); };
+  // ---------------------------------------------------------------- the interface
+  const ui = (name, g, o) => () => play(name, Object.assign({ g, bus: 'ui', verb: 0, rank: 2, gap: 30, most: 3 }, o));
+  A.uiClick = ui('uiClick', 0.55); A.uiHover = ui('uiHover', 0.5); A.buy = ui('buy', 0.55); A.deny = ui('deny', 0.6); A.levelUp = ui('levelUp', 0.75); A.powerup = ui('powerup', 0.75); A.crate = ui('crate', 0.7); A.alarm = ui('alarm', 0.45); A.repair = ui('repair', 0.6);
+  A.pickup = () => play('pickup', { g: 0.7, rate: rr(0.9, 1.12), bus: 'ui', verb: 0, rank: 2, gap: 40, most: 3 });
+  A.radio = ui('radio', 0.5); A.radioBlip = ui('radioBlip', 0.45);
+  A.radioVoice = (dur = 1.6) => { if (!A.ready) return; const o = { bus: 'ui', verb: 0, rank: 2 }; play('radioOpen', { ...o, g: 0.4 }); let t = 0.12; const end = clamp(fin(dur, 1.6), 0.6, 9); while (t < end) { play('radioTalk', { ...o, g: 0.5, at: t, rate: rr(0.97, 1.05) }); t += 1.28; } play('radioClose', { ...o, g: 0.4, at: t + 0.05 }); };
+  // every perk machine plays a tune of its own: an old music box
   A.jingle = (seed, pos) => {
-    if (!A.ready) return; const r = Z.rng(seed), scale = [0, 2, 3, 5, 7, 8, 10, 12, 14, 15];
-    const len = 12 + ((r() * 6) | 0), seq = []; let n = (r() * 4) | 0;
-    for (let i = 0; i < len; i++) { n = Math.max(0, Math.min(9, n + ((r() * 5) | 0) - 2)); seq.push(r() < 0.12 ? null : scale[n]); }
-    seq.push(scale[0] + 12);
-    const types = ['square', 'triangle', 'sawtooth'];
-    notes(seq, 0.12 + r() * 0.06, types[(r() * 3) | 0], 0.18, 220 * Math.pow(2, ((r() * 7) | 0) / 12), out(pos, 0.5, 0.4));
-    // bass line under it
-    notes(seq.map((x, i) => i % 2 ? null : scale[0] - 12 + (x != null && x > 7 ? 5 : 0)), 0.12 + r() * 0.06, 'triangle', 0.25, 110, out(pos, 0.5, 0.2));
+    if (!A.ready) return; const r = Z.rng(seed), S = [0, 2, 3, 5, 7, 8, 10, 12, 14, 15], n = 12 + ((r() * 6) | 0), step = 0.15 + r() * 0.06, root = Math.pow(2, ((r() * 7) | 0) / 12 - 0.5); let k = (r() * 4) | 0;
+    for (let i = 0; i <= n; i++) { k = clamp(k + ((r() * 5) | 0) - 2, 0, 9); const note = i === n ? 12 : S[k]; if (i < n && r() < 0.12) continue; play('m_bell', { pos, g: 0.34, rate: root * Math.pow(2, note / 12), at: i * step, near: 3, verb: 0.3, group: 'box' }); if (i % 2 === 0) play('m_bell', { pos, g: 0.2, rate: root * 0.5 * (k > 6 ? 1.335 : 1), at: i * step, near: 3, verb: 0.2, group: 'box' }); }
   };
 
-  // ---------------------------------------------------------------- weather and ambience beds
-  let windG, rainG, rainF, cricketG, birdT = 0;
-  function startAmbience() {
-    const w = ctx.createBufferSource(); w.buffer = pinkBuf; w.loop = true; w.start();
-    const wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 400; wf.Q.value = 0.6;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07; const lg = ctx.createGain(); lg.gain.value = 250; lfo.connect(lg); lg.connect(wf.frequency); lfo.start();
-    windG = ctx.createGain(); windG.gain.value = 0.15; w.connect(wf); wf.connect(windG); windG.connect(amb);
-    const r = ctx.createBufferSource(); r.buffer = noiseBuf; r.loop = true; r.start();
-    rainF = ctx.createBiquadFilter(); rainF.type = 'highpass'; rainF.frequency.value = 1200;
-    rainG = ctx.createGain(); rainG.gain.value = 0; r.connect(rainF); rainF.connect(rainG); rainG.connect(amb);
-    cricketG = ctx.createGain(); cricketG.gain.value = 0; cricketG.connect(amb);
-    const c = ctx.createOscillator(); c.frequency.value = 4400; const am = ctx.createOscillator(); am.type = 'square'; am.frequency.value = 18; const amg = ctx.createGain(); amg.gain.value = 0.5; am.connect(amg);
-    const cg = ctx.createGain(); cg.gain.value = 0; amg.connect(cg.gain); c.connect(cg); cg.connect(cricketG); c.start(); am.start();
-    const slow = ctx.createOscillator(); slow.frequency.value = 0.6; const sg = ctx.createGain(); sg.gain.value = 0.5; slow.connect(sg); sg.connect(cg.gain); slow.start();
-  }
+  // ---------------------------------------------------------------- things that go on sounding
+  // beds: name -> {v, k}; a loop runs while it is wanted, and is let go a moment after it has faded
+  const beds = new Map(); A.beds = beds;
+  const bed = (name, g, o = {}) => { let b = beds.get(name); if (!b) { if (!(g > 0.004)) return null; beds.set(name, (b = { v: null, g: 0, quiet: 0 })); } b.g = g; if (!b.v || b.v.gone) { if (!(g > 0.004)) { beds.delete(name); return null; } const v = play(o.take || name, Object.assign({ g: 0.0036, loop: true, verb: 0, rank: 3, bus: 'amb' }, o, { loop: true })); if (!v) return null; b.v = v; b.rate = v.rate; } b.v.k = o.pos ? 1 : null; b.v.base = g; if (!b.v.ok) glide(b.v.g.gain, g, o.ease || 0.5); if (o.rate && abs(o.rate - b.rate) > 0.002) { glide(b.v.src.playbackRate, o.rate, 0.07); b.rate = o.rate; } if (g <= 0.004) { if (++b.quiet > 40) { hush(b.v, 0.2); beds.delete(name); } } else b.quiet = 0; return b.v; };
+  const endBed = (name, t = 0.25) => { const b = beds.get(name); if (b) { if (b.v) hush(b.v, t); beds.delete(name); } };
+  let birdT = 2, fireT = 0, fireAt = null, snowy = 0;
   A.weather = (dt, s) => {
-    if (!A.ready) return;
-    const t = now();
-    windG.gain.setTargetAtTime(0.08 + s.wind * 0.35, t, 1);
-    rainG.gain.setTargetAtTime(s.rain * 0.25, t, 1); rainF.frequency.setTargetAtTime(s.indoors ? 500 : 1200, t, 0.5);
-    cricketG.gain.setTargetAtTime(s.night * (1 - s.rain) * 0.012, t, 2);
-    birdT -= dt;
-    if (birdT <= 0 && s.day > 0.5 && s.rain < 0.3) { birdT = 2 + frand() * 7; const tt = now(), o = out(null, 0.06, 0.5), f = 2000 + frand() * 2500; for (let i = 0; i < 3 + frand() * 4; i++) env(osc('sine', f * (1 + frand() * 0.2), f * 0.8, tt + i * 0.11, 0.08), tt + i * 0.11, 0.005, 0.5, 0.07).connect(o); }
+    if (!A.ready) return; const out = A.zone === 'outdoor', wet = clamp(fin(s.rain, 0), 0, 1.3), wind = clamp(fin(s.wind, 0), 0, 1.5), night = clamp(fin(s.night, 0), 0, 1), in1 = out ? 1 : 0.28, under = A.zone === 'underwater'; snowy = (Z.World && Z.World.theme && Z.World.theme.snow) || 0;
+    bed('windLoop', under ? 0 : (0.10 + 0.55 * wind) * (out ? 1 : 0.4), { lp: 0, ease: 1 }); bed('leavesLoop', out && !urban ? (0.05 + 0.42 * wind) * (1 - 0.8 * snowy) : 0, { ease: 1 });
+    bed('rainLoop', under ? 0 : wet * (out ? 0.75 : 0.12), { ease: 0.8 }); bed('roofLoop', !out && !under && A.zone !== 'bunker' ? wet * 0.85 : 0, { ease: 0.5 });
+    bed('nightLoop', max(0, night - 0.35) * (1 - min(1, wet * 1.4)) * (1 - snowy) * in1 * (A.zone === 'bunker' ? 0 : 0.85), { ease: 1.5 }); bed('roomLoop', A.zone === 'room' ? 0.4 : 0, { ease: 0.5 }); bed('bunkerLoop', A.zone === 'bunker' ? 0.9 : 0, { ease: 0.5 }); bed('underLoop', under ? 1 : 0, { ease: 0.15 });
+    if ((birdT -= dt) <= 0) { birdT = rr(1.6, 7); if (s.day > 0.45 && wet < 0.3 && snowy < 0.5 && A.zone !== 'bunker' && !under) { const a = frand() * 6.283, d = rr(9, 30); play('bird', { pos: { x: ear.x + cos(a) * d, y: ear.y + rr(3, 9), z: ear.z + sin(a) * d }, g: 0.55 * (out ? 1 : 0.4), near: 7, rate: rr(0.9, 1.1), verb: 0.3, open: true, group: 'birds', most: 3, keep: true }); } else if (night > 0.7 && wet < 0.3 && frand() < 0.05) { const a = frand() * 6.283; play('call_owl', { pos: { x: ear.x + cos(a) * 40, y: ear.y + 8, z: ear.z + sin(a) * 40 }, g: 0.7, near: 12, verb: 0.3, open: true }); } }
+    if ((fireT -= dt) <= 0) { fireT = 0.4; let best = null, bd = 15; const F = (Z.World && Z.World.fires) || []; for (const f of F) { const d = hypot(f.x - ear.x, f.y - ear.y, f.z - ear.z); if (d < bd) { bd = d; best = f; } } if (best !== fireAt) { endBed('fireLoop'); fireAt = best; } if (best) bed('fireLoop', 0.65, { pos: best, near: 2.4, bus: 'sfx', verb: 0.1 }); }
   };
+  // the front page: wind over an empty field, and the score at its quietest
+  A.title = (dt, cam) => { if (!A.ready) { if (!ctx && !A.tried) { A.tried = true; A.init(); } return; } if (cam) A.updateListener(cam, false); A.weather(dt, { wind: 0.35, rain: 0, night: 0.55, day: 0 }); A.music(dt, 0, 90, 0); for (const k of ['eng0', 'eng1', 'eng2', 'eng3', 'roadLoop', 'heliLoop']) if (beds.size && beds.has(k)) endBed(k); };
+  // engines: four recordings at four speeds, each turned a little faster or slower and faded into the next
+  let eng = null; const REV = { car: [820, 1700, 3000, 4700], truck: [620, 1150, 1900, 2900] };
+  A.engineStart = (truck) => { if (!A.ready) return; A.engineStop(true); eng = { k: truck ? 'truck' : 'car', rpm: 0, t: now() + 0.55, on: false }; play('starter', { g: 0.6, rate: truck ? 0.82 : 1, verb: 0.08, rank: 2 }); };
+  A.engineUpdate = (spdK, thr) => {
+    if (!eng || !A.ready) return; if (now() < eng.t) return; const R = REV[eng.k], a = clamp(abs(fin(spdK, 0)), 0, 1.25), th = clamp(fin(thr, 0), 0, 1), to = R[0] + (R[3] * 1.06 - R[0]) * min(1.08, a) + th * 130; if (!eng.on) { eng.on = true; eng.rpm = R[0] * 1.9; } eng.rpm += (to - eng.rpm) * 0.16; const r = eng.rpm;
+    for (let i = 0; i < 4; i++) { const lo = i ? R[i - 1] : 0, hi = i < 3 ? R[i + 1] : 1e9; let w = r < R[i] ? (i ? (r - lo) / (R[i] - lo) : 1) : i < 3 ? (hi - r) / (hi - R[i]) : 1; w = sqrt(clamp(w, 0, 1)); bed('eng' + i, w * (0.24 + 0.20 * th + 0.08 * a), { take: 'eng_' + eng.k + i, bus: 'sfx', rate: clamp(r / R[i], 0.5, 2), ease: 0.05, verb: 0.03 }); }
+    bed('roadLoop', 0.5 * clamp(a - 0.12, 0, 1), { bus: 'sfx', rate: 0.7 + 0.6 * a, ease: 0.2 });
+  };
+  A.engineStop = (quiet) => { if (!eng) return; eng = null; for (let i = 0; i < 4; i++) endBed('eng' + i, 0.3); endBed('roadLoop', 0.4); if (!quiet) play('engineOff', { g: 0.5, verb: 0.05 }); };
+  A.skid = (k = 1) => play('skid', { g: 0.5 * k, rate: rr(0.9, 1.1), verb: 0.15, group: 'skid', gap: 500, most: 1, keep: true });
+  A.horn = (truck) => play(truck ? 'hornTruck' : 'hornCar', { g: 0.6, verb: 0.3, rank: 2, group: 'horn', most: 1 });
+  let heli = false; A.heliStart = () => { heli = A.ready; }; A.heliUpdate = (vol = 0.5, pitch = 1) => { if (heli) bed('heliLoop', clamp(fin(vol, 0.5), 0, 0.75) * 1.3, { bus: 'sfx', rate: 0.82 + 0.2 * clamp(fin(pitch, 1), 0.4, 1.6), ease: 0.15, verb: 0.08 }); }; A.heliStop = () => { heli = false; endBed('heliLoop', 0.8); };
 
-  // ---------------------------------------------------------------- helicopter turbine & main rotor blade-slap synth
-  let heliNode = null;
-  A.heliStart = () => {
-    if (!A.ready || heliNode) return;
-    const t = now();
-    const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
-    const lp = ctx.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 115; lp.Q.value = 1.4;
-    const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 13.5;
-    const lfoG = ctx.createGain(); lfoG.gain.value = 0.24;
-    const slapG = ctx.createGain(); slapG.gain.value = 0.26;
-    lfo.connect(lfoG); lfoG.connect(slapG.gain);
-    const turb = ctx.createOscillator(); turb.type = 'sawtooth'; turb.frequency.value = 410;
-    const tF = ctx.createBiquadFilter(); tF.type = 'bandpass'; tF.frequency.value = 620; tF.Q.value = 3.2;
-    const tG = ctx.createGain(); tG.gain.value = 0.035;
-    const masterG = ctx.createGain(); masterG.gain.setValueAtTime(0.01, t); masterG.gain.linearRampToValueAtTime(0.55, t + 0.6);
-    n.connect(lp); lp.connect(slapG); slapG.connect(masterG);
-    turb.connect(tF); tF.connect(tG); tG.connect(masterG);
-    masterG.connect(sfx);
-    n.start(t); lfo.start(t); turb.start(t);
-    heliNode = { n, lfo, turb, masterG };
-  };
-  A.heliUpdate = (vol = 0.5, pitch = 1.0) => {
-    if (!A.ready || !heliNode) return;
-    const t = now();
-    heliNode.masterG.gain.setTargetAtTime(Math.max(0, Math.min(0.75, vol)), t, 0.12);
-    heliNode.lfo.frequency.setTargetAtTime(11 + pitch * 3.5, t, 0.15);
-    heliNode.turb.frequency.setTargetAtTime(340 + pitch * 140, t, 0.15);
-  };
-  A.heliStop = () => {
-    if (!heliNode) return;
-    try { const t = now(); heliNode.masterG.gain.setTargetAtTime(0.0001, t, 0.2); setTimeout(() => { try { heliNode && heliNode.n.stop(); heliNode && heliNode.lfo.stop(); heliNode && heliNode.turb.stop(); } catch (e) {} heliNode = null; }, 500); } catch (e) { heliNode = null; }
-  };
-
-  // ---------------------------------------------------------------- Pillar 5: 4-Stem Adaptive Dynamic Soundtrack
-  // Stems: 1. Exploration Atmospheric Pad | 2. Tension Sub Pulse | 3. Combat Percussion & Arp | 4. Blood Moon Industrial Bass
-  let mus = null;
-  function startMusic() {
-    const d1 = ctx.createOscillator(), d2 = ctx.createOscillator(), d3 = ctx.createOscillator();
-    d1.type = 'sawtooth'; d2.type = 'sawtooth'; d3.type = 'triangle';
-    d1.frequency.value = 55; d2.frequency.value = 55.42; d3.frequency.value = 110 * 1.1892; // minor 3rd dark pad
-    const df = ctx.createBiquadFilter(); df.type = 'lowpass'; df.frequency.value = 210; df.Q.value = 2.6;
-    const dg = ctx.createGain(); dg.gain.value = 0.16;
-    d1.connect(df); d2.connect(df); d3.connect(df); df.connect(dg); dg.connect(music);
-    d1.start(); d2.start(); d3.start();
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06; const lg = ctx.createGain(); lg.gain.value = 135; lfo.connect(lg); lg.connect(df.frequency); lfo.start();
-    mus = { df, dg, beat: 0, step: 0, intensity: 0, blood: 0, root: 55 };
-  }
-  const PROG = [0, 0, 3, 3, -2, -2, 1, 1];
-  const ARP = [0, 3, 7, 10, 7, 3, 12, 7];
-  A.music = (dt, intensity, bpm = 96, bloodMoon = 0) => {
-    if (!A.ready || !mus) return;
-    mus.intensity += (intensity - mus.intensity) * Math.min(1, dt * 0.65);
-    mus.blood += (bloodMoon - mus.blood) * Math.min(1, dt * 0.45);
-    const k = mus.intensity, bl = mus.blood, t = now();
-    mus.dg.gain.setTargetAtTime(0.09 + k * 0.11 + bl * 0.08, t, 0.8);
-    mus.df.frequency.setTargetAtTime(160 + k * 520 + bl * 420, t, 0.8);
-    mus.beat -= dt;
-    if (mus.beat <= 0) {
-      const effBpm = bpm + k * 42 + bl * 26;
-      const step = 60 / effBpm / 2; mus.beat += step; mus.step++;
-      const bar = (mus.step / 16) | 0, root = mus.root * Math.pow(2, PROG[bar % 8] / 12), s = mus.step % 16;
-      const o = ctx.createGain(); o.gain.value = 1; o.connect(music);
-      // Stem 1 (Exploration Ambient Chimes)
-      if (s === 0 && frand() < 0.65) {
-        const f = root * 8 * Math.pow(2, [0, 3, 7, 10, 14][(frand() * 5) | 0] / 12);
-        env(osc('sine', f, f * 0.996, t, 2.4), t, 0.35, 0.048, 2.0).connect(o);
-      }
-      // Stem 2 (Tension Heartbeat Kick & Palm-Muted Sub Pulse)
-      if (k > 0.12 && (s % 4 === 0 || (bl > 0.3 && s % 2 === 0))) {
-        env(osc('sine', 128 + bl * 24, 36, t, 0.2), t, 0.002, (0.55 * k + 0.35 * bl), 0.17).connect(o);
-      }
-      if (k > 0.20 && s % 2 === 0) {
-        env(filt(osc('sawtooth', root * 2, root * 2, t, step), 'lowpass', 360 + k * 1450, 5.5), t, 0.005, 0.11 * k, step * 0.88).connect(o);
-      }
-      // Stem 3 (Combat Percussion Snare/Hats + Dark Arp Stabs)
-      if (k > 0.34 && (s % 8 === 4)) env(filt(noise(0.18, t), 'bandpass', 1850, 0.9), t, 0.002, 0.36 * k, 0.13).connect(o);
-      if (k > 0.42 && (s % 2 === 1)) env(filt(noise(0.05, t), 'highpass', 6500), t, 0.001, 0.09 * k, 0.04).connect(o);
-      if (k > 0.52) {
-        const af = root * 4 * Math.pow(2, ARP[s % 8] / 12);
-        env(filt(osc('sawtooth', af, af, t, step * 0.9), 'lowpass', 1800), t, 0.008, 0.065 * k, step * 0.78).connect(o);
-      }
-      // Stem 4 (Blood Moon Industrial WaveShaper Growl & Brass Swells!)
-      if (bl > 0.25 && (s === 0 || s === 6 || s === 10)) {
-        const sh = ctx.createWaveShaper(); sh.curve = driveCurve; sh.connect(o);
-        env(filt(osc('sawtooth', root, root * 0.98, t, 0.42), 'lowpass', 720, 4.0), t, 0.01, 0.22 * bl, 0.38).connect(sh);
-      }
+  // ---------------------------------------------------------------- the score: written as you play, from recorded instruments. Calm: a low
+  // drone, slow chords, a few piano notes. Danger: cellos and drums, more of them the worse it gets. Notes are set down a little ahead
+  // of time on the sound card's own clock, so the beat stays steady whatever the picture does.
+  const mus = (A.score = { k: 0, blood: 0, step: 0, next: 0, was: 0, rise: 0 }), PROG = [0, 0, -4, -4, 3, 3, -2, -2], MIN = [0, 3, 7, 10, 12, 15], OST = [0, 0, 3, 0, 7, 0, 3, -2]; const semi = (n) => Math.pow(2, n / 12);
+  const note = (name, g, n, at, o) => play(name, Object.assign({ g, rate: semi(n), at: max(0, at - now()), bus: 'music', verb: 0, rank: 2, group: 'score' }, o));
+  A.music = (dt, intensity, bpm = 96, moon = 0) => {
+    if (!A.ready) return; mus.k += (clamp(fin(intensity, 0), 0, 1) - mus.k) * min(1, dt * (intensity > mus.k ? 0.9 : 0.22)); mus.blood += (clamp(fin(moon, 0), 0, 1) - mus.blood) * min(1, dt * 0.45); const k = mus.k, bl = mus.blood;
+    bed('m_drone', 0.30 + 0.30 * k + 0.25 * bl, { bus: 'music', ease: 1 }); const t = now(); if (mus.next < t - 0.5) mus.next = t + 0.05; if (k > 0.55 && mus.was <= 0.55) { note('m_braam', 0.42, 0, t); note('m_taiko', 0.7, -2, t); } mus.was = k;
+    while (mus.next < t + 0.14) {
+      const at = mus.next, beat = 60 / (72 + k * 52 + bl * 14), s = mus.step % 16, bar = (mus.step / 16) | 0, root = PROG[bar % 8], calm = clamp(1 - k * 1.9, 0, 1); mus.next += beat / 4 * (k < 0.16 ? 1.5 : 1); mus.step++; const hum = rr(-0.006, 0.006);
+      if (s === 0 && bar % 2 === 0) { const g = 0.20 + 0.10 * k; note('m_pad', g, root, at); note('m_pad', g * 0.75, root + 3, at + 0.05); note('m_pad', g * 0.7, root + 7, at + 0.1); }
+      if (calm > 0.15 && (s === 0 || s === 6 || s === 10 || s === 13) && frand() < 0.34) { note('m_piano', 0.42 * calm * rr(0.55, 1), root + MIN[(frand() * 6) | 0] + (frand() < 0.3 ? 12 : 0), at + hum * 3, { pan: rr(-0.3, 0.3) }); if (frand() < 0.2) note('m_bell', 0.10 * calm, root + 12 + MIN[(frand() * 4) | 0], at + beat * 0.5); }
+      if (k > 0.14 && s % 2 === 0) { const g = clamp((k - 0.14) * 1.5, 0, 0.55); note('m_cello', g * (s % 8 === 0 ? 1 : 0.72) * rr(0.85, 1), root + OST[(s / 2) % 8], at + hum); if (k > 0.6) note('m_cello', g * 0.5, root + 12 + OST[(s / 2 + 3) % 8], at + hum); }
+      if ((k > 0.22 || bl > 0.3) && (s === 0 || (s === 10 && k > 0.35) || (s === 7 && k > 0.7))) note('m_taiko', clamp(0.35 + k * 0.5 + bl * 0.2, 0, 1) * (s ? 0.75 : 1), s === 7 ? 2 : 0, at);
+      if (k > 0.4 && (s === 3 || s === 6 || s === 11 || s === 14)) note('m_tom', 0.55 * k * rr(0.7, 1), [0, 2, -3, 4][(s >> 2) & 3], at + hum, { pan: [-0.35, 0.1, 0.35, -0.1][(s >> 2) & 3] });
+      if (k > 0.5 && (s === 4 || s === 12)) note('m_snare', 0.55 * k, 0, at); if (k > 0.3 && s % 2 === 1) note('m_shaker', 0.35 * k, rr(-1, 1), at + hum, { pan: 0.25 });
+      if (bl > 0.25 && s === 0) { note('m_metal', 0.30 * bl, -3 + ((bar % 3) | 0) * 2, at); if (bar % 4 === 0) note('m_braam', 0.34 * bl, root, at); }
     }
   };
+
+  // ---------------------------------------------------------------- the watchman. Twice a second: is the clock of the sound card running, and
+  // as fast as ours? Is what comes out a number? Sound that stands still is started again, or built anew from scratch.
+  // (a browser keeps sound shut until the first click or key: that is not a fault, and is waited for)
+  const watch = { ever: false, check: 0, t: 0, c: 0, still: 0, bad: 0, buf: null, timer: null };
+  const rebuild = (why) => { stat.rebuilt++; stat.why = why; const old = ctx; for (const v of live.slice()) free(v); live.length = 0; heads = 0; beds.clear(); fireAt = null; deafT = 0; try { if (old) { old.onstatechange = null; old.close && old.close().catch(() => {}); } } catch (e) { /* gone */ } ctx = null; N = null; if (!open()) { A.ready = false; return; } watch.still = watch.bad = 0; watch.t = 0; mus.next = 0; if (eng) { eng.t = 0; } if (ctx.state !== 'running' && ctx.resume) ctx.resume(); A.setVolume(A.vol, A.musicVol); };
+  A.rebuild = rebuild;
+  watch.look = () => {
+    if (!ctx || paused) { watch.t = 0; return; } if (ctx.state === 'closed') { rebuild('closed'); return; }
+    if (ctx.state !== 'running') { watch.still++; if (ctx.resume) { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } if (watch.still > 6 && watch.ever) rebuild('would not start'); return; } watch.ever = true;
+    const t = performance.now() / 1000, c = ctx.currentTime; if (watch.t && t - watch.t > 0.2 && t - watch.t < 3) { const r = (c - watch.c) / (t - watch.t); A.pace = r; if (r < 0.02) { if (++watch.still >= 4) { rebuild('stood still'); return; } } else watch.still = 0; if (r < 0.93) { stat.slow++; limit = max(12, floor(limit * 0.7)); } else if (limit < VOICES) limit++; } watch.t = t; watch.c = c; // behind its own time: fewer voices until it has caught up
+    if (!watch.buf) watch.buf = new Float32Array(256); try { N.tap.getFloatTimeDomainData(watch.buf); } catch (e) { return; } let m = 0; for (let i = 0; i < 256; i += 3) m += abs(watch.buf[i]); if (m - m !== 0) { rebuild('not a number'); return; } A.level = m / 86;
+    for (const v of live.slice()) if (!v.loop && c > v.t0 + v.dur + 1) free(v); // one whose end was never told
+    if (watch.check) watch.check--;
+  };
+  watch.start = () => { if (!watch.timer && typeof setInterval === 'function') watch.timer = setInterval(() => { try { watch.look(); if (ctx && inbox.length) unpack(); } catch (e) { A.fault = e.message; } }, 500); };
+  A.watch = watch.look; A.report = () => (!ctx ? 'no sound' : `${ctx.state}, ${live.length} voices (most ${stat.peak}, limit ${limit}), ${stat.played} played, ${stat.dropped} left out, ${stat.stolen} cut short, behind ${stat.slow} times, restarted ${stat.rebuilt} times${stat.why ? ' (' + stat.why + ')' : ''}${A.fault ? ', ' + A.fault : ''}`);
+  Object.defineProperty(A, 'ctx', { get: () => ctx }); Object.defineProperty(A, 'desk', { get: () => N });
 })();

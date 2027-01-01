@@ -1201,7 +1201,7 @@
           zb.state = 'chase'; zb.alertLevel = 2; zb.alertState = 'HUNTING';
           zb.lastSeen.copy(P.pos); zb.memoryT = 14;
           zb.lungeT = 0.5; zb.lungeDir.copy(toP).normalize();
-          Z.Audio && Z.Audio.zombieAlert && Z.Audio.zombieAlert(zb.pos, 'hunt', zb.seed);
+          Z.Audio && Z.Audio.zombieAlert && Z.Audio.zombieAlert(zb.pos, 'hunt', zb.seed, zb.type);
         } else {
           zb.mesh.position.copy(zb.pos); zb.mesh.rotation.set(0, zb.yaw, 0);
           if (dist < 50) animate(zb, dt, 0, t);
@@ -1231,7 +1231,7 @@
         if (zb.state !== 'chase') {
           zb.state = 'chase'; zb.alertLevel = 2; zb.alertState = 'HUNTING';
           zb.alertT = 0.55;
-          if (Z.Audio && Z.Audio.zombieAlert && dist < 28) Z.Audio.zombieAlert(zb.pos, 'hunt', zb.seed);
+          if (Z.Audio && Z.Audio.zombieAlert && dist < 28) Z.Audio.zombieAlert(zb.pos, 'hunt', zb.seed, zb.type);
           else if (Z.Audio && Z.Audio.groan && dist < 28) Z.Audio.groan(zb.pos, zb.type, zb.seed);
           if (zb.hasLos && dist < 20) broadcastPackAlert(zb, P.pos, zb.type === 'screamer' ? 32 : 12);
         }
@@ -1306,11 +1306,12 @@
       }
 
       // ---- LAYER 4: ARCHETYPE SPECIAL ABILITIES & TELEGRAPHED EXECUTION
-      zb.atkCd -= dt; zb.attackT = Math.max(0, zb.attackT - dt); zb.stagger = Math.max(0, zb.stagger - dt * 3);
+      if (zb.attackT > (zb._a0 || 0) + 0.05 && dist < 30 && Z.Audio && Z.Audio.attackCry) Z.Audio.attackCry(zb.pos, zb.type, zb.seed); // it goes for you, or for what stands in its way
+      zb.atkCd -= dt; zb._a0 = zb.attackT = Math.max(0, zb.attackT - dt); zb.stagger = Math.max(0, zb.stagger - dt * 3);
       let speed = zb.speed * (zb.slow > 0 ? 0.45 : 1) * ((game && game.zombieSpeedMul) || 1);
       // round 15, frenzy: blood in the air (yours, close by) sets a hunting one off in a mad rush for a few seconds
       zb.frenzyCd = Math.max(0, (zb.frenzyCd || 0) - dt); if (zb.frenzyT > 0) { zb.frenzyT -= dt; if (zb.stagger < 0.4) speed *= 1.38; }
-      else if (zb.frenzyCd <= 0 && zb.state === 'chase' && !zb.base.heavy && zb.type !== 'crawler' && dist < 17 && (P.bleed > 0 || P.hp < 40) && !activeVeh) { zb.frenzyCd = 14 + zb.no % 9; if ((zb.no * 7 + (t | 0)) % 3 !== 0) { zb.frenzyT = 3.5 + (zb.no % 5) * 0.5; if (Z.Audio && Z.Audio.zombieAlert && dist < 24) Z.Audio.zombieAlert(zb.pos, 'hunt', zb.seed); } }
+      else if (zb.frenzyCd <= 0 && zb.state === 'chase' && !zb.base.heavy && zb.type !== 'crawler' && dist < 17 && (P.bleed > 0 || P.hp < 40) && !activeVeh) { zb.frenzyCd = 14 + zb.no % 9; if ((zb.no * 7 + (t | 0)) % 3 !== 0) { zb.frenzyT = 3.5 + (zb.no % 5) * 0.5; if (Z.Audio && Z.Audio.zombieAlert && dist < 24) Z.Audio.zombieAlert(zb.pos, 'hunt', zb.seed, zb.type); } }
       zb.slow = Math.max(0, zb.slow - dt);
 
       // 4A. SCREAMER / SPOTTER (Scout): locks sightline -> head-back high-decibel shriek -> alerts 55m + calls nearby pack -> retreats!
@@ -1412,7 +1413,7 @@
       if (zb.state === 'chase' && !zb.spec.legless && !zb.base.heavy && zb.type !== 'bloater' && zb.type !== 'spitter' && zb.type !== 'screamer' && zb.hasLos && dist > 2.2 && dist < 4.2 && Math.abs(dy) < 1.0 && zb.lungeCd <= 0 && zb.lungeT <= 0 && zb.howlT <= 0 && !P.dead) {
         zb.lungeT = 0.44; zb.lungeCd = 3.4 + Math.random() * 3.0;
         zb.lungeDir.copy(toP).normalize();
-        if (Z.Audio && Z.Audio.groan && Math.random() < 0.65) Z.Audio.groan(zb.pos, 'runner', zb.seed);
+        if (Z.Audio && Z.Audio.attackCry && Math.random() < 0.65) Z.Audio.attackCry(zb.pos, zb.type, zb.seed, 0.8);
       }
 
       // ---- FOUR-WAY ECOSYSTEM TARGET SCAN (Zombies also hunt closer Human Factions & Healthy Wildlife!)
@@ -2039,7 +2040,7 @@
     zb.rag = null; zb.fromRag = true; zb.poseMode = 1;
   }
   ZM.kill = (zb, impulse, hitPoint) => {
-    zb.alive = false;
+    zb.alive = false; if (Z.Audio && Z.Audio.deathCry && zb.pos) Z.Audio.deathCry(zb.pos, zb.type, zb.seed);
     const i = ZM.list.indexOf(zb); if (i >= 0) ZM.list.splice(i, 1);
     const rd = makeRag(zb, impulse, hitPoint); zb.rag = null;
     ZM.corpses.push(rd);

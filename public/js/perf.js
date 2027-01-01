@@ -57,6 +57,7 @@
   PF.text = () => {
     const G = Z.Game, r = G && G.renderer, s = PF.stats(), d = (Z.Settings && Z.Settings.data) || {}, L = [], P = G && G.P;
     L.push(`The Survivors ${PF.version()}, performance report, ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`);
+    if (Z.Audio && Z.Audio.report) L.push('Sound: ' + Z.Audio.report());
     L.push(`Graphics chip in use: ${PF.chip()}`);
     L.push(`Processor threads: ${navigator.hardwareConcurrency || '?'}; screen ${screen.width} x ${screen.height}, scaling ${window.devicePixelRatio}`);
     if (r) L.push(`Picture: ${r.domElement.width} x ${r.domElement.height}; 3D view drawn at ${G.post ? G.post.w + ' x ' + G.post.hgt : '?'} (dynamic resolution ${d.dynRes ? 'on' : 'off'}, now ${Math.round((G.post && G.post.dyn ? G.post.dyn.scale : 1) * 100)}%, stepped ${G.post && G.post.dyn ? G.post.dyn.steps : 0} times)`);
