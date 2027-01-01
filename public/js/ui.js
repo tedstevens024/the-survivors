@@ -517,7 +517,7 @@
       const sp = R.spawnPos || { x: 0, z: 0 };
       const spDist = Math.round(Math.hypot(sp.x - G.P.pos.x, sp.z - G.P.pos.z));
 
-      el('div', 'ov-head bad', `<h1>YOU DIED</h1><p>Day ${R.day || 1} in ${esc(G.theme ? G.theme.name : 'the valley')}. What you built, what you carry and who lives with you are still there</p>`, box);
+      el('div', 'ov-head bad', `<h1>YOU DIED</h1><p>Day ${R.day || 1} in ${esc(G.theme ? G.theme.name : 'the valley')}. Everything you built and carry is still yours</p>`, box);
       el('div', 'ov-stats', [
         ['Day', R.day || 1],
         ['Kills', R.kills || 0],

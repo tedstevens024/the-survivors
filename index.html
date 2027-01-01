@@ -225,8 +225,8 @@ button.sm.danger { border-color: rgba(255,74,58,.4); color: #ffb0a6; }
 .part:hover { border-color: var(--amber); } .part.r1 { border-color: rgba(95,224,138,.5); } .part.r2 { border-color: rgba(111,184,255,.6); } .part.r3 { border-color: rgba(255,182,72,.8); }
 /* over */
 .ov-head { text-align: center; margin-bottom: 18px; } .ov-head h1 { font-family: var(--logo); font-size: 66px; font-weight: 400; } .ov-head.ok h1 { color: var(--green); text-shadow: 0 0 26px rgba(95,224,138,.4); } .ov-head.bad h1 { color: var(--red); text-shadow: 0 0 26px rgba(255,74,58,.45); }
-.ov-head p { color: var(--dim); letter-spacing: .2em; text-transform: uppercase; }
-.ov-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; } .ov-stats div { padding: 8px 12px; background: rgba(0,0,0,.3); border: 1px solid var(--line); }
+.ov-head p { color: var(--dim); font-size: 19px; }
+.ov-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 14px; } .ov-stats ~ button.big, .ov-stats ~ * button.big { text-align: center; } .ov-stats div { padding: 8px 12px; background: rgba(0,0,0,.3); border: 1px solid var(--line); }
 .ov-stats label { display: block; font-size: 12px; letter-spacing: .2em; color: var(--dim); text-transform: uppercase; } .ov-stats b { font-size: 26px; }
 .ov-cols .pane { flex: 1; min-width: 240px; } .ov-cols p { margin: 0 0 8px; font-size: 15px; line-height: 1.35; }
 .modal.over .big.primary { margin-top: 16px; width: 100%; }
