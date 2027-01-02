@@ -590,6 +590,8 @@
   const ZSWIM_HEAVY = { h: 2.2, swimAt: 1.7, float: 1.55, swimK: 0.22, wadeK: 0.45, size: 1.1, near: false };
   function animate(zb, dt, moveAmt, t) {
     const b = zb.bones;
+    // the hips start each frame over the spot the zombie stands on: what leans or lunges adds to that, and must never pile up from frame to frame
+    b[B.root].position.x = b[B.root].position.z = 0;
     const swim = zb.wet && zb.wet.swim;
     const mode = zb.knockdownT > 0 ? 1 : zb.getupT > 0 ? 2 : swim ? 7 : zb.perched ? 3 : zb.climbing ? 4 : zb.state === 'dormant' ? 5 : zb.spec.legless ? 6 : 0;
     if (zb.poseMode !== undefined && mode !== zb.poseMode) {
