@@ -66,8 +66,8 @@
   AT.reach = (zb, mv) => mv.far || zb.base.reach;
   // the next attack from here, or null. d: metres to you
   AT.pick = (zb, d, dy) => {
-    if (Math.abs(dy) > 1.1) return null; const L = MV[zb.type] || MV.walker, s = zb.spec, no = (s.missingL ? 1 : 0) + (s.missingR ? 1 : 0); let sum = 0; const C = [];
-    for (const id in L) { const m = L[id]; if (d > AT.reach(zb, m) || d < m.near) continue; if (s.legless && zb.type !== 'crawler' && (m.legs || m.step || m.motion === 'ram')) continue; if (no === 2 && !(/bite|butt|kick|stomp|spew|shriek|belly/.test(m.motion))) continue; if (no === 1 && m.two && m.motion !== 'bite') continue; if (m.dash && !zb.hasLos) continue; const w = m.w * (zb.mv0 === id ? 0.25 : 1); sum += w; C.push([w, m]); }
+    if (Math.abs(dy) > 1.1) return null; const pv = Z.Game && Z.Game.P, away = !!pv && d > 0.2 && ((pv.pos.x - zb.pos.x) * pv.vel.x + (pv.pos.z - zb.pos.z) * pv.vel.z) / d > 1.4; /* backing off */ const L = MV[zb.type] || MV.walker, s = zb.spec, no = (s.missingL ? 1 : 0) + (s.missingR ? 1 : 0); let sum = 0; const C = [];
+    for (const id in L) { const m = L[id]; if (d > AT.reach(zb, m) || d < m.near) continue; if (s.legless && zb.type !== 'crawler' && (m.legs || m.step || m.motion === 'ram')) continue; if (no === 2 && !(/bite|butt|kick|stomp|spew|shriek|belly/.test(m.motion))) continue; if (no === 1 && m.two && m.motion !== 'bite') continue; if (m.dash && !zb.hasLos) continue; const w = m.w * (zb.mv0 === id ? 0.25 : 1) * (away && (m.step || m.dash) ? 2.2 : 1); sum += w; C.push([w, m]); }
     if (!C.length) return null; let q = random() * sum; for (const [w, m] of C) if ((q -= w) <= 0) return m; return C[C.length - 1][1];
   };
   AT.start = (zb, mv) => {
@@ -98,7 +98,7 @@
     if (m.dash && was < m.wind && t >= m.wind) { const dx = P.pos.x - zb.pos.x, dz = P.pos.z - zb.pos.z, d = hypot(dx, dz) || 1, far = min(m.dash, max(0.4, d - 0.75)); zb.dash = { x: dx / d, z: dz / d, v: far / (m.hit - m.wind) / zb.mvK, t: (m.hit - m.wind) * zb.mvK }; if (Z.Audio && Z.Audio.swing) Z.Audio.swing && Z.Audio.rustle && Z.Audio.rustle(zb.pos); }
     if (zb.dash) { const q = zb.dash; q.t -= dt; if (q.t <= 0) zb.dash = null; else if (Z.Contact && Z.Contact.move) Z.Contact.move(zb.pos, q.x * q.v * dt, q.z * q.v * dt, 0.32, zb.pos.y + 0.1, 1.3); }
     for (let k = zb.mvN; k < m.n; k++) { const at = m.hit + k * m.gap; if (t < at) break; zb.mvN = k + 1; if (was < at || k === zb.mvN - 1) { const hit = AT.strike(zb, m, P, game); if (hit && Z.AI && Z.AI.learn) Z.AI.learn.credit(zb, 0.4); } }
-    return m.step && t > m.wind * 0.6 && t < m.hit ? m.step : m.dash ? 0 : 0.15;
+    return m.step && t > m.wind * 0.6 && t < m.hit ? m.step : m.dash ? 0 : t < m.wind ? 0.62 : 0.2; // it keeps coming while it draws back, so walking slowly backwards is not enough; a quick step is
   };
 
   // ---------------------------------------------------------------- playing it: over the walk, before the flinches

@@ -594,6 +594,19 @@ Released: destruction (1.0.27), creatures, driving and rubble (1.0.28), destruct
 
 Waiting on the owner: how 1.0.32 plays, and the speed report (F3, then F8) once their graphics card is free.
 
+## After 1.0.32: the owner's list of 2027-01-01, in order
+- [x] **Lag and sound dropouts** (1.0.33). The game waited for the graphics card and kept every street it had left in memory (`CarBody.live` held each wreck's whole block). The sound engine drowned in big fights; rebuilt (sound_dsp.js, sound_bank.js, sound_worker.js, audio.js).
+- [x] **Sound polish, people outside camps alive** (1.0.33).
+- [x] **Infection and limbs by the owner's rules** (js/ill.js, tests/ill.cjs): only carriers (half the dead, half the infected animals), only after more than 3 hits from one of them, climbs only on hits, takes maximum health with it; at 100% five minutes, then you turn. Antibiotics take 50 off, a poultice 12, a serum all.
+- [x] **At least five attacks for every zombie** (js/attacks.js, 76 moves, tests/attacks.cjs).
+- [x] **Materials by strength and tool** (js/grit.js, tests/grit.cjs), for people, the dead and animals alike.
+- [x] **Reloads part by part** (`A.plan` in audio.js, the `r_*` sounds, played by the hands in weapons.js; tests/foley.cjs). Before: three sounds, two of them late.
+- [x] **Steps by surface** (js/ground.js, tests/steps.cjs): while a block is built every flat top you could stand on is written down with its material; 18 surfaces. Before: indoors was always stone, a town always concrete, and a 90 Hz thump made up most of every step.
+- [x] **Your own feet and body** (js/selfbody.js): the same planted feet as everybody else (gait.js), on the top you see; steps are heard when that foot lands; finer jacket, no pouches; a whole shadow.
+- [ ] **Balance** of the whole game: fair but still tough.
+- [ ] **Living world**: people do what they would really need to do. Done so far: build and mend homes (js/deeds.js), drive (js/drivers.js), break in with tools, hide from hordes, raids on other people's homes (`home_raid`). To come: trading, tending wounds, hauling water, travelling, crafting; then watch a whole day in the game.
+- [ ] Leftovers: an upper floor can reach a few metres past its last wall; the HELIOS lab's direction in the radio text against the map; five tiny props; wall cracks far away with antialiasing off; 60 fps on the owner's PC unconfirmed (wait for their word).
+
 ## Building, crafting and inventory (owner, 2026-12-29)
 
 What the owner asked for: building and crafting as deep and as good to use as the best survival and base-building games, with real menus, stations you can find, far more pieces and options, and no bugs. The Tab key opens one menu with tabs for inventory, crafting, and skills and perks; building stays on B. Every item has a picture, a description when you hover over it (what it is, how to use it, what it is for) and a real use. Survival only: Arcade keeps what it has. The game has its own identity: no other game is named anywhere in it.

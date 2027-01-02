@@ -721,7 +721,7 @@
       }
 
       // ---- FOUR-WAY TARGET EVALUATION (Zombies / Infected Wildlife / Rival Humans / Player) ----
-      let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && u.order !== 'follow') tgt = Z.Routine.sees(u, tgt, dt, P, G); if (tgt && Z.Deeds && Z.Deeds.blind(u, tgt, dt)) tgt = null; // round 15: only what they could notice
+      let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && !(u.recruited && u.order === 'follow')) tgt = Z.Routine.sees(u, tgt, dt, P, G); if (tgt && Z.Deeds && Z.Deeds.blind(u, tgt, dt)) tgt = null; // round 15: only what they could notice
       if (tgt && tgt.isHorde && (u.lastTargetKind === 'human' || u.lastTargetKind === 'player') && dP < 48) {
         if (prof && Z.Nemesis) Z.Nemesis.bark(prof, 'horde_interrupt', {});
         else if (G && G.msg) G.msg(`${u.name}: "Forget them, the dead are coming!"`);
