@@ -673,3 +673,11 @@ What will be built, in rounds, each tested and released:
 - **X1d Glass, metal, wood, props.** Panes crack, then fall as shards from the frame; metal bends and tears; furniture and crates break into their own boards; street props bend and snap.
 - **X1e It lasts.** Holes and fallen floors are saved and come back on loading and when you walk away and return; zombies, people and cover use the holes; base walls use the same rules.
 - Budget: under 2 ms in a frame with a blast on the reference PC, nothing while nothing breaks.
+
+## After the test of 1.0.34 (released as 1.0.35)
+
+- **Zombies that vanished while attacking:** the lunge moved the hips a little every frame and was never taken back, so the body slid away from the zombie (up to 25 m in a minute). The hips start each frame over the spot the zombie stands on. `tests/present.cjs` watches a crowd in the street and in a house.
+- **Black patches after a break:** the burnt mark of an explosion stood upright in the air (a helper vector was used twice); it lies on the ground now, tilted with it, and only where there is ground under all of it. The picture is no longer wiped after it was drawn when the game changes its size on a slow computer. Broken pieces have no corner without a direction; loose pieces don't count as solid blocks for the sky's light; the shaders refuse a colour that is no number. `tests/blackbox.cjs`.
+- **Sound with distance** (`audio.js`): half as loud each time it is twice as far, duller through the air, late by the speed of sound, muffled behind walls (less so round a corner), through the head model from its own place (26 voices), with the first bounces of the ground or the room, and more of the place than of the thing from afar. Your own steps, shells and hands sound from where they are on you.
+- **Loops that never played:** engines, wind, rain, night, rooms, fires, the helicopter and the score's drone start from silence, and since 1.0.33 a check against sounds too faint to hear refused them. They play again, and the test listens for them.
+- The round towers of Victorian houses have sash windows that follow the wall, in place of a black slab.
