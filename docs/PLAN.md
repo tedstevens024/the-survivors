@@ -603,8 +603,8 @@ Waiting on the owner: how 1.0.32 plays, and the speed report (F3, then F8) once 
 - [x] **Reloads part by part** (`A.plan` in audio.js, the `r_*` sounds, played by the hands in weapons.js; tests/foley.cjs). Before: three sounds, two of them late.
 - [x] **Steps by surface** (js/ground.js, tests/steps.cjs): while a block is built every flat top you could stand on is written down with its material; 18 surfaces. Before: indoors was always stone, a town always concrete, and a 90 Hz thump made up most of every step.
 - [x] **Your own feet and body** (js/selfbody.js): the same planted feet as everybody else (gait.js), on the top you see; steps are heard when that foot lands; finer jacket, no pouches; a whole shadow.
-- [ ] **Balance** of the whole game: fair but still tough.
-- [ ] **Living world**: people do what they would really need to do. Done so far: build and mend homes (js/deeds.js), drive (js/drivers.js), break in with tools, hide from hordes, raids on other people's homes (`home_raid`). To come: trading, tending wounds, hauling water, travelling, crafting; then watch a whole day in the game.
+- [x] **Balance**: measured with a player who reloads, misses and tires (a minute in a small town, a town, and a big city at night): blows, acid and blasts still cost, infection climbs slowly.
+- [x] **Living world**: people build and mend homes (js/deeds.js), drive (js/drivers.js), break in with tools, hide from hordes, raid other homes (`home_raid`); they see to their hurt, make bandages, tools and rounds, hunt, trade with the next place, look one over before a raid, and carry home wood, water and finds (js/errands.js, tests/errands.cjs); half of those the dead kill get up again as themselves (js/ill.js). Whole days watched in camps of survivors and raiders.
 - [x] Leftovers: a floor no longer reaches metres past its last wall unless something on another side holds it too; wall cracks are left out where they would be thinner than a dot of the screen; the HELIOS lab's direction was put right in 1.0.32.
 - [ ] 60 fps on the owner's PC unconfirmed (wait for their word); five tiny props slightly off.
 
