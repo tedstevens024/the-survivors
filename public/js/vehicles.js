@@ -709,7 +709,7 @@
               Z.Destruct.damage(col.destruct, wreck ? into * 3 : absSpd * (v.kind === 'truck' ? 28 : 20), impactPt, impactDir, { vehicle: true, player: driven, by: 'vehicle' });
               if (!col.destruct.alive) {
                 smashed((col.destruct.kind === 'furniture' || col.destruct.kind === 'lamp' || col.destruct.kind === 'crate') ? 0.90 : 0.72);
-                VH.damage(v, Math.min(42, absSpd * 1.25)); if (!v.alive) break;
+                VH.damage(v, Math.min(42, absSpd * 1.25) * (v.ai ? 0.4 : 1)); if (!v.alive) break;
                 if (driven) game.shake(0.26);
                 continue;
               }
@@ -736,7 +736,7 @@
               Z.Audio && Z.Audio.impact && Z.Audio.impact(impactPt, 'metal');
               Z.FX && Z.FX.sparkle && Z.FX.sparkle(impactPt, new Z.M.Color(1, 0.78, 0.35), 9);
               if (driven) game.shake(clamp(hit * 0.045, 0.15, 0.8));
-              VH.dent(v, nx, nz, hit); VH.damage(v, hit * (B ? 3.2 : 4.2)); if (!v.alive) break;
+              VH.dent(v, nx, nz, hit); VH.damage(v, hit * (B ? 3.2 : 4.2) * (v.ai ? 0.4 : 1)); if (!v.alive) break;
             }
           }
           if (!v.alive) break;

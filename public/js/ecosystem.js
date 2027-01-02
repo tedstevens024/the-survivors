@@ -428,6 +428,8 @@
 
   // ---------------------------------------------------------------- 6. EMERGENT SYSTEMIC OPEN-WORLD ENCOUNTERS
   const PEOPLE = { survivor_siege: 1, raider_ambush: 1, militia_patrol: 1 };
+  // somebody's home, or a survivors' camp, at the edge of what is about you: raiders like those too
+  const victim = (P) => { const L = []; if (Z.Deeds) for (const S of Z.Deeds.sites.values()) { const d = Math.hypot(S.x - P.pos.x, S.z - P.pos.z), u = S.C && S.C.units.find(q => q.alive && q.faction === 'survivors' && !q.recruited); if (u && d > 30 && d < 105) L.push([S, u]); } return L.length ? L[(Math.random() * L.length) | 0] : null; };
   Eco.triggerEvent = (kind, P, G, forcePos = null) => {
     const W = Z.World;
     if (!W || !P) return null;
@@ -442,6 +444,11 @@
       if (W.isLoaded && !W.isLoaded(ex, ez)) return null;
     }
     const ev = { id: 'ev_' + Math.random().toString(36).slice(2, 7), kind, x: ex, z: ez, life: 75, resolved: false, actors: [], zombies: [] };
+    if (kind === 'home_raid') { // they come on foot, spread out, go for whoever lives there, and break in if they have to
+      const V = Z.NPCs && Eco.canSpawn('humans') ? victim(P) : null; if (!V) return null; const [S, u] = V, n = (S.heads || 1) > 3 ? 4 : 2 + (Math.random() * 2 | 0), a0 = Math.atan2(S.z - P.pos.z, S.x - P.pos.x) + (Math.random() - 0.5) * 1.6; ev.x = S.x; ev.z = S.z; ev.life = 110;
+      for (let i = 0; i < n; i++) { const a = a0 + (i - n / 2) * 0.16, r = 34 + i * 1.5, x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r; if (W.isLoaded && !W.isLoaded(x, z) || (W.riverInfo && W.riverInfo(x, z).inWater) || Math.hypot(x - P.pos.x, z - P.pos.z) < 26) continue; const q = Z.NPCs.spawnUnit('raiders', x, z, { eventId: ev.id }); if (q) { q.hunt = { x: u.pos.x, z: u.pos.z, t: 95 }; q.newT = -60; ev.actors.push(q); } }
+      if (!ev.actors.length) return null; ev.home = u; Eco.events.push(ev); if (G && G.msg && Math.hypot(S.x - P.pos.x, S.z - P.pos.z) < 75) G.msg(`Raiders are going for ${u.name || 'somebody'}'s place, not far from here.`); return ev;
+    }
     const spawnZ = (tp, ox, oz) => {
       if (!Z.Zombies || !Z.Zombies.spawn) return null;
       const zb = (G && G.spawnZombie) ? G.spawnZombie(tp, ex + ox, ez + oz, { wander: false }) : Z.Zombies.spawn(tp, ex + ox, ez + oz, { wander: false });
@@ -557,6 +564,7 @@
           G && G.addXP && G.addXP(120);
         }
       }
+      if (!ev.resolved && ev.kind === 'home_raid' && ev.home && !ev.actors.some(a => a.alive)) { ev.resolved = true; if (ev.home.alive && ev.actors.some(a => a.dmgTakenFromPlayer > 30)) { Eco.addRep('survivors', 15, 'Helped someone keep their home', G); if (Z.Trust && Z.Trust.add) Z.Trust.add(ev.home, 20, 'you kept their home safe'); G && G.addXP && G.addXP(90); } }
       if (ev.life <= 0 || ev.resolved) Eco.events.splice(i, 1);
     }
 
@@ -567,7 +575,7 @@
       const early = G.inGrace && G.inGrace();
       if (nobody()) Eco.triggerEvent(!early && Math.random() < 0.75 ? 'dead_pack' : 'predator_hunt', P, G);
       else if (Eco._peopleCd <= 0 && !early) { // other people's trouble: every eight to twelve minutes
-        if (Eco.triggerEvent(['survivor_siege', 'raider_ambush', 'militia_patrol'][(Math.random() * 3) | 0], P, G)) Eco._peopleCd = 480 + Math.random() * 240;
+        if (Eco.triggerEvent(['survivor_siege', 'raider_ambush', 'militia_patrol', 'home_raid', 'home_raid'][(Math.random() * 5) | 0], P, G)) Eco._peopleCd = 480 + Math.random() * 240;
       } else if (Math.random() < 0.6) Eco.triggerEvent('predator_hunt', P, G);
     }
 
