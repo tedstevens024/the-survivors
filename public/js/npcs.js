@@ -149,6 +149,7 @@
   };
   const basis = (m, f, b) => { _hX.crossVectors(b, f).normalize(); _hP.crossVectors(f, _hX).normalize(); m.set(_hX.x, f.x, _hP.x, 0, _hX.y, f.y, _hP.y, 0, _hX.z, f.z, _hP.z, 0, 0, 0, 0, 1); return m; };
   // round 15: a fresh magazine: down off the rifle, to the vest and back up
+  const THEIRS = [[0.08, 'r_out'], [0.34, 'r_pouch'], [0.64, 'r_seat'], [0.84, 'r_home']]; // (heard from where they stand)
   const RELOAD = 2.4, _rM = new Z.M.Vector3(), _rV = new Z.M.Vector3();
   function reloadHand(npc, pv, d) {
     const p = 1 - npc.reloadT / RELOAD, st = (a, b) => { const k = clamp((p - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -238,7 +239,7 @@
       const F = FEET; F.dt = dt; F.phase = npc.phase; F.cadence = npc.cadence; F.vx = npc.gvx; F.vz = npc.gvz;
       F.duty = Z.Gait.dutyFor(gs); F.lift = 0.06 + m * 0.09; F.hipW = Math.abs(b[B.lTh].position.x) * (1.1 - m * 0.35 + c * 0.35);
       F.low = d.legLen * (0.035 + m * 0.04) + c * 0.34; F.idleSplit = 0.05 + c * 0.16; F.yawOut = 0.1 + c * 0.12; F.dip = npc.fl ? Math.abs(npc.fl[0]) * 0.05 : 0;
-      Z.Gait.step(npc, F, npc.pos, npc.yaw, b, B, d);
+      F.land = Z.Self ? Z.Self.theirs : null; Z.Gait.step(npc, F, npc.pos, npc.yaw, b, B, d);
     } else Z.Gait.off(npc, b, B);
   }
 
@@ -827,8 +828,8 @@
 
       // ---- WEAPON FIRE + NEMESIS TRAITS + GLOBAL HEAT/NOISE ATTRACTION ----
       const maxRange = hasSharp ? 56 : 42; if (!cv) { if (u.cv && !tgt) Z.Cover.drop(u); if (!tgt) u.lean = damp(u.lean || 0, 0, 8, dt); }
-      if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) { u.reloadT = 0; u.mag = u.magSize; } }
-      else if (u.mag <= 0 || (!tgt && u.mag < u.magSize * 0.5 && u.fireCd < -2.5 && !u.fix)) { u.reloadT = RELOAD; if (dP < 25 && Z.Audio && Z.Audio.click) Z.Audio.click(u.pos); }
+      if (u.reloadT > 0) { u.reloadT -= dt; if (dP < 22 && Z.Audio && Z.Audio.part) { const k = 1 - u.reloadT / RELOAD, n = u.rPart || 0; if (n < THEIRS.length && k >= THEIRS[n][0]) { Z.Audio.part(THEIRS[n][1], null, 1, u.pos); u.rPart = n + 1; } } if (u.reloadT <= 0) { u.reloadT = 0; u.mag = u.magSize; } }
+      else if (u.mag <= 0 || (!tgt && u.mag < u.magSize * 0.5 && u.fireCd < -2.5 && !u.fix)) { u.reloadT = RELOAD; u.rPart = 0; }
       if (tgt && !swimming && !fleeing && !(u.reloadT > 0) && !(cv && !cv.up) && !(u.poseK > 0.2) && u.fireCd <= 0 && tgt.dist < maxRange) {
         const isBurst = !KK.single && !KK.rush && (u.faction === 'raiders' || u.faction === 'militia' || hasSuppress);
         const cdScale = (hasSuppress ? 0.72 : 1.0) * (u.led > AI.now ? 0.82 : 1) * (u.recruited ? 1 : KK.rate);

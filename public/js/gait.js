@@ -50,7 +50,7 @@
 
   function groundUnder(x, z, py) {
     const W = Z.World; if (!W || !W.groundAt) return py;
-    const g = W.groundAt(x, z, py + 0.08);
+    const g = Z.Ground ? Z.Ground.foot(x, z, py) : W.groundAt(x, z, py + 0.08);
     return Math.abs(g - py) > 0.55 ? py : g;
   }
 
@@ -120,7 +120,7 @@
         const ax = moving ? clamp(c.vx * ahead, -1.1, 1.1) : 0, az = moving ? clamp(c.vz * ahead, -1.1, 1.1) : 0;
         f.tx = hx + ax + wob * cy; f.tz = hz + az - wob * sy;
         // look at the ground there as it sets off and again on the way down
-        if (f.g === 0 || (f.g === 1 && f.s > 0.6)) { f.ty = groundUnder(f.tx, f.tz, pos.y); f.slope1 = tilt(f, yawT, pos.y); f.g++; }
+        if (f.g === 0 || (f.g === 1 && f.s > 0.6)) { f.ty = groundUnder(f.tx, f.tz, pos.y); if (Z.Ground && f.g === 1) for (let k = 0.7; k > 0.05 && Z.Ground.foot(f.tx, f.tz, pos.y) < pos.y - 0.55; k -= 0.3) { f.tx = hx + (f.tx - hx) * k; f.tz = hz + (f.tz - hz) * k; f.ty = groundUnder(f.tx, f.tz, pos.y); } /* over an edge: set it down short of it */ f.slope1 = tilt(f, yawT, pos.y); f.g++; }
         f.slope += (f.slope1 - f.slope) * Math.min(1, dt * 12);
         const u = ease(f.s);
         f.x = lerp(f.x0, f.tx, u); f.z = lerp(f.z0, f.tz, u);
@@ -132,7 +132,7 @@
         const land = moving ? -0.24 * (1 - limp) * clamp(v / 1.4, 0, 1) * (D > 0.45 ? 1 : 0.4) : 0, drag = limp * 0.34 * Math.sin(PI * f.s);
         f.pitch = lerp(f.pitch0, land, ease(clamp(f.s * 1.15, 0, 1))) + drag;
         f.a = -1;
-        if (f.s >= 1) { f.up = false; f.y = f.ty = groundUnder(f.x, f.z, pos.y); f.quick = false; }
+        if (f.s >= 1) { f.up = false; f.y = f.ty = groundUnder(f.x, f.z, pos.y); const qk = f.quick; f.quick = false; if (c.land) c.land(f, moving || qk, o); }
       } else {
         // on the ground: the toes come down after the heel, then the heel lifts as the body passes over
         const a = moving ? wrap(ph - PI) / (D * PI) : 0; f.a = clamp(a, -1, 1);

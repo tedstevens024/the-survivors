@@ -144,11 +144,30 @@
   const MECH = { pump: 'pump', lever: 'lever', boltAction: 'boltAction', string: 'string', break: 'breakOpen' };
   A.cycle = (def, t0 = 0) => { const k = def && def.snd && MECH[def.snd.mech]; if (k && k !== 'breakOpen') play(k, { g: 0.55, at: t0, verb: 0.08, rank: 1, rate: rr(0.97, 1.03) }); };
   A.reload = (def, phase) => {
-    const m = def && def.snd && def.snd.mech, p = clamp(fin(specOf(def).pitch, 1), 0.7, 1.35), rate = (0.8 + 0.2 * p) * rr(0.97, 1.03), o = { g: 0.42, verb: 0.08, rank: 1, rate };
+    if (phase !== 'empty') { A.part(phase === 'out' ? 'r_draw' : phase === 'in' ? 'r_seat' : phase === 'rack' ? 'r_home' : 'r_tube', def, 0.9); return; } const m = def && def.snd && def.snd.mech, p = clamp(fin(specOf(def).pitch, 1), 0.7, 1.35), rate = (0.8 + 0.2 * p) * rr(0.97, 1.03), o = { g: 0.42, verb: 0.08, rank: 1, rate };
     play(phase === 'out' ? (m === 'break' ? 'breakOpen' : 'magOut') : phase === 'in' ? 'magIn' : phase === 'shell' ? 'shell' : phase === 'rack' ? MECH[m] || 'rack' : 'empty', phase === 'empty' ? { g: 0.4, verb: 0.05, rank: 1 } : o);
   };
+  // what the hands do and when, as parts of the whole reload (0 to 1, in step with the hands in weapons.js): [when, what, how loud].
+  // empty: the gun ran dry, so it has to be charged at the end
+  A.plan = (def, empty, one) => {
+    const s = (def && def.snd) || {}, c = def && def.cls, L = (def && def.look) || {};
+    if (one) return [[0.06, 'r_pouch', 0.34], [0.49, 'r_tube', 1]];
+    if (s.bow || L.bow) return [[0.05, 'r_quiver', 0.9], [0.38, 'r_grip', 0.5], [0.64, 'r_nock', 1]];
+    if (c === 'revolver') return [[0.05, 'r_cylopen', 1], [0.17, 'r_eject', 1], [0.22, 'cases', 1], [0.37, 'r_pouch', 0.8], [0.62, 'r_speed', 1], [0.86, 'r_cylshut', 1]];
+    if (c === 'breach') return [[0.05, 'r_breakopen', 1], [0.16, 'r_eject', 0.5], [0.20, 'cases', 1], [0.35, 'r_pouch', 0.8], [0.55, 'r_chamber', 1], [0.64, 'r_chamber', 1], [0.88, 'r_breakshut', 1]];
+    if (c === 'launcher') return [[0.05, 'r_breakopen', 1], [0.34, 'r_pouch', 0.9], [0.56, 'r_shellbig', 1], [0.88, 'r_breakshut', 1], [0.95, 'r_grip', 0.7]];
+    if (c === 'lmg') return [[0.03, 'r_cover', 1], [0.11, 'r_out', 1], [0.34, 'r_pouch', 0.8], [0.52, 'r_belt', 0.55], [0.645, 'r_box', 1], [0.70, 'r_belt', 1], [empty ? 0.775 : 0.84, 'r_covershut', 1], ...(empty ? [[0.815, 'r_back', 1], [0.868, 'r_home', 1]] : []), [0.96, 'r_grip', 0.6]];
+    return [[0.02, 'r_grip', 0.5], [0.075, 'r_release', 1], [0.10, 'r_out', 1], [0.335, 'r_pouch', 0.9], [0.585, 'r_touch', 0.9], [0.648, 'r_seat', 1], ...(empty ? [[0.805, 'r_back', 1], [0.862, 'r_home', 1]] : []), [empty ? 0.965 : 0.93, 'r_grip', 0.8]];
+  };
+  const SIZE = { pistol: 1.16, mpistol: 1.12, revolver: 1.06, smg: 1.05, carbine: 1.0, ar: 0.97, battle: 0.91, dmr: 0.93, sniper: 0.88, autoshot: 0.9, lmg: 0.84, launcher: 0.86, special: 0.95 };
+  A.part = (name, def, k = 1, pos) => { // smaller guns have smaller, higher parts; the off hand works on the left
+    if (name === 'cases') { const n = min(6, (def && (def.mag || def.magSize)) || 2); for (let i = 0; i < n; i++) play(caseOn(A.under || 'concrete'), { g: 0.24, rate: rr(0.86, 1.02), at: 0.28 + i * rr(0.02, 0.05), pan: rr(-0.3, 0.2), verb: 0.14, group: 'case', most: 6, keep: true }); return; }
+    const f = (SIZE[def && def.cls] || 1) * rr(0.975, 1.025), heavy = /home|shut|back/.test(name); return play(name, pos ? { pos, g: 0.5 * k, rate: f, near: 2.4, verb: 0.15, group: 'theirs', most: 5 } : { g: (heavy ? 0.46 : 0.40) * k, rate: f, pan: name === 'r_home' || name === 'r_back' ? 0.05 : -0.12, verb: 0.09, rank: 1.4, group: 'hands', most: 6 });
+  };
+  const MAG = { wood: 'magWood', carpet: 'magSoft', grass: 'magSoft', dirt: 'magSoft', mud: 'magSoft', leaves: 'magSoft', hay: 'magSoft', snow: 'magSoft', water: 'caseWater' }; A.magDrop = (pos, surf) => play(MAG[surf] || 'magHard', { pos, g: 0.55, rate: rr(0.94, 1.08), near: 2, verb: 0.16, group: 'mag', gap: 60, most: 3, keep: true });
+  const caseOn = (surf) => surf === 'water' ? 'caseWater' : SOFT[surf] ? 'caseSoft' : surf === 'wood' || surf === 'carpet' || surf === 'lino' ? 'caseWood' : 'caseHard';
   A.click = (pos) => play('magIn', { pos, g: 0.5, verb: 0.1 });
-  const SOFT = { grass: 1, dirt: 1, snow: 1, mud: 1, sand: 1 }; A.casingClink = (surf = 'concrete') => play(surf === 'water' ? 'caseWater' : SOFT[surf] ? 'caseSoft' : surf === 'wood' || surf === 'carpet' ? 'caseWood' : 'caseHard', { g: 0.26, rate: rr(0.92, 1.1) * (surf === 'metal' ? 1.12 : 1), pan: rr(0.1, 0.55), verb: 0.14, group: 'case', gap: 35, most: 4, keep: true });
+  const SOFT = { grass: 1, dirt: 1, snow: 1, mud: 1, sand: 1, leaves: 1, hay: 1 }; A.casingClink = (surf = 'concrete') => play(caseOn(surf), { g: 0.26, rate: rr(0.92, 1.1) * (surf === 'metal' ? 1.12 : 1), pan: rr(0.1, 0.55), verb: 0.14, group: 'case', gap: 35, most: 4, keep: true });
 
   // ---------------------------------------------------------------- hits, and things that break
   const HIT = { metal: 'hitMetal', glass: 'hitGlass', wood: 'hitWood', dirt: 'hitDirt', sand: 'hitDirt', grass: 'hitDirt', brick: 'hitStone', concrete: 'hitStone', stone: 'hitStone', asphalt: 'hitStone', tile: 'hitStone', plaster: 'hitPlaster', cloth: 'hitCloth', fabric: 'hitCloth', rubber: 'hitCloth', carpet: 'hitCloth', water: 'hitWater', flesh: 'flesh' };
@@ -195,12 +214,16 @@
   A.wings = (pos, size = 0.4) => play('wings', { pos, g: 0.5, rate: (1.25 - 0.5 * clamp(size, 0, 1)) * rr(0.94, 1.06), near: 3, verb: 0.12 });
 
   // ---------------------------------------------------------------- your own body
-  const GROUND = { grass: 'grass', dirt: 'dirt', mud: 'mud', wood: 'wood', metal: 'metal', asphalt: 'asphalt', concrete: 'concrete', stone: 'stone', rock: 'stone', brick: 'stone', snow: 'snow', tile: 'tile', carpet: 'carpet', cloth: 'carpet', water: 'water', gravel: 'gravel', sand: 'dirt', plaster: 'concrete', glass: 'tile' }; let foot = 1;
-  A.step = (surf, run, pos, wet = 0) => {
-    if (!A.ready) return; const s = GROUND[surf] || 'dirt', mine = !pos || hypot(pos.x - ear.x, pos.z - ear.z) < 1.1, rate = rr(0.92, 1.09) * (run ? 1.04 : 0.97); foot = -foot;
-    const o = mine ? { g: run ? 0.38 : 0.24, rate, pan: foot * 0.11, verb: 0.12, rank: 1.2, group: 'mine', most: 4 } : { pos, g: 0.55, rate, near: 2.2, verb: 0.14, group: 'step', gap: 30, most: 7, keep: true };
+  const GROUND = { grass: 'grass', dirt: 'dirt', mud: 'mud', wood: 'wood', metal: 'metal', asphalt: 'asphalt', concrete: 'concrete', stone: 'stone', rock: 'stone', brick: 'stone', snow: 'snow', tile: 'tile', carpet: 'carpet', cloth: 'carpet', water: 'water', gravel: 'gravel', sand: 'dirt', plaster: 'concrete', glass: 'glass', leaves: 'leaves', lino: 'lino', hay: 'hay', rubble: 'rubble' }; let foot = 1;
+  // k: how hard it comes down (1 a brisk walk), side: which foot, -1 left and 1 right
+  A.step = (surf, run, pos, wet = 0, k = 1, side = 0) => {
+    if (!A.ready) return; const s = GROUND[surf] || 'dirt', mine = !pos || hypot(pos.x - ear.x, pos.z - ear.z) < 1.1, rate = rr(0.94, 1.07) * (run ? 1.03 : 0.98) * (k < 0.4 ? 1.06 : 1); foot = side || -foot;
+    const o = mine ? { g: (run ? 0.36 : 0.27) * k, rate, pan: foot * 0.13, verb: 0.12, rank: 1.2, group: 'mine', most: 4 } : { pos, g: 0.55 * k, rate, near: 2.2, verb: 0.14, group: 'step', gap: 30, most: 7, keep: true };
     play('step_' + s, o); if (wet > 0.35 && s !== 'water' && s !== 'snow') play('wetStep', Object.assign({}, o, { g: o.g * clamp(wet, 0, 1) * 0.8, group: 'wet' })); if (mine && run) play('gear', { g: 0.5, rate: rr(0.9, 1.12), pan: -foot * 0.08, verb: 0.05, group: 'gear', most: 2 });
   };
+  A.spit = (pos) => play('retch', { pos, g: 0.6, rate: rr(1.18, 1.34), near: 3.5, verb: 0.12, rank: 1.5, group: 'spit', gap: 120, most: 3 });
+  A.playerDown = () => { play('death_man', { g: 0.9, rate: rr(0.94, 1.0), verb: 0.06, rank: 4 }); play('thud', { g: 0.7, rate: 0.95, at: 0.55, verb: 0.1, rank: 3 }); play('gear', { g: 0.9, rate: 0.85, at: 0.5, verb: 0.05 }); };
+  A.landing = (k) => { play('thud', { g: 0.34 * k, rate: 1.15, verb: 0.08, rank: 1 }); play('gear', { g: 0.9 * k, rate: 0.9, verb: 0.05 }); };
   A.rustle = (pos) => play('rustle', { pos, g: 0.6, rate: rr(0.9, 1.15), verb: 0.08 });
   A.hurt = () => { play('hurt', { g: 0.85, rate: rr(0.92, 1.08), verb: 0.04, rank: 3, group: 'hurt', gap: 60, most: 2 }); play('breathOut', { g: 0.5, rate: rr(1.3, 1.5), at: 0.05, verb: 0.03, rank: 1, group: 'gasp', gap: 500, most: 1, keep: true }); };
   let inhale = false; A.breath = (k = 0.5) => { inhale = !inhale; play(inhale ? 'breathIn' : 'breathOut', { g: 0.22 + 0.5 * clamp(fin(k, 0.5), 0, 1), rate: rr(0.94, 1.08) * (1 + 0.15 * k), verb: 0.02, rank: 1, group: 'breath', most: 2 }); };

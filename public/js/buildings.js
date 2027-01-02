@@ -981,7 +981,7 @@
       const under = M.ceiling && !(ceilMat === M.wood || ceilMat === M.crate) ? (fin ? fin.ceiling : M.ceiling) : ceilMat; // what you see looking up
       const w = lx1 - lx0, d = lz1 - lz0, cx = (lx0 + lx1) / 2, cz = (lz0 + lz1) / 2;
       if (w < 0.05 || d < 0.05) return;
-      const fCol = colFloor(lx0, lx1, lz0, lz1, y);
+      const fCol = colFloor(lx0, lx1, lz0, lz1, y); if (Z.Ground) fCol.walk = Z.Ground.nameOf(topMat);
       if (floorIdx > 0 && Z.Destruct && c.keep) {
         const sg = new Z.S.Group();
         sg.position.set(cx, y, cz);

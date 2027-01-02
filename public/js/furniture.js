@@ -371,7 +371,7 @@
 
   // ---------------------------------------------------------------- walls, floors, ceilings and rugs
   const fins = new Map();
-  const surf = (map, col, o = {}) => { const k = map + col.join(); let m = fins.get(k); if (!m) { const T = W().T; m = neutral(map, map + 'N', Object.assign({ vertexColors: false, roughness: 0.92 }, o), 'fin'); m.color.r *= col[0]; m.color.g *= col[1]; m.color.b *= col[2]; void T; if (map === 'wallPaint' || map === 'wallDado') m._storey = true; fins.set(k, m); } return m; };
+  const surf = (map, col, o = {}) => { const k = map + col.join(); let m = fins.get(k); if (!m) { const T = W().T; m = neutral(map, map + 'N', Object.assign({ vertexColors: false, roughness: 0.92 }, o), 'fin'); m.color.r *= col[0]; m.color.g *= col[1]; m.color.b *= col[2]; if (Z.Ground) m._walk = Z.Ground.fromMap(map); void T; if (map === 'wallPaint' || map === 'wallDado') m._storey = true; fins.set(k, m); } return m; };
   const HOME = [[0.55, 0.47, 0.33], [0.33, 0.36, 0.23], [0.33, 0.37, 0.36], [0.47, 0.27, 0.18], [0.55, 0.50, 0.40], [0.48, 0.36, 0.15], [0.40, 0.31, 0.29]];
   const KIND = {
     home: { paint: HOME, paper: 0.55, floors: ['wood', 'wood', 'wood', 'carpet'], rug: true },

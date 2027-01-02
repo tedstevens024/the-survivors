@@ -716,7 +716,7 @@
     c.low = d.legLen * (0.05 + run * 0.05) + (zb.base.heavy ? 0.03 : 0);
     c.dip = stumbleK * 0.12 + (c.limpL * Math.max(0, -cw) + c.limpR * Math.max(0, cw)) * 0.05 * clamp(zb.moveK || 0, 0, 1)
       + (fl ? (Math.abs(fl[16]) + Math.abs(fl[20])) * 0.16 + Math.abs(fl[0]) * 0.04 : 0);
-    Z.Gait.step(zb, c, zb.pos, zb.yaw, zb.bones, B, d);
+    c.land = Z.Self ? Z.Self.theirs : null; Z.Gait.step(zb, c, zb.pos, zb.yaw, zb.bones, B, d);
   }
   // floundering in deep water: tipped forward, clawing at the surface with alternating arms, legs kicking slowly
   function swimPose(zb, dt, moveAmt, t) {

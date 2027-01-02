@@ -131,7 +131,7 @@
       if (big) d = min(d, cap(x, y, z, -0.15 * U, cy + H * 1.10 * U, cz + 0.02, 0.15 * U, cy + H * 1.10 * U, cz + 0.02, 0.054, 0.054) - 0.004 * noise(x * 6, y * 60, z * 60));
  return d; }; },
     straps: (o, ease) => { const { U, g, Y0, LT } = o; return (x, y, z) => { const ax = abs(x), T = o.T(y); if (T < 0.3 || T > 1.25) return min(abs(T - 0.3), abs(T - 1.25)) * LT + 0.02; const b = min(o.trunk(x, y, z, 1, ease, ease), o.muscle(ax, y, z) - ease * 0.62) - (o.vestOn ? 0.024 : 0.002); let d = smax(max(b - 0.0105, -0.012 - b), max(abs(ax - lerp(0.128, 0.092, st(0.5, 0.95, T)) * g) - 0.0215 * U, (0.42 - T) * LT, z > -0.02 ? -1 : (0.9 - T) * LT), 0.005); return d + 0.0012 * near(abs(ax - lerp(0.128, 0.092, st(0.5, 0.95, T)) * g) - 0.016 * U, 0.002); }; },
-    belt: (o, ease) => { const { U, g, gl, Y0, LT } = o; return (x, y, z) => { const ax = abs(x), T = o.T(y); if (T > 0.4) return (T - 0.3) * LT + 0.02; const b = o.trunk(x, y, z, 1, ease, ease); let d = max(b - 0.0110, -0.02 - b, abs(T - 0.085) * LT - 0.0235 * U); if (z > 0) d = min(d, box(x, y - Y0 - LT * 0.085, b - 0.012, 0.027, 0.022, 0.006, 0.003)); d = min(d, box(ax - 0.135 * g, y - Y0 - LT * 0.06, b - 0.026, 0.035, 0.055 * U, 0.020, 0.008));
+    belt: (o, ease, slim) => { const { U, g, gl, Y0, LT } = o; return (x, y, z) => { const ax = abs(x), T = o.T(y); if (T > 0.4) return (T - 0.3) * LT + 0.02; const b = o.trunk(x, y, z, 1, ease, ease); let d = max(b - 0.0110, -0.02 - b, abs(T - 0.085) * LT - 0.0235 * U); if (z > 0) d = min(d, box(x, y - Y0 - LT * 0.085, b - 0.012, 0.027, 0.022, 0.006, 0.003)); if (!slim) d = min(d, box(ax - 0.135 * g, y - Y0 - LT * 0.06, b - 0.026, 0.035, 0.055 * U, 0.020, 0.008));
       if (x < 0) { const s0 = o.legS(ax, y), l = o.leg(ax, y, z, 0.014, 0.8), q = o.legO(ax, y); if (s0 > 0.02 && q > -0.02) { d = min(d, box(s0 - 0.165 * U, z - 0.002, l - 0.020, 0.085, 0.036, 0.0175, 0.008), box(s0 - 0.082 * U, z - 0.006, l - 0.030, 0.040, 0.0165, 0.0150, 0.006)); } d = min(d, max(l - 0.0065, -0.02 - l, abs(s0 - 0.185 * U) - 0.014)); } return d; }; },
     knees: (o) => { const { U, gl } = o; return (x, y, z) => { const ax = abs(x), s0 = o.legS(ax, y) - o.thighL, l = o.leg(ax, y, z, 0.014, 0.8), c = Math.atan2(o.legO(ax, y), z); let d = max(abs(l - 0.009) - 0.0075, sqrt(s0 * s0 / 0.0072 + c * c / 0.95) * 0.08 - 0.08); d -= 0.0035 * near(s0, 0.006) + 0.003 * near(abs(s0) - 0.036, 0.004); return min(d, max(l - 0.0060, -0.02 - l, min(abs(s0 - 0.050), abs(s0 + 0.050)) - 0.0125)); }; },
     pads: (o, ease) => { const { U, g } = o; return (x, y, z) => { const ax = abs(x), s0 = o.armS(ax, y), a = o.arm(ax, y, z, ease, 1), q = Math.atan2(z, o.armO(ax, y)); return max(abs(a - 0.010) - 0.0065, sqrt(s0 * s0 * 0 + Math.pow((s0 - 0.055) / 0.085, 2) + Math.pow(q / 1.25, 2)) * 0.085 - 0.085) - 0.003 * near(s0 - 0.09, 0.006); }; },
@@ -185,7 +185,7 @@
     // ---- clothes
     const topC = top && Object.assign({}, HU.TOPS[top.cut], top), fT = top && HU.topF(s, D, o, topC, r), fB = bot && HU.botF(s, D, o, bot, r);
     const cover = (x, y, z) => min(fT ? fT(x, y, z) : 1, fB ? fB(x, y, z) : 1);
-    const hC = 0.0175 * U, hF = 0.038 * U;
+    const hC = (s.fine || 1) * 0.0175 * U, hF = 0.038 * U;
     // ---- the head comes ready made
     const hd = yield* head(s.faceId, s.dead, s.fem), hP = hd.P, hc = s.hair ? [s.hair.r, s.hair.g, s.hair.b] : null, sk = s.skin, hw = s.wear.head, bald = !hc || s.hairKind === 'bald';
     const hairline = (x, y, z) => { const ax = abs(x), Hl = z > 0.0 ? lerp(0.078, 0.150, st(0.012, 0.062, z)) - 0.022 * st(0.02, 0.055, ax) * st(0.02, 0.05, z) * (s.fem ? 0.2 : 1) : lerp(0.074, 0.018, st(-0.012, -0.055, z)); return y - Hl; };
@@ -271,7 +271,7 @@
     for (const k of kit.slice()) if (k.kind === 'pack') kit.push({ kind: 'straps', col: k.col });
     for (const k of kit) {
       const f = HU.KIT[k.kind](o, ez, k.big); let b = KB[k.kind]; if (k.kind === 'knees') b = [-(D.hipX + 0.16), J.knee[1] - 0.12, -0.12, D.hipX + 0.16, J.knee[1] + 0.12, 0.17]; else if (k.kind === 'pads') b = [-(D.shX + 0.24), J.sh[1] - 0.22, -0.13, D.shX + 0.24, J.sh[1] + 0.14, 0.14]; else b = [b[0] * g, Y0 + LT * b[1], b[2] * g - ez, b[3] * g, Y0 + LT * b[4], b[5] * g + ez + s.belly * 0.05];
-      const c = k.col, c2 = k.col2 || c, h = (k.kind === 'pack' ? 0.0165 : k.kind === 'straps' ? 0.0105 : 0.0125) * U, kp = k.kind === 'pack' ? null : (x, y, z, R) => o.skin(x, y, z) > -R * 1.3;
+      const c = k.col, c2 = k.col2 || c, h = (k.kind === 'pack' ? 0.0165 : k.kind === 'straps' ? 0.0105 : 0.0125) * U * (s.fine || 1), kp = k.kind === 'pack' ? null : (x, y, z, R) => o.skin(x, y, z) > -R * 1.3;
       list.push({ group: 'gear', near: [{ m: yield* S.nets(f, b, h, { keep: kp, eps: 0.25, slack: 2.0 }) }], far: [{ m: yield* S.nets(f, b, h * 2.4, { slack: 1.8 }) }], weigh, tint: (x, y, z, nx, ny, nz, out) => { const n = 1 + 0.12 * noise(x * 24 + sd, y * 24, z * 24), t = k.col2 ? st(0.0, 0.2, noise(x * 9, y * 9 + 5, z * 9)) : 0; for (let i = 0; i < 3; i++) out[i] = lerp(c[i], c2[i], t) * n; out[3] = bloodAt(x, y, z) * 0.7; out[4] = grimeAt(x, y, z) * 0.7; out[5] = k.metal ? 2 : 0; } });
     }
     // ---- lumps, plates and lights that only some of the dead have (zombie_body.js)

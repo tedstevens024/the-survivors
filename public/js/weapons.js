@@ -1026,7 +1026,7 @@
       this.casings.push({ m, v: new Z.M.Vector3(0.9 + Math.random() * 0.6, 0.9 + Math.random() * 0.5, 0.2 + Math.random() * 0.3), r: new Z.M.Vector3(Math.random() * 20, Math.random() * 20, 0), t: 0 });
       if (this.casings.length > 14) { const c = this.casings.shift(); this.root.remove(c.m); }
     }
-    startReload(dur) { this.reloadT = dur; this.reloadDur = dur; this.magDropped = false; this.seated = false; this.inspectT = 0; this.reloadEmpty = !!(this.w && this.w.mag === 0); }
+    startReload(dur) { this.reloadT = dur; this.reloadDur = dur; this.magDropped = false; this.seated = false; this.inspectT = 0; this.reloadEmpty = !!(this.w && this.w.mag === 0); const A = Z.Audio; this.plan = A && A.plan && this.w ? A.plan(this.w.def, this.reloadEmpty, this.w.def.reloadKind === 'shell') : null; this.planAt = 0; }
     startInspect() { if (this.reloadT <= 0 && this.cycleT <= 0) this.inspectT = 3.2; }
     cycle(dur) { this.cycleT = dur; this.cycleDur = dur; }
     update(dt, st) {
@@ -1092,7 +1092,7 @@
       this.tilt = damp(this.tilt || 0, reloading && this.reloadT > 0.22 ? 1 : 0, reloading ? 9 : 8, dt);
       if (reloading) {
         this.reloadT -= dt;
-        const k = 1 - clamp(this.reloadT / Math.max(0.1, this.reloadDur), 0, 1);
+        const k = 1 - clamp(this.reloadT / Math.max(0.1, this.reloadDur), 0, 1); while (this.plan && this.planAt < this.plan.length && k >= this.plan[this.planAt][0]) { const q = this.plan[this.planAt++]; Z.Audio.part(q[1], this.w.def, q[2]); } // each part is heard as the hand does it
         // the vest, low and left of the view, in the gun's space (from where the gun was last frame)
         const pouch = this._po || (this._po = new Z.M.Vector3()); pouch.set(-0.13, -0.44, -0.20); this.root.localToWorld(pouch); this.holder.worldToLocal(pouch);
         const bez = (u, A, M, C) => { const v = 1 - u; LH.set(v * v * A.x + 2 * u * v * M.x + u * u * C.x, v * v * A.y + 2 * u * v * M.y + u * u * C.y, v * v * A.z + 2 * u * v * M.z + u * u * C.z); };
@@ -1269,7 +1269,7 @@
         c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.r.x * dt; c.m.rotation.y += c.r.y * dt;
         if (c.m.position.y < -1.18 && c.v.y < 0) {
           c.m.position.y = -1.18; c.v.y = Math.abs(c.v.y) * 0.38; c.v.x *= 0.58; c.v.z *= 0.58; c.r.multiplyScalar(0.65);
-          if (!c.clinked && Z.Audio && Z.Audio.casingClink) { c.clinked = true; Z.Audio.casingClink(st.surface || 'concrete'); }
+          if (!c.clinked && Z.Audio && Z.Audio.casingClink) { c.clinked = true; Z.Audio.casingClink(st.surface || Z.Audio.under || 'concrete'); }
         }
         if (c.t > 1.05) { this.root.remove(c.m); this.casings.splice(i, 1); }
       }
@@ -1283,7 +1283,7 @@
           const gy = W && W.groundAt ? W.groundAt(dm.m.position.x, dm.m.position.z, dm.m.position.y + 0.5) + 0.03 : 0;
           if (dm.m.position.y < gy && dm.v.y < 0) {
             dm.m.position.y = gy; dm.v.y = Math.abs(dm.v.y) * 0.32; dm.v.x *= 0.52; dm.v.z *= 0.52; dm.r.multiplyScalar(0.45);
-            if (!dm.bounced) { dm.bounced = true; Z.Audio && Z.Audio.thud && Z.Audio.thud(dm.m.position, 0.22); }
+            if (!dm.bounced) { dm.bounced = true; Z.Audio && Z.Audio.magDrop && Z.Audio.magDrop(dm.m.position, Z.Ground ? Z.Ground.at(dm.m.position.x, dm.m.position.z, dm.m.position.y).mat : 'concrete'); }
           }
           if (dm.t > 12) { this.scene.remove(dm.m); this.droppedMags.splice(i, 1); }
         }

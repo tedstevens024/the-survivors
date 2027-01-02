@@ -121,7 +121,7 @@
     body.mesh.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; } });
     const B = Z.Zombies.B;
     for (const bi of [B.neck, B.head, B.jaw, B.lUA, B.rUA]) body.bones[bi].scale.setScalar(0.0001);
-    scene.add(body.mesh); Z.Driver && Z.Driver.reset();
+    scene.add(body.mesh); Z.Driver && Z.Driver.reset(); Z.Self.reset(); Z.Self.dropShade();
   };
   // the 3D view always fills the window: the canvas, its drawing buffer, the post chain's buffers and the camera
   // all follow the window's size (and the pixel ratio from the settings)
@@ -775,24 +775,21 @@
     if (d.reloadKind === 'shell') { reloadPhase = 'shell'; reloadT = d.reload * k; }
     else { reloadPhase = 'mag'; reloadT = d.reload * k * (w.mag === 0 ? 1.15 : 1); }
     vm.startReload(reloadT * (reloadPhase === 'shell' ? 1 : 1));
-    Z.Audio.reload(d, 'out');
     G.reloadTotal = reloadT; G.reloadMid = false;
   };
   function updateReload(dt) {
     if (reloadT <= 0) return;
     const w = G.weapon(), d = w.def;
     reloadT -= dt;
-    if (reloadPhase === 'mag' && !G.reloadMid && reloadT < G.reloadTotal * 0.35) { G.reloadMid = true; Z.Audio.reload(d, 'in'); }
+    if (reloadPhase === 'mag' && !G.reloadMid && reloadT < G.reloadTotal * 0.35) G.reloadMid = true; // (what you hear goes by the hands: weapons.js, A.plan)
     if (reloadT <= 0) {
       if (reloadPhase === 'shell') {
-        w.mag++; w.reserve--; Z.Audio.reload(d, 'shell');
+        w.mag++; w.reserve--;
         if (w.mag < w.magSize && w.reserve > 0) { reloadT = d.reload * G.mods.reloadMul * armK(1.35); vm.startReload(reloadT); }
-        else if (d.mode === 'pump' || d.mode === 'lever') { Z.Audio.reload(d, 'rack'); vm.cycle(0.35); }
+        else if (d.mode === 'pump' || d.mode === 'lever') { Z.Audio.cycle(d); vm.cycle(0.35); }
       } else {
         const need = w.magSize - w.mag, n = Math.min(need, w.reserve);
-        const wasEmpty = w.mag === 0;
         w.mag += n; w.reserve -= n;
-        if (wasEmpty) Z.Audio.reload(d, 'rack');
       }
     }
   }
@@ -1033,6 +1030,7 @@
     let speed = 4.2 * m.moveMul;
     if (P.sprinting) speed = 6.8 * m.moveMul * m.sprintMul;
     P.raiseT = P.sprinting ? 0.13 : Math.max(0, (P.raiseT || 0) - dt);
+    if (P.grade > 0.25) speed *= 1 - 0.20 * clamp((P.grade - 0.25) / 0.3, 0, 1); // stairs and steep banks slow you a little
     if (P.crouch > 0.5) speed = 2.1 * m.crouchMul;
     if (f < 0) speed *= 0.85; // nobody runs backwards as fast as forwards
     if (vm.ads > 0.5) speed *= 0.6;
@@ -1129,7 +1127,7 @@
         const vy = -P.vel.y;
         P.landDip = clamp(vy / 12, 0.1, 1);
         if (vy > 4) {
-          Z.Audio.step(surfaceAt(), true, P.pos, R ? R.wx.rain : 0);
+          Z.Self.landed(vy, surfaceAt());
           if (P.inWater && Z.FX && Z.FX.waterSplash) Z.FX.waterSplash(P.pos, 1.2);
         }
         if (vy > 11.5 && !m.noFall && !P.inWater) { G.hurtPlayer((vy - 11.5) * 8, null, 'fall'); Z.Ill.fall(vy); if (!P.leg && vy > 13) { P.limp = Math.max(P.limp, 25); G.msg('You landed badly: you limp for a while'); } }
@@ -1144,40 +1142,14 @@
     if (P.jumpBuf > 0) { P.jumpBuf -= dt; if (P.onGround && P.jumpBuf > 0) tryJump(); }
     // head bob and footsteps
     const hs = Math.hypot(P.vel.x, P.vel.z);
+    P.grade = damp(P.grade || 0, P.onGround && hs > 0.8 ? clamp(dyG / (hs * dt + 1e-4), -1, 1) : 0, 5, dt); // how steeply the way goes up or down
     P.bob = damp(P.bob, P.onGround ? clamp(hs / 5, 0, 1.4) : 0, 8, dt);
-    const prevPhase = P.bobPhase;
-    P.bobPhase += dt * hs * (P.sprinting ? 1.75 : 2.1);
-    if (Math.floor(prevPhase / Math.PI) !== Math.floor(P.bobPhase / Math.PI) && P.onGround && hs > 1) {
-      const surf = P.inWater ? 'water' : surfaceAt();
-      Z.Audio.step(surf, P.sprinting, P.pos, G.indoors ? 0 : (R ? R.wx.rain : 0));
-      if (P.inWater && Z.FX && Z.FX.waterSplash) Z.FX.waterSplash(P.pos, P.sprinting ? 0.9 : 0.5);
-      else if (!G.indoors && (surf === 'mud' || surf === 'snow' || surf === 'grass') && Z.FX && Z.FX.footprint) {
-        Z.FX.footprint(P.pos, P.yaw, (Math.floor(P.bobPhase / Math.PI) & 1) === 0, surf === 'snow');
-      }
-      if (P.crouch < 0.5) G.noise = Math.max(G.noise, P.sprinting ? 0.25 : 0.1);
-    }
+    P.bobPhase += dt * hs * Math.PI / Z.Self.stepLen(hs, P.crouch, P.grade); // the steps themselves are taken, seen and heard in selfbody.js
     P.landDip = damp(P.landDip, 0, 6, dt);
     // fell off the world? put them back
     if (P.pos.y < W.terrainAt(P.pos.x, P.pos.z, P.pos.y) - 5) P.pos.y = W.heightAt(P.pos.x, P.pos.z) + 1;
   }
-  function surfaceAt() {
-    const W = Z.World;
-    // Upgrade #16: Exact surface detection underfoot (metal cars/roofs/fire-escapes, stone stairs, wood decks, snow, wet mud!)
-    const cs = W.colsAt(P.pos.x, P.pos.z);
-    if (cs) {
-      for (const c of cs) {
-        if (c.off) continue;
-        const top = c.t === 'f' ? c.y : c.t === 'r' ? Math.max(c.ya, c.yb) : c.y1;
-        if (Math.abs(top - P.pos.y) < 0.35 && c.mat) return c.mat;
-      }
-    }
-    if (Z.Under && Z.Under.inside) return 'stone';
-    if (P.pos.y - W.heightAt(P.pos.x, P.pos.z) > 0.25) return 'wood';
-    const th = W.theme; if (th && th.snow > 0.5) return 'snow';
-    const c = W.chunkAt(P.pos.x, P.pos.z);
-    if (c && (c.biome === 'town' || c.biome === 'city')) return 'concrete';
-    return R && R.wx.rain > 0.3 ? 'mud' : 'grass';
-  }
+  const surfaceAt = () => (P.inWater ? 'water' : Z.Ground.at(P.pos.x, P.pos.z, P.pos.y + 0.05, !G.indoors && R ? R.wx.rain : 0).mat); // (ground.js)
 
   // ---------------------------------------------------------------- camera and body
   function updateCamera(dt, t) {
@@ -1192,11 +1164,11 @@
     }
     const eyeH = P.h - 0.1;
     const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw);
-    const bobY = Math.sin(P.bobPhase * 2) * 0.035 * P.bob * (1 - vm.ads * 0.8), bobX = Math.cos(P.bobPhase) * 0.025 * P.bob * (1 - vm.ads * 0.8);
+    const gaitK = clamp((Math.hypot(P.vel.x, P.vel.z) - 2.2) / 1.6, 0, 1), bobY = Math.cos(P.bobPhase * 2 - gaitK * Math.PI) * 0.03 * P.bob * (1 - vm.ads * 0.8) /* walking you ride highest over the standing foot, running you sink onto it */, bobX = Math.cos(P.bobPhase) * 0.025 * P.bob * (1 - vm.ads * 0.8);
     const lean = P.lean * 0.38;
     // Round 6: with a hurt or broken leg the view dips and tips on every second step
     G.limpK = damp(G.limpK || 0, P.leg ? 1 : P.limp > 0 ? 0.65 : 0, 4, dt);
-    const lm = G.limpK * Math.min(1, P.bob * 1.5) * Math.pow(Math.max(0, Math.sin(P.bobPhase)), 2) * (1 - vm.ads * 0.6);
+    const lm = G.limpK * Math.min(1, P.bob * 1.5) * Math.pow(Math.max(0, -Math.cos(P.bobPhase)), 2) * (1 - vm.ads * 0.6);
     camera.position.set(P.pos.x + cos * (lean + bobX), P.pos.y + eyeH + (P.stepLag || 0) + bobY - lm * 0.05 - P.landDip * 0.12 - Math.abs(P.lean) * 0.06, P.pos.z - sin * (lean + bobX));
     shakeAmt = damp(shakeAmt, 0, 5, dt);
     G.killKick = damp(G.killKick || 0, 0, 14, dt);
@@ -1220,26 +1192,8 @@
     camera.fov = damp(camera.fov, baseFov / camera.zoomK, 14, dt);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
-    // True First-Person body: carefully anchored beneath eye so looking down clearly shows plate carrier, mag pouches, belt, knees & boots
-    const B = Z.Zombies.B, b = body.bones, d = body.dims;
-    const down = clamp(-P.pitch / 1.35, 0, 1), dk = down * down * (3 - 2 * down);
-    const back = lerp(0.26, 0.22, dk) + P.crouch * 0.04;
-    body.mesh.position.set(P.pos.x + sin * back, P.pos.y - P.crouch * 0.04, P.pos.z + cos * back);
-    body.mesh.rotation.set(0, P.yaw + Math.PI, 0);
-    const hs = Math.hypot(P.vel.x, P.vel.z), ph = P.bobPhase, sw = Math.sin(ph), cw = Math.cos(ph), str = clamp(hs / 5, 0, 1.2) * 0.78;
-    const fwdMove = -(P.vel.x * -sin + P.vel.z * -cos) < 0 ? -1 : 1;
-    const cr = P.crouch;
-    b[B.root].position.y = d.legLen - 0.03 - cr * 0.48 - Math.abs(cw) * 0.03 * str;
-    b[B.root].rotation.set(P.slideT > 0 ? -0.45 * (P.slideT / 0.56) : 0, 0, 0);
-    b[B.spine].rotation.set(lerp(0.10 + cr * 0.34 + (P.sprinting ? 0.16 : 0), -0.28 + cr * 0.26, dk), 0, -P.lean * 0.24);
-    b[B.chest].rotation.set(lerp(clamp(-P.pitch * 0.18, -0.25, 0.2), -0.18, dk), 0, 0);
-    const fw = dk * 0.30; // legs, knee pads & boots visibly stepped forward beneath chest rig when looking down
-    b[B.lTh].rotation.set(-sw * str * fwdMove - cr * 1.22 - fw, 0, 0.06); b[B.rTh].rotation.set(sw * str * fwdMove - cr * 1.22 - fw, 0, -0.06);
-    b[B.lSh].rotation.set(Math.max(0, cw) * str * 1.3 + cr * 1.95, 0, 0); b[B.rSh].rotation.set(Math.max(0, -cw) * str * 1.3 + cr * 1.95, 0, 0);
-    b[B.lF].rotation.set(-cr * 0.65, 0, 0); b[B.rF].rotation.set(-cr * 0.65, 0, 0);
-    if (P.slideT > 0) { b[B.lTh].rotation.x = -1.35; b[B.lSh].rotation.x = 0.25; b[B.rTh].rotation.x = -0.7; b[B.rSh].rotation.x = 1.65; }
-    if (P.vault) { b[B.lTh].rotation.x = -1.2; b[B.rTh].rotation.x = -0.4; b[B.lSh].rotation.x = 1.4; }
-    if (!P.onGround && !P.vault) { b[B.lTh].rotation.x = -0.5; b[B.lSh].rotation.x = 0.9; b[B.rTh].rotation.x = 0.1; b[B.rSh].rotation.x = 0.4; }
+    // your own body under your own eyes: where it is, how it moves and where its feet stand (selfbody.js)
+    Z.Self.pose(body, P, G, dt, R ? R.wx.rain : 0);
     body.mesh.visible = !G.turning && (G.state === 'play' || G.state === 'paused' || G.state === 'menu');
     // test hook: a camera anywhere, looking at a point (for checking animation from outside)
     if (G._cam) { const c = G._cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); camera.updateMatrixWorld(true); }

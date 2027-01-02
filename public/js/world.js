@@ -268,13 +268,14 @@
   W.fuse = fuse;
   // Bake every static mesh under `root` into one merged mesh per material (big draw-call saver).
   const _m = new Z.M.Matrix4();
-  function* bake(root, keepRoots, parentInv) {
+  function* bake(root, keepRoots, parentInv, flats) {
     const buckets = new Map(), toDispose = new Set(), keepGeo = new Set(), keepSet = new Set(keepRoots);
     for (const k of keepRoots) k.traverse(o => { if (o.isMesh) keepGeo.add(o.geometry); });
     root.updateMatrixWorld(true);
     root.traverse(o => {
-      if (!o.isMesh || o.isInstancedMesh) return;
+      if (o.isInstancedMesh || (!o.isMesh && !(flats && o.userData.flats))) return;
       for (let p = o; p; p = p.parent) if (keepSet.has(p)) return;
+      if (flats) Z.Ground.gather(o, parentInv, flats); if (!o.isMesh) return;
       const key = o.material.uuid;
       if (!buckets.has(key)) buckets.set(key, { mat: o.material, gs: [], shadow: o.castShadow });
       buckets.get(key).gs.push({ g: o.geometry, m: new Z.M.Matrix4().multiplyMatrices(parentInv, o.matrixWorld) });
@@ -1166,7 +1167,7 @@ void main(){
     g.userData.col = { w: 1.32, d: 0.62, r: 0.75, h: 0.56, mat: 'hay' }; return g;
   };
   function mergeGroupByMat(g) {
-    g.updateMatrixWorld(true);
+    g.updateMatrixWorld(true); if (Z.Ground) Z.Ground.keep(g, g.children.filter(c => c.isMesh)); // (the tops you can stand on, ground.js)
     const buckets = new Map();
     for (const ch of g.children.slice()) {
       if (!ch.isMesh) continue;
@@ -1419,7 +1420,7 @@ void main(){
     // make sure faces point up
     const m = new Z.S.Mesh(g, mat); m.receiveShadow = true;
     if (g.attributes.normal.getY(0) < 0) { g.setIndex(idx.map((v, k) => idx[k - (k % 3) + [0, 2, 1][k % 3]])); g.computeVertexNormals(); }
-    return m;
+    g.userData.strip = [(x0 + x1) / 2 - ox, (z0 + z1) / 2 - oz, len / 2, width / 2, dx, dz, yOff]; return m;
   }
   W.ribbon = ribbon;
 
@@ -1976,7 +1977,7 @@ void main(){
     statics.traverse(o => { if (o.userData.tree && !sleep.includes(o) && !keep.includes(o)) still.push(o); });
     for (const o of still) { const t = o.userData.tree, p = o.getWorldPosition(new Z.M.Vector3()); Z.Trees.place(o, p.x, p.z); (c.trees || (c.trees = [])).push(Z.Trees.addItem(Z.Trees.itemOf(o))); more(W.M.bark, t.layout[0]); more(t.coni ? W.M.needles : W.M.leaves, t.layout[1]); o.parent.remove(o); }
     statics.traverse(o => { if (o.userData.wreck && !keep.includes(o)) keep.push(o); }); // cars share their shells, so they are cheaper left whole
-    const baked = yield* bake(statics, keep.concat(sleep), inv);
+    const flats = Z.Ground ? [] : null, baked = yield* bake(statics, keep.concat(sleep), inv, flats); if (flats) Z.Ground.store(c, flats);
     if (c.bushes) for (const b of c.bushes) { more(W.M.leaves || W.M.needles, b.n); (c.trees || (c.trees = [])).push(Z.Trees.addItem(b)); }
     for (const [mat, n] of extra) { // tests/layout.cjs still counts the corners these had when they were baked into the block
       let m = baked.find(q => q.material === mat); if (!m) { m = new Z.S.Mesh(new Z.S.BufferGeometry(), mat); m.visible = false; m.userData.layoutCount = n; baked.push(m); } else m.userData.layoutCount = n + m.geometry.attributes.position.count;
@@ -2245,23 +2246,23 @@ void main(){
   }
   // Walkable height under (x,z) for something whose feet are at y (terrain, floors, ramps, AND flat-topped crates/hoods/tables!)
   W.groundAt = (x, z, y) => {
-    let g = heightAt(x, z);
+    let g = heightAt(x, z); W.gcol = null; // gcol: what it was that holds you up, null on the land
     if (y === undefined) return g;
     if (Z.Under && Z.Under.count) { const k = Z.Under.at(x, z, y); if (k) g = k.y0; }
     const cs = colsAt(x, z);
     if (cs) for (const c of cs) {
       if (c.off) continue;
       if (c.t === 'f') {
-        if (inBoxXZ(c, x, z) && c.y <= y + 0.55 && c.y > g) g = c.y;
+        if (inBoxXZ(c, x, z) && c.y <= y + 0.55 && c.y > g) { g = c.y; W.gcol = c; }
       } else if (c.t === 'r') {
         if (x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1) {
           let s = c.axis === 'x' ? (x - c.x0) / (c.x1 - c.x0) : (z - c.z0) / (c.z1 - c.z0); if (c.dir < 0) s = 1 - s;
-          const top = c.ya + (c.yb - c.ya) * clamp(s, 0, 1); if (top <= y + 0.65 && top > g) g = top;
+          const top = c.ya + (c.yb - c.ya) * clamp(s, 0, 1); if (top <= y + 0.65 && top > g) { g = top; W.gcol = c; }
         }
       } else if (c.t === 'b' || c.t === 'obb') {
         // Allow standing/jumping cleanly onto crates, tables, counters, barriers, vehicle hoods, chests & low ledges!
-        if (c.y1 <= y + 0.46 && c.y1 > g && c.y1 > c.y0 + 0.05 && inBoxXZ(c, x, z)) g = c.y1;
-      } else if (c.t === 'c' && c.body && !c.body.small && c.y1 <= y + 0.46 && c.y1 > g && Math.hypot(x - c.x, z - c.z) < c.r) g = c.y1; // the top of a barrel (round 14)
+        if (c.y1 <= y + 0.46 && c.y1 > g && c.y1 > c.y0 + 0.05 && inBoxXZ(c, x, z)) { g = c.y1; W.gcol = c; }
+      } else if (c.t === 'c' && c.body && !c.body.small && c.y1 <= y + 0.46 && c.y1 > g && Math.hypot(x - c.x, z - c.z) < c.r) { g = c.y1; W.gcol = c; } // the top of a barrel (round 14)
     }
     return g;
   };
