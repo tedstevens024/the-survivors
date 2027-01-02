@@ -30,7 +30,8 @@ const EXPECT = path.join(__dirname, 'layout.expected.txt');
   W.tubesLit = 0.5; W.M.tubeGlass = W.M.lampGlass; W.M.tubeOff = W.M.lampOff; // and fewer ceiling panels glow, on a surface of their own; which panel hangs where did not change
   const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
   const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id',
-    'visualMat', 'at0']); // (at0: where it stood at first, said twice) back-links and random ids; and how a thing's surface looks, which may improve without moving anything
+    'visualMat', 'at0', 'walk']); // (walk: what a floor sounds like underfoot)
+  // (at0: where it stood at first, said twice) back-links and random ids; and how a thing's surface looks, which may improve without moving anything
   const clean = (o, depth = 0) => {
     if (o == null || typeof o !== 'object') return round(o);
     if (depth > 3) return '#';

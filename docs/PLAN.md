@@ -605,7 +605,8 @@ Waiting on the owner: how 1.0.32 plays, and the speed report (F3, then F8) once 
 - [x] **Your own feet and body** (js/selfbody.js): the same planted feet as everybody else (gait.js), on the top you see; steps are heard when that foot lands; finer jacket, no pouches; a whole shadow.
 - [ ] **Balance** of the whole game: fair but still tough.
 - [ ] **Living world**: people do what they would really need to do. Done so far: build and mend homes (js/deeds.js), drive (js/drivers.js), break in with tools, hide from hordes, raids on other people's homes (`home_raid`). To come: trading, tending wounds, hauling water, travelling, crafting; then watch a whole day in the game.
-- [ ] Leftovers: an upper floor can reach a few metres past its last wall; the HELIOS lab's direction in the radio text against the map; five tiny props; wall cracks far away with antialiasing off; 60 fps on the owner's PC unconfirmed (wait for their word).
+- [x] Leftovers: a floor no longer reaches metres past its last wall unless something on another side holds it too; wall cracks are left out where they would be thinner than a dot of the screen; the HELIOS lab's direction was put right in 1.0.32.
+- [ ] 60 fps on the owner's PC unconfirmed (wait for their word); five tiny props slightly off.
 
 ## Building, crafting and inventory (owner, 2026-12-29)
 

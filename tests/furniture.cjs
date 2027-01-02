@@ -21,7 +21,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
   ok(!bad.length, `they stand on the floor and are as tall as before (${bad.slice(0, 5).join(', ')})`);
 
   console.log('\nnothing moves:');
-  const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id', 'visualMat']), r3 = (v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
+  const SKIP = new Set(['building', 'mesh', 'chunk', 'owner', 'cols', 'rec', 'uuid', 'id', 'visualMat', 'walk']), r3 = (v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
   const clean = (o, d = 0) => { if (o == null || typeof o !== 'object') return r3(o); if (d > 3) return '#'; if (Array.isArray(o)) return o.map(x => clean(x, d + 1)); const out = {}; for (const k of Object.keys(o).sort()) if (!SKIP.has(k) && typeof o[k] !== 'function') out[k] = clean(o[k], d + 1); return out; };
   // mugs and books that would hang in the air beside the new pieces are left out (d.none); they are the only things that may differ
   // (one that lies has its middle half its length from where it was put)
