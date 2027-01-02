@@ -230,7 +230,7 @@
     if (npc.fingers && npc.fingers.all.near !== false) { // closed round the rifle, or at rest when it is put away
       const F = npc.fingers, P = Z.Hands.POSES, away = !npc.riflePivot || held > 0.45 || swimming, e = 1 - Math.exp(-dt * 14), H = away ? null : NPCs.gripsOf(npc);
       if (H) { Z.Hands.ease(F.R, H.R.pose, e); if (npc.reloadT > 0) { Z.Hands.mix(_fp, P.grip, P.open, clamp(npc.loose || 0, 0, 1)); Z.Hands.ease(F.L, _fp, e); } else Z.Hands.ease(F.L, H.L.pose, e); }
-      else { const w = npc.poseWas === 'eat' || npc.poseWas === 'work' || npc.poseWas === 'chop'; Z.Hands.ease(F.R, w ? P.grip : P.rest, e * 0.5); Z.Hands.ease(F.L, npc.poseWas === 'eat' || npc.poseWas === 'chop' ? P.grip : P.rest, e * 0.5); }
+      else { const w = npc.poseWas === 'eat' || npc.poseWas === 'work' || npc.poseWas === 'chop' || npc.poseWas === 'sling' || npc.poseWas === 'look'; Z.Hands.ease(F.R, w ? P.grip : P.rest, e * 0.5); Z.Hands.ease(F.L, npc.poseWas === 'eat' || npc.poseWas === 'chop' || npc.poseWas === 'pail' ? P.grip : P.rest, e * 0.5); }
     }
     if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
     // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
@@ -643,7 +643,7 @@
     const playerArmed = !!(G && G.weapon && G.weapon() && !(G.buildMode));
     const playerAiming = !!(G && G.vm && G.vm.ads > 0.3);
 
-    if (Z.Kinds) Z.Kinds.update(dt, P); if (Z.Roam) Z.Roam.frame(); if (Z.Deeds) Z.Deeds.update(dt, P);
+    if (Z.Kinds) Z.Kinds.update(dt, P); if (Z.Roam) Z.Roam.frame(); if (Z.Deeds) Z.Deeds.update(dt, P); if (Z.Errands) Z.Errands.update(dt, P);
     for (let i = NPCs.units.length - 1; i >= 0; i--) {
       const u = NPCs.units[i];
       if (!u.alive) { NPCs.units.splice(i, 1); syncSubsets(); continue; }
@@ -894,7 +894,7 @@
   NPCs.clear = () => {
     const W = Z.World;
     for (const u of NPCs.units) { W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); }
-    if (Z.Kinds) Z.Kinds.fires.length = 0; if (Z.Drivers) Z.Drivers.clear(); if (Z.Roam) Z.Roam.clear(); if (Z.Deeds) Z.Deeds.clear();
+    if (Z.Kinds) Z.Kinds.fires.length = 0; if (Z.Drivers) Z.Drivers.clear(); if (Z.Roam) Z.Roam.clear(); if (Z.Errands) Z.Errands.clear(); if (Z.Deeds) Z.Deeds.clear();
     NPCs.units.length = 0; NPCs.campDead = {}; if (Z.Routine) Z.Routine.clear();
     syncSubsets();
   };

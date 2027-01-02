@@ -87,22 +87,22 @@
   const hour = () => (((Z.Game && Z.Game.tod) || 0.4) % 1) * 24; R.hour = hour;
   const free = (u) => { if (u.held && Z.Deeds && !u.chop) Z.Deeds.hold(u, null); if (u.rt.place && u.rt.place.by === u) u.rt.place.by = null; u.rt.place = null; };
   const pick = (u, act, on = false) => { // on: somewhere else than where they have just been
-    const was = u.rt.place;
+    const was = u.rt.place, done = u.rt.at && u.rt.t > 3;
     if (act === 'build' && Z.Deeds && u.C) { const S = Z.Deeds.site(u.C), j = S && Z.Deeds.next(S, u.pos.x, u.pos.z); if (j) { const T = u.rt; free(u); T.act = act; T.at = false; T.way = T.req = null; T.t = 0; j.by = u; T.place = { k: 'site', h: 0, n: 0, by: u, job: j, x: j.at.x, z: j.at.z, y: j.at.y, yaw: j.at.yaw, r: 0.5 }; T.job = j; return; } } // something here to put up or to put right (deeds.js)
     const T = u.rt, C = u.C; free(u); T.act = act; T.at = false; T.way = T.req = null; T.t = 0; let best = null, bs = 1e9; const home = act === 'sleep' ? T.bed : null; const high = act === 'watch' && !C.places.some(q => q.k === 'post' && q.roof && q.by); // somebody always keeps a lookout from a roof
     for (const [o, k] of (USE[act] || ['room']).entries()) { for (const q of C.places) { if (q.k !== k || q.by || q.bad > 2) continue; const s = o * 100 + (q === home ? -50 : 0) - (high && q.roof ? 60 : 0) + hypot(q.x - u.pos.x, q.z - u.pos.z) * 0.25 + abs(q.y - u.pos.y) * 0.5 + ((q.n * 7 + (T.r * 97 | 0)) % 13) * 0.35 + (on && q === was ? 150 : 0) + (on ? ((q.n * 31 + T.n * 17) % 23) * 0.5 : 0) + (q.last > R.t - 90 ? 12 : 0); if (s < bs) { bs = s; best = q; } } if (best && !(on && best === was)) break; }
-    if (best) { best.by = u; best.last = R.t; T.place = best; if (act === 'sleep') T.bed = best; }
+    if (best) { if (Z.Errands && done) Z.Errands.after(u, was, best); best.by = u; best.last = R.t; T.place = best; if (act === 'sleep') T.bed = best; }
   };
   const approach = (q) => ({ x: q.ax != null ? q.ax : q.x, z: q.az != null ? q.az : q.z, y: q.y });
   const y0 = (u, q) => { let b = null, bd = 60; for (const z of Z.Zombies.list) if (z.alive) { const d = hypot(z.pos.x - u.pos.x, z.pos.z - u.pos.z); if (d < bd) { bd = d; b = z; } } return b ? atan2(b.pos.x - u.pos.x, b.pos.z - u.pos.z) : q.yaw; }; // (an eye on the nearest of them)
-  const settle = (u) => { const T = u.rt, q = T.place; T.at = true; T.way = T.req = null; T.fails = 0; if (!q) return; const p = HOLD[q.k]; u.fix = p === 'sit' || p === 'sleep' ? q : null; u.hold = u.fix ? null : [q.x, q.z, q.r || 1.2]; };
+  const settle = (u) => { const T = u.rt, q = T.place; if (u.load && Z.Errands) { if (q && u.C && u.C.units.length && Z.Audio && hypot(u.pos.x - Z.Game.P.pos.x, u.pos.z - Z.Game.P.pos.z) < 24) (u.load === 'wood' ? Z.Audio.thud : Z.Audio.rustle)(u.pos, 0.3); Z.Errands.load(u, null); } T.at = true; T.way = T.req = null; T.fails = 0; if (!q) return; const p = HOLD[q.k]; u.fix = p === 'sit' || p === 'sleep' ? q : null; u.hold = u.fix ? null : [q.x, q.z, q.r || 1.2]; };
   const snap = (u) => { const T = u.rt, q = T.place; if (!q) { T.at = true; return; } u.pos.set(q.x, q.y, q.z); u.yaw = q.yaw; u.homeX = q.x; u.homeZ = q.z; settle(u); u.poseK = u.fix ? 1 : 0; if (u.ft) Z.Gait.off(u, u.bones, Z.Zombies.B); };
-  R.snap = snap; R.pick = pick; R.free = free;
+  R.snap = snap; R.pick = pick; R.free = free; R.goTo = goTo; R.leavePlace = (u) => { if (u.fix) { if (u.fix.ax != null) { u.pos.x = u.fix.ax; u.pos.z = u.fix.az; } u.fix = null; } free(u); u.rt.at = false; if (u.rt.req) u.rt.req.drop = true; u.rt.way = u.rt.req = null; u.rt.act = 'errand'; u.poseName = null; };
   // someone in a camp only acts on what they could notice: seen with nothing between, close by, heard, or raised by the others
   // too many of them for somebody alone: indoors or flat on the ground, without a sound, until they have gone by
   const hide = (u, dt) => { const T = u.rt; T.hideT = max(0, (T.hideT || 0) - dt); if ((T.count = (T.count || 0) - dt) > 0) return; T.count = 0.8 + T.r * 0.3; if (u.C.units.length > 2 || u.faction === 'militia') return; let n = 0, close = 99; for (const z of Z.Zombies.list) { if (!z.alive) continue; const d = hypot(z.pos.x - u.pos.x, z.pos.z - u.pos.z); if (d < 34) n++; if (d < close) close = d; } if (n >= 5 && close > 5) { if (!(T.hideT > 0)) R.hid = (R.hid || 0) + 1; T.hideT = 9; } else if (close < 4.5) T.hideT = 0; };
   R.sees = (u, tgt, dt, P, G) => {
-    if (!u.recruited && Z.Zombies) { hide(u, dt); if (u.rt.hideT > 0 && !(tgt && tgt.kind !== 'zombie' && tgt.dist < 20)) { u.rt.alert = 0; return null; } }
+    if (!u.recruited && Z.Zombies) { if (tgt && !u.rt.had) u.rt.count = 0; /* counted before the first shot */ u.rt.had = !!tgt; hide(u, dt); if (u.rt.hideT > 0 && !(tgt && tgt.kind !== 'zombie' && tgt.dist < 20)) { u.rt.alert = 0; return null; } }
     const T = u.rt, C = u.C, asleep = u.poseName === 'sleep' && u.poseK > 0.5; T.alert = max(0, T.alert - dt); T.look -= dt;
     if (Z.AI && Z.AI.conf(u, 'hurt') > 0.3) { T.alert = 14; raise(C, u, tgt); }
     const near = hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z), loud = (G && G.noise) || 0; if (loud > 0.55 && !u.recruited && near < (asleep ? 34 : 45)) { T.alert = max(T.alert, 9); T.face = [P.pos.x, P.pos.z]; raise(C, u, P.pos); }
@@ -117,10 +117,11 @@
   R.step = (u, dt, tgt, dP) => {
     const T = u.rt, C = u.C; if (!C) return null; if (C.t !== R.t) { C.t = R.t; C.alarm = max(0, C.alarm - dt); }
     if (tgt || T.alert > 0 || u.warnT > 0 || u.goal === 'flee') { // up, and ready
+      if (Z.Errands) { if (u.errand) Z.Errands.stop(u); if (u.load) Z.Errands.load(u, null); }
       if (u.fix) { u.pos.x = u.fix.ax != null ? u.fix.ax : u.pos.x; u.pos.z = u.fix.az != null ? u.fix.az : u.pos.z; u.fix = null; } if (T.at || T.way) { const q = T.place; if (q && q.roof) u.hold = [q.x, q.z, q.r || 0.8]; else u.hold = null; u.homeX = u.pos.x; u.homeZ = u.pos.z; free(u); T.at = false; T.way = T.req = null; T.act = null; } u.poseName = null;
       if (tgt || u.warnT > 0 || u.goal === 'flee') return null; if (T.face) { u.yaw += angDiff(u.yaw, atan2(T.face[0] - u.pos.x, T.face[1] - u.pos.z)) * min(1, dt * 5); u.ready = true; } return 0;
     }
-    u.ready = false; T.t += dt; const want = T.hideT > 0 ? 'hide' : C.want ? C.want(u, hour()) : R.what(u.job, (hour() + T.r * 0.35) % 24);
+    u.ready = false; if (u.errand) { if (!(T.hideT > 0)) return Z.Errands.step(u, dt); Z.Errands.stop(u); } T.t += dt; const want = T.hideT > 0 ? 'hide' : C.want ? C.want(u, hour()) : R.what(u.job, (hour() + T.r * 0.35) % 24);
     if (want !== T.act || (!T.place && T.t > 12)) { T.n = T.n || 0; T.sub = null; pick(u, want); if (!T.place) T.at = true; }
     else if (T.at && STINT[want] && T.t > STINT[want][0] + STINT[want][1] * ((T.r * 7 + (T.n || 0) * 0.381) % 1)) { // on to the next thing: another place, an errand between, a guard's round
       T.n = (T.n || 0) + 1; const o = T.place, E = ERRAND[want], seated = o && o.k === 'seat'; let go = want; if (want === 'eat') { if (!seated || T.n % 2) go = 'eat'; } else if (E && (T.n % 2 || T.sub == null)) go = T.sub ? want : E[(T.n >> 1) % E.length];
@@ -128,7 +129,7 @@
       pick(u, go, true); T.sub = go === want ? null : go; T.act = want; if (!T.place) T.at = true; else if (T.place === o) { settle(u); } }
     const q = T.place; if (!q) return 0;
     if (!T.at) {
-      if (dP > 62) { snap(u); return 0; } u.poseName = null; if (u.fix) { const g = u.fix; u.fix = null; if (g.ax != null) { u.pos.x = g.ax; u.pos.z = g.az; } } if (u.poseK > 0.35) return 0; u.hold = null; const a = approach(q);
+      if (dP > 62) { snap(u); return 0; } const lp = Z.Errands && u.load ? Z.Errands.poseOf(u) : null; u.poseName = lp; if (u.fix) { const g = u.fix; u.fix = null; if (g.ax != null) { u.pos.x = g.ax; u.pos.z = g.az; } } if (u.poseK > 0.35 && !(lp && u.poseWas === lp) && !(Z.Errands && Z.Errands.POSES.has(u.poseWas))) return 0; u.hold = null; const a = approach(q);
       if (!T.way) { if (!T.req) { if (hypot(a.x - u.pos.x, a.z - u.pos.z) < 7 && abs(a.y - u.pos.y) < 0.4 && Path.straight(u.pos, a)) T.way = { pts: [a], i: 0 }; else T.req = Path.request(u.pos, a); } else if (T.req.state === 'done') { T.way = { pts: T.req.pts, i: 0 }; T.req = null; } else if (T.req.state === 'fail') { T.req = null; lost(u, q, dP); } if (!T.way) return 0; }
       const spd = want === 'hurt' ? 0.75 : (want === 'hide' ? 3.4 : want === 'patrol' || T.sub === 'patrol' ? 1.15 : 1.35) + T.r * 0.2; if (goTo(u, T.way, spd, dt)) { if (HOLD[q.k] === 'sit' || HOLD[q.k] === 'sleep' || hypot(q.x - u.pos.x, q.z - u.pos.z) < 1.2) { settle(u); u.homeX = q.x; u.homeZ = q.z; } else lost(u, q, dP); } else if (T.way.stuck > 1.6) { T.way = null; lost(u, q, dP); } return spd;
     }
@@ -141,7 +142,7 @@
   // no way there: try once more, then somewhere else; far off or out of sight they are simply put there
   const lost = (u, q, dP) => { const T = u.rt; T.fails++; if (T.fails > 1) { q.bad = (q.bad || 0) + 1; if (T.fails > 3 && dP > 16 && !inView(u, q)) { snap(u); return; } if (T.fails > 3) { free(u); T.at = true; T.t = 0; return; } pick(u, T.act); } };
   const inView = (u, q) => { const G = Z.Game, P = G && G.P; if (!P) return false; const f = (x, z) => { const dx = x - P.pos.x, dz = z - P.pos.z, d = hypot(dx, dz) || 1; return (-sin(P.yaw) * dx - cos(P.yaw) * dz) / d > 0.4; }; return f(u.pos.x, u.pos.z) || f(q.x, q.z); };
-  R.leave = (u) => { if (!u.C) return; if (!u.rt) { u.C = null; return; } free(u); const i = u.C.units.indexOf(u); if (i >= 0) u.C.units.splice(i, 1); u.fix = null; u.poseName = null; if (u.rt.req) u.rt.req.drop = true; };
+  R.leave = (u) => { if (Z.Errands) { Z.Errands.stop(u); if (u.load) Z.Errands.load(u, null); } if (!u.C) return; if (!u.rt) { u.C = null; return; } free(u); const i = u.C.units.indexOf(u); if (i >= 0) u.C.units.splice(i, 1); u.fix = null; u.poseName = null; if (u.rt.req) u.rt.req.drop = true; };
   R.drop = (key) => { Path.memo.clear(); const C = R.camps.get(key); if (C) { for (const u of C.units.slice()) R.leave(u); R.camps.delete(key); } };
   R.clear = () => { R.camps.clear(); Path.queue.length = 0; Path.memo.clear(); };
 
@@ -190,6 +191,12 @@
       else if (P === 'scan') { set(B.rUA, -1.35, -0.25, -0.62); set(B.rFA, -2.05, 0, 0.55); set(B.rH, 0, 0, 0.2); set(B.lUA, -0.02, 0, 0.12); set(B.lFA, -0.25, 0, -0.05); set(B.lH, 0, 0, 0); set(B.spine, 0.02, a * 0.18, 0); set(B.chest, 0.02, a * 0.2, 0); set(B.neck, 0, a * 0.3, 0); set(B.head, -0.02, a * 0.35, 0); }
       else if (P === 'stretch') { const k = clamp(sin(min(t % 9, 3.1)), 0, 1); set(B.rUA, -0.2 - k * 2.6, 0, -0.16 - k * 0.1); set(B.lUA, -0.2 - k * 2.6, 0, 0.16 + k * 0.1); set(B.rFA, -0.3 - (1 - k) * 0.2, 0, 0.1); set(B.lFA, -0.3 - (1 - k) * 0.2, 0, -0.1); set(B.spine, -0.1 * k, 0, 0); set(B.chest, -0.12 * k, 0, 0); set(B.head, -0.2 * k, 0, 0); }
       else { const g = max(0, sin(t * 0.8)), h2 = sin(t * 3.4); set(B.rUA, -0.35 - g * 0.35, -0.1, -0.18); set(B.rFA, -0.95 - g * (0.35 + h2 * 0.2), 0, 0.25); set(B.lUA, -0.05, 0, 0.14); set(B.lFA, -0.35 - max(0, -sin(t * 0.5)) * 0.5, 0, -0.1); set(B.spine, 0.04, 0, slow * 0.03); set(B.chest, 0.03 + br * 0.012, slow * 0.1, 0); set(B.head, 0.02 + g * h2 * 0.05, slow * 0.2, 0); } }
+    else if (P === 'tote' || P === 'pail' || P === 'sling') { // walking with a load: only the arms and the back have to do with it
+      y = b[B.root].position.y; const a = sin(u.phase || 0) * min(1, (u.gSpd || 0) * 0.8); if (P === 'tote') { set(B.rUA, -1.85, -0.3, -0.22); set(B.rFA, -1.7, 0, 0.35); set(B.lUA, a * 0.45, 0, 0.14); set(B.lFA, -0.35, 0, 0); set(B.spine, 0.1, 0, -0.06); set(B.chest, 0.05, 0, -0.04); set(B.head, 0.02, 0.1, 0.1); }
+      else if (P === 'pail') { set(B.lUA, a * 0.12, 0, 0.2); set(B.lFA, -0.12, 0, 0); set(B.lH, 0, 0, -0.1); set(B.rUA, -a * 0.5 - 0.1, 0, -0.34); set(B.rFA, -0.45, 0, 0); set(B.spine, 0.05, 0, -0.13); set(B.chest, 0.03, 0, -0.05); set(B.head, 0, 0, 0.12); if (u.loadG) { q0.identity(); for (let o = b[B.lH]; o && o !== u.mesh; o = o.parent) q0.premultiply(o.quaternion); u.loadG.quaternion.copy(q0.invert()); u.loadG.rotateX(sin((u.phase || 0) + 0.7) * 0.1 * min(1, u.gSpd || 0)); } } // (a full bucket hangs straight down)
+      else { set(B.rUA, -0.95, -0.15, -0.5); set(B.rFA, -2.15, 0, 0.25); set(B.lUA, a * 0.5, 0, 0.14); set(B.lFA, -0.4, 0, 0); set(B.spine, 0.2, 0, 0); set(B.chest, 0.1, 0, 0); set(B.head, -0.12, 0, 0); } }
+    else if (P === 'hand' || P === 'look') { // held out to somebody, or up to the light
+      y = b[B.root].position.y; if (P === 'hand') { set(B.rUA, -1.05, -0.1, -0.05); set(B.rFA, -0.55, 0, 0.12); set(B.lUA, -0.95, 0.1, 0.05); set(B.lFA, -0.65, 0, -0.12); set(B.spine, 0.12, 0, 0); set(B.chest, 0.06, 0, 0); set(B.head, 0.1, 0, 0); } else { set(B.rUA, -0.95, -0.15, -0.1); set(B.rFA, -1.25, 0, 0.5); set(B.rH, 0, 0, slow * 0.5); set(B.lUA, -0.5, 0.1, 0.1); set(B.lFA, -1.2, 0, -0.5); set(B.spine, 0.04, 0, 0); set(B.chest, 0.05, 0, 0); set(B.head, 0.3, -0.1 + slow * 0.1, 0); } }
     else if (P === 'chop') { // both hands on a tool, up over the shoulder and down into whatever is in the way (deeds.js)
       const s = u.swing != null ? u.swing : (t * 0.9) % 1, up = s < 0.55 ? Math.sin(s / 0.55 * PI / 2) : s < 0.7 ? 1 - (s - 0.55) / 0.15 : 0, hit = s < 0.55 ? 0 : s < 0.7 ? (s - 0.55) / 0.15 : 1 - (s - 0.7) / 0.3; y = L - 0.05 - hit * 0.07;
       set(B.root, hit * 0.06, -0.25 * up + 0.2 * hit, 0); set(B.lTh, -0.34 - hit * 0.12, 0, 0.1); set(B.lSh, 0.4, 0, 0); set(B.lF, -0.06, 0, 0); set(B.rTh, 0.16, 0, -0.12); set(B.rSh, 0.3, 0, 0); set(B.rF, -0.1, 0, 0);
@@ -206,6 +213,7 @@
 
   // ================================================================ a person shot down falls as the others do, and drops the rifle
   Pose.fall = (u, dir, point) => {
+    if (Z.Errands) { Z.Errands.stop(u); Z.Errands.load(u, null); }
     const ZM = Z.Zombies, m = u.z; if (!ZM || !ZM.kill || !m || !m.mesh || !m.bones) return null; const g = u.mesh, me = m.mesh, w = W();
     g.updateMatrixWorld(true); g.remove(me); me.position.copy(u.pos); me.rotation.set(0, u.yaw, 0); w.scene.add(me); if (Z.Gait) Z.Gait.off(u, u.bones, ZM.B); if (u.fingers) { Z.Hands.ease(u.fingers.L, Z.Hands.POSES.rest, 0.85); Z.Hands.ease(u.fingers.R, Z.Hands.POSES.rest, 0.7); } // the grip goes
     let gun = null; if (u.riflePivot && u.riflePivot.parent) { gun = u.riflePivot; const p = new V(); gun.getWorldPosition(p); gun.parent.remove(gun); gun.visible = true; const s = u.yaw + 0.8; gun.position.set(p.x + sin(s) * 0.35, w.groundAt(p.x, p.z, u.pos.y + 0.3) + 0.045, p.z + cos(s) * 0.35); gun.rotation.set(0, s + 1.2, PI / 2); w.scene.add(gun); }

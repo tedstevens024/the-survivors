@@ -98,7 +98,7 @@
     if (m.dash && was < m.wind && t >= m.wind) { const dx = P.pos.x - zb.pos.x, dz = P.pos.z - zb.pos.z, d = hypot(dx, dz) || 1, far = min(m.dash, max(0.4, d - 0.75)); zb.dash = { x: dx / d, z: dz / d, v: far / (m.hit - m.wind) / zb.mvK, t: (m.hit - m.wind) * zb.mvK }; if (Z.Audio && Z.Audio.swing) Z.Audio.swing && Z.Audio.rustle && Z.Audio.rustle(zb.pos); }
     if (zb.dash) { const q = zb.dash; q.t -= dt; if (q.t <= 0) zb.dash = null; else if (Z.Contact && Z.Contact.move) Z.Contact.move(zb.pos, q.x * q.v * dt, q.z * q.v * dt, 0.32, zb.pos.y + 0.1, 1.3); }
     for (let k = zb.mvN; k < m.n; k++) { const at = m.hit + k * m.gap; if (t < at) break; zb.mvN = k + 1; if (was < at || k === zb.mvN - 1) { const hit = AT.strike(zb, m, P, game); if (hit && Z.AI && Z.AI.learn) Z.AI.learn.credit(zb, 0.4); } }
-    return m.step && t > m.wind * 0.6 && t < m.hit ? m.step : m.dash ? 0 : t < m.wind ? 0.62 : 0.2; // it keeps coming while it draws back, so walking slowly backwards is not enough; a quick step is
+    return m.step && t > m.wind * 0.6 && t < m.hit ? m.step : m.dash ? 0 : t < m.wind && hypot(P.pos.x - zb.pos.x, P.pos.z - zb.pos.z) > 1.0 ? 0.62 : 0.15; // it keeps coming while it draws back, so walking slowly backwards is not enough; a quick step is
   };
 
   // ---------------------------------------------------------------- playing it: over the walk, before the flinches

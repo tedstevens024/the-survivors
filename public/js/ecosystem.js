@@ -429,7 +429,7 @@
   // ---------------------------------------------------------------- 6. EMERGENT SYSTEMIC OPEN-WORLD ENCOUNTERS
   const PEOPLE = { survivor_siege: 1, raider_ambush: 1, militia_patrol: 1 };
   // somebody's home, or a survivors' camp, at the edge of what is about you: raiders like those too
-  const victim = (P) => { const L = []; if (Z.Deeds) for (const S of Z.Deeds.sites.values()) { const d = Math.hypot(S.x - P.pos.x, S.z - P.pos.z), u = S.C && S.C.units.find(q => q.alive && q.faction === 'survivors' && !q.recruited); if (u && d > 30 && d < 105) L.push([S, u]); } return L.length ? L[(Math.random() * L.length) | 0] : null; };
+  const victim = (P) => { const L = []; if (Z.Deeds) for (const S of Z.Deeds.sites.values()) { const d = Math.hypot(S.x - P.pos.x, S.z - P.pos.z), u = S.C && S.C.units.find(q => q.alive && q.faction === 'survivors' && !q.recruited); if (u && d > 30 && d < 105) L.push([S, u]); } const seen = L.filter(q => q[0].seen != null); /* looked over by one of theirs (errands.js) */ const M = seen.length ? seen : L; return M.length ? M[(Math.random() * M.length) | 0] : null; };
   Eco.triggerEvent = (kind, P, G, forcePos = null) => {
     const W = Z.World;
     if (!W || !P) return null;
@@ -445,7 +445,7 @@
     }
     const ev = { id: 'ev_' + Math.random().toString(36).slice(2, 7), kind, x: ex, z: ez, life: 75, resolved: false, actors: [], zombies: [] };
     if (kind === 'home_raid') { // they come on foot, spread out, go for whoever lives there, and break in if they have to
-      const V = Z.NPCs && Eco.canSpawn('humans') ? victim(P) : null; if (!V) return null; const [S, u] = V, n = (S.heads || 1) > 3 ? 4 : 2 + (Math.random() * 2 | 0), a0 = Math.atan2(S.z - P.pos.z, S.x - P.pos.x) + (Math.random() - 0.5) * 1.6; ev.x = S.x; ev.z = S.z; ev.life = 110;
+      const V = Z.NPCs && Eco.canSpawn('humans') ? victim(P) : null; if (!V) return null; const [S, u] = V; S.seen = null; const n = (S.heads || 1) > 3 ? 4 : 2 + (Math.random() * 2 | 0), a0 = Math.atan2(S.z - P.pos.z, S.x - P.pos.x) + (Math.random() - 0.5) * 1.6; ev.x = S.x; ev.z = S.z; ev.life = 110;
       for (let i = 0; i < n; i++) { const a = a0 + (i - n / 2) * 0.16, r = 34 + i * 1.5, x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r; if (W.isLoaded && !W.isLoaded(x, z) || (W.riverInfo && W.riverInfo(x, z).inWater) || Math.hypot(x - P.pos.x, z - P.pos.z) < 26) continue; const q = Z.NPCs.spawnUnit('raiders', x, z, { eventId: ev.id }); if (q) { q.hunt = { x: u.pos.x, z: u.pos.z, t: 95 }; q.newT = -60; ev.actors.push(q); } }
       if (!ev.actors.length) return null; ev.home = u; Eco.events.push(ev); if (G && G.msg && Math.hypot(S.x - P.pos.x, S.z - P.pos.z) < 75) G.msg(`Raiders are going for ${u.name || 'somebody'}'s place, not far from here.`); return ev;
     }
