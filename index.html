@@ -312,6 +312,8 @@ body { font-stretch: 85%; }
 .hub-body.controls .controls, .hub-body.controls > div { background: rgba(0,0,0,.5); border: 1px solid var(--line); padding: 18px 22px; width: max-content; max-width: 100%; }
 #hub:not(.front) { background: linear-gradient(180deg, rgba(5,4,3,.86) 0%, rgba(5,4,3,.55) 30%, rgba(5,4,3,.6) 70%, rgba(5,4,3,.92) 100%); }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-track { background: rgba(0,0,0,.25); } ::-webkit-scrollbar-thumb { background: rgba(255,214,150,.22); } ::-webkit-scrollbar-thumb:hover { background: rgba(255,214,150,.4); }
+#hud .vb.hp .bar { position: relative; } .illbar { position: absolute; right: 0; top: 0; bottom: 0; width: 0; background: repeating-linear-gradient(115deg, #59702a 0 4px, #3c4f1c 4px 8px); opacity: .92; } #hud .ill { color: #b6d85a; } #hud .bad.big { font-size: 20px; letter-spacing: .04em; }
+#sick { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; background: radial-gradient(ellipse at center, rgba(40,60,10,0) 42%, rgba(70,92,22,.38) 78%, rgba(26,34,6,.8) 100%); } #dark { position: fixed; inset: 0; pointer-events: none; z-index: 30; opacity: 0; background: #050604; }
 </style>
 </head>
 <body>
@@ -322,6 +324,7 @@ body { font-stretch: 85%; }
 <script src="/js/skylight.js"></script>
 <script src="/js/util.js"></script>
 <script src="/js/levels.js"></script>
+<script src="/js/grit.js"></script>
 <script src="/js/diag.js"></script>
 <script src="/js/perf.js"></script>
 <script src="/js/warm.js"></script>
@@ -365,6 +368,7 @@ body { font-stretch: 85%; }
 <script src="/js/kinds.js"></script>
 <script src="/js/zombie_body.js"></script>
 <script src="/js/gait.js"></script>
+<script src="/js/attacks.js"></script>
 <script src="/js/zombie.js"></script>
 <script src="/js/contact.js"></script>
 <script src="/js/physics.js"></script>
@@ -388,6 +392,7 @@ body { font-stretch: 85%; }
 <script src="/js/destruct.js"></script>
 <script src="/js/cabin.js"></script>
 <script src="/js/driver.js"></script>
+<script src="/js/drivers.js"></script>
 <script src="/js/vehicles.js"></script>
 <script src="/js/ai/ai_core.js"></script>
 <script src="/js/ai/ai_profiles.js"></script>
@@ -401,6 +406,7 @@ body { font-stretch: 85%; }
 <script src="/js/campaign.js"></script>
 <script src="/js/people.js"></script>
 <script src="/js/roam.js"></script>
+<script src="/js/deeds.js"></script>
 <script src="/js/npcs.js"></script>
 <script src="/js/map.js"></script>
 <script src="/js/settings.js"></script>
@@ -411,6 +417,7 @@ body { font-stretch: 85%; }
 <script src="/js/hub.js"></script>
 <script src="/js/post.js"></script>
 <script src="/js/game.js"></script>
+<script src="/js/ill.js"></script>
 <script src="/js/game_trader.js"></script>
 <script src="/js/game_build.js"></script>
 <script src="/js/builder.js"></script>

@@ -1,0 +1,111 @@
+// What people do with their hands. Homes and camps get built up by whoever lives there: windows and holes boarded over,
+// stakes set against the dead, sandbags by the posts, firewood stacked, rain caught, clothes and meat hung to dry, and a wall
+// that was broken mended piece by piece. Each piece takes wood and time, stands there for real, breaks by the same rules as
+// anything else (grit.js) and is put right again. Out of sight the work goes on with the days. A place's pieces come from
+// the place itself, so what is kept is only how far each one has got.
+(() => {
+  'use strict';
+  const Z = window.Z, { sin, cos, min, max, hypot, atan2, abs, floor, ceil, PI } = Math, W = () => Z.World, DE = (Z.Deeds = { sites: new Map(), book: {}, SECS: { boards: 26, stakes: 30, bags: 34, wood: 24, barrel: 20, rack: 26, roof: 34 }, COST: { boards: 2, stakes: 2, bags: 0, wood: 0, barrel: 1, rack: 1, roof: 3 } });
+  const HP = { boards: 110, stakes: 120, bags: 260, wood: 130, barrel: 70, rack: 45, roof: 90 }, NAME = { boards: 'Boards', stakes: 'Stakes', bags: 'Sandbags', wood: 'Firewood', barrel: 'Rain barrel', rack: 'Drying rack', roof: 'Shelter' };
+  const day = () => (Z.Game && Z.Game.day || 1) + ((Z.Game && Z.Game.tod) || 0), key = (x, z) => Math.round(x) + ',' + Math.round(z), rnd = (k) => { let s = 7; for (let i = 0; i < k.length; i++) s = (Math.imul(s, 31) + k.charCodeAt(i)) | 0; return () => { s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5) | 0; let t = s ^ (s >>> 14); t = Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+
+  // ---------------------------------------------------------------- the pieces, each one mesh of simple parts that go on one by one
+  const shape = (p, r) => {
+    const w = W(), L = [], put = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new Z.S.Object3D(); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.updateMatrix(); L.push(g.clone().applyMatrix4(o.matrix)); }, B = (a, b, c) => w.boxGeo(a, b, c, 1); let mat = w.M.wood;
+    if (p.k === 'boards') { const n = max(3, Math.round(p.h / 0.3)); for (let i = 0; i < n; i++) put(B(p.w + 0.12 + r() * 0.24, 0.17 + r() * 0.05, 0.035), (r() - 0.5) * 0.1, (i + 0.5) / n * p.h, (i % 2) * 0.012, 0, 0, (r() - 0.5) * 0.13); }
+    else if (p.k === 'stakes') { const n = 6; for (const y of [0.42]) put(B(p.w, 0.11, 0.11), 0, y, 0); for (let i = 0; i < n; i++) put(Z.Geo.cylinder(0.012, 0.05, 1.5, 6), -p.w / 2 + 0.16 + i * (p.w - 0.32) / (n - 1), 0.5, 0, (i % 2 ? 0.95 : -0.62) + (r() - 0.5) * 0.1, 0, (r() - 0.5) * 0.1); }
+    else if (p.k === 'bags') { mat = w.M.fabricB || w.M.fabric; const rows = 4; for (let j = 0; j < rows; j++) { const n = j % 2 ? 4 : 5; for (let i = 0; i < n; i++) { const g = Z.Geo.sphere(0.5, 8, 6).clone(); const s = new Z.S.Object3D(); s.scale.set(0.5, 0.2, 0.32); s.updateMatrix(); g.applyMatrix4(s.matrix); put(g, (i - (n - 1) / 2) * 0.43, 0.09 + j * 0.165, (r() - 0.5) * 0.05, 0, (r() - 0.5) * 0.3, 0); } } }
+    else if (p.k === 'wood') { for (const s of [-1, 1]) put(B(0.07, 1.0, 0.07), s * (p.w / 2 - 0.05), 0.5, 0); for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) put(Z.Geo.cylinder(0.075 + r() * 0.02, 0.08 + r() * 0.02, 0.44 + r() * 0.06, 7), (i - 2.5) * (p.w - 0.3) / 6 + (j % 2) * 0.06, 0.1 + j * 0.16, 0, PI / 2, 0, r() * 3); }
+    else if (p.k === 'barrel') { put(Z.Geo.cylinder(0.29, 0.27, 0.84, 14), 0, 0.42, 0); for (const y of [0.16, 0.68]) put(Z.Geo.cylinder(0.3, 0.3, 0.04, 14), 0, y, 0); put(B(0.9, 0.02, 0.6), 0, 1.35, -0.15, 0.3, 0, 0); for (const s of [-1, 1]) put(B(0.04, 1.35, 0.04), s * 0.42, 0.67, -0.38); }
+    else if (p.k === 'rack') { for (const s of [-1, 1]) { put(B(0.05, 1.7, 0.05), s * (p.w / 2), 0.82, 0.16, -0.2, 0, 0); put(B(0.05, 1.7, 0.05), s * (p.w / 2), 0.82, -0.16, 0.2, 0, 0); } put(Z.Geo.cylinder(0.022, 0.022, p.w + 0.2, 6), 0, 1.6, 0, 0, 0, PI / 2); for (let i = 0; i < 5; i++) { const h = 0.35 + r() * 0.4; put(B(0.1 + r() * 0.22, h, 0.018), (i - 2) * p.w / 5.4, 1.58 - h / 2, 0, (r() - 0.5) * 0.12, (r() - 0.5) * 0.2, 0); } }
+    else if (p.k === 'roof') { for (const s of [-1, 1]) { put(B(0.07, 1.75, 0.07), s * 1.1, 0.87, 0.75); put(B(0.06, 0.06, 2.3), s * 1.1, 1.05, -0.1, -0.62, 0, 0); } put(B(2.35, 0.07, 0.07), 0, 1.74, 0.78); for (let i = 0; i < 8; i++) put(B(2.5, 0.28, 0.03), (r() - 0.5) * 0.1, 1.68 - i * 0.215, 0.7 - i * 0.262, -0.95, 0, (r() - 0.5) * 0.03); }
+    const end = []; let n = 0; for (const g of L) { n += g.index ? g.index.count : g.attributes.position.count; end.push(n); } const g = Z.Geo.merge(L), m = new Z.S.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.userData.end = end; return m;
+  };
+
+  // ---------------------------------------------------------------- one piece in the world
+  const stand = (S, p) => { // as far as it has got
+    if (!p.m) { p.m = shape(p, rnd(S.key + p.i)); p.m.position.set(p.x, p.y, p.z); p.m.rotation.y = p.yaw; W().scene.add(p.m); } const e = p.m.userData.end, n = ceil(p.done * e.length - 1e-6); p.m.visible = n > 0; if (p.m.geometry.setDrawRange) p.m.geometry.setDrawRange(0, n ? e[n - 1] : 0);
+    if (p.done >= 1 && !p.d) { const w = W(), c = w.chunkAt(p.x, p.z), D = { boards: 0.1, stakes: 0.7, bags: 0.4, wood: 0.5, barrel: 0.6, rack: 0.4, roof: 0.2 }[p.k], H = { boards: p.h, stakes: 0.85, bags: 0.72, wood: 0.95, barrel: 0.9, rack: 1.5, roof: 1.7 }[p.k], cw = p.k === 'barrel' ? 0.6 : p.w;
+      p.m.updateMatrixWorld(true); const col = p.k === 'roof' ? null : w.makeOBB(p.x, p.z, cw, D, p.yaw, p.y, p.y + H, p.k === 'bags' ? 'cloth' : 'wood', {}); if (col) w.addCol(col);
+      p.d = Z.Destruct.register({ kind: 'works', name: NAME[p.k], hp: HP[p.k], mesh: p.m, x: p.x, y: p.y, z: p.z, w: cw, h: H, d: D, yaw: p.yaw, mat: p.k === 'bags' ? 'cloth' : 'wood', cols: col ? [col] : [], chunk: c }); if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav(); }
+  };
+  const drop = (p) => { const d = p.d; p.d = null; if (d) { if (d.alive) { d.alive = false; for (const c of d.cols) if (c) W().removeCol(c); } const i = Z.Destruct.list.indexOf(d); if (i >= 0) Z.Destruct.list.splice(i, 1); const L = d.chunk && d.chunk.destructs, j = L ? L.indexOf(d) : -1; if (j >= 0) L.splice(j, 1); } if (p.m) { if (p.m.parent) p.m.parent.remove(p.m); p.m.geometry.dispose(); p.m = null; } };
+  // is there room for it, and somewhere to stand while making it?
+  const clear = (x, z, r, y) => { const w = W(), g = w.groundAt(x, z, y + 0.6); return abs(g - y) < 0.45 && abs(w.heightAt(x, z) - g) < 0.25 && !w.blocked(x, z, r, g, 1.4) && !(Z.Water && Z.Water.depthAt(x, z) > 0.1) ? g : null; };
+  const side = (x, z, y, yaw, d) => { for (const s of [1, -1]) { const px = x + sin(yaw) * d * s, pz = z + cos(yaw) * d * s, g = Z.Path.stand(px, pz, W().groundAt(px, pz, y + 0.5)); if (g != null && abs(g - y) < 1.1) return { x: px, z: pz, y: g, yaw: atan2(x - px, z - pz), r: 0.5 }; } return null; };
+
+  // what this place could do with, always the same for the same place
+  const plan = (S) => {
+    const P = [], r = rnd(S.key), add = (k, x, y, z, yaw, o, d = 1.0) => { const at = o && o.at || side(x, z, y, yaw, d); if (at) P.push(Object.assign({ k, x, y, z, yaw, w: 1, h: 1, done: 0, at, i: P.length }, o, { at })); }; const b = S.b;
+    if (b && b.holes) for (const q of b.holes) { // the windows and holes of the ground floor, from outside
+      if (q.door || P.length > 9 || q.y0 > 2.2 || q.b - q.a < 0.4 || q.b - q.a > 3 || q.y1 - q.y0 > 2.6) continue; const m = (q.a + q.b) / 2, X = q.ax === 'x', o = q.s * ((X ? b.hd : b.hw) + 0.05), [x, z] = X ? b.toW(m, o) : b.toW(o, m), [ox, oz] = X ? b.toW(m, o + q.s * 0.8) : b.toW(o + q.s * 0.8, m), g = Z.Path.stand(ox, oz, W().groundAt(ox, oz, b.base + 0.6)); if (g == null || b.base + q.y0 - g > 1.9) continue;
+      add('boards', x, b.base + q.y0, z, b.theta + (X ? 0 : PI / 2), { w: q.b - q.a, h: q.y1 - q.y0, at: { x: ox, z: oz, y: g, yaw: atan2(x - ox, z - oz), r: 0.5 } }); }
+    const ring = (k, n, r0, r1, w, rad, face) => { for (let i = 0, t = 0; i < n && t < 14; t++) { const a = r() * PI * 2, q = r0 + r() * (r1 - r0), x = S.x + cos(a) * q, z = S.z + sin(a) * q, g = clear(x, z, rad, W().groundAt(x, z, S.y + 1)); if (g == null || abs(g - S.y) > 1.6 || P.some(p => hypot(p.x - x, p.z - z) < 1.8) || (S.gates || []).some(e => hypot(e.x - x, e.z - z) < 3.4) || S.keep.some(e => hypot(e.x - x, e.z - z) < 1.3)) continue; add(k, x, g, z, face ? atan2(x - S.x, z - S.z) : r() * PI, { w }); i++; } };
+    for (const e of S.posts.slice(0, 3)) { const yaw = e.yaw || 0, x = e.x + sin(yaw) * 1.1, z = e.z + cos(yaw) * 1.1, g = clear(x, z, 0.35, e.y); if (g != null && !e.roof && !(S.gates || []).some(q => hypot(q.x - x, q.z - z) < 1.9)) add('bags', x, g, z, yaw, { w: 2.1, at: { x: e.x, z: e.z, y: e.y, yaw, r: 0.5 } }); }
+    ring('wood', 1, 2.6, 7, 1.7, 0.7); ring('barrel', 1, 2.4, 7, 0.9, 0.5); ring('rack', 1, 3, 8, 1.7, 0.7); if (S.open) ring('roof', 1, 2.4, 5, 2.4, 1.3); ring('stakes', S.heads > 3 ? 5 : 3, S.heads > 3 ? 14 : 9, S.heads > 3 ? 24 : 15, 2.2, 0.8, true); return P;
+  };
+
+  // ---------------------------------------------------------------- a place somebody lives in (C: their circle, people.js)
+  DE.site = (C) => {
+    if (C.site !== undefined) return C.site; if (C.own || !Z.Destruct || !(C.home || !C.roam) || C.light) return null; const q = C.places.find(p => p.k === 'bed' || p.k === 'floor' || p.k === 'seat') || C.places[0]; if (!q) return (C.site = null);
+    const mx = C.roam ? C.hx : C.places.reduce((a, p) => a + p.x, 0) / C.places.length, mz = C.roam ? C.hz : C.places.reduce((a, p) => a + p.z, 0) / C.places.length, b = C.b || W().buildings.find(e => mx > e.x0 - 1 && mx < e.x1 + 1 && mz > e.z0 - 1 && mz < e.z1 + 1) || null, k = C.roam ? (b ? 'b' + key(...b.toW(0, 0)) : 'o' + key(mx, mz)) : 'c' + C.key; if (DE.sites.has(k)) return (C.site = DE.sites.get(k));
+    const ch = W().chunkAt(mx, mz), S = { key: k, x: mx, z: mz, y: W().groundAt(mx, mz, W().heightAt(mx, mz) + 1), b, gates: (ch && ch.campGates) || [], posts: C.places.filter(p => p.k === 'post'), keep: C.places.filter(p => p.k !== 'round'), heads: C.roam ? 1 : C.units.length || 4, open: !b, wood: 3, things: 0, t: day(), C };
+    S.parts = plan(S); const was = DE.book[k], r = rnd(k + 'd'); // what they had done before you came, or how you left it and the days since
+    if (was) { let more = max(0, day() - was.t) * (S.heads > 3 ? 4 : 2); S.parts.forEach((p, i) => { p.done = (was.d[i] || 0) / 9; }); for (const p of S.parts) { if (more <= 0) break; if (p.done < 1) { const e = min(1 - p.done, more); p.done += e; more -= e; } } S.wood = was.w; S.things = was.n; }
+    else { const k0 = S.heads > 3 ? 0.55 + r() * 0.3 : 0.15 + r() * 0.45; for (const p of S.parts) p.done = r() < k0 ? 1 : 0; S.wood = 2 + floor(r() * 5); S.things = floor(r() * 4); }
+    for (const p of S.parts) if (p.done > 0) S.raise = true; DE.sites.set(k, S); return (C.site = S);
+  };
+  const note = (S) => { DE.book[S.key] = { d: S.parts.map(p => p.d && !p.d.alive ? 0 : Math.round(p.done * 9)), t: +day().toFixed(2), w: S.wood, n: S.things }; };
+  DE.close = (S) => { note(S); for (const p of S.parts) drop(p); DE.sites.delete(S.key); S.gone = true; };
+
+  // the next thing to put right here, for someone at (x, z): a hole in the wall first, then whatever comes next
+  const hurt = (b) => { if (!b || !b.destructWalls) return null; for (const d of b.destructWalls) { const f = d.frac; if (d.alive && f && !f.flat && f.left < f.n && /^wall/.test(d.kind) && d.y < b.base + 1.5) return d; } return null; };
+  DE.next = (S, x, z) => {
+    const d = hurt(S.b); if (d) { const at = side(d.x, d.z, max(d.y, W().heightAt(d.x, d.z)), d.yaw || 0, 0.95); if (at) return { wall: d, at }; } let best = null, bs = 1e9; for (const p of S.parts) { if (p.by && p.by.alive && p.by.rt && p.by.rt.job === p) continue; if (p.d && !p.d.alive) { drop(p); p.done = 0; } if (p.done >= 1) { if (p.d && p.d.hp < p.d.maxHp * 0.8) { const s = 20 + hypot(p.x - x, p.z - z) * 0.3; if (s < bs) { bs = s; best = p; } } continue; } const s = ({ boards: 0, bags: 6, roof: -4, wood: 8, barrel: 12, stakes: 14, rack: 20 })[p.k] - p.done * 15 + hypot(p.x - x, p.z - z) * 0.3; if (s < bs) { bs = s; best = p; } } return best;
+  };
+  // somebody works at it for a moment; true when it is done
+  const _p = new Z.M.Vector3(); DE.did = { made: 0, mended: 0, crafted: 0, boards: 0 };
+  DE.work = (S, j, dt, u, near) => {
+    DE.hold(u, j.k === 'bags' ? null : 'hammer');
+    j.beat = (j.beat || 0) - dt; if (j.beat < 0 && near < 34) { j.beat = 0.62 + Math.random() * 0.5; const q = j.wall || j; _p.set(q.x, (q.y || u.pos.y) + 0.9, q.z); if (Z.Audio && Z.Audio.impact) Z.Audio.impact(_p, j.k === 'bags' ? 'dirt' : 'wood', 0.35); if (near < 16 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(_p, 0.12); }
+    if (j.wall) { const d = j.wall, f = d.frac; if (!d.alive || !f || f.left >= f.n) return true; j.t = (j.t || 0) + dt; if (j.t < 3.4) return false; j.t = 0; // a piece at a time, from what still stands outward and from the bottom up
+      const gone = Uint8Array.from(f.gone); let b = -1, bs = 1e9; for (let i = 0; i < f.n; i++) if (gone[i]) { const c = f.pat.cells[i], on = c.near.some(k => !gone[k]) ? 0 : 50, s = on + c.v; if (s < bs) { bs = s; b = i; } } if (b < 0) return true; const fresh = [b]; for (const k of f.pat.cells[b].near) if (gone[k] && fresh.length < 3) fresh.push(k); for (const i of fresh) { gone[i] = 0; if (f.hp && f.hp0) f.hp[i] = f.hp0[i] != null ? f.hp0[i] : f.hp[i]; else if (f.hp) f.hp[i] = max(f.hp[i], DE.cellHp(f, i)); } Z.Frac.restore(d, gone); DE.did.mended += fresh.length; if (Z.Zombies && Z.Zombies.invalidateNav) Z.Zombies.invalidateNav(); return f.left >= f.n; }
+    if (j.d && j.d.alive) { j.d.hp = min(j.d.maxHp, j.d.hp + dt * 6); return j.d.hp >= j.d.maxHp; } if (!j.paid) { const c = DE.COST[j.k] | 0; if (c > S.wood) return 'wood'; S.wood -= c; j.paid = true; }
+    const n0 = ceil(j.done * 10); j.done = min(1, j.done + dt / DE.SECS[j.k]); if (ceil(j.done * 10) !== n0 || j.done >= 1 || !j.m) { if (j.done >= 1 && (j.k !== 'boards') && Z.Game && Z.Game.P && hypot(Z.Game.P.pos.x - j.x, Z.Game.P.pos.z - j.z) < 1.5) { j.done = 0.99; stand(S, j); return false; } stand(S, j); } if (j.done >= 1) { j.paid = false; DE.did.made++; if (j.k === 'boards') DE.did.boards++; note(S); return true; } return false;
+  };
+  DE.cellHp = (f, i) => { let m = 0; for (let k = 0; k < f.n; k++) if (!f.gone[k] && f.hp[k] > m) m = f.hp[k]; return m || 60; };
+  // what comes of an hour at the bench, a trip to the trees or to the wrecks
+  DE.yield = (S, act, dt, u) => { const k = { gather: 'wood', work: 'craft', search: 'things', haul: 'things' }[act]; if (!k) return; u.gotT = (u.gotT || 0) + dt; if (k === 'craft') { if (u.gotT > 16) { u.gotT = 0; if (S.things > 0 && S.C) { S.things--; S.made = (S.made || 0) + 1; DE.did.crafted++; for (const q of S.C.units) if (q.alive && q.hp < q.maxHp * 0.95) { q.hp = min(q.maxHp, q.hp + 25); break; } } } } else if (u.gotT > (k === 'wood' ? 5 : 14)) { u.gotT = 0; if (k === 'wood') S.wood = min(30, S.wood + 1); else S.things = min(20, S.things + 1); } };
+
+  // ---------------------------------------------------------------- tools, and getting through what is in the way
+  const TOOLS = new Map(), tool = (id) => { let g = TOOLS.get(id); if (!g) { if (id === 'hammer') { g = new Z.S.Group(); const w = W(), h = new Z.S.Mesh(Z.Geo.cylinder(0.014, 0.017, 0.3, 8), w.M.wood), k = new Z.S.Mesh(w.boxGeo(0.032, 0.036, 0.105, 1), w.M.iron || w.M.steel); h.position.y = 0.09; k.position.set(0, 0.245, 0.005); g.add(h, k); } else g = Z.Guns.buildMeleeTool(id); if (W().mergeGroupByMat) W().mergeGroupByMat(g); g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.userData.shared = true; o.geometry.userData.shared = true; } }); TOOLS.set(id, g); } return g; };
+  DE.hold = (u, id) => { if ((u.held || null) === id || !u.bones) return; if (u.heldG) { if (u.heldG.parent) u.heldG.parent.remove(u.heldG); u.heldG = null; } u.held = id; if (!id) return; const t = tool(id), g = new Z.S.Group(); for (const c of t.children) { const m = new Z.S.Mesh(c.geometry, c.material); m.position.copy(c.position); m.quaternion.copy(c.quaternion); m.scale.copy(c.scale); m.castShadow = true; m.userData.shared = true; g.add(m); } g.rotation.set(PI / 2 - 0.25, 0, 0); g.position.set(0, -0.085, 0.01); u.bones[Z.Zombies.B.rH].add(g); u.heldG = g; };
+  // what each of them carries for it: raiders like something heavy, the others an axe or a crowbar
+  DE.tool = (u) => u.tool || (u.tool = (u.faction === 'raiders' ? ['sledge', 'crowbar', 'sledge', 'axe', 'machete'] : u.faction === 'militia' ? ['sledge', 'crowbar'] : ['axe', 'crowbar', 'machete'])[floor(random() * 99) % (u.faction === 'raiders' ? 5 : u.faction === 'militia' ? 2 : 3)]);
+  const random = Math.random, _e = new Z.M.Vector3(), _d = new Z.M.Vector3(), _a = new Z.M.Vector3();
+  // somebody they were fighting got out of sight: the ones who came for a fight go after them, to where they last saw them
+  DE.hunt = (u, dt) => { const h = u.hunt; if (!h || u.recruited || u.rescueTarget) return 0; h.t -= dt; const d = hypot(h.x - u.pos.x, h.z - u.pos.z); if (h.t <= 0 || d < 1.6) { u.hunt = null; return 0; } return Z.Roam.walk(u, h.x, h.z, 2.5, dt); };
+  // behind something solid for a while: they no longer know where you are, only where you were
+  DE.blind = (u, tgt, dt) => {
+    if (u.recruited || (tgt.kind !== 'player' && tgt.kind !== 'human')) { u.blindT = 0; return false; } u.seeT = (u.seeT || 0) - dt; if (u.seeT <= 0) { u.seeT = 0.35 + random() * 0.15; _e.set(u.pos.x, u.pos.y + 1.5, u.pos.z); _d.set(tgt.x - _e.x, tgt.y - _e.y, tgt.z - _e.z); const l = _d.length() || 1; _d.divideScalar(l); const h = W().ray(_e, _d, l); u.noSee = !!(h && h.t < l - 0.45 && !(h.col && (h.col.mat === 'glass' || h.col.vehicle))); }
+    u.blindT = u.noSee ? (u.blindT || 0) + dt : 0; if (u.blindT < 2.6) return false; if (!u.hunt) u.hunt = { x: tgt.x, z: tgt.z, t: u.faction === 'raiders' ? 40 : 14 }; return true;
+  };
+  // what stands between them and where they want to go, looked for all over the height and width of a body
+  const reach = (u, a, id, far) => { const sx = cos(a), sz = -sin(a); _d.set(sin(a), 0, cos(a)); for (const [y, o] of [[1.15, 0], [0.5, 0], [1.15, 0.3], [1.15, -0.3], [1.55, 0], [0.5, 0.3], [0.5, -0.3], [0.15, 0]]) { _e.set(u.pos.x + sx * o, u.pos.y + y, u.pos.z + sz * o); const q = W().ray(_e, _d, far); if (q && Z.Grit.breaks(q.col, id) && (q.col.struct || Z.Grit.k(q.col.destruct ? Z.Grit.of(q.col.destruct) : Z.Grit.matOf(q.col.mat), id) >= 0.1)) { _a.copy(_e).addScaledVector(_d, q.t); return q; } } return null; };
+  DE.breach = (u, dt, tgt, px, pz, want, dP) => {
+    if (tgt) { if (tgt.kind === 'player' || tgt.kind === 'human') { const h = u.hunt || (u.hunt = {}); h.x = tgt.x; h.z = tgt.z; h.t = u.faction === 'raiders' ? 40 : 14; } } const B = u.chop;
+    if (B) { // at it
+      const h = B.h, c = h && h.col; B.t += dt / B.cd; u.swing = B.t % 1; u.poseName = 'chop'; u.ready = false; u.yaw += Z.angDiff(u.yaw, B.yaw) * min(1, dt * 9); u.pos.x = px; u.pos.z = pz; u.aiState = 'BREAKING IN'; const n = floor(B.t + 0.36); if (n > B.n) { B.n = n; const q = reach(u, B.yaw, B.id, 1.7); if (q) { const T = Z.Guns.meleeById[B.id]; B.hit = Z.Grit.hit(q, T.harvest * 2.3 * (u.atk || 1), B.id, _a, _d.clone(), {}); DE.did.blows = (DE.did.blows || 0) + 1; if (Z.Eco && dP < 60) Z.Eco.emitHeat({ x: u.pos.x, y: u.pos.y, z: u.pos.z }, 16, 0.4, 'noise', u.faction); } else { B.miss = (B.miss || 0) + 1; } }
+      if (B.miss || B.t > 34 || (tgt && tgt.dist < 9 && tgt.kind !== 'player' && B.t > 1) || u.goal === 'flee' || !u.alive) { u.chop = null; u.swing = null; u.poseName = null; DE.hold(u, null); u.chopCd = B.miss ? 0.6 : 6; if (u.trek) u.trek.turn = 0; } return 0; }
+    u.chopCd = (u.chopCd || 0) - dt; if (!(want > 0.8) || u.in > 0 || u.recruited && !tgt) { u.held0 = 0; return null; } const got = hypot(u.pos.x - px, u.pos.z - pz) / max(1e-4, dt);
+    // (npcs.js pushes them out of things after this: what counts is how far they got since the last look)
+    const k = u.bk || (u.bk = { t: 0, x: u.pos.x, z: u.pos.z }); k.t += dt; if (k.t < 0.8) return null; const far = hypot(u.pos.x - k.x, u.pos.z - k.z); k.x = u.pos.x; k.z = u.pos.z; const slow = far < want * k.t * 0.4; k.t = 0; void got; if (!slow || u.chopCd > 0 || (!u.hunt && !tgt)) return null; if (tgt && tgt.kind !== 'player' && tgt.kind !== 'human') return null;
+    const to = u.hunt || tgt, yaw = atan2(to.x - u.pos.x, to.z - u.pos.z), id = DE.tool(u); for (const a of [yaw, u.yaw, yaw + 0.5, yaw - 0.5]) { const q = reach(u, a, id, 1.5); if (!q) continue; u.chop = { h: q, yaw: a, t: 0, n: 0, id, cd: Z.Guns.meleeById[id].cd * 1.55 }; DE.hold(u, id); if (Z.Cover) Z.Cover.drop(u); return 0; } return null;
+  };
+
+  // raise what stands here a piece at a time, and put places away once nobody is near them
+  let tick = 0; DE.update = (dt, P) => { if ((tick -= dt) > 0) return; tick = 0.12; if (Z.Game && Z.Game.isSurvival && Z.Game.isSurvival()) for (const C of Z.Routine.camps.values()) if (C.site === undefined && !C.own && C.units.length && C.places.length) { DE.site(C); return; } /* (what stands there is there before anyone lifts a hammer) */ for (const S of DE.sites.values()) { const c = W().chunkAt(S.x, S.z); if (!c || hypot(P.pos.x - S.x, P.pos.z - S.z) > 150) { DE.close(S); if (S.C) S.C.site = undefined; continue; } if (S.raise) { const p = S.parts.find(q => q.done > 0 && !q.m && (q.done < 1 || q.k === 'boards' || hypot(P.pos.x - q.x, P.pos.z - q.z) > 1.6)); if (p) { stand(S, p); return; } S.raise = S.parts.some(q => q.done > 0 && !q.m); } } };
+  DE.save = () => { for (const S of DE.sites.values()) note(S); const k = Object.keys(DE.book); while (k.length > 160) delete DE.book[k.shift()]; return { v: 1, b: DE.book }; };
+  DE.load = (o) => { DE.clear(); if (o && o.b && typeof o.b === 'object') for (const k of Object.keys(o.b).slice(-160)) { const q = o.b[k]; if (q && Array.isArray(q.d)) DE.book[k] = { d: q.d.slice(0, 40).map(v => min(9, max(0, v | 0))), t: +q.t || 0, w: min(30, q.w | 0), n: min(20, q.n | 0) }; } };
+  DE.clear = () => { for (const S of DE.sites.values()) for (const p of S.parts) drop(p); DE.sites.clear(); DE.book = {}; };
+})();

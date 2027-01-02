@@ -12,7 +12,7 @@
   // trees grow back, as they always did; everything else is kept
   function note(c) {
     const was = MAP.get(c.key), out = c.healing ? Object.assign({}, was) : {}; let n = c.healing ? Object.keys(out).length : 0;
-    for (const d of c.destructs || []) { if (d.kind === 'tree') continue; const fr = d.frac; if (d.alive && !(fr && fr.left < fr.n)) continue; out[keyOf(c, d)] = d.alive ? pack(fr.gone) : 0; n++; } for (const k of c.panesGone || []) { out[k] = 0; n++; }
+    for (const d of c.destructs || []) { if (d.kind === 'tree' || d.kind === 'works') continue; const fr = d.frac; if (d.alive && !(fr && fr.left < fr.n)) continue; out[keyOf(c, d)] = d.alive ? pack(fr.gone) : 0; n++; } for (const k of c.panesGone || []) { out[k] = 0; n++; }
     MAP.delete(c.key); if (n) MAP.set(c.key, out); while (MAP.size > M.most) MAP.delete(MAP.keys().next().value);
   }
   M.unloadChunk = (c) => { note(c); const i = QUEUE.findIndex(q => q.c === c); if (i >= 0) QUEUE.splice(i, 1); if (job && job.c === c) job = null; if (F() && F().quiet) F().quiet.delete(c); };

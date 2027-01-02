@@ -229,7 +229,7 @@
     if (npc.fingers && npc.fingers.all.near !== false) { // closed round the rifle, or at rest when it is put away
       const F = npc.fingers, P = Z.Hands.POSES, away = !npc.riflePivot || held > 0.45 || swimming, e = 1 - Math.exp(-dt * 14), H = away ? null : NPCs.gripsOf(npc);
       if (H) { Z.Hands.ease(F.R, H.R.pose, e); if (npc.reloadT > 0) { Z.Hands.mix(_fp, P.grip, P.open, clamp(npc.loose || 0, 0, 1)); Z.Hands.ease(F.L, _fp, e); } else Z.Hands.ease(F.L, H.L.pose, e); }
-      else { const w = npc.poseWas === 'eat' || npc.poseWas === 'work'; Z.Hands.ease(F.R, w ? P.grip : P.rest, e * 0.5); Z.Hands.ease(F.L, npc.poseWas === 'eat' ? P.grip : P.rest, e * 0.5); }
+      else { const w = npc.poseWas === 'eat' || npc.poseWas === 'work' || npc.poseWas === 'chop'; Z.Hands.ease(F.R, w ? P.grip : P.rest, e * 0.5); Z.Hands.ease(F.L, npc.poseWas === 'eat' || npc.poseWas === 'chop' ? P.grip : P.rest, e * 0.5); }
     }
     if (npc.fl && Z.Zombies.applyFlinch) Z.Zombies.applyFlinch(npc, dt);
     // round 12: their feet are planted in the world, and the legs reach for them (gait.js)
@@ -498,6 +498,7 @@
     if (u.hp <= 0 && u.recruited && !u.gone && Z.Settle) { // your own people go down before they die
       if (u.settler) { if (Z.Settle.falls(u, srcFaction)) return; } else if (u.order === 'follow' && !(u.down > 0) && srcFaction !== 'player' && !(u.fellT > Z.AI.now)) { u.down = 45; u.fellT = Z.AI.now + 90; u.hp = 1; G && G.msg && G.msg(`${u.name} is down! Get to them within 45 seconds.`); return; }
     }
+    if (u.trip) { if (u.hp <= 0) Z.Drivers.drop(u); else Z.Drivers.hit(u); }
     if (u.hp <= 0) {
       u.alive = false;
       if (u.faction === 'raiders') NPCs.raidersKilled++;
@@ -641,7 +642,7 @@
     const playerArmed = !!(G && G.weapon && G.weapon() && !(G.buildMode));
     const playerAiming = !!(G && G.vm && G.vm.ads > 0.3);
 
-    if (Z.Kinds) Z.Kinds.update(dt, P); if (Z.Roam) Z.Roam.frame();
+    if (Z.Kinds) Z.Kinds.update(dt, P); if (Z.Roam) Z.Roam.frame(); if (Z.Deeds) Z.Deeds.update(dt, P);
     for (let i = NPCs.units.length - 1; i >= 0; i--) {
       const u = NPCs.units[i];
       if (!u.alive) { NPCs.units.splice(i, 1); syncSubsets(); continue; }
@@ -650,8 +651,8 @@
         continue;
       }
 
-      const dP = Math.hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z);
-      if (!u.recruited && dP > 118) {
+      const dP = Math.hypot(P.pos.x - u.pos.x, P.pos.z - u.pos.z); if (u.trip && u.in > 0 && Z.Drivers.ride(u, dt, null)) continue; // sat in a car (drivers.js)
+      if (!u.recruited && dP > 118 && !u.trip) {
         // If a damaged grunt survives & slips out of range after fighting the player, promote them to a Nemesis!
         if (u.dmgTakenFromPlayer > 35 && !u.nemesisId && Z.Nemesis) {
           Z.Nemesis.handleEscape(u, u.lastHitCause || 'bullet', G);
@@ -659,7 +660,7 @@
         if (!u.chunkKey) NPCs.leave(u); // people who came with an event or a hunt go on their way
         continue;
       }
-      if (!u.recruited && !u.chunkKey && !u.rescueTarget && !u.lives) { // passing through: after a while with nothing to fight they move on, away from you
+      if (!u.recruited && !u.chunkKey && !u.rescueTarget && !u.lives && !u.trip) { // passing through: after a while with nothing to fight they move on, away from you
         u.stay = (u.stay || 0) + dt;
         if (u.stay > 80 && !u.lastTargetKind) { u.stay = 45; u.passing = true; if (u.C && u.C.roam) Z.Routine.leave(u), u.C = null; u.hold = null; const a = Math.atan2(u.pos.z - P.pos.z, u.pos.x - P.pos.x); u.homeX = P.pos.x + Math.cos(a) * 170; u.homeZ = P.pos.z + Math.sin(a) * 170; }
       }
@@ -684,7 +685,7 @@
       if (u.down > 0) { u.down -= dt; u.poseName = 'sleep'; u.poseH = 0; u.pos.y = W.groundAt(u.pos.x, u.pos.z, u.pos.y); u.mesh.position.copy(u.pos); u.mesh.rotation.y = u.yaw; animateNPC(u, dt, 0, false, false); if (u.down <= 0) { if (u.settler) u.poseName = null; else { u.down = 0; u.gone = true; NPCs.damageUnit(u, u.maxHp * 4, _v.set(0, 1, 0), { G, srcFaction: 'zombies' }); } } continue; }
       if (u.recruited && u.order === 'guard' && !u.C && Z.Settle) Z.Settle.nest(u);
 
-      if (!u.recruited && Z.Roam) { Z.Roam.tick(u, dt, dP); if (u.rescueTarget && dP < 60 && Math.random() < dt * 1.2 && Z.FX && Z.FX.sparkle) Z.FX.sparkle(_v.set(u.pos.x, u.pos.y + 1.95, u.pos.z), _sosCol, 1); } // everybody out here has a day of their own (roam.js)
+      if (!u.recruited && Z.Roam && !u.boarding) { Z.Roam.tick(u, dt, dP); if (u.rescueTarget && dP < 60 && Math.random() < dt * 1.2 && Z.FX && Z.FX.sparkle) Z.FX.sparkle(_v.set(u.pos.x, u.pos.y + 1.95, u.pos.z), _sosCol, 1); } // everybody out here has a day of their own (roam.js)
 
       // ---- THREE-TIER PLAYER STANCE, NEMESIS BLOOD-FEUD & PERIMETER WARNING LOGIC ----
       let playerHostile = u.provokedT > 0 || (prof && prof.relationTag === 'BLOOD_FEUD');
@@ -719,7 +720,7 @@
       }
 
       // ---- FOUR-WAY TARGET EVALUATION (Zombies / Infected Wildlife / Rival Humans / Player) ----
-      let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && u.order !== 'follow') tgt = Z.Routine.sees(u, tgt, dt, P, G); // round 15: only what they could notice
+      let tgt = pickTarget(u, P, G, ZL, WL, playerHostile); if (u.C && u.order !== 'follow') tgt = Z.Routine.sees(u, tgt, dt, P, G); if (tgt && Z.Deeds && Z.Deeds.blind(u, tgt, dt)) tgt = null; // round 15: only what they could notice
       if (tgt && tgt.isHorde && (u.lastTargetKind === 'human' || u.lastTargetKind === 'player') && dP < 48) {
         if (prof && Z.Nemesis) Z.Nemesis.bark(prof, 'horde_interrupt', {});
         else if (G && G.msg) G.msg(`${u.name}: "Forget them, the dead are coming!"`);
@@ -752,8 +753,10 @@
 
       let moveSpd = 0;
       const px = u.pos.x, pz = u.pos.z;
-      const day = u.C && (!u.recruited || u.order !== 'follow') ? Z.Routine.step(u, dt, tgt, dP) : null; let cv = null; if (u.recruited && u.life && u.life.act && (tgt || u.order !== 'follow')) Z.Company.stop(u);
-      if (day != null) { moveSpd = day; u.aiState = u.rt.alert > 0 ? 'ALERT' : (u.rt.act || 'idle').toUpperCase(); }
+      const after = !tgt && u.hunt && !u.recruited && (!u.C || u.C.roam) && !u.fix; const day = !after && u.C && (!u.recruited || u.order !== 'follow') ? Z.Routine.step(u, dt, tgt, dP) : null; let cv = null; if (u.recruited && u.life && u.life.act && (tgt || u.order !== 'follow')) Z.Company.stop(u);
+      const toCar = u.boarding && u.trip ? Z.Drivers.ride(u, dt, tgt) : false; if (toCar === true) continue;
+      if (toCar) moveSpd = toCar;
+      else if (day != null) { moveSpd = day; u.aiState = u.rt.alert > 0 ? 'ALERT' : (u.rt.act || 'idle').toUpperCase(); }
       else if (u.recruited && u.order === 'follow' && tgt && tgt.kind === 'human' && dP < 14 && Z.Cover && (cv = Z.Cover.step(u, tgt, dt))) { u.aiState = 'IN_COVER'; moveSpd = cv.spd; }
       else if (u.recruited && u.order === 'follow') {
         // walking with you
@@ -801,11 +804,11 @@
       } else if (u.warnT > 0) {
         u.yaw += angDiff(u.yaw, Math.atan2(P.pos.x - u.pos.x, P.pos.z - u.pos.z)) * Math.min(1, dt * 7);
       } else {
-        u.aiState = 'PATROL';
+        u.aiState = 'PATROL'; if (Z.Deeds && (moveSpd = Z.Deeds.hunt(u, dt))) u.aiState = 'AFTER THEM'; else {
         const hdx = u.homeX - u.pos.x, hdz = u.homeZ - u.pos.z, hd = Math.hypot(hdx, hdz);
         if (hd > 8) {
           moveSpd = Z.Roam ? Z.Roam.walk(u, u.homeX, u.homeZ, 1.8, dt) : 0;
-        }
+        } }
       }
 
       // ---- WATER: wading slows them, deep water makes them swim; only companions following you go in deep,
@@ -820,7 +823,7 @@
           if (dNew > NSWIM.swimAt - 0.2 && dNew > Z.Water.depthAt(px, pz) + 1e-4) { u.pos.x = px; u.pos.z = pz; moveSpd = 0; }
         }
       }
-      const swimming = !!(u.wet && u.wet.swim);
+      const swimming = !!(u.wet && u.wet.swim); if (Z.Deeds && !swimming) { const s = Z.Deeds.breach(u, dt, tgt, px, pz, moveSpd, dP); if (s != null) moveSpd = s; } // a wall in the way, and a tool for it (deeds.js)
 
       // ---- WEAPON FIRE + NEMESIS TRAITS + GLOBAL HEAT/NOISE ATTRACTION ----
       const maxRange = hasSharp ? 56 : 42; if (!cv) { if (u.cv && !tgt) Z.Cover.drop(u); if (!tgt) u.lean = damp(u.lean || 0, 0, 8, dt); }
@@ -890,7 +893,7 @@
   NPCs.clear = () => {
     const W = Z.World;
     for (const u of NPCs.units) { W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); }
-    if (Z.Kinds) Z.Kinds.fires.length = 0; if (Z.Roam) Z.Roam.clear();
+    if (Z.Kinds) Z.Kinds.fires.length = 0; if (Z.Drivers) Z.Drivers.clear(); if (Z.Roam) Z.Roam.clear(); if (Z.Deeds) Z.Deeds.clear();
     NPCs.units.length = 0; NPCs.campDead = {}; if (Z.Routine) Z.Routine.clear();
     syncSubsets();
   };

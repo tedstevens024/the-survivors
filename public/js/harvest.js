@@ -31,7 +31,7 @@
   // ---------------------------------------------------------------- what lies in cupboards, tool cabinets, medicine cabinets and bags
   const FIND = {
     toolbox: 'scrap:2-3@0.8 nails:1-3@0.8 wire:1-2@0.6 tape:1@0.5 oil:1@0.4 pipe:1@0.35 spring:1-2@0.35 parts:1@0.35 batt:1@0.35 bulb:1@0.25 motor:1@0.18 board:1@0.18 tools:1@0.16 repairkit:1@0.16 rope:1@0.3 fuel:1@0.2',
-    medbox: 'bandage:1-2@0.8 pills:1@0.5 herbs:1-3@0.35 water:1@0.35 splint:1@0.3 antib:1@0.22 medkit:1@0.16 cloth:1-3@0.5 plastic:1@0.3',
+    medbox: 'bandage:1-2@0.8 pills:1@0.5 herbs:1-3@0.35 water:1@0.35 splint:1@0.3 antib:1@0.3 medkit:1@0.16 cloth:1-3@0.5 plastic:1@0.3',
     bag: ['water:1@0.3 cans:1@0.28 jerky:1-2@0.22 soda:1@0.18 cloth:1-3@0.35 nails:1-2@0.3 scrap:1-3@0.35 batt:1@0.2 tape:1@0.16 bandage:1@0.22 rope:1@0.16 plastic:1-2@0.25 bulb:1@0.12 glass:1@0.12 seedpotato:2-3@0.12 seedcorn:2-4@0.12 wire:1@0.2 leather:1@0.12',
       'water:1@0.35 cans:1-2@0.35 jerky:1-2@0.25 nails:2-3@0.35 scrap:2-4@0.35 batt:1@0.3 tape:1@0.25 bandage:1-2@0.3 rope:1@0.2 plastic:1-3@0.3 parts:1@0.3 oil:1@0.2 board:1@0.16 watch:1@0.12 pills:1@0.25 optic:1@0.08 spring:1-2@0.2 mortar:2-4@0.2 pipe:1-2@0.2 seedpotato:3@0.12 seedcorn:3@0.12 gunpowder:1@0.2 fuel:1@0.2 leather:1-2@0.2',
       'cans:1-2@0.4 water:1-2@0.4 parts:1-2@0.5 board:1@0.35 motor:1@0.3 antib:1@0.3 medkit:1@0.25 steel:1@0.35 optic:1@0.2 jewel:1@0.2 silver:1@0.12 watch:1@0.25 drive:1@0.12 contacts:1-2@0.25 gunpowder:1-2@0.4 fuel:1@0.35 tools:1@0.2 batt:1-2@0.4 forgediron:1-2@0.35'],

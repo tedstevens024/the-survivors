@@ -6,9 +6,9 @@
   'use strict';
   const Z = window.Z, { sin, cos, min, hypot, atan2, abs, PI, random } = Math, W = () => Z.World, RO = (Z.Roam = { REACH: 42, camps: new Set() });
   const DAYS = {
-    survivors: [[0, 'sleep'], [5.8, 'wash'], [6.2, 'cook'], [7, 'eat'], [7.6, 'search'], [10.4, 'haul'], [11, 'mend'], [12.3, 'eat'], [13, 'search'], [15.2, 'gather'], [16.6, 'fetch'], [17.1, 'cook'], [18, 'eat'], [18.8, 'rest'], [20.4, 'watch'], [22.4, 'sleep']],
-    raiders: [[0, 'watch'], [1.5, 'sleep'], [8.4, 'eat'], [9, 'patrol'], [11, 'search'], [13.4, 'haul'], [14, 'work'], [15, 'eat'], [15.6, 'search'], [18, 'patrol'], [19.6, 'cook'], [20.4, 'eat'], [21, 'watch']],
-    militia: [[0, 'watch'], [2, 'sleep'], [8, 'eat'], [8.6, 'patrol'], [11, 'watch'], [13, 'eat'], [13.6, 'patrol'], [16, 'work'], [17.4, 'patrol'], [19.4, 'eat'], [20, 'watch']],
+    survivors: [[0, 'sleep'], [5.8, 'wash'], [6.2, 'cook'], [7, 'eat'], [7.6, 'search'], [10.4, 'haul'], [11, 'build'], [12.3, 'eat'], [13, 'search'], [15.2, 'gather'], [16.6, 'fetch'], [17.1, 'cook'], [18, 'eat'], [18.8, 'rest'], [20.4, 'watch'], [22.4, 'sleep']],
+    raiders: [[0, 'watch'], [1.5, 'sleep'], [8.4, 'eat'], [9, 'patrol'], [11, 'search'], [13.4, 'haul'], [14, 'build'], [15, 'eat'], [15.6, 'search'], [18, 'patrol'], [19.6, 'cook'], [20.4, 'eat'], [21, 'watch']],
+    militia: [[0, 'watch'], [2, 'sleep'], [8, 'eat'], [8.6, 'patrol'], [11, 'watch'], [13, 'eat'], [13.6, 'patrol'], [16, 'build'], [17.4, 'patrol'], [19.4, 'eat'], [20, 'watch']],
     passing: [[0, 'rest'], [5, 'search'], [9, 'patrol'], [12, 'search'], [17, 'rest'], [19, 'patrol'], [21, 'rest']],
   };
   RO.DAYS = DAYS; RO.what = (kind, h) => { const D = DAYS[kind]; let w = D[0][1]; for (const [a, k] of D) if (h >= a) w = k; return w; };

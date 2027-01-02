@@ -55,10 +55,10 @@
   DR.hide = () => { if (fig) { if (fig.mesh.parent) fig.mesh.parent.remove(fig.mesh); fig.v = null; } };
 
   // ---- getting in and out. `u` runs from 0, stood beside it, to 1, sat at the wheel; getting out is the same thing backwards
-  DR.stance = (v) => { const S = DR.seat(v); return S.atv ? [S.hip[0] + 0.10, -0.80] : [S.hip[0] + 0.12, -(S.P.half + 0.46)]; }; // where they stand to get in, across from the wheel
+  DR.stance = (v, S = DR.seat(v)) => S.atv ? [S.hip[0] + 0.10, -0.80] : [S.hip[0] + 0.12, -(S.P.half + 0.46) * (S.sg || 1)]; // where they stand to get in, across from the wheel
   DR.doorAt = (u) => ease(0.02, 0.24, u) - ease(0.74, 0.95, u);
   const _o = new V(), _r = [new V(), new V()], legs = (f, S, u, b0) => { // where the hips and feet are on the way
-    const atv = S.atv, st = DR.stance(f.v), d = f.dims, b = ease(0.16, 0.74, u); f.way = b; f.hipOut = [st[0], d.legLen - 0.035, st[1]]; void b0;
+    const atv = S.atv, st = DR.stance(f.v, S), d = f.dims, b = ease(0.16, 0.74, u); f.way = b; f.hipOut = [st[0], d.legLen - 0.035, st[1]]; void b0;
     const ky = ease(0, atv ? 0.7 : 0.85, b), kz = atv ? ease(0.10, 1, b) : ease(0.05, 0.85, b); _o.set(lerp(st[0], S.hip[0], b), lerp(f.hipOut[1], S.hip[1], ky) + (atv ? 0.20 * Math.sin(Math.PI * b) : 0), lerp(st[1], S.hip[2], kz));
     const out = [[st[0] - 0.03, 0.095, st[1] - 0.09], [st[0] + 0.06, 0.095, st[1] + 0.11]], t = atv ? [ease(0.0, 0.35, b), ease(0.30, 0.95, b)] : [ease(0.48, 0.95, b), ease(0.02, 0.50, b)];
     for (let n = 0; n < 2; n++) { const a = out[n], F = S.feet[n], k = t[n], arc = Math.sin(Math.PI * k); _r[n].set(lerp(a[0], F[0], k) - (atv && n ? arc * 0.62 : 0), lerp(a[1], F[1], k) + arc * (atv ? (n ? 0.86 : 0.10) : 0.26), lerp(a[2], F[2], k)); }
@@ -67,11 +67,15 @@
 
   // ---- every frame, once the vehicle has moved. `inside`: seen from their own eyes, so no head and no arms (those are
   // the arms you always see, weapons.js)
-  DR.pose = (v, dt, inside, u = 1) => {
-    const f = DR.show(v), S = DR.seat(v), B = Z.Zombies.B, going = u < 1, w = going ? legs(f, S, u) : null, wb = going ? f.way : 1, noArms = inside && !(going && wb < 0.93), b = f.bones, d = f.dims, side = clamp((v.yawV || 0) * v.speed / 9, -1, 1), push = v._push || 0;
+  // the other seats: beside the driver, and behind on the bench of the closed ones
+  DR.place = (v, n) => { const S = DR.seat(v); if (!n || S.atv) return S; const L = v._seats || (v._seats = []); if (L[n]) return L[n]; const k = n === 2 ? -1 : 1, x = n > 1 ? -0.92 : 0; return (L[n] = Object.assign({}, S, { sg: -k, hip: [S.hip[0] + x, S.hip[1], -S.hip[2] * k], feet: [[S.feet[0][0] + x * 0.9 - 0.06, S.feet[0][1], -S.hip[2] * k - 0.13], [S.feet[1][0] + x * 0.9 - 0.06, S.feet[1][1], -S.hip[2] * k + 0.13]], rider: true })); };
+  // somebody else at the wheel, or beside it (drivers.js): a figure of theirs, made once for each of them
+  DR.figureOf = (u) => u._drv || (u._drv = { mesh: u.mesh, bones: u.bones, dims: u.dims, fingers: u.fingers, pivot: new Z.S.Object3D(), t: Math.random() * 9, headY: 0, headP: 0, in: 0 });
+  DR.pose = (v, dt, inside, u = 1, who = null) => {
+    if (who) who.v = v; const f = who || DR.show(v), S = (who && who.S) || DR.seat(v), lap = !!S.rider, B = Z.Zombies.B, going = u < 1, w = going ? legs(f, S, u) : null, wb = going ? f.way : 1, noArms = lap || (inside && !(going && wb < 0.93)), b = f.bones, d = f.dims, side = clamp((v.yawV || 0) * v.speed / 9, -1, 1), push = v._push || 0;
     f.t += dt; f.lean = damp(f.lean || 0, side, 5, dt); f.fore = damp(f.fore || 0, clamp(push, -1, 1), 5, dt);
     const shake = Math.min(1, Math.abs(v.speed) / 14) * 0.004, bump = Math.sin(f.t * 23) * shake + Math.sin(f.t * 37 + 1) * shake * 0.6;
-    if (going) f.mesh.position.set(_o.x, 0, _o.z); else f.mesh.position.set(S.hip[0], 0, S.hip[2]); const yaw = Math.PI / 2 - (going ? (S.atv ? 0.55 : 0.95) * (1 - ease(0.42, 0.98, wb)) : 0); f.mesh.rotation.set(0, yaw, 0);
+    if (going) f.mesh.position.set(_o.x, 0, _o.z); else f.mesh.position.set(S.hip[0], 0, S.hip[2]); const yaw = Math.PI / 2 - (S.sg || 1) * (going ? (S.atv ? 0.55 : 0.95) * (1 - ease(0.42, 0.98, wb)) : 0); f.mesh.rotation.set(0, yaw, 0);
     // the hips sit still; the back gives with the car: into the seat on the gas, forward on the brakes, out in a bend
     const duck = going ? Math.sin(Math.PI * Math.min(1, wb * 1.05)) * (S.atv ? 0.35 : 0.50) : 0, L = S.lean * wb, gx = duck * 0.5 + f.fore * (S.atv ? -0.06 : -0.045), rz = f.lean * (S.atv ? 0.20 : -0.07);
     b[B.root].position.set(0, (going ? _o.y : S.hip[1]) + bump * 0.4, 0); b[B.root].rotation.set(L * 0.8 + duck * 0.45, 0, S.atv ? rz * 0.4 : 0);
@@ -79,7 +83,7 @@
     // the head stays level and looks where they are going, or where you look
     const back = v.speed < -0.6 && !inside ? 1 : 0; f.turn = damp(f.turn || 0, inside ? 0 : clamp((v.steer || 0) * 0.9 + (DR.look.yaw || 0) * 0.6, -1.0, 1.0) + back * 1.0, 6, dt);
     const lift = -(L * 1.05 + 0.12) - (gx - duck * 0.5) * 2 - duck * 0.25; b[B.neck].rotation.set(lift * 0.55, f.turn * 0.4 - tw * 0.8, -rz * 0.4); b[B.head].rotation.set(lift * 0.45 + bump * 2, f.turn * 0.6, -rz * 0.3); b[B.jaw].rotation.set(0, 0, 0);
-    HEAD.length = 0; HEAD.push(B.neck, B.head, B.jaw, B.lUA, B.rUA); for (let i = 0; i < 5; i++) { const k = (i < 3 ? inside : noArms) ? 0.0001 : 1, q = b[HEAD[i]]; if (q.scale.x !== k) q.scale.setScalar(k); }
+    HEAD.length = 0; HEAD.push(B.neck, B.head, B.jaw, B.lUA, B.rUA); for (let i = 0; i < 5; i++) { const k = (i < 3 ? inside : noArms && !lap) ? 0.0001 : 1, q = b[HEAD[i]]; if (q.scale.x !== k) q.scale.setScalar(k); }
     // feet: the right one goes from the brake to the gas and presses it, the left rests by the clutch
     _q3.copy(b[B.root].quaternion).invert();
     f.gas = damp(f.gas || 0, push > 0.05 ? 1 : 0, 9, dt); f.brk = damp(f.brk || 0, v.braking || push < -0.05 ? 1 : 0, 9, dt); f.clu = damp(f.clu || 0, v.shiftT > 0 ? 1 : 0, 14, dt);
@@ -91,6 +95,7 @@
       _q.copy(b[B.root].quaternion).multiply(th.quaternion).multiply(sh.quaternion).invert(); _q2.setFromAxisAngle(X, -(-toe)); _q3.setFromAxisAngle(Y, s * (S.atv ? 0.18 : 0.14)); ft.quaternion.copy(_q).multiply(_q3).multiply(_q2); _q3.copy(b[B.root].quaternion).invert();
     }
     _s.set(1, 1, 1);
+    if (lap) for (const s of [1, -1]) { const k = going ? wb : 1, sw = Math.sin(f.t * 0.7 + s) * 0.03; b[s > 0 ? B.lUA : B.rUA].rotation.set(-0.42 * k + sw, 0, s * 0.10); b[s > 0 ? B.lFA : B.rFA].rotation.set(-0.95 * k, 0, -s * 0.22 * k); b[s > 0 ? B.lH : B.rH].rotation.set(0, 0, 0); }
     // hands: where the wheel is now, in the chest's own space. Past a quarter turn they feed it through instead of crossing
     const W = v.wheelPivot; if (!noArms && W && f.fingers.all.near !== false) {
       const atv = !!S.atv, H = holdsOn(atv ? 'atv' : 'car', W, f.fingers.size); v.chassis.updateWorldMatrix(true, false); f.mesh.updateMatrixWorld(true);

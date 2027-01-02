@@ -53,7 +53,7 @@
     board: ['A circuit board with most of its chips.', 'Found in machines, terminals and tool cabinets.', 'The brain of turrets, sensors and radios.'],
     parts: ['Bolts, firing pins and barrels from many guns.', 'Take them out of wrecks, safes and raiders\' crates.', 'Mending guns and building new ones.'],
     radio: ['A soldier\'s field radio. It still hisses.', 'Build it into a radio post at your base.', 'A radio post warns you before a horde and lets you call the trader.'],
-    antib: ['A sealed course of antibiotics.', 'Use it with right click as soon as a wound turns.', 'Cures infection and gives back 40 health.'],
+    antib: ['A sealed course of antibiotics.', 'Use it with right click once you are infected, or press X.', 'Takes 50% off an infection, and gives back 40 health.'],
     tools: ['Spanners, drivers, a hacksaw and a good hammer.', 'Keep it in the pack: Mend uses it on a broken gun. A workbench needs one.', 'Builds the workbench and mends a gun without other parts.'],
     fuel: ['Twenty litres of petrol.', 'Hold the interact key at a vehicle, or pour it into a generator.', 'Cars, generators, fire bottles and flame traps.'],
     watch: ['A gold wristwatch, still ticking.', 'Take it apart at a workbench.', 'Its movement times charges and runs motion sensors.'],
@@ -112,7 +112,7 @@
     soup: ['Potato, corn and mushrooms.', 'Eat it with right click.', 'Food, water and health in one bowl.'],
     cornbread: ['Dense and sweet.', 'Eat it with right click.', 'Filling, and it keeps.'],
     tea: ['Hot, bitter and good for you.', 'Drink it with right click.', 'Thirst, a little health, and it warms you.'],
-    poultice: ['Crushed herbs in a warm cloth.', 'Use it with right click.', 'Stops bleeding and gives back 30 health.'],
+    poultice: ['Crushed herbs in a warm cloth.', 'Use it with right click.', 'Stops bleeding, takes 12% off an infection and gives back 30 health.'],
   };
   I.text = (id) => {
     const d = PR.ITEMS[id]; if (!d) return ['', '', ''];

@@ -13,7 +13,7 @@
   BS.RECIPES = [
     { id: 'bandage', name: 'Bandage', need: { cloth: 2 }, give: { item: 'bandage' }, desc: 'Stops bleeding' },
     { id: 'splint', name: 'Splint', need: { planks: 1, cloth: 1 }, give: { item: 'splint' }, desc: 'Fixes a broken leg' },
-    { id: 'antib', name: 'Antibiotics', need: { pills: 1, water: 1, cloth: 1 }, give: { item: 'antib' }, desc: 'Cures zombie infection & heals 40' },
+    { id: 'antib', name: 'Antibiotics', need: { pills: 1, water: 1, cloth: 1 }, give: { item: 'antib' }, desc: 'Takes 50% off an infection and heals 40' },
     { id: 'medkit', name: 'Medkit', need: { cloth: 2, pills: 1 }, give: { item: 'medkit' }, desc: 'Heals 75 and stops bleeding' },
     { id: 'water', name: 'Purified Water', need: { planks: 1, cloth: 1 }, give: { item: 'water' }, desc: 'Boil & filter clean drinking water' },
     { id: 'bow', name: 'Thornback Bow', need: { planks: 2, wire: 1, cloth: 1 }, give: { gun: 'thornback' }, desc: 'Craft a silent hunting crossbow' },

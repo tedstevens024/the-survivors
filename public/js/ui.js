@@ -181,7 +181,7 @@
     H.bossNm = $('.nm', H.boss); H.bossBar = $('i', H.boss);
     H.ptsV = $('.v', H.points); H.ptsGains = $('.gains', H.points);
     H.lv = $('.lv', H.level); H.xpBar = $('.xp i', H.level); H.sp = $('.sp', H.level);
-    H.hpBox = $('.hp', hud); H.hpBar = $('.hp i', hud); H.hpEm = $('.hp em', hud);
+    H.hpBox = $('.hp', hud); H.hpBar = $('.hp i', hud); H.ill = el('b', 'illbar', null, H.hpBar.parentNode); H.sick = el('div', '', null, document.body); H.sick.id = 'sick'; H.dark = el('div', '', null, document.body); H.dark.id = 'dark'; H.hpEm = $('.hp em', hud);
     H.stBox = $('.st', hud); H.stBar = $('.st i', hud);
     H.huBox = $('.hu', hud); H.huBar = $('.hu i', hud);
     H.thBox = $('.th', hud); H.thBar = $('.th i', hud);
@@ -378,7 +378,8 @@
     H.lv.textContent = tr.level; H.xpBar.style.width = (tr.xp / PR().levelXP(tr.level) * 100) + '%';
     H.sp.textContent = (tr.points ? `${tr.points} SKILL POINT${tr.points > 1 ? 'S' : ''} [K]` : '') + (R.pendingBoons ? `  ·  BOON READY [N]` : '');
     // vitals
-    H.hpBar.style.width = Math.max(0, P.hp / P.maxHp * 100) + '%'; H.hpEm.textContent = Math.ceil(P.hp);
+    const base = P.baseHp || P.maxHp, ill = P.infect || 0; H.hpBar.style.width = Math.max(0, Math.min(100, P.hp / base * 100)) + '%'; H.hpEm.textContent = Math.ceil(P.hp);
+    if (H.ill._w !== ill) { H.ill._w = ill; H.ill.style.width = Math.min(100, ill) + '%'; } const sick = ill >= 100 ? 0.75 + 0.25 * Math.sin(performance.now() / 260) : Math.max(0, (ill - 15) / 130), sk = sick.toFixed(2); if (H.sick._o !== sk) { H.sick._o = sk; H.sick.style.opacity = sk; }
     H.hpBox.classList.toggle('low', P.hp < P.maxHp * 0.3);
     // round 9: while you hold your breath the stamina bar shows how much air you have left, in blue
     const air = P.underwater || (P.breath != null && P.breath < 0.995);
@@ -388,9 +389,9 @@
     H.huBox.classList.toggle('low', P.hunger < 20); H.thBox.classList.toggle('low', P.thirst < 20);
     const st = [];
     if (P.bleed) st.push(`<span class="bad">BLEEDING ×${P.bleed}</span>`);
-    if (P.infect > 0) st.push(`<span class="bad">INFECTED ${Math.ceil(P.infect)}%</span>`);
-    if (P.leg) st.push('<span class="bad">BROKEN LEG</span>'); else if (P.limp > 0) st.push('<span class="bad">HURT LEG</span>');
-    if (P.arm) st.push('<span class="bad">HURT ARM</span>');
+    if (P.infect >= 100) { const q = Math.max(0, Math.ceil(P.turnT == null ? 300 : P.turnT)); st.push(`<span class="bad big">TURNING IN ${(q / 60) | 0}:${String(q % 60).padStart(2, '0')}</span><span class="warn">ANTIBIOTICS OR SERUM [X]</span>`); } else if (P.infect > 0) st.push(`<span class="ill">INFECTED ${Math.ceil(P.infect)}%</span><span class="warn">${G.pack && G.pack.items.some(q => q.id === 'antib' || q.id === 'poultice' || q.id === 'serum') ? 'TREAT IT [X]' : 'POULTICE: 3 HERBS + CLOTH'}</span>`);
+    if (P.leg) st.push('<span class="bad">BROKEN LEG</span><span class="warn">SPLINT [X]</span>'); else if (P.limp > 0) st.push('<span class="bad">HURT LEG</span>');
+    if (P.arm) st.push('<span class="bad">BROKEN ARM</span><span class="warn">SPLINT [X]</span>'); else if (P.bone && P.bone.arm < 50) st.push('<span class="warn">SORE ARM</span>');
     if (G.overweight > 0) st.push(`<span class="warn">OVERWEIGHT</span>`);
     if (P.hunger <= 0) st.push('<span class="bad">STARVING</span>'); if (P.thirst <= 0) st.push('<span class="bad">DEHYDRATED</span>');
     if (P.temp != null && P.temp < 35.6) st.push(`<span class="warn">CHILLED ${P.temp.toFixed(1)}°C</span>`);
@@ -883,6 +884,16 @@
     });
   }
 
+  // The infection won: you watched yourself get up again, and this game is over. The save from before the last five minutes is still there
+  function turnedMenu() {
+    stopPreview(); hud.style.display = 'none'; const s = G.turned || {}, slot = G.activeSaveSlot || 0, R = G.run;
+    openModal('over', box => { G.state = 'menu'; el('div', 'ov-head bad', `<h1>YOU TURNED</h1><p>The infection took you on day ${s.day || 1}. Somebody will meet you out there one day, and it will not be you</p>`, box);
+      el('div', 'ov-stats', [['Days', s.day || 1], ['Time', fmtT(s.time || 0)], ['Kills', s.kills || 0], ['Built', Z.Base ? Z.Base.list.length : 0]].map(([k, v]) => `<div><label>${k}</label><b>${v}</b></div>`).join(''), box); el('p', 'sub', 'About half of the infected carry it. It gets in once the same one has hit you more than three times, so break away in time, and keep a poultice or antibiotics on you.', box);
+      const col = el('div', 'col', null, box); col.style.marginTop = '14px'; const has = !!PR().listSurvivalSaves()[slot], go = (f) => () => { click(); closeModal(true); G.exitSurvivalToMenu(false); f && f(); };
+      if (has) el('button', 'big primary', 'Go back to your last save', col).onclick = go(() => loadSurvivalSave(slot)); el('button', 'big' + (has ? '' : ' primary'), 'Front page', col).onclick = go(); void R;
+    });
+  }
+
   // ---------------------------------------------------------------- settings
   function settingsPanel(box) {
     const s = sv().settings;
@@ -1236,8 +1247,9 @@
       const pk = Z.PackUI && G.isSurvival && G.isSurvival(); if (pk && name === 'inventory') { if (modalName === 'pk') closeModal(); else Z.PackUI.open('pack'); return; } if (pk && name === 'tree') { Z.PackUI.open('skill'); return; } if (pk && name === 'chest' && arg && arg.grid) { if (!arg.grid.slots) arg.grid.toSlots(); Z.PackUI.open('pack', { box: { grid: arg.grid, title: arg.title } }); return; } if (pk && name === 'station' && arg) { Z.PackUI.open('craft', { st: arg.def.craft || arg.def.id }); return; }
       if (name === 'pause') pauseMenu(); else if (name === 'inventory') { if (modalName === 'inv') closeModal(); else inventory(); }
       else if (name === 'tree') { if (modalName === 'tree') closeModal(); else treeMenu(); }
-      else if (name === 'boon') boonMenu(); else if (name === 'bench') benchMenu(); else if (name === 'trader') traderMenu(arg); else if (name === 'chest') chestMenu(arg); else if (name === 'station') stationMenu(arg); else if (name === 'respawn') { respawnMenu(); modalName = 'respawn'; } else if (name === 'over') overMenu();
+      else if (name === 'boon') boonMenu(); else if (name === 'bench') benchMenu(); else if (name === 'trader') traderMenu(arg); else if (name === 'chest') chestMenu(arg); else if (name === 'station') stationMenu(arg); else if (name === 'respawn') { respawnMenu(); modalName = 'respawn'; } else if (name === 'over') overMenu(); else if (name === 'turned') turnedMenu();
     };
+    G.onTurn = (on, T) => { hud.style.display = on ? 'none' : 'block'; const qb = $('#quickbar'); if (qb) qb.style.visibility = on ? 'hidden' : ''; H.sick.style.opacity = H.sick._o = on ? Math.max(0, 1 - (T ? T.t : 0) / 3).toFixed(2) : '0'; H.dark.style.opacity = on && T ? T.fade.toFixed(2) : '0'; };
     G.onKeyMenu = (e) => {
       if (!modal) return;
       if (UI.menuKey && modalName === 'boon') { UI.menuKey(e); return; }

@@ -520,6 +520,7 @@
 
   DS.damage = (d, dmg, hitPoint, hitDir, opts = {}) => {
     if (!d || !d.alive) return false;
+    if (opts.by && Z.Grit) { dmg *= Z.Grit.on(d, opts.by); if (opts.harvest && opts.player) Z.Grit.advise(Z.Grit.of(d), opts.by); } // what it is made of, against what it is hit with (grit.js)
     if (d.wake) { const wake = d.wake; d.wake = null; wake(); } // a baked prop becomes a live object on its first hit
     if (Z.Frac && (d.kind.startsWith('wall') || d.kind === 'roof') && Z.Frac.prepare(d)) return breakWall(d, dmg, hitPoint, hitDir, opts);
     const game = Z.Game, W = Z.World;
@@ -629,7 +630,7 @@
   };
 
   // walls feel a blast nearest first, a few milliseconds of them a frame, so a big one doesn't stop the picture
-  const WAVE = DS.wave = [], wave = () => { const t0 = performance.now(); let n = 0; while (WAVE.length && (n < 1 || performance.now() - t0 < 4)) { const [d, dmg, p, r] = WAVE.shift(); if (!d.alive) continue; n++; DS.damage(d, dmg, p, null, { blast: true, player: true, r }); } };
+  const WAVE = DS.wave = [], wave = () => { const t0 = performance.now(); let n = 0; while (WAVE.length && (n < 1 || performance.now() - t0 < 4)) { const [d, dmg, p, r] = WAVE.shift(); if (!d.alive) continue; n++; DS.damage(d, dmg, p, null, { blast: true, player: true, r, by: 'blast' }); } };
 
   // a bit of wall over or under a window: it can break from now on, and takes this blow as soon as it can
   DS.hitBit = (bit, dmg, at, dir, o) => { const p = at && at.clone(), v = dir && dir.clone(); Z.Frac.wakeBit(bit, (d) => DS.damage(d, dmg, p, v, o)); return true; };
@@ -645,7 +646,7 @@
       const k = clamp(1 - dist / (radius * 1.32), 0.18, 1);
       const shockMul = (d.kind === 'furniture' || d.kind === 'crate' || d.kind === 'wallInterior' || d.kind === 'barrier' || d.kind === 'lamp') ? 2.35 : 1.75;
       dir.set(d.x - pos.x, 0.32, d.z - pos.z).normalize();
-      DS.damage(d, dmg * k * shockMul, new Z.M.Vector3(d.x, d.y + Math.min(0.9, d.h * 0.5), d.z), dir, { blast: true, player: true });
+      DS.damage(d, dmg * k * shockMul, new Z.M.Vector3(d.x, d.y + Math.min(0.9, d.h * 0.5), d.z), dir, { blast: true, player: true, by: 'blast' });
     }
     if (Z.Frac && Z.World) { const seen = new Set(); const R2 = radius * 1.6; if (Z.Glass) Z.World.forColsInRect(pos.x - R2, pos.x + R2, pos.z - R2, pos.z + R2, (c) => { if (c.y0 < pos.y + R2 && c.y1 > pos.y - R2 && Z.Frac && Z.Frac.loose(c)) { const kx = Math.max(c.x0 - pos.x, 0, pos.x - c.x1) || 0, kz = Math.max(c.z0 - pos.z, 0, pos.z - c.z1) || 0, far = c.t === 'c' ? Math.hypot(c.x - pos.x, c.z - pos.z) : Math.hypot(kx, kz); if (far < radius) Z.Frac.knock(c, dmg * 1.8 * (1 - far / radius * 0.8), null, _bd.set((c.x != null ? c.x : (c.x0 + c.x1) / 2) - pos.x, 0, (c.z != null ? c.z : (c.z0 + c.z1) / 2) - pos.z).normalize(), { blast: true }); } if (c.mat === 'glass' && c.y0 < pos.y + R2 && c.y1 > pos.y - R2) Z.Glass.hit(c, pos, _bd.set((c.x0 + c.x1) / 2 - pos.x, 0, (c.z0 + c.z1) / 2 - pos.z).normalize(), { blast: true }); }); Z.World.forColsInRect(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => { if (c.bit && !seen.has(c.bit)) { seen.add(c.bit); const t = c.bit; if (Math.hypot(t.x - pos.x, Math.max(t.y - pos.y, 0, pos.y - t.y - t.h), t.z - pos.z) < radius * 1.1 + t.w * 0.4) DS.hitBit(t, dmg * 1.75, pos, null, { blast: true, player: true, r: radius * 1.32 }); } }); }
     if (Z.Debris) Z.Debris.blast(pos, radius * 1.7, dmg * 1.1); // what lies about flies too
@@ -655,17 +656,15 @@
   DS.harvestSwing = (eye, fwd, dmg = 58, tool = null) => {
     const W = Z.World;
     const h = W.ray(eye, fwd, (tool && tool.reach ? tool.reach + 0.45 : 2.85));
-    if (!h || !h.col) return false;
+    if (!h || !h.col) return false; const by = tool ? tool.id : 'hands';
     const pt = eye.clone().addScaledVector(fwd, h.t);
-    if (h.col.node && Z.Harvest) return Z.Harvest.strike(h.col.node, dmg * (tool ? tool.stoneMul || 1 : 1), pt, fwd); // an outcrop of ore or coal
+    if (h.col.node && Z.Harvest) return Z.Harvest.strike(h.col.node, dmg * Math.max(0.1, Z.Grit.k('rock', by)), pt, fwd); // an outcrop of ore or coal
     if (h.col.mat === 'glass' && Z.Glass && Z.Glass.hit(h.col, pt, fwd)) return true;
     if (h.col.debris && Z.Frac) { Z.Frac.shot(h.col.debris, dmg * 1.4, pt, fwd); Z.Audio && Z.Audio.impact && Z.Audio.impact(pt, h.col.mat); return true; }
-    if (h.col.bit && Z.Frac) return DS.hitBit(h.col.bit, dmg * (!tool ? 1 : tool.stoneMul || 1), pt, fwd, { harvest: true, player: true });
-    if (Z.Frac && Z.Frac.loose(h.col)) { const m = h.col.mat, tMul = !tool ? 1 : m === 'wood' ? (tool.woodMul || 1) : m === 'metal' ? (tool.metalMul || 1) : (tool.stoneMul || 1); return Z.Frac.knock(h.col, dmg * 1.5 * tMul, pt, fwd, { harvest: true }); }
+    if (h.col.bit && Z.Frac) return DS.hitBit(h.col.bit, dmg, pt, fwd, { harvest: true, player: true, by });
+    if (Z.Frac && Z.Frac.loose(h.col)) { const m = Z.Grit.matOf(h.col.mat); Z.Grit.advise(m, by); return Z.Frac.knock(h.col, dmg * 1.5 * Z.Grit.k(m, by), pt, fwd, { harvest: true }); }
     if (h.col.destruct && h.col.destruct.alive) {
-      const m = h.col.destruct.mat;
-      const tMul = !tool ? 1 : (m === 'wood' || m === 'hay') ? (tool.woodMul || 1) : (m === 'metal') ? (tool.metalMul || 1) : (tool.stoneMul || 1);
-      return DS.damage(h.col.destruct, dmg * tMul, pt, fwd, { harvest: true, player: true });
+      return DS.damage(h.col.destruct, dmg, pt, fwd, { harvest: true, player: true, by });
     }
     return false;
   };

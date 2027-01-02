@@ -97,7 +97,7 @@
   A.play = play;
   const glide = (p, v, k) => { if (v - v === 0) p.setTargetAtTime(v, now(), k); };
   // loud things push the quiet ones back for a moment
-  const duck = (amt, hold) => { const t = now(); for (const [n, k] of [[N.ambDuck, 1], [N.musDuck, 0.7]]) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(1 - amt * k, t, 0.012); n.gain.setTargetAtTime(1, t + hold, 0.35); } };
+  const duck = (amt, hold) => { if (!ctx || !A.ready || !N) return; const t = now(); for (const [n, k] of [[N.ambDuck, 1], [N.musDuck, 0.7]]) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(1 - amt * k, t, 0.012); n.gain.setTargetAtTime(1, t + hold, 0.35); } };
 
   // ---------------------------------------------------------------- where you are
   const ROOMK = { outdoor: 0.5, street: 0.62, room: 0.72, bunker: 0.95, cabin: 0.22, underwater: 0.5 }, IRS = { outdoor: 'ir_field', street: 'ir_street', room: 'ir_room', cabin: 'ir_room', bunker: 'ir_bunker', underwater: 'ir_bunker' };
@@ -243,6 +243,9 @@
     bed('roadLoop', 0.5 * clamp(a - 0.12, 0, 1), { bus: 'sfx', rate: 0.7 + 0.6 * a, ease: 0.2 });
   };
   A.engineStop = (quiet) => { if (!eng) return; eng = null; for (let i = 0; i < 4; i++) endBed('eng' + i, 0.3); endBed('roadLoop', 0.4); if (!quiet) play('engineOff', { g: 0.5, verb: 0.05 }); };
+  // a car that somebody else drives past you: two of the same recordings, where it is
+  let carOn = false; A.carAt = (p, spdK, thr, truck) => { if (!A.ready) return; carOn = true; const k = truck ? 'truck' : 'car', a = clamp(fin(spdK, 0), 0, 1), r = REV[k][0] + (REV[k][2] - REV[k][0]) * min(1, a * 1.5) + fin(thr, 0) * 220, m = clamp((r - REV[k][0]) / (REV[k][1] - REV[k][0]), 0, 1); for (const [i, w] of [[0, 1 - m], [1, m]]) { const v = bed('npcEng' + i, sqrt(w) * (0.5 + 0.35 * fin(thr, 0)), { take: 'eng_' + k + i, pos: p, near: 6.5, bus: 'sfx', rate: clamp(r / REV[k][i], 0.5, 2), ease: 0.12 }); if (v) { v.x = p.x; v.y = p.y + 0.8; v.z = p.z; } } };
+  A.carGone = () => { if (!carOn) return; carOn = false; endBed('npcEng0', 0.5); endBed('npcEng1', 0.5); };
   A.skid = (k = 1) => play('skid', { g: 0.5 * k, rate: rr(0.9, 1.1), verb: 0.15, group: 'skid', gap: 500, most: 1, keep: true });
   A.horn = (truck) => play(truck ? 'hornTruck' : 'hornCar', { g: 0.6, verb: 0.3, rank: 2, group: 'horn', most: 1 });
   let heli = false; A.heliStart = () => { heli = A.ready; }; A.heliUpdate = (vol = 0.5, pitch = 1) => { if (heli) bed('heliLoop', clamp(fin(vol, 0.5), 0, 0.75) * 1.3, { bus: 'sfx', rate: 0.82 + 0.2 * clamp(fin(pitch, 1), 0.4, 1.6), ease: 0.15, verb: 0.08 }); }; A.heliStop = () => { heli = false; endBed('heliLoop', 0.8); };

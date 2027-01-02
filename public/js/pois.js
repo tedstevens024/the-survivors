@@ -502,8 +502,17 @@
     if (j.hold && (j.hold -= dt) > 0 && !(inReach(a, tg, 0.75))) return; // a rush hits whatever it reaches on the way
     a.jaws = null; if (Z.Audio && Z.Audio.jaws) Z.Audio.jaws(a.pos, a.def.rad);
     if (tg.dead || tg.alive === false || !inReach(a, tg, j.reach || 1.6)) return;
-    if (tg === P) { if (inCar || !G || !G.hurtPlayer) return; G.hurtPlayer(Math.min(70, a.def.dmg * a.atk), a.pos, 'claw'); } else if (!wildHit(a, tg)) return;
+    if (tg === P) { if (inCar || !G || !G.hurtPlayer) return; G.hurtPlayer(Math.min(70, a.def.dmg * a.atk), a.pos, 'claw', { o: a, bite: 1.25, clean: !a.infected }); } else if (!wildHit(a, tg)) return;
     if (a.rig) a.rig.shake = 0.38; Z.AI.learn.credit(a, j.learn);
+  }
+  // something between it and what it is after: the bigger ones go at it with their weight and claws, and what it is made of
+  // decides the rest (grit.js). A pack at the same spot is through sooner.
+  const SMALL = new Set(['rabbit', 'fox', 'otter', 'turtle', 'beaver']), _be = new Z.M.Vector3(), _bd = new Z.M.Vector3();
+  function breakIn(a, dt, held) {
+    a.bashW = held ? (a.bashW || 0) + dt : Math.max(0, (a.bashW || 0) - dt * 1.5); a.bashT = (a.bashT || 0) - dt; if (a.bashW < 0.7 || a.bashT > 0 || a.state !== 'attack' || a.jaws || !a.def.dmg || SMALL.has(a.kind.replace('infected_', ''))) return;
+    a.bashT = 1.1 + Math.random() * 0.3; _be.set(a.pos.x, a.pos.y + Math.max(0.5, a.def.h * 0.55), a.pos.z); const by = Z.Grit.beast(a.kind), yaw = a.tgt && a.tgt.pos ? Math.atan2(a.tgt.pos.x - a.pos.x, a.tgt.pos.z - a.pos.z) : a.hd; let hit = null; for (const y of [a.hd, yaw]) { _bd.set(Math.sin(y), 0, Math.cos(y)); hit = Z.World.ray(_be, _bd, a.def.rad + 1.1); if (hit && Z.Grit.breaks(hit.col, by)) break; hit = null; }
+    if (!hit) return; let n = 0; for (const o of POIs.wildlife) if (o !== a && o.alive && o.state === 'attack' && Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) < 2.2) n++;
+    if (a.rig) act(a, a.def.rad > 0.6 ? 'maul' : 'leap', 0.5); a.broke = (a.broke || 0) + 1; Z.Grit.hit(hit, a.def.dmg * a.atk * 1.5 * Z.Grit.crowd(n), by, _be.clone().addScaledVector(_bd, hit.t || a.def.rad + 0.5), _bd.clone(), { wide: true });
   }
   // one frame of attacking `tg`; gives the speed it wants and turns it
   POIs.struckAt = -9;
@@ -920,7 +929,7 @@
           const tg = a.tgt && a.tgt !== P && a.tgt.pos && a.state === 'attack' ? a.tgt : null; const apart = (o, min) => { const x = a.pos.x - o.x, z = a.pos.z - o.z, d2 = x * x + z * z; if (d2 >= min * min || Math.abs(o.y - a.pos.y) > 1.3) return; const d = Math.sqrt(d2), k = d > 0.01 ? (min - d) / d : 0; if (k) { a.pos.x += x * k; a.pos.z += z * k; } else a.pos.x += min; };
           if (distP < 4 && !inCar && !P.dead) apart(P.pos, a.def.rad + (a.def.dmg ? 0.46 : 0.3)); if (tg) apart(tg.pos, a.def.rad + 0.35); if (distP < 30) for (const o of POIs.wildlife) if (o !== a && o.alive && o.def.role !== 'flyer' && o.def.role !== 'bird' && o.def.role !== 'fish') apart(o.pos, (a.def.rad + o.def.rad) * 0.62);
         }
-        W.pushOut(a.pos, a.def.rad * 0.8, a.pos.y, 1.0);
+        { const x0 = a.pos.x, z0 = a.pos.z; W.pushOut(a.pos, a.def.rad * 0.8, a.pos.y, 1.0); if (a.state === 'attack' || a.bashW) breakIn(a, dt, Math.hypot(a.pos.x - x0, a.pos.z - z0) > Math.max(0.004, a.v * dt * 0.4)); }
         const gy = W.heightAt(a.pos.x, a.pos.z), hh = a.def.h;
         const wet = Z.Water ? Z.Water.creature(a, gy, dt, { h: hh, swimAt: hh * 0.85, float: hh * 0.62, swimK: a.kind === 'rabbit' ? 0.3 : 0.42, wadeK: 0.5, size: a.def.rad, near: distP < 30, speed: spd }) : null;
         const swim = !!(wet && wet.swim);

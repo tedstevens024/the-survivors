@@ -117,7 +117,7 @@
   G.rebuildBody = () => {
     if (body) { scene.remove(body.mesh); body.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.skeleton) o.skeleton.dispose(); }); }
     Z.playerLook = G.save.look;
-    body = Z.Zombies.build('player', 4242); Z.Guns.dressArms();
+    body = G.body = Z.Zombies.build('player', 4242); Z.Guns.dressArms();
     body.mesh.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; } });
     const B = Z.Zombies.B;
     for (const bi of [B.neck, B.head, B.jaw, B.lUA, B.rUA]) body.bones[bi].scale.setScalar(0.0001);
@@ -245,7 +245,7 @@
     const sy = Z.World.groundAt(sx, sz);
     R.spawnPos = { x: sx, y: sy, z: sz };
     P.pos.set(sx, sy, sz); P.vel.set(0, 0, 0); P.yaw = Math.random() * 6.28; P.pitch = 0;
-    P.ladder = null; P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; P.infect = 0; P.slideT = 0; P.bleed = 0; P.leg = false; P.arm = false; P.limp = 0; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
+    P.ladder = null; P.hp = P.maxHp = 100 + m.hpBonus; P.stamina = 100; P.dead = false; P.crouch = 0; P.lean = 0; P.hunger = 85; P.thirst = 80; P.temp = 37.0; Z.Ill.fresh(); P.baseHp = P.maxHp; P.slideT = 0; P.lastHurt = -99; P.heldT = P.dazeT = 0; P.heldBy = null; P.vault = null; P.recoilP = P.recoilY = 0; P.breath = 1; P.swimming = P.inWater = P.underwater = false; P.waterDepth = 0;
     G.flashlight = false; G.comfort = false; if (Z.Structural) Z.Structural.showOverlay = false;
     reloadT = 0; cycleT = 0; fireCd = 0; meleeT = 0; swingT = -1; strike = null; meleeBuf = 0; throwT = 0; toss = null;
     G.state = 'play';
@@ -306,7 +306,7 @@
     G.mods = m;
     G.perkSlots = m.perkSlots;
     const oldMax = P.maxHp;
-    P.maxHp = 100 + m.hpBonus; if (P.maxHp > oldMax) P.hp += P.maxHp - oldMax;
+    P.baseHp = 100 + m.hpBonus; P.maxHp = Z.Ill.maxFor(P.baseHp); if (P.maxHp > oldMax) P.hp += P.maxHp - oldMax;
     G.maxGrenades = m.grenadeMax;
     for (const w of G.guns) if (w) applyGunMods(w);
   }
@@ -492,6 +492,7 @@
     G.damageZombie(zb, d, dir, turret ? 'turret' : isCritSpot ? 'head' : 'bullet', _v.copy(dir).multiplyScalar(Math.min(14, 2 + d / 15)), zh.point);
   };
   G.damageZombie = (zb, dmg, dir, kind, imp, pos) => {
+    if (P.heldBy === zb && (kind === 'melee' || dmg > zb.maxHp * 0.12)) { P.heldT = 0; P.heldBy = null; if (zb.mv && zb.mv.hold) { Z.Attacks.cancel(zb); zb.attackT = 0; zb.stumbleT = Math.max(zb.stumbleT || 0, 0.5); } }
     if (!zb.alive) return;
     if (R && R.power.reaper > 0 && kind !== 'fire') dmg = zb.hp + 1;
     zb.hp -= dmg; zb.flash = 1; if (zb.hp > 0 && dmg > 8 && Z.Audio.painCry) Z.Audio.painCry(zb.pos, zb.type, zb.seed);
@@ -560,7 +561,7 @@
   }
 
   // ---------------------------------------------------------------- damage to the player
-  G.hurtPlayer = (dmg, src, kind) => {
+  G.hurtPlayer = (dmg, src, kind, by) => {
     if (P.dead || G.god || (Z.Heli && Z.Heli.inCabin())) return;
     const m = G.mods;
     if (kind === 'blast') { if (G.perks.has('ember')) return; dmg *= 1 - m.blastResist; }
@@ -575,14 +576,8 @@
       G.hurtDir = Z.angDiff(P.yaw + Math.PI, worldAng);
       G.onHurtDir && G.onHurtDir(worldAng);
     }
-    if (kind !== 'blast' && kind !== 'fall' && kind !== 'starve' && kind !== 'drown') {
-      // claws open wounds — and in Survival mode can cause Infection!
-      if (Math.random() < 0.3) { P.bleed = Math.min(3, P.bleed + 1); G.msg('You are bleeding. Use a bandage [X]'); }
-      // Round 6: a hard hit can hurt your arm, which shakes your aim until you splint it or use a medkit
-      if (!P.arm && dmg >= 8 && Math.random() < 0.15) { P.arm = true; G.msg('Your arm is hurt: shaky aim, slow reloads, weak swings. Use a splint or medkit'); }
-      // a crawler goes for your legs, and so does the odd low swipe
-      if (!P.leg && !(P.limp > 0) && kind !== 'acid' && kind !== 'drown' && Math.random() < (kind === 'low' ? 0.3 : 0.05)) { P.limp = 90; G.msg('Your leg is hurt: you limp and tire faster. A splint, bandage or medkit fixes it'); }
-      if (G.isSurvival() && Math.random() < 0.18) { P.infect = clamp((P.infect || 0) + 12, 0, 100); G.msg('A wound got infected. Take antibiotics (X), or make some (Tab).'); }
+    if (kind !== 'blast' && kind !== 'fall' && kind !== 'starve' && kind !== 'drown') { // what the blow does to you: a cut, a knocked limb, and from a carrier the infection (ill.js)
+      if (kind !== 'acid') { Z.Ill.cut(dmg); Z.Ill.blow(dmg, kind); } if (by && !by.clean) Z.Ill.touch(by.o, dmg, by.bite || 1);
       if (src && (G.perks.has('ember') || Math.random() < m.thorns)) for (const zb of Z.Zombies.list) if (zb.alive && zb.pos.distanceTo(src) < 0.5) zb.burn = 4;
     }
     if (P.hp <= 0) {
@@ -595,6 +590,7 @@
       }
       // Survival Death: NEVER kicks you back to main menu!
       // Opens Respawn Choice modal: Spawn on your Bedroll OR back at the Starting Drop Zone.
+      if (G.isSurvival() && P.infect >= 100) return Z.Ill.turn(); // whoever dies with it gets up again
       if (G.isSurvival()) {
         if (Z.Vehicles && Z.Vehicles.active) Z.Vehicles.exit(G);
         if (build.on) G.toggleBuild(false);
@@ -636,9 +632,9 @@
     if (d.drink) { P.thirst = clamp(P.thirst + d.drink, 0, 100); used = true; }
     if (d.heal) { P.hp = Math.min(P.maxHp, P.hp + d.heal * m.medMul); used = true; }
     if (d.bandage) { P.bleed = 0; P.limp = 0; used = true; }
-    if (it.id === 'antib' || it.id === 'serum') { if (P.infect > 0) { P.infect = 0; G.msg('The infection is gone.'); } used = true; }
-    if (d.splint) { if (!P.leg && !P.arm && !(P.limp > 0)) { G.msg('Your arms and legs are fine'); return false; } P.leg = false; P.arm = false; P.limp = 0; used = true; }
-    if (it.id === 'medkit' && (P.arm || P.limp > 0)) { P.arm = false; P.limp = 0; used = true; }
+    if (Z.Ill.treat(it.id)) used = true;
+    if (d.splint) { if (!P.leg && !P.arm && !(P.limp > 0)) { G.msg('Your arms and legs are fine'); return false; } Z.Ill.set('leg'); Z.Ill.set('arm'); P.limp = 0; used = true; }
+    if (it.id === 'medkit' && (P.arm || P.leg || P.limp > 0)) { Z.Ill.set('leg'); Z.Ill.set('arm'); P.limp = 0; used = true; }
     if (!used) { G.msg(`${d.name} is for trading or crafting`); return false; }
     if (vm && vm.startUse) vm.startUse(it.id);
     G.pack.take(it); Z.Audio.pickup(); G.msg(`Used ${d.name}`);
@@ -646,9 +642,9 @@
   };
   G.dropItem = (it) => { G.pack.remove(it); };
   G.quickHeal = () => {
-    const order = P.bleed ? ['bandage', 'medkit', 'serum'] : P.infect > 5 ? ['antib', 'serum'] : P.leg ? ['splint'] : P.arm ? ['splint', 'medkit'] : P.limp > 0 && P.hp >= P.maxHp - 5 ? ['bandage', 'splint', 'medkit'] : ['pills', 'medkit', 'antib', 'serum', 'bandage'];
+    const order = P.infect >= 100 ? ['antib', 'serum'] : P.bleed ? ['bandage', 'poultice', 'medkit', 'serum'] : P.infect > 0 ? (P.infect > 25 ? ['antib', 'poultice', 'serum'] : ['poultice', 'antib', 'serum']) : P.leg ? ['splint', 'medkit'] : P.arm ? ['splint', 'medkit'] : P.limp > 0 && P.hp >= P.maxHp - 5 ? ['bandage', 'splint', 'medkit'] : ['pills', 'medkit', 'antib', 'serum', 'bandage'];
     for (const id of order) { const it = G.pack.items.find(x => x.id === id); if (it) return G.useItem(it); }
-    G.msg(P.bleed ? 'No bandages. Craft one from 2 cloth [Tab]' : P.infect > 5 ? 'No antibiotics. Craft from Painkillers + Water + Cloth [Tab]' : 'Nothing to heal with');
+    G.msg(P.bleed ? 'No bandages. Craft one from 2 cloth [Tab]' : P.infect > 0 ? Z.Ill.advice() : P.leg || P.arm ? 'No splint. Make one from 2 sticks and a cloth [Tab]' : 'Nothing to heal with');
   };
   G.quickEat = () => {
     const wantDrink = P.thirst < P.hunger;
@@ -959,7 +955,7 @@
   function tryJump() {
     if (P.vault || P.dead) return;
     if (!P.onGround && !((P.airT || 0) < 0.10 && P.vel.y <= 0.2 && !P.swimming)) { P.jumpBuf = 0.13; return; } // pressed a moment too early: it counts when you land; a moment too late off a ledge still counts
-    P.jumpBuf = 0;
+    P.jumpBuf = 0; if (P.heldT > 0) return;
     // vault over something waist-high in front, else jump
     const W = Z.World, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
     const ax = P.pos.x + fx * 0.75, az = P.pos.z + fz * 0.75;
@@ -1044,6 +1040,8 @@
     speed *= 1 - 0.1 * load;
     speed *= clamp(1 - over * 0.035, 0.45, 1);
     if (R.rushT > 0) speed *= 1.25;
+    if (P.dazeT > 0) { P.dazeT -= dt; speed *= 0.6; } // rung by a blow
+    if (P.heldT > 0) { P.heldT -= dt; const z = P.heldBy; if (!z || !z.alive || z.mv == null || Math.hypot(z.pos.x - P.pos.x, z.pos.z - P.pos.z) > 2.6) P.heldT = 0; else speed *= 0.16; } else P.heldBy = null; // something has hold of you: hit it, and it lets go
     { const w = G.weapon(); if (w && w.def.moveMul) speed *= w.def.moveMul; }
     // Round 9: wading gets harder the deeper it is; swimming is slow, faster with sprint (costs more stamina)
     if (P.swimming) speed = (kh('sprint', 'ShiftLeft') && P.stamina > 5 && !P.exhausted ? 3.3 : 2.2) * m.moveMul * (P.leg ? 0.7 : 1);
@@ -1134,7 +1132,7 @@
           Z.Audio.step(surfaceAt(), true, P.pos, R ? R.wx.rain : 0);
           if (P.inWater && Z.FX && Z.FX.waterSplash) Z.FX.waterSplash(P.pos, 1.2);
         }
-        if (vy > 11.5 && !m.noFall && !P.inWater) { G.hurtPlayer((vy - 11.5) * 8, null, 'fall'); if (vy > 13.5) { P.leg = true; G.msg('Your leg is broken. Craft or use a splint'); } else if (!P.leg) { P.limp = 60; G.msg('You landed badly: you limp for a while'); } }
+        if (vy > 11.5 && !m.noFall && !P.inWater) { G.hurtPlayer((vy - 11.5) * 8, null, 'fall'); Z.Ill.fall(vy); if (!P.leg && vy > 13) { P.limp = Math.max(P.limp, 25); G.msg('You landed badly: you limp for a while'); } }
       }
       if (!P.swimming) { P.pos.y = gy; P.vel.y = 0; P.onGround = true; }
     } else if (!P.swimming) P.onGround = false;
@@ -1242,7 +1240,7 @@
     if (P.slideT > 0) { b[B.lTh].rotation.x = -1.35; b[B.lSh].rotation.x = 0.25; b[B.rTh].rotation.x = -0.7; b[B.rSh].rotation.x = 1.65; }
     if (P.vault) { b[B.lTh].rotation.x = -1.2; b[B.rTh].rotation.x = -0.4; b[B.lSh].rotation.x = 1.4; }
     if (!P.onGround && !P.vault) { b[B.lTh].rotation.x = -0.5; b[B.lSh].rotation.x = 0.9; b[B.rTh].rotation.x = 0.1; b[B.rSh].rotation.x = 0.4; }
-    body.mesh.visible = G.state === 'play' || G.state === 'paused' || G.state === 'menu';
+    body.mesh.visible = !G.turning && (G.state === 'play' || G.state === 'paused' || G.state === 'menu');
     // test hook: a camera anywhere, looking at a point (for checking animation from outside)
     if (G._cam) { const c = G._cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); camera.updateMatrixWorld(true); }
     // test hook: a side camera to check the body pose from outside
@@ -1469,13 +1467,8 @@
     P.thirst -= dt * (100 / 600) * (P.sprinting ? 1.6 : 1) * (G.theme.haze ? 1.3 : 1);
     P.hunger = Math.max(0, P.hunger); P.thirst = Math.max(0, P.thirst);
     if (P.hunger <= 0 || P.thirst <= 0) { R.starveT = (R.starveT || 0) + dt; if (R.starveT > 2) { R.starveT = 0; G.hurtPlayer(1.5, null, 'starve'); } }
-    if (P.bleed > 0) { P.hp -= dt * 1.1 * P.bleed; R.bleedT = (R.bleedT || 0) - dt; if (R.bleedT <= 0) { R.bleedT = 0.5; Z.FX.blood(_v.copy(P.pos).setY(P.pos.y + 0.9), _v2.set(0, -1, 0), 0.3); } if (P.hp <= 0) { P.hp = 0.1; G.hurtPlayer(1, null, 'starve'); } }
-    // progressive wound infection (Survival Mode)
-    if (P.infect > 0) {
-      P.infect = clamp(P.infect + dt * 0.28, 0, 100);
-      if (P.infect > 25) P.stamina = Math.max(0, P.stamina - dt * 1.8);
-      if (P.infect >= 100) { P.hp = 0.1; G.hurtPlayer(2, null, 'starve'); }
-    }
+    if (P.bleed > 0) { P.hp -= dt * 0.8 * P.bleed; R.bleedT = (R.bleedT || 0) - dt; if (R.bleedT <= 0) { R.bleedT = 0.5; Z.FX.blood(_v.copy(P.pos).setY(P.pos.y + 0.9), _v2.set(0, -1, 0), 0.3); } if (P.hp <= 0) { P.hp = 0.1; G.hurtPlayer(1, null, 'starve'); } }
+    Z.Ill.update(dt); if (P.dead) return; // infection, bones, the cut that closes by itself (ill.js)
     // Body temperature & weather exposure (warmed indoors or near a campfire)
     const cold = (!G.indoors && !G.comfort) ? ((R.wx.snow || 0) * 0.08 + (R.wx.rain || 0) * 0.035 + (1 - (Z.World.dayness || 0)) * 0.02) : 0;
     const targetTemp = G.comfort ? 37.5 : G.indoors ? 37.0 : 37.0 - cold * 18;
@@ -1612,10 +1605,10 @@
       fireCd -= dt; cycleT = Math.max(0, cycleT - dt); swapT = Math.max(0, swapT - dt); meleeT = Math.max(0, meleeT - dt); meleeCd = Math.max(0, meleeCd - dt); updateSwing(dt);
       const inHeli = !!(Z.Heli && Z.Heli.inCabin());
       const driving = !!(Z.Vehicles && Z.Vehicles.active);
-      if (!driving && !inHeli) updatePlayer(dt);
+      if (G.turning) Z.Ill.turnStep(dt); else if (!driving && !inHeli) updatePlayer(dt);
       updateReload(dt);
       const w = G.weapon();
-      if (w && !build.on && !driving && !inHeli && G.state === 'play') {
+      if (w && !build.on && !driving && !inHeli && !G.turning && G.state === 'play') {
         const d = w.def;
         if (mouse.lPressed) trigT = 0.16; else trigT = Math.max(0, trigT - dt); // a click just before the gun is ready still fires it
         if (d.mode === 'auto' ? mouse.l || trigT > 0 : (trigT > 0 || burstLeft > 0)) { const n0 = R.shots || 0; fireWeapon(); if ((R.shots || 0) !== n0 || fireCd > 0.2) trigT = 0; }
@@ -1623,8 +1616,8 @@
       }
       mouse.lPressed = false;
       G._in.updateBuild();
-      if (!driving && !inHeli) updateInteract(dt); else { G.prompt = ''; G.holdK = 0; }
-      if (!inHeli) updateSurvival(dt);
+      if (!driving && !inHeli && !G.turning) updateInteract(dt); else { G.prompt = ''; G.holdK = 0; }
+      if (!inHeli && !P.dead) updateSurvival(dt);
       G._in.director(dt);
       updateExtraction(dt);
       Z.Perf.t('player'); { // build new ground in the time this frame has to spare: what a 60th of a second leaves after everything else
@@ -1663,8 +1656,7 @@
         R.autosaveT = (R.autosaveT != null ? R.autosaveT : 90) - dt;
         if (R.autosaveT <= 0) {
           R.autosaveT = 90;
-          G.saveSurvival(G.activeSaveSlot || 0, true);
-          G.msg(`Autosaved Survival World (Slot ${(G.activeSaveSlot || 0) + 1})`);
+          if (!(P.infect >= 100)) { G.saveSurvival(G.activeSaveSlot || 0, true); G.msg(`Autosaved Survival World (Slot ${(G.activeSaveSlot || 0) + 1})`); } // (the save from before the last five minutes stays as it is)
         }
       }
       if (R.pendingBoons > 0 && !G.boonShown) { G.boonShown = true; G.onBoonReady && G.onBoonReady(); }
@@ -1685,7 +1677,7 @@
       }
       if (G.laserOn === undefined) G.laserOn = true;
       const strafeIn = (kh('right', 'KeyD') ? 1 : 0) - (kh('left', 'KeyA') ? 1 : 0);
-      const atWheel = drivingNow && Z.Vehicles.atWheel(); vm.root.visible = !G._hideVm && (!drivingNow || atWheel) && !heliNow;
+      const atWheel = drivingNow && Z.Vehicles.atWheel(); vm.root.visible = !G._hideVm && !G.turning && (!drivingNow || atWheel) && !heliNow;
       const vaultK = P.vault ? clamp(P.vault.t / Math.max(0.05, P.vault.dur), 0, 1) : 0;
       if (P.slideT > 0 && Math.random() < dt * 20 && Z.FX && Z.FX.dirtBurst) Z.FX.dirtBurst(P.pos, 0.22);
       _vmR.set(1, 0, 0).applyQuaternion(camera.quaternion); vm.update(dt, { latV: P.vel.x * _vmR.x + P.vel.z * _vmR.z, vy: P.vel.y, adsMul: G.mods.adsMul * armK(1.3), hurt: G.armShake || 0, ads: mouse.r && !P.sprinting && !P.swimming && reloadT <= 0 && !build.on && live, sprint: P.sprinting || P.swimming, lookDX: G.lookDX || 0, lookDY: G.lookDY || 0, bob: P.bob, bobPhase: P.bobPhase, breath: Math.sin(t * 1.6), breathT: t, flashlight: !!G.flashlight, laser: !!G.laserOn && live && !build.on && !drivingNow && !heliNow, strafe: strafeIn, landDip: P.landDip, lean: P.lean, wallPull, vaultK, surface: surfaceAt() });
@@ -1731,7 +1723,7 @@
   G.renderScope = renderScope;
   function render(dt, t) {
     const W = Z.World;
-    if (R && G.state !== 'title') { if (G.state === 'play') updateSky(dt); vm.root.visible = !G._hideVm && !(Z.Vehicles && Z.Vehicles.active && !Z.Vehicles.atWheel()) && !(Z.Heli && Z.Heli.inCabin()); if (vm.laserBeam && (!vm.root.visible || G.state !== 'play')) { vm.laserBeam.visible = false; vm.laserDot.visible = false; } }
+    if (R && G.state !== 'title') { if (G.state === 'play') updateSky(dt); vm.root.visible = !G._hideVm && !G.turning && !(Z.Vehicles && Z.Vehicles.active && !Z.Vehicles.atWheel()) && !(Z.Heli && Z.Heli.inCabin()); if (vm.laserBeam && (!vm.root.visible || G.state !== 'play')) { vm.laserBeam.visible = false; vm.laserDot.visible = false; } }
     const cp = camera.position;
     W.moon.position.copy(cp).addScaledVector(W.lightDir, 90); W.moon.target.position.copy(cp); W.moon.target.updateMatrixWorld();
     W.sky.position.copy(cp); W.treeline.position.copy(cp); W.skyline.position.copy(cp);

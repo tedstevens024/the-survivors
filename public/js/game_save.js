@@ -52,7 +52,7 @@
         x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch,
         hp: P.dead ? Math.round(P.maxHp * 0.75) : P.hp, maxHp: P.maxHp,
         stamina: P.stamina, hunger: P.hunger, thirst: P.thirst,
-        temp: P.temp, infect: P.infect || 0, bleed: P.bleed || 0, leg: !!P.leg, arm: !!P.arm, limp: Math.round(P.limp || 0),
+        temp: P.temp, infect: P.infect || 0, ill: Z.Ill.save(), bleed: P.bleed || 0, leg: !!P.leg, arm: !!P.arm, limp: Math.round(P.limp || 0),
       },
       tree: JSON.parse(JSON.stringify(I.R.tree)),
       boonIds: (I.R.boons || []).map(b => b.id),
@@ -62,6 +62,7 @@
       pack: { w: G.pack.w, h: G.pack.h, slots: true, items: G.pack.items.map(it => Object.assign({}, it)) },
       box: { w: G.box.w, h: G.box.h, slots: true, items: G.box.items.map(it => Object.assign({}, it)) },
       trust: Z.Trust ? Z.Trust.save() : null, home: Z.Settle ? Z.Settle.save() : null, guide: Z.Guide ? Z.Guide.save() : null, tools: Z.ToolCare ? Z.ToolCare.save() : null, // what people think of you, and who lives with you
+      deeds: Z.Deeds ? Z.Deeds.save() : null, // what people out there have put up (deeds.js)
       land: Z.Harvest ? Z.Harvest.save() : null, // what you picked and broke out there, and when
       menu: Z.PackUI ? Z.PackUI.save() : null, // what is on the quick keys, lying on the ground and in the making
       quests: G.quests ? JSON.parse(JSON.stringify(G.quests)) : null,
@@ -185,13 +186,13 @@
     P.pos.set(sp.x || 0, safeY, sp.z || 0);
     P.vel.set(0, 0, 0);
     P.yaw = sp.yaw || 0; P.pitch = sp.pitch || 0;
-    P.maxHp = sp.maxHp || (100 + G.mods.hpBonus);
-    P.hp = clamp(sp.hp || P.maxHp, 15, P.maxHp);
+    P.baseHp = 100 + G.mods.hpBonus; P.infect = sp.infect || 0; P.maxHp = Z.Ill.maxFor(P.baseHp);
+    P.hp = Math.min(P.maxHp, Math.max(15, sp.hp || P.maxHp));
     P.stamina = sp.stamina != null ? sp.stamina : 100;
     P.hunger = sp.hunger != null ? sp.hunger : 80;
     P.thirst = sp.thirst != null ? sp.thirst : 80;
     P.temp = sp.temp != null ? sp.temp : 37.0;
-    P.infect = sp.infect || 0; P.bleed = sp.bleed || 0; P.leg = !!sp.leg; P.arm = !!sp.arm; P.limp = sp.limp || 0;
+    P.infect = sp.infect || 0; Z.Ill.load(sp.ill); if (!sp.ill && P.infect >= 100) P.infect = 95; P.bleed = sp.bleed || 0; P.leg = !!sp.leg; P.arm = !!sp.arm; P.limp = sp.limp || 0;
     P.dead = false; P.crouch = 0; P.lean = 0; P.slideT = 0; P.lastHurt = -99; P.vault = null; P.recoilP = P.recoilY = 0;
     I.resetWeaponTimers();
 
@@ -204,7 +205,7 @@
     if (Z.Nemesis && snap.nemesis) Z.Nemesis.restore(snap.nemesis);
     if (Z.NPCs && snap.npcs) Z.NPCs.restore(snap.npcs);
     Z.Levels.settle(); if (Z.PackUI) Z.PackUI.load(snap.menu);
-    if (Z.Map) Z.Map.restore(snap.waypoints || []);
+    if (Z.Map) Z.Map.restore(snap.waypoints || []); if (Z.Deeds) Z.Deeds.load(snap.deeds);
     if (Z.Harvest) Z.Harvest.load(snap.land);
     if (Z.Trust) Z.Trust.load(snap.trust); if (Z.Settle) Z.Settle.load(snap.home); if (Z.Guide) Z.Guide.load(snap.guide); if (Z.ToolCare) Z.ToolCare.load(snap.tools);
     I.setupExfils();
@@ -249,9 +250,9 @@
       }
     }
     P.pos.set(tx, ty, tz); P.vel.set(0, 0, 0);
-    P.hp = Math.round(P.maxHp * 0.75); P.stamina = 100;
+    Z.Ill.fresh(); G.recomputeMods(); P.hp = Math.round(P.maxHp * 0.75); P.stamina = 100;
     P.hunger = Math.max(P.hunger, 70); P.thirst = Math.max(P.thirst, 70);
-    P.bleed = 0; P.leg = false; P.arm = false; P.limp = 0; P.infect = 0; P.dead = false;
+    P.dead = false;
     P.crouch = 0; P.slideT = 0; P.lastHurt = I.R.t || 0;
     G.hurtFlash = 0; G.lowHp = 0;
     G.state = 'play';

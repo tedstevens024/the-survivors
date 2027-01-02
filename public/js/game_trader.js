@@ -77,7 +77,7 @@
     const stock = [
       { id: 'ammo_box', name: 'Ammo Resupply Crate', desc: 'Refills +2 magazines for every carried gun', price: 110, ammo: 2 },
       { id: 'repairkit', name: 'Repair Kit', desc: 'Repairs broken weapons & broken-down vehicles', price: 140, item: 'repairkit' },
-      { id: 'antib', name: 'Antibiotics', desc: 'Cures zombie infection & heals 40 HP', price: 120, item: 'antib' },
+      { id: 'antib', name: 'Antibiotics', desc: 'Takes 50% off an infection and heals 40', price: 120, item: 'antib' },
       { id: 'medkit', name: 'Field Medkit', desc: 'Heals 75 HP & stops bleeding', price: 130, item: 'medkit' },
       { id: 'water', name: 'Water Bottle', desc: '+45 Hydration', price: 40, item: 'water' },
       { id: 'cans', name: 'Canned Rations', desc: '+40 Food', price: 45, item: 'cans' },

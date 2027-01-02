@@ -337,6 +337,8 @@
     }
   };
 
+  VH.remove = (v) => removeVehicle(v);
+  VH.taken = (v) => !!(v.crew && v.crew.crew.some(u => u.alive && u.in > 0)); // somebody is sitting in it
   function removeVehicle(v, idx) {
     const W = Z.World;
     v.alive = false;
@@ -452,7 +454,7 @@
     if (VH.active) return null;
     let best = null, bd = 4.2;
     for (const v of VH.list) {
-      if (!v.alive) continue;
+      if (!v.alive || (v.crew && VH.taken(v))) continue;
       const d = Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z);
       if (d < bd) { bd = d; best = v; }
     }
@@ -479,7 +481,7 @@
   };
 
   VH.enter = (v, game) => {
-    if (!v || !v.alive || v.state !== 'drivable' || VH.active) return;
+    if (!v || !v.alive || v.state !== 'drivable' || VH.active || VH.taken(v)) return;
     VH.active = v;
     VH.camYaw = v.yaw; Object.assign(Z.Driver.look, { yaw: 0, pitch: 0, idle: 9 }); { const M = game.test && game.test.mouse; if (M) M.dx = M.dy = 0; }
     { const w = v.mesh.userData.wreck; if (w && w.how < 0) for (const h of [4, 5]) setTimeout(() => { if (v.alive) Z.CarBody.geos(w.model, 1, h); }, 300 * h); } // its dents, ready before they are needed
@@ -575,7 +577,7 @@
 
   // Per-frame physics simulation for all vehicles + active driver input + collisions
   VH.update = (dt, keys, game, t) => {
-    const W = Z.World, LM = getLampMats();
+    const W = Z.World, LM = getLampMats(); if (Z.Drivers && game && game.P) Z.Drivers.update(dt, game.P, game); // other people's cars (drivers.js)
     if (VH.skids.size) updateSkids(dt);
     if (game && game.P) Z.Cabin.near(VH.list, game.P.pos, VH.active);
 
@@ -605,15 +607,16 @@
         if (v._seq) { if (v._seq.out || v._seq.t < v._seq.dur * 0.9) throttle = 0; if (v._seq.out) handbrake = true; }
       }
 
+      if (v.ai && !driven) { throttle = v.ai.t; steerIn = v.ai.s; handbrake = v.ai.h; }
       // Skip sleeping parked vehicles to keep CPU overhead near zero
-      if (!driven && Math.abs(v.speed) < 0.05 && Math.abs(v.latVel) < 0.05 && Math.abs(v.spin || 0) < 0.02 && v.onGround) {
+      if (!driven && !(v.ai && (throttle || steerIn)) && Math.abs(v.speed) < 0.05 && Math.abs(v.latVel) < 0.05 && Math.abs(v.spin || 0) < 0.02 && v.onGround) {
         continue;
       }
 
       if (Z.Wild && Math.abs(v.speed) > 1) { const hk = Z.Wild.hedgeAt(v.pos.x, v.pos.z); if (hk > 0) v.speed *= Math.pow(0.35, dt * hk); } // round 15: ploughing through a hedge
       const hold = tyres(v, game);
       // Engine force, braking, aerodynamic drag & rolling resistance
-      v.braking = driven && ((throttle < 0 && v.speed > 0.5) || (throttle > 0 && v.speed < -0.5) || handbrake);
+      v.braking = (driven || !!v.ai) && ((throttle < 0 && v.speed > 0.5) || (throttle > 0 && v.speed < -0.5) || handbrake);
       if (throttle > 0) {
         const effAccel = v.speed < 0 ? Math.min(v.accel * 2.2, hold.mu * 11) : Math.min(v.accel, hold.mu * 11.5) * clamp(1.15 - v.speed / v.topSpeed, 0.12, 1);
         v.speed += effAccel * dt;
@@ -703,7 +706,7 @@
             // trees, crates, fences and walls give if it is hit hard enough
             const wreck = col.destruct && col.destruct.alive && col.destruct.kind === 'wreck';
             if (col.destruct && col.destruct.alive && into > 3 && absSpd > 3.6 && Z.Destruct) {
-              Z.Destruct.damage(col.destruct, wreck ? into * 3 : absSpd * (v.kind === 'truck' ? 28 : 20), impactPt, impactDir, { vehicle: true, player: driven });
+              Z.Destruct.damage(col.destruct, wreck ? into * 3 : absSpd * (v.kind === 'truck' ? 28 : 20), impactPt, impactDir, { vehicle: true, player: driven, by: 'vehicle' });
               if (!col.destruct.alive) {
                 smashed((col.destruct.kind === 'furniture' || col.destruct.kind === 'lamp' || col.destruct.kind === 'crate') ? 0.90 : 0.72);
                 VH.damage(v, Math.min(42, absSpd * 1.25)); if (!v.alive) break;
@@ -713,7 +716,7 @@
             }
             if (into > 2.5 && absSpd > 3 && Z.Glass && Z.Glass.hit(col, impactPt, impactDir)) { smashed(0.95); continue; }
             if (into > 3 && absSpd > 3.6 && Z.Frac && Z.Frac.loose(col)) { Z.Frac.knock(col, absSpd * (v.kind === 'truck' ? 42 : 32), impactPt, impactDir, { vehicle: true }); if (!(col.hp0 > 0)) { smashed(0.78); VH.damage(v, Math.min(20, absSpd * 0.6)); if (!v.alive) break; if (driven) game.shake(0.2); continue; } }
-            if (col.bit && into > 3 && absSpd > 3.6 && Z.Destruct) Z.Destruct.hitBit(col.bit, absSpd * 24, impactPt, impactDir, { vehicle: true, player: driven });
+            if (col.bit && into > 3 && absSpd > 3.6 && Z.Destruct) Z.Destruct.hitBit(col.bit, absSpd * 24, impactPt, impactDir, { vehicle: true, player: driven, by: 'vehicle' });
             if (col.struct && into > 4 && absSpd > 4.6 && Z.Base) {
               Z.Base.damage(col.struct, absSpd * 24);
               if (col.struct.hp <= 0) { smashed(0.68); continue; }
@@ -787,7 +790,7 @@
 
       // people are knocked down the same way, and the dead are dragged along
       if (absSpd > 2.8 && Z.NPCs && Z.NPCs.units) for (const u of Z.NPCs.units.slice()) {
-        if (!u.alive || (u.carT || 0) > t || !u.pos) continue; const dx = u.pos.x - v.pos.x, dz = u.pos.z - v.pos.z;
+        if (!u.alive || (u.carT || 0) > t || !u.pos || u.in > 0) continue; const dx = u.pos.x - v.pos.x, dz = u.pos.z - v.pos.z;
         if (Math.abs(dx * cc - dz * ss) > v.halfLen + 0.4 || Math.abs(dx * ss + dz * cc) > v.halfWid + 0.35 || Math.abs(u.pos.y - v.pos.y) > 1.6) continue;
         u.carT = t + 0.6; const dir = new Z.M.Vector3(vx, 0, vz).normalize(); Z.Audio && Z.Audio.thud && Z.Audio.thud(u.pos, 1.1);
         Z.NPCs.damageUnit(u, absSpd * 16, dir, { head: false, kind: 'vehicle', point: u.pos.clone().setY(u.pos.y + 0.9), G: game, srcFaction: driven ? 'player' : 'none' }); v.speed *= 0.95;
