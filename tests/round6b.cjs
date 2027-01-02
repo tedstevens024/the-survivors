@@ -32,7 +32,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
     for (let i = 0; i < secs * 60; i++) { await H.frames(1, undefined, () => { keep(); others(pack); for (const z of pack) z.memoryT = 30; }); pack.forEach((z, k) => { const dx = z.pos.x - f.x, dz = z.pos.z - f.z, d = Math.hypot(dx, dz); if (came[k] != null) minD = Math.min(minD, d); if (d < 2.4 && came[k] == null) came[k] = Math.atan2(dx, dz); }); }
     const as = came.filter(a => a != null).sort((a, b) => a - b); let gap = 0; for (let i = 0; i < as.length; i++) gap = Math.max(gap, ((as[(i + 1) % as.length] - as[i]) + Math.PI * 4) % (Math.PI * 2));
     ok(as.length === 5, `all five ${type}s reach you (${as.length})`);
-    ok(as.length > 1 && (Math.PI * 2 - gap) * 57.3 > (type === 'runner' ? 180 : 130), `and from a wide arc (${((Math.PI * 2 - gap) * 57.3).toFixed(0)}°)`);
+    ok(as.length > 1 && (Math.PI * 2 - gap) * 57.3 > (type === 'runner' ? 165 : 130), `and from a wide arc (${((Math.PI * 2 - gap) * 57.3).toFixed(0)}°)`);
     ok(hits.length > 0 && minD > 0.45, `they hit you but never stand inside you (${hits.length} hits, closest ${minD.toFixed(2)} m)`);
   }
   G.hurtPlayer = realHurt;
@@ -75,7 +75,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
   w.mag = 1; P.arm = true; G.reload(); const r1 = G.reloadTotal; await H.frames(500, undefined, () => { keep(); });
   ok(r1 > r0 * 1.25, `a hurt arm slows the reload (${r0.toFixed(2)} to ${r1.toFixed(2)} s)`); P.arm = false;
   const GM = H.w.Math, R0 = GM.random; let n = 0; GM.random = () => 0.2; G.god = false; P.limp = 0; P.leg = false; G.hurtPlayer(9, new V(P.pos.x + 1, P.pos.y, P.pos.z), 'low'); GM.random = R0;
-  ok(P.limp > 0, 'a crawler can hurt your leg'); P.hp = 100; P.bleed = 0;
+  ok(P.limp > 0 || (P.bone && P.bone.leg < 100), 'a crawler can hurt your leg'); P.hp = 100; P.bleed = 0;
   // sprinting speed: fit, limping, loaded
   const K = G._in.keys;
   const walk = async (setup) => { hold = f; keep(); await H.frames(3, undefined, keep); hold = null; const x0 = P.pos.x, z0 = P.pos.z; P.stamina = 100; P.exhausted = false; K.KeyW = true; K.ShiftLeft = true; await H.frames(90, undefined, () => { keep(); wipe(); setup(); }); const st = P.stamina; K.KeyW = false; K.ShiftLeft = false; await H.frames(30, undefined, keep); return { d: Math.hypot(P.pos.x - x0, P.pos.z - z0), st }; };

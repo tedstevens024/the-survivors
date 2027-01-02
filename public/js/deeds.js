@@ -84,7 +84,9 @@
   DE.tool = (u) => u.tool || (u.tool = (u.faction === 'raiders' ? ['sledge', 'crowbar', 'sledge', 'axe', 'machete'] : u.faction === 'militia' ? ['sledge', 'crowbar'] : ['axe', 'crowbar', 'machete'])[floor(random() * 99) % (u.faction === 'raiders' ? 5 : u.faction === 'militia' ? 2 : 3)]);
   const random = Math.random, _e = new Z.M.Vector3(), _d = new Z.M.Vector3(), _a = new Z.M.Vector3();
   // somebody they were fighting got out of sight: the ones who came for a fight go after them, to where they last saw them
-  DE.hunt = (u, dt) => { const h = u.hunt; if (!h || u.recruited || u.rescueTarget) return 0; h.t -= dt; const d = hypot(h.x - u.pos.x, h.z - u.pos.z); if (h.t <= 0 || d < 1.6) { u.hunt = null; return 0; } return Z.Roam.walk(u, h.x, h.z, 2.5, dt); };
+  DE.hunt = (u, dt) => { const h = u.hunt; if (!h || u.recruited || u.rescueTarget) return 0; h.t -= dt; const d = hypot(h.x - u.pos.x, h.z - u.pos.z); if (h.t <= 0 || d < 1.6) { u.hunt = null; return 0; } if (DE.home(u) && Z.Errands && !(h.lost > 3)) { h.lost = h.lost || 0; return Z.Errands.way(u, h, h.x, h.z, u.pos.y, 3.0, dt, 1.6); } /* (out of their own house by the door) */ return Z.Roam.walk(u, h.x, h.z, 2.5, dt); };
+  // in the house they live in: those walls they leave alone
+  DE.home = (u) => { if (!u.C || u.C.light || u.recruited) return false; const q = W().buildingAt && W().buildingAt(u.pos.x, u.pos.z), S = u.C.site; return !!q && ((S && S.b === q) || u.C.places.some(e => e.x > q.x0 && e.x < q.x1 && e.z > q.z0 && e.z < q.z1)); };
   // behind something solid for a while: they no longer know where you are, only where you were
   DE.blind = (u, tgt, dt) => {
     if (u.recruited || (tgt.kind !== 'player' && tgt.kind !== 'human')) { u.blindT = 0; return false; } u.seeT = (u.seeT || 0) - dt; if (u.seeT <= 0) { u.seeT = 0.35 + random() * 0.15; _e.set(u.pos.x, u.pos.y + 1.5, u.pos.z); _d.set(tgt.x - _e.x, tgt.y - _e.y, tgt.z - _e.z); const l = _d.length() || 1; _d.divideScalar(l); const h = W().ray(_e, _d, l); u.noSee = !!(h && h.t < l - 0.45 && !(h.col && (h.col.mat === 'glass' || h.col.vehicle))); }
@@ -99,7 +101,7 @@
       if (B.miss || B.t > 75 || (tgt && tgt.dist < 9 && tgt.kind !== 'player' && B.t > 1) || u.goal === 'flee' || !u.alive) { u.chop = null; u.swing = null; u.poseName = null; DE.hold(u, null); u.chopCd = B.miss ? 0.6 : 6; if (u.trek) u.trek.turn = 0; } return 0; }
     u.chopCd = (u.chopCd || 0) - dt; if (!(want > 0.8) || u.in > 0 || u.recruited && !tgt) { u.held0 = 0; return null; } const got = hypot(u.pos.x - px, u.pos.z - pz) / max(1e-4, dt);
     // (npcs.js pushes them out of things after this: what counts is how far they got since the last look)
-    const k = u.bk || (u.bk = { t: 0, x: u.pos.x, z: u.pos.z }); k.t += dt; if (k.t < 0.8) return null; const far = hypot(u.pos.x - k.x, u.pos.z - k.z); k.x = u.pos.x; k.z = u.pos.z; const slow = far < want * k.t * 0.4; k.t = 0; void got; if (!slow || u.chopCd > 0 || (!u.hunt && !tgt)) return null; if (tgt && tgt.kind !== 'player' && tgt.kind !== 'human') return null;
+    const k = u.bk || (u.bk = { t: 0, x: u.pos.x, z: u.pos.z }); k.t += dt; if (k.t < 0.8) return null; const far = hypot(u.pos.x - k.x, u.pos.z - k.z); k.x = u.pos.x; k.z = u.pos.z; const slow = far < want * k.t * 0.4; k.t = 0; void got; if (!slow || u.chopCd > 0 || (!u.hunt && !tgt) || DE.home(u)) return null; if (tgt && tgt.kind !== 'player' && tgt.kind !== 'human') return null;
     const to = u.hunt || tgt, yaw = atan2(to.x - u.pos.x, to.z - u.pos.z), id = DE.tool(u); for (const a of [yaw, u.yaw, yaw + 0.5, yaw - 0.5]) { const q = reach(u, a, id, 1.5); if (!q) continue; u.chop = { h: q, yaw: a, t: 0, n: 0, id, cd: Z.Guns.meleeById[id].cd * 1.55 }; DE.hold(u, id); if (Z.Cover) Z.Cover.drop(u); return 0; } return null;
   };
 

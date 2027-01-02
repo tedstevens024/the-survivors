@@ -141,7 +141,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   await H.frames(90, undefined, () => { keep(); yaws.push(G.camera ? G.camera.rotation.x - P.pitch : 0); });
   const amp = Math.max(...yaws.slice(-30)) - Math.min(...yaws.slice(-30));
   ok(G.armShake > 0.8 && amp > 0.002, `the aim trembles (${amp.toFixed(4)} rad)`);
-  ok(/HURT ARM/.test(H.w.document.body.innerHTML), 'the HUD shows HURT ARM');
+  ok(/(HURT|SORE|BROKEN) ARM/.test(H.w.document.body.innerHTML), 'the HUD shows the hurt arm');
   const res = G.saveSurvival(2, true);
   P.arm = false;
   ok(res && res.ok !== false && G.loadSurvival(2) === true && P.arm === true, 'a save and load keeps the hurt arm');

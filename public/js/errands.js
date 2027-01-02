@@ -35,6 +35,7 @@
       else if (E.req.state === 'done') { E.way = { pts: E.req.pts, i: 0 }; E.req = null; } else if (E.req.state === 'fail') { E.req = null; E.lost++; E.blind = 5; } if (!E.way) return 0.01; }
     if (Z.Routine.goTo(u, E.way, spd, dt)) E.way = null; else if (E.way && E.way.stuck > 1.6) { E.way = null; E.lost++; } return spd;
   };
+  ER.way = way;
   const face = (u, o, dt) => { u.yaw += angDiff(u.yaw, atan2(o.pos.x - u.pos.x, o.pos.z - u.pos.z)) * min(1, dt * 5); };
   const near = (a, b) => hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z), say = (u, s) => { const G = Z.Game, P = G && G.P; if (P && G.msg && near(u, P) < 16) G.msg(`${u.name}: "${s}"`); };
 
