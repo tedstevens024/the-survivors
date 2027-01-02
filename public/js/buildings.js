@@ -975,6 +975,7 @@
         const yy = (out ? Math.min(-0.05, Wd.heightAt(...(axis === 'x' ? toW(a, k + side) : toW(k + side, a))) - base) : y0 + 0.06) + sy / 2 - 0.01; // (out there it lies on the ground, not at the height of the floor)
         const m = axis === 'x' ? add(Wd.boxGeo(sx, sy, sz, 1), i % 3 ? dm : mIn, a, yy, k + side, rot) : add(Wd.boxGeo(sx, sy, sz, 1), i % 3 ? dm : mIn, k + side, yy, a, rot);
         m.rotation.x = (r() - 0.5) * 0.3; m.rotation.z = (r() - 0.5) * 0.3; m.position.y -= 0.02; m.userData.debris = true;
+        if (multi && y0 > 0.5 && !Wd.plainBreaks && m.position.x > hx0 - 0.1 && m.position.z > zr0 - 0.1 && m.position.z < zr1 + 0.1) g.remove(m); // (over the stairs it fell on down)
       }
     }
     function slab(lx0, lx1, lz0, lz1, y, topMat, ceilMat, floorIdx = 0) {
@@ -1172,7 +1173,12 @@
         slab(hx0, hw, -hd, zr0, y + 0.06, fm, M.concrete, f);
         slab(hx0, hw, zr1, hd, y + 0.06, fm, M.concrete, f);
         // railing between the two stair lanes
-        add(Wd.boxGeo(0.06, 1.0, zr1 - zr0, 1), M.iron, xm, y + 0.56, (zr0 + zr1) / 2);
+        if (Z.Furn && Z.Furn.on === false) add(Wd.boxGeo(0.06, 1.0, zr1 - zr0, 1), M.iron, xm, y + 0.56, (zr0 + zr1) / 2);
+        else { // posts, a handrail and bars between them: wood in a house, iron anywhere else
+          const wooden = style === 'clapboard' || !city, L = zr1 - zr0, B = [], put = (a, b, c2, x, yy, z) => { const q = Wd.boxGeo(a, b, c2, 1).clone(); q.translate(x, yy, z); B.push(q); }, t = wooden ? 0.032 : 0.016, n = Math.round(L / (wooden ? 0.15 : 0.13)), np = 3;
+          put(wooden ? 0.075 : 0.045, wooden ? 0.05 : 0.03, L, 0, 0.47, 0); put(0.04, wooden ? 0.05 : 0.02, L, 0, -0.41, 0); for (let i = 0; i <= np; i++) { const w = wooden ? 0.085 : 0.045; put(w, 1.0, w, 0, 0, -L / 2 + 0.045 + (L - 0.09) * i / np); } for (let i = 1; i < n; i++) put(t, 0.88, t, 0, 0.03, -L / 2 + L * i / n);
+          add(Z.Geo.merge(B), wooden ? M.wood : M.iron, xm, y + 0.56, (zr0 + zr1) / 2);
+        }
         colBox(xm - 0.05, xm + 0.05, zr0, zr1, y + 0.06, y + 1.06, 'metal');
       }
       const inMat = (fin ? fin.walls : inMats)[(r() * 3) | 0];
