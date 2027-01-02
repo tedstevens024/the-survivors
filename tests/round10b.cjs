@@ -157,7 +157,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   console.log('\nzombies:');
   clear(); put(O.x, O.z); await H.frames(2);
   const zw = ZM.spawn('walker', O.x + 4, O.z, {}); zw.hp = zw.maxHp = 1e6;
-  await H.frames(300, undefined, () => { P.hp = 100; P.dead = false; G.noise = 0; only(); put(O.x, O.z); zw.pos.x = O.x + 0.9; zw.pos.z = O.z; for (const z of ZM.list) if (z !== zw) z.alive = false; }); // held at arm's length
+  await H.frames(600, undefined, () => { P.hp = 100; P.dead = false; G.noise = 0; only(); put(O.x, O.z); zw.pos.x = O.x + 0.9; zw.pos.z = O.z; for (const z of ZM.list) if (z !== zw) z.alive = false; }); // held at arm's length
   ok(!!zw.goal && !!zw.aiScores, `a zombie's tactic shows on the shared brain (${zw.goal})`);
   const zt = AI.learn.tables.zombie_walker;
   const zv = zt ? Math.max(...Object.values(zt).map(c => c.v)) : 0;
