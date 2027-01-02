@@ -344,7 +344,7 @@
     for (const g of CB.live) {
       if (made) { tick = 0; break; } // a new shape took its time: the other cars get their turn next frame
       if (!all && g.userData.lod != null) continue; // a car just built is set right at once
-      if (!g.parent) { g.userData.lost = (g.userData.lost || 0) + 1; if (g.userData.lost > 60) CB.live.delete(g); continue; } g.userData.lost = 0;
+      let top = g; while (top.parent) top = top.parent; if (!top.isScene && top !== Z.World.scene) { g.userData.lost = (g.userData.lost || 0) + 1; if (g.userData.lost > 60) CB.live.delete(g); continue; } g.userData.lost = 0; // (gone with its block: let go of both, or every street you ever walked down stays in memory)
       const u = g.userData, e = g.matrixWorld.elements, d = hypot(e[12] - cam.x, e[14] - cam.z), was = u.far === false ? 0 : u.lod || 0, lv = CB.level(d, was); if (d < 95) casters(g); if (u.lumped && u.veh && Math.abs(u.veh.speed || 0) > 0.3) lump(g, 0); if (lv === was && u.lod != null) continue; // (far = false: someone has just put the full shell back on)
       u.lod = lv; u.far = lv > 0 ? true : undefined; if (u.lumped) lump(g, 0); CB.show(g, lv); if (lv) lump(g, lv);
     }
