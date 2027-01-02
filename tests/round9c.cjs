@@ -59,7 +59,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
 
   // ---------------------------------------------------------------- people
   const st = NP.spawnUnit('survivors', bank.x, bank.z, {});
-  st.homeX = mid.x - 30; st.homeZ = mid.z; // home is across the river
+  st.homeX = mid.x - 30; st.homeZ = mid.z; st.passing = true; // on the way through, and where they are going is across the river
   let sMax = 0, sK = 1;
   await H.frames(900, undefined, () => { park(); noZ(); sMax = Math.max(sMax, depth(st.pos)); if (st.wet) sK = Math.min(sK, st.wet.k); });
   ok(sMax < 1.2, `a stranger walking home across the river stops at chest depth (deepest ${sMax.toFixed(2)} m)`);
