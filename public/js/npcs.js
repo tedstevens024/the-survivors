@@ -508,7 +508,7 @@
         if (C && !C.units.length && !C.empty) { C.empty = true; const PG = Z.Game; if (PG && PG.msg && srcFaction === 'player') PG.msg('Camp cleared. Nobody is left here.'); }
       }
       const fell = Z.Pose && !(prof && Z.Nemesis) ? Z.Pose.fall(u, dir, opts.point) : null;
-      if (!fell) Z.World && Z.World.scene && Z.World.scene.remove(u.mesh);
+      if (!fell) Z.World && Z.World.scene && Z.World.scene.remove(u.mesh); else if ((srcFaction === 'zombies' || srcFaction === 'wildlife_infected') && !head && Z.Ill && Math.random() < 0.5) Z.Ill.bitten(u, fell); // (ill.js)
       Z.disposeObj && Z.disposeObj(u.mesh);
       Z.FX && Z.FX.bloodPool && Z.FX.bloodPool(u.pos);
       if (Z.Stations && Z.Stations.addLoot) Z.Stations.addLoot(u.pos.clone(), prof ? 2 : (u.faction === 'militia' ? 2 : 1));
@@ -643,7 +643,7 @@
     const playerArmed = !!(G && G.weapon && G.weapon() && !(G.buildMode));
     const playerAiming = !!(G && G.vm && G.vm.ads > 0.3);
 
-    if (Z.Kinds) Z.Kinds.update(dt, P); if (Z.Roam) Z.Roam.frame(); if (Z.Deeds) Z.Deeds.update(dt, P); if (Z.Errands) Z.Errands.update(dt, P);
+    if (Z.Kinds) Z.Kinds.update(dt, P); if (Z.Roam) Z.Roam.frame(); if (Z.Deeds) Z.Deeds.update(dt, P); if (Z.Errands) Z.Errands.update(dt, P); if (Z.Ill && Z.Ill.rising && Z.Ill.rising.length) Z.Ill.riseStep(dt);
     for (let i = NPCs.units.length - 1; i >= 0; i--) {
       const u = NPCs.units[i];
       if (!u.alive) { NPCs.units.splice(i, 1); syncSubsets(); continue; }
@@ -894,7 +894,7 @@
   NPCs.clear = () => {
     const W = Z.World;
     for (const u of NPCs.units) { W && W.scene && W.scene.remove(u.mesh); Z.disposeObj && Z.disposeObj(u.mesh); }
-    if (Z.Kinds) Z.Kinds.fires.length = 0; if (Z.Drivers) Z.Drivers.clear(); if (Z.Roam) Z.Roam.clear(); if (Z.Errands) Z.Errands.clear(); if (Z.Deeds) Z.Deeds.clear();
+    if (Z.Kinds) Z.Kinds.fires.length = 0; if (Z.Drivers) Z.Drivers.clear(); if (Z.Roam) Z.Roam.clear(); if (Z.Ill && Z.Ill.rising) Z.Ill.rising.length = 0; if (Z.Errands) Z.Errands.clear(); if (Z.Deeds) Z.Deeds.clear();
     NPCs.units.length = 0; NPCs.campDead = {}; if (Z.Routine) Z.Routine.clear();
     syncSubsets();
   };

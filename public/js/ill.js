@@ -84,4 +84,15 @@
     if (T.t > 13) { G.onTurn && G.onTurn(false); G.turned = { day: run().day || 1, kills: run().kills || 0, time: run().t || 0 }; G.state = 'menu'; G.onMenu && G.onMenu('turned'); }
   };
   const GREY = new Z.M.Color(0.50, 0.58, 0.42);
+
+  // ---------------------------------------------------------------- it does the same to others: half of those the dead bring down get up again, as themselves
+  IL.rising = []; IL.bitten = (u, rd) => { if (!rd || !u.mesh || !Z.Game.isSurvival || !Z.Game.isSurvival() || IL.rising.length > 5) return false; IL.rising.push({ rig: u.kind || (u.faction === 'militia' ? 'militia' : u.faction === 'survivors' ? 'ally' : 'raider'), look: u.z ? u.z.look : 0, rd, t: 13 + random() * 16, yaw: u.yaw }); return true; };
+  IL.riseStep = (dt) => {
+    const ZM = Z.Zombies; for (let i = IL.rising.length - 1; i >= 0; i--) {
+      const r = IL.rising[i], rd = r.rd; if (!ZM.corpses.includes(rd) || rd.fade) { IL.rising.splice(i, 1); continue; } r.t -= dt; const p = rd.pts[0].p;
+      if (r.t < 3.2 && r.t > 0 && random() < dt * 5) { rd.sleep = 0; for (const q of rd.pts) if (random() < 0.3) { q.o.x += (random() - 0.5) * 0.02; q.o.y -= random() * 0.012; q.o.z += (random() - 0.5) * 0.02; } if (random() < 0.3 && Z.Audio && Z.Audio.groan) Z.Audio.groan(p, 'walker', i, 0.5); } // it takes hold of them
+      if (r.t > 0) continue; IL.rising.splice(i, 1); const y = Z.World.groundAt(p.x, p.z, p.y + 0.4), z = ZM.spawn('walker', p.x, p.z, { body: ZM.instance(r.rig, r.look), wander: true, y }); if (!z) continue; rd.t = 41; rd.fade = 1.1;
+      z.pos.set(p.x, y, p.z); z.yaw = z.prevYaw = r.yaw; z.state = 'wander'; z.turned = true; z.wasPerson = true; z.knockdownT = 1.1; z.hitDir.set(-sin(r.yaw), 0, -cos(r.yaw)); for (const m of z.mats) if (m.color) m.color.lerp(GREY, 0.5); IL.rose = (IL.rose || 0) + 1;
+    }
+  };
 })();
