@@ -1103,7 +1103,8 @@
       const wp = lotCtx && lotCtx.wrap, tb = wp ? 2.85 : 0, th2 = FH * floors + 0.8, tx = (wp || 1) * (hw + (wp ? 0.8 : 0.95)), tz = -hd + 1.5; // (over a porch that wraps round, it stands on the porch roof)
       add(Z.Geo.cylinder(1.0, 1.0, th2 - tb, 14), outMat, tx, (tb + th2) / 2, tz);
       add(Z.Geo.cone(1.25, 2.2, 14), M.roof, tx, th2 + 1.1, tz);
-      for (let k = wp ? 1 : 0; k < floors; k++) add(Wd.boxGeo(0.04, 1.0, 0.7, 1), M.glass, tx + (wp || 1) * 0.98, FH * k + 1.6, tz);
+      for (let k = wp ? 1 : 0; k < floors; k++) for (const q of [-1, 0, 1]) { // three sash windows, each on its own flat side of the tower, in a painted frame
+        const s = wp || 1, a = q * Math.PI / 7, at = (d) => [tx + s * Math.cos(a) * d, tz + Math.sin(a) * d], put = (w, h, t, m, d, y) => { const [x, z] = at(d), o = add(Wd.boxGeo(t, h, w, 1), m, x, y, z); o.rotation.y = -a * s; o.castShadow = false; }, y = FH * k + 1.6; put(0.4, 1.2, 0.04, M.paintW, 0.972, y); put(0.3, 0.5, 0.05, M.glass, 0.975, y + 0.28); put(0.3, 0.5, 0.05, M.glass, 0.975, y - 0.28); put(0.44, 0.06, 0.12, M.paintW, 0.985, y - 0.62); }
       const [twx, twz] = toW(tx, tz); c.addCol({ t: 'c', x: twx, z: twz, r: 1.0, y0: base + (tb || -0.3), y1: base + th2, mat: 'wood' });
       add(Wd.boxGeo(Wb + 0.3, 0.12, 0.12, 1), M.paintW, 0, FH * floors - 0.1, -hd - 0.08); // a painted trim board under the eaves
     }

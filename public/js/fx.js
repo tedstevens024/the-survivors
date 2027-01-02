@@ -106,21 +106,21 @@
     decals = {
       blood: mk(T.blood, new Z.M.Color(0.42, 0.02, 0.02), { roughness: 0.14, metalness: 0.08 }),
       hole: mk(T.soft, new Z.M.Color(0.02, 0.02, 0.02), { roughness: 0.92 }),
-      scorch: mk(T.soft, new Z.M.Color(0, 0, 0), { roughness: 1, opacity: 0.88 }),
+      scorch: mk(T.soil, new Z.M.Color(0.16, 0.15, 0.14), { roughness: 1, opacity: 0.8 }),
     };
   }
-  const _o = new Z.S.Object3D();
+  const _o = new Z.S.Object3D(), _v3 = new Z.M.Vector3(), _n = new Z.M.Vector3(), _at = new Z.M.Vector3();
   FX.decal = (p, n, kind, s) => {
     const D = decals[kind]; if (!D) return;
-    _o.position.copy(p).addScaledVector(n, 0.01);
-    _o.lookAt(_v2.copy(p).add(n)); _o.rotateZ(frand() * 6.28); _o.scale.setScalar(s);
+    _n.copy(n); _o.position.copy(p).addScaledVector(_n, 0.01); // (n may be one of the vectors used below: turned by its own copy, a patch on the ground stood upright like a black board)
+    _o.lookAt(_at.copy(_o.position).add(_n)); _o.rotateZ(frand() * 6.28); _o.scale.setScalar(s);
     _o.updateMatrix(); D.m.setMatrixAt(D.i, _o.matrix);
     D.i = (D.i + 1) % D.max; if (D.i === 0) D.full = true;
     D.m.count = D.full ? D.max : D.i; D.m.instanceMatrix.needsUpdate = true;
   };
 
   // marks on a piece of wall that is no longer there go with it
-  FX.wipe = (x, y, z, r, gone) => { for (const k in decals) { const D = decals[k], M = D.m.instanceMatrix.array, n = D.m.count; let any = false; for (let i = 0; i < n; i++) { const o = i * 16; if (Math.abs(M[o + 12] - x) > r || Math.abs(M[o + 13] - y) > r || Math.abs(M[o + 14] - z) > r || !gone(M[o + 12], M[o + 13], M[o + 14])) continue; for (let j = 0; j < 11; j++) M[o + j] = 0; any = true; } if (any) D.m.instanceMatrix.needsUpdate = true; } };
+  FX.wipe = (x, y, z, r, gone) => { for (const k in decals) { const D = decals[k], M = D.m.instanceMatrix.array, n = D.m.count; let any = false; for (let i = 0; i < n; i++) { const o = i * 16, X = M[o + 12], Y = M[o + 13], Q = M[o + 14], big = Math.hypot(M[o], M[o + 1], M[o + 2]), far = r + big * 0.5; if (!(big > 0) || Math.abs(X - x) > far || Math.abs(Y - y) > far || Math.abs(Q - z) > far) continue; let off = gone(X, Y, Q); if (!off && big > 0.3) for (let k = 0; k < 8 && !off; k++) { const u = Math.cos(k * 0.785) * 0.33, v = Math.sin(k * 0.785) * 0.33; off = gone(X + M[o] * u + M[o + 4] * v, Y + M[o + 1] * u + M[o + 5] * v, Q + M[o + 2] * u + M[o + 6] * v); } if (!off) continue; /* (a wide mark goes as soon as part of what it lies on does) */ for (let j = 0; j < 11; j++) M[o + j] = 0; any = true; } if (any) D.m.instanceMatrix.needsUpdate = true; } };
 
   // ---------------------------------------------------------------- tracers
   let tracerPool = [];
@@ -291,7 +291,8 @@
     for (let i = 0; i < 28; i++) emit(norm, { x: p.x + R(r * 0.3), y: p.y + 0.5, z: p.z + R(r * 0.3), vx: R(2.5), vy: 1.5 + frand() * 3, vz: R(2.5), life: 2.5 + frand() * 2.5, s0: r * 0.3, s1: r * 1.2, r: 0.12, g: 0.11, b: 0.1, a: 0.75, drag: 0.04, fadeIn: 0.2, vr: R(0.5) });
     for (let i = 0; i < 26; i++) emit(add, { x: p.x, y: p.y + 0.3, z: p.z, vx: R(9), vy: 3 + frand() * 9, vz: R(9), life: 0.8 + frand() * 1.2, s0: 0.05, s1: 0.02, r: 3, g: 1.6, b: 0.6, grav: 9.8, ground: true });
     const gy = Z.World.groundAt(p.x, p.z, p.y + 0.5);
-    FX.decal(_v.set(p.x, gy, p.z), _v2.set(0, 1, 0), 'scorch', r * 0.95);
+    // the burnt patch lies on the ground: where the ground falls away under part of it (a kerb, a step, a hole) a smaller one, or none
+for (let s = r * 0.95; s > 0.7; s *= 0.6) { const d = s * 0.45, h = (x, z) => Z.World.groundAt(p.x + x, p.z + z, p.y + 0.5) - gy, kx = (h(d, 0) - h(-d, 0)) / (2 * d), kz = (h(0, d) - h(0, -d)) / (2 * d); let flat = Math.hypot(kx, kz) < 0.7; for (let k = 0; k < 8 && flat; k++) { const x = Math.cos(k * 0.785) * d, z = Math.sin(k * 0.785) * d; flat = Math.abs(h(x, z) - kx * x - kz * z) < 0.12; } if (flat) { FX.decal(_v.set(p.x, gy + 0.03, p.z), _v3.set(-kx, 1, -kz).normalize(), 'scorch', s); break; } }
     FX.dirtBurst(p, 1.5);
     FX.smokePlume && FX.smokePlume(p, 18, Math.max(0.8, r * 0.25));
   };
@@ -481,5 +482,6 @@
       if (b.t <= 0) { scene && scene.remove(b.g); Z.disposeObj && Z.disposeObj(b.g); b.mat && b.mat.dispose && b.mat.dispose(); bolts.splice(i, 1); }
     }
   };
-  FX.clear = () => { for (const P of [add, norm]) for (const q of P.p) q.alive = false; for (const k in decals) { decals[k].m.count = 0; decals[k].i = 0; decals[k].full = false; } if (footprints) { footprints.m.count = 0; footprints.i = 0; footprints.full = false; } if (tireTracks) { tireTracks.m.count = 0; tireTracks.i = 0; tireTracks.full = false; } for (const b of bolts) { scene && scene.remove(b.g); Z.disposeObj && Z.disposeObj(b.g); b.mat && b.mat.dispose && b.mat.dispose(); } bolts.length = 0; if (FX.plumes) FX.plumes.length = 0; };
+  FX.still = () => { for (const P of [add, norm]) for (const q of P.p) q.alive = false; }; // nothing in the air
+  FX.clear = () => { FX.still(); for (const k in decals) { decals[k].m.count = 0; decals[k].i = 0; decals[k].full = false; } if (footprints) { footprints.m.count = 0; footprints.i = 0; footprints.full = false; } if (tireTracks) { tireTracks.m.count = 0; tireTracks.i = 0; tireTracks.full = false; } for (const b of bolts) { scene && scene.remove(b.g); Z.disposeObj && Z.disposeObj(b.g); b.mat && b.mat.dispose && b.mat.dispose(); } bolts.length = 0; if (FX.plumes) FX.plumes.length = 0; };
 })();

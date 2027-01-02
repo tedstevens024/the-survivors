@@ -433,7 +433,7 @@ void main() {
     if (uFarHole.w > 0.5) { vec2 fq = floor((b0.xz - uFarHole.xy) / uFarHole.z + 2.5); if (fq.x >= 0.0 && fq.y >= 0.0 && fq.x < 5.0 && fq.y < 5.0 && ((uFarMask >> (int(fq.y) * 5 + int(fq.x))) & 1) != 0) wp = vec4(uCameraPos, 1.0); }
   }
   vWorldPos = wp.xyz;
-  vNormal = normalize(mat3(modelMat) * nrm);
+  vNormal = mat3(modelMat) * nrm; { float nl = dot(vNormal, vNormal); vNormal = nl > 1e-20 ? vNormal * inversesqrt(nl) : vec3(0.0, 1.0, 0.0); } // (a splinter without a side of its own faces up: no direction at all would paint it black)
   vColor = uGrassWind >= 4 ? turfCol : uHasColor == 1 ? (uSlab > 0 ? color * 4.0 : color) : vec3(1.0);
   vPar = uSlab == 1 ? vec4(aPar.x, aPar.y, aPar.z * 4.0, aPar.w * 8.0 - 4.0) : vec4(uRoughness, uMetalness, uEnvInt, 1.0);
   if (uInstanced == 1 && uHasInstColor == 1) {
@@ -1167,6 +1167,8 @@ void main() {
     color = mix(color, fogCol * airLit, clamp(f3 * sqrt(airLit), 0.0, 1.0));
   }
 
+  // a sum that came out as no number would be a black dot, and a black square once the later passes have spread it
+  if (!all(lessThan(abs(color), vec3(6.0e4)))) color = clamp(vColor, 0.0, 1.0) * 0.12;
   if (uToneMapped == 1) color = aces(color * uExposure);
   if (uToSRGB == 1) color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
   fragColor = vec4(color, alpha);
@@ -1384,8 +1386,7 @@ ${ACES}void main() {
       this._height = Math.max(1, h | 0);
       const pw = Math.max(1, Math.round(this._width * this._pixelRatio));
       const ph = Math.max(1, Math.round(this._height * this._pixelRatio));
-      this.domElement.width = pw;
-      this.domElement.height = ph;
+      const cv = this.domElement; if (cv.width !== pw) cv.width = pw; if (cv.height !== ph) cv.height = ph; // (setting even the same size again would wipe the picture)
       if (updateStyle) {
         this.domElement.style.width = this._width + 'px';
         this.domElement.style.height = this._height + 'px';

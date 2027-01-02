@@ -196,7 +196,7 @@
       H.mesh.position.copy(H.pos);
       H.mesh.rotation.set(lerp(0.0, 0.28, Math.min(1, H.t / 2.2)), H.yaw, lerp(0, -0.18, Math.min(1, H.t / 3.0)));
       const d = P ? H.pos.distanceTo(P.pos) : 50;
-      Z.Audio && Z.Audio.heliUpdate && Z.Audio.heliUpdate(clamp(1 - d / 160, 0, 0.65), 1.2);
+      Z.Audio && Z.Audio.heliUpdate && Z.Audio.heliUpdate(clamp(1 - d / 160, 0, 0.65), 1.2, H.pos); // (out there now, and heard from there)
       if (H.t >= 11.5) H.clear();
     }
   };

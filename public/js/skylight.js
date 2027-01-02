@@ -128,7 +128,7 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
       for (let i = -52; i <= 52; i += 4) for (let j = -52; j <= 52; j += 4) {
         const a = at(cx + i, cz + j); if (!a) continue;
         for (const c of a) {
-          if (c._sl === seen || c.off || c.mat === 'glass' || c.t === 'r' || n >= MAXB) continue; c._sl = seen;
+          if (c._sl === seen || c.off || c.debris || c.rubble || c.mat === 'glass' || c.t === 'r' || n >= MAXB) continue; c._sl = seen;
           const k = n * 8; let hx, hy, hz;
           if (c.t === 'f') { hx = c.hx != null ? c.hx : (c.x1 - c.x0) / 2; hz = c.hz != null ? c.hz : (c.z1 - c.z0) / 2; hy = 0.1; D[k + 1] = c.y - 0.1; D[k] = c.hx != null ? c.x : (c.x0 + c.x1) / 2; D[k + 2] = c.hx != null ? c.z : (c.z0 + c.z1) / 2; }
           else {
@@ -137,6 +137,7 @@ float skyInside(vec3 p) { vec3 g = (p - uSlOrg) / ${CELL.toFixed(3)}; vec3 e = m
             if (Math.min(hx, hz) < 0.06 && c.mat === 'metal') continue; // wire fences let light through
           }
           if (!(hx * hy * hz > 0.002)) continue;
+          // (loose pieces are left out above: they are kept as the upright box they fit in, which would stand there as a block of darkness)
           D[k + 3] = hx; D[k + 4] = hy; D[k + 5] = hz; const rot = c.cos != null && (c.t === 'obb' || c.hx != null); D[k + 6] = rot ? c.cos : 1; D[k + 7] = rot ? c.sin : 0; n++;
         }
       }

@@ -548,7 +548,7 @@
     if (wantCrack > d.crackStep && d.hp > 0) {
       d.crackStep = wantCrack;
       if (d.kind.startsWith('wall')) {
-        if (Z.FX && Z.FX.decal) Z.FX.decal(pt, nrm, 'scorch', 0.42 + wantCrack * 0.22);
+        if (Z.FX && Z.FX.decal && opts.blast) Z.FX.decal(pt, nrm, 'scorch', 0.42 + wantCrack * 0.16); // (only fire leaves soot)
         if (Z.FX && Z.FX.demolitionPlume) Z.FX.demolitionPlume(pt, nrm, d.mat, 0.42);
         if (Z.Audio && Z.Audio.creak) Z.Audio.creak(pt);
         if (wantCrack >= 2) spawnWallCracks(d, wantCrack);

@@ -25,7 +25,7 @@
       if (d0 > 0.9995 || z > 90.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
       vec3 p = vp(vUv), r = vp(vUv + vec2(uInv.x, 0.0)), l = vp(vUv - vec2(uInv.x, 0.0)), u = vp(vUv + vec2(0.0, uInv.y)), b = vp(vUv - vec2(0.0, uInv.y));
       vec3 dx = abs(r.z - p.z) < abs(l.z - p.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(b.z - p.z) ? u - p : p - b;
-      vec3 n = normalize(cross(dx, dy)), v = normalize(-p);
+      vec3 n = cross(dx, dy), v = normalize(-p); { float nl = dot(n, n); n = nl > 1e-24 ? n * inversesqrt(nl) : v; }
       float rad = z < 1.0 ? 0.12 : uRad, px = clamp(rad / (uP.y * z * 2.0 * uInv.y), 3.0, 90.0);
       float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uNoise * 5.588238, vec2(0.06711056, 0.00583715))));
       float jit = fract(ign * 7.31 + uNoise * 0.618), sum = 0.0;
@@ -37,15 +37,15 @@
         for (int i = 0; i < 5; i++) {
           float t = (float(i) + jit) / 5.0; vec2 o = dir * uInv * (t * t * px + 1.0);
           vec3 q1 = vp(vUv + o) - p, q2 = vp(vUv - o) - p; float l1 = length(q1), l2 = length(q2);
-          hz.x = max(hz.x, mix(dot(q1, v) / l1, -1.0, smoothstep(rad * 0.4, rad, l1)));
-          hz.y = max(hz.y, mix(dot(q2, v) / l2, -1.0, smoothstep(rad * 0.4, rad, l2)));
+          hz.x = max(hz.x, mix(dot(q1, v) / max(l1, 1e-6), -1.0, smoothstep(rad * 0.4, rad, l1)));
+          hz.y = max(hz.y, mix(dot(q2, v) / max(l2, 1e-6), -1.0, smoothstep(rad * 0.4, rad, l2)));
         }
         float h1 = -acos(clamp(hz.y, -1.0, 1.0)), h2 = acos(clamp(hz.x, -1.0, 1.0));
         h1 = gm + max(h1 - gm, -1.5707963); h2 = gm + min(h2 - gm, 1.5707963);
         float cg = cos(gm), sg = sin(gm);
         sum += pl * 0.25 * ((-cos(2.0 * h1 - gm) + cg + 2.0 * h1 * sg) + (-cos(2.0 * h2 - gm) + cg + 2.0 * h2 * sg));
       }
-      float ao = clamp(sum * 0.5, 0.0, 1.0);
+      float ao = sum >= 0.0 && sum < 10.0 ? clamp(sum * 0.5, 0.0, 1.0) : 1.0; // (where the sum fails, at the edge of a splinter, nothing is darkened: the blur would make a black square of it)
       gl_FragColor = vec4(mix(ao, 1.0, smoothstep(45.0, 90.0, z)), z, 0.0, 1.0);
     }`;
   const AOB_FS = `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
@@ -58,7 +58,7 @@
     float lin(float d){ return (2.0 * uNear * uFar) / max(1e-4, uFar + uNear - (d * 2.0 - 1.0) * (uFar - uNear)); }
     void main(){ float z = lin(texture2D(tDepth, vUv).r); float s = 0.0, w = 0.0;
       for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec4 a = texture2D(tIn, vUv + (vec2(float(x), float(y)) - 0.5) * uInv); float k = 0.001 + exp(-abs(a.g - z) * 10.0 / (0.2 + z * 0.2)); s += a.r * k; w += k; }
-      float ao = mix(1.0, s / w, uStr); gl_FragColor = vec4(vec3(ao, mix(ao, 1.0, 0.04), mix(ao, 1.0, 0.07)), 1.0); }`;
+      float ao = mix(1.0, s / w, uStr); if (!(ao >= 0.0 && ao <= 1.0)) ao = 1.0; gl_FragColor = vec4(vec3(ao, mix(ao, 1.0, 0.04), mix(ao, 1.0, 0.07)), 1.0); }`;
   const GRADE_FS = `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 uInvSize; uniform vec2 uSunPos; uniform vec3 uSunCol; uniform float uSunVis, uAds, uNear, uFar, uWetness, uNearWater, uUnder; uniform float uFxaaOn, uSsaoOn, uSsrOn, uGodRaysOn; uniform float uTime, uHurt, uLow, uBlood, uFlash, uScope, uGrain, uRainLens, uBlastWave, uSpeedK, uHurtDir, uNightVis, uTaaOn; uniform mat4 uMbInvVP, uMbPrevVP; uniform float uMotionOn, uMbScale, uDofOn, uMenuBlur, uLensOn; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(269.5,183.3))) * 43758.5453); }

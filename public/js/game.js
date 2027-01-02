@@ -1523,9 +1523,10 @@
     if ((G._sizeChk = (G._sizeChk || 0) + 1) % 30 === 0) G.checkSize();
     const rawDt = clock.getDelta();
     const dt = Math.min(rawDt, 1 / 20), PF = Z.Perf;
-    PF.begin(); G.step(dt); PF.end(rawDt * 1000, G.state === 'play');
+    // (before the picture is drawn: a new size wipes the canvas, and wiping it afterwards showed a black screen for a frame)
     fpsAcc += rawDt; fpsN++; fpsT += rawDt;
     if (fpsT > 1) { G.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsT = 0; adapt(); }
+    PF.begin(); G.step(dt); PF.end(rawDt * 1000, G.state === 'play');
   }
   // adaptive quality: when the frame rate sinks, first draw a little smaller, then leave out one costly thing at a time;
   // with headroom to spare for a while, take them back in the opposite order. Only on the 'auto' setting.

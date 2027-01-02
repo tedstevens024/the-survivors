@@ -15,19 +15,27 @@
   const now = () => ctx.currentTime;
 
   // ---------------------------------------------------------------- the desk: everything between a sound and the ears
-  const VOICES = 60, HEADS = 9; // voices at once, and how many of those go through the head model
+  const VOICES = 60, HEADS = 26; // voices at once, and how many of those go through the head model
+  // The first bounces off the ground and the walls, which reach each ear a little apart: they are what tells you that a
+  // sound is out there, and not between your ears. Few and far between outdoors, many and close together in a room
+  function bounces(inside) {
+    const SR = ctx.sampleRate, b = ctx.createBuffer(2, floor(SR * 0.07), SR), ch = [0, 1].map(() => new Float32Array(floor(SR * 0.07))), B = inside ? [[3.1, 0.50, 0.2], [5.3, 0.46, -1.2], [7.9, 0.42, 1.3], [10.7, 0.36, -0.5], [14.1, 0.33, 2.4], [18.6, 0.29, -2.2], [23.9, 0.24, 0.9], [30.2, 0.20, -1.5], [38.0, 0.16, 1.7], [47.0, 0.12, -0.8]] : [[3.4, 0.40, 0.1], [11.8, 0.16, -1.4], [19.3, 0.13, 1.2], [31.0, 0.09, -2.3], [44.0, 0.07, 2.0]];
+    for (const [ms, g, a] of B) for (const e of [0, 1]) { // how long the head makes one ear wait, and how much it takes off the top there
+      const toward = sin(a) * (e ? 1 : -1), at = (ms + 0.33 * (1 - toward)) / 1000 * SR, soft = (inside ? 2.2 : 3) + (1 - toward) * 2.6, n = floor(soft * 4), k = g * (0.78 + 0.22 * toward) / soft; for (let i = 0; i < n; i++) { const j = floor(at) + i; if (j < ch[e].length) ch[e][j] += k * exp(-i / soft); } }
+    ch.forEach((d, c) => (b.copyToChannel ? b.copyToChannel(d, c) : b.getChannelData(c).set(d))); return b;
+  }
   function wire() {
     const g = (v) => { const q = ctx.createGain(); q.gain.value = v; return q; }, n = {};
     n.out = g(0.92); n.out.connect(ctx.destination);
     // nothing leaves louder than the speakers can play: a fast limiter, then a curve that rounds what slips through
     const clip = ctx.createWaveShaper(), c = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.5, a = abs(x); c[i] = a < 0.8 ? x : (x < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)); } clip.curve = c;
     const pre = g(1 / 1.5), lim = ctx.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09; lim.connect(pre); pre.connect(clip); clip.connect(n.out);
-    const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -19; glue.knee.value = 14; glue.ratio.value = 2.2; glue.attack.value = 0.012; glue.release.value = 0.2; glue.connect(lim);
+    const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -11; glue.knee.value = 12; glue.ratio.value = 1.6; /* (gently: pressed any harder, the far comes out as loud as the near) */ glue.attack.value = 0.012; glue.release.value = 0.2; glue.connect(lim);
     n.master = g(A.vol); n.master.connect(glue); n.tap = ctx.createAnalyser(); n.tap.fftSize = 256; clip.connect(n.tap);
     n.sfxLp = ctx.createBiquadFilter(); n.sfxLp.type = 'lowpass'; n.sfxLp.frequency.value = 20000; n.sfxLp.Q.value = 0.6; n.sfxLp.connect(n.master); // a blast in the ears, a closed cab, under water
     n.sfx = g(1); n.sfx.connect(n.sfxLp); n.ui = g(0.9); n.ui.connect(n.master); n.amb = g(0.75); n.ambDuck = g(1); n.amb.connect(n.ambDuck); n.ambDuck.connect(n.sfxLp);
     n.music = g(A.musicVol); n.musDuck = g(1); n.music.connect(n.musDuck); n.musDuck.connect(n.master);
-    n.verbIn = g(1); n.verbOut = g(1); n.verbOut.connect(n.sfxLp); n.room = null; n.roomKind = ''; n.listener = ctx.listener;
+    n.verbIn = g(1); n.verbOut = g(1); n.verbOut.connect(n.sfxLp); n.early = {}; for (const k of ['out', 'in']) { const i = g(1), c = ctx.createConvolver(); c.normalize = false; c.buffer = bounces(k === 'in'); i.connect(c); c.connect(n.sfxLp); n.early[k] = i; } n.room = null; n.roomKind = ''; n.listener = ctx.listener;
     return n;
   }
   function open() {
@@ -68,29 +76,42 @@
   const hush = (v, t = 0.012) => { if (v.gone || v.ending) return; v.ending = true; try { const a = now(); v.g.gain.cancelScheduledValues(a); v.g.gain.setTargetAtTime(0, a, t / 3); v.src.stop(a + t * 2); } catch (e) { free(v); } };
   // is there a wall between? Asked once for each place and a third of a second, and no more than a few times a frame
   const walls = new Map(); let rays = 0;
+  A.forgetWalls = () => walls.clear(); // (for the tests)
   const behind = (x, y, z, d) => {
-    if (d < 2.4 || d > 110 || !Z.World || !Z.World.ray) return false; const k = ((x / 2) | 0) + ',' + ((y / 2) | 0) + ',' + ((z / 2) | 0), t = performance.now(), w = walls.get(k); if (w && t - w.t < 330) return w.on; if (rays >= 5) return w ? w.on : false; rays++;
-    let on = false; try { _o.set(ear.x, ear.y, ear.z); _d.set((x - ear.x) / d, (y - ear.y) / d, (z - ear.z) / d); const h = Z.World.ray(_o, _d, d - 0.55); on = !!(h && h.t < d - 0.55); } catch (e) { on = false; } if (walls.size > 200) walls.clear(); walls.set(k, { t, on }); return on;
+    if (d < 1.6 || d > 120 || !Z.World || !Z.World.ray) return 0; const k = ((x / 2) | 0) + ',' + ((y / 2) | 0) + ',' + ((z / 2) | 0), t = performance.now(), w = walls.get(k); if (w && t - w.t < 330) return w.on; if (rays >= 6) return w ? w.on : 0; rays++;
+    // straight at it; and if something is in the way, over the top of that: what can go round a corner or a fence is only half hushed
+    const see = (ax, ay, az, bx, by, bz) => { const l = hypot(bx - ax, by - ay, bz - az); if (l < 0.8) return true; _o.set(ax, ay, az); _d.set((bx - ax) / l, (by - ay) / l, (bz - az) / l); const h = Z.World.ray(_o, _d, l - 0.55); return !(h && h.t < l - 0.55); };
+    let on = 0; try { if (!see(ear.x, ear.y, ear.z, x, y, z)) { const up = 1.5 + d * 0.06, mx = (x + ear.x) / 2, mz = (z + ear.z) / 2, my = max(y, ear.y) + up; on = see(ear.x, ear.y, ear.z, mx, my, mz) && see(x, y + 0.2, z, mx, my, mz) ? 0.45 : 1; } } catch (e) { on = 0; } if (walls.size > 200) walls.clear(); walls.set(k, { t, on }); return on;
   };
   const side = (x, z, d) => { const dx = (x - ear.x) / max(d, 0.001), dz = (z - ear.z) / max(d, 0.001), rx = -ear.fz, rz = ear.fx; return clamp((dx * rx + dz * rz) * min(1, d / 1.2), -1, 1); };
-  const fall = (d, ref) => ref / (ref + max(0, d - ref) * 1.1);
+  // How loud at a distance: half as loud each time it is twice as far, as in the open air; the quiet sounds (small `near`) are
+  // lost in everything else a little sooner. What a room or a street gives back of it fades far more slowly, so the further off
+  // a thing is, the more you hear of the place and the less of the thing. And the air itself takes the top away.
+  const fall = (d, ref) => (d <= ref ? 1 : Math.pow(ref / d, ref < 4 ? 1.22 : 1.04)), wash = (d, ref) => (d <= ref ? 1 : Math.pow(ref / d, A.zone === 'outdoor' ? 0.85 : 0.5)), air = (d) => max(700, 21000 * exp(-max(0, d - 2) / 46));
+  const veil = (oc, open) => { const q = open ? oc * 0.5 : oc; return [1 - 0.55 * q, q < 0.05 ? 22000 : q < 0.5 ? 4200 : q < 0.9 ? 2400 : 850]; }; // behind a wall: how much is left, and up to how high
   const often = new Map();
   // Play a sound. o: pos, g (loudness), rate, near (metres at which it starts to fade, 2.5), verb (how much room), rank (0..3, how
-  // much it matters), at (seconds from now), loop, bus, lp (dulled to this many hertz), pan, gap (least ms between two), most (at once)
+  // much it matters), at (seconds from now), loop, bus, lp (dulled to this many hertz), pan, gap (least ms between two), most (at once),
+  // on ([right, up, ahead] in metres: something you carry or do yourself, which turns with you)
+  const carry = (v) => { const [r, u, f] = v.on, rx = -ear.fz, rz = ear.fx; v.x = ear.x + rx * r + ear.fx * f; v.y = ear.y + u; v.z = ear.z + rz * r + ear.fz * f; };
+  const seat = (p, x, y, z, k) => { if (!p.positionX) p.setPosition(x, y, z); else if (k) { glide(p.positionX, x, k); glide(p.positionY, y, k); glide(p.positionZ, z, k); } else { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } };
   function play(name, o = {}) {
     if (!A.ready || !ctx || paused) return null; const b = typeof name === 'string' ? pickTake(name) : name; if (!b) return null;
     const key = o.group || name; if (o.gap || o.most) { const t = performance.now(), q = often.get(key) || -1e9; if (o.gap && t - q < o.gap) { stat.dropped++; return null; } if (o.most) { let n = 0, old = null; for (const v of live) if (v.key === key && !v.ending) { n++; if (!old || v.t0 < old.t0) old = v; } if (n >= o.most) { if (o.keep) { stat.dropped++; return null; } hush(old, 0.03); } } often.set(key, t); }
     let g = clamp(fin(o.g, 1), 0, 4), d = 0, x = 0, y = 0, z = 0, lp = o.lp || 0, pan = o.pan || 0; const P = o.pos, ok = P && fin(P.x, null) !== null && fin(P.y, null) !== null && fin(P.z, null) !== null, near = o.near || 2.5; if (P && !ok) return null;
-    if (ok) { x = P.x; y = P.y; z = P.z; d = hypot(x - ear.x, y - ear.y, z - ear.z); g *= fall(d, near); if (d > 14) lp = min(lp || 22000, max(1500, 19000 * exp(-(d - 14) / 75))); if (!o.open && behind(x, y, z, d)) { g *= 0.62; lp = min(lp || 22000, 900 + 2200 / (1 + d * 0.12)); } }
-    if (g < 0.006) return null; const score = g * (1 + 2.2 * (o.rank || 0)); let wait = o.at || 0; if (ok && o.far && d > 20) wait += min(0.5, (d - 14) / 343);
+    let oc = 0, back = 1; const mine = !!o.on && !ok; if (mine) { const q = { on: o.on }; carry(q); x = q.x; y = q.y; z = q.z; d = hypot(x - ear.x, y - ear.y, z - ear.z); }
+    if (ok) { x = P.x; y = P.y; z = P.z; d = hypot(x - ear.x, y - ear.y, z - ear.z); const f = fall(d, near); oc = behind(x, y, z, d); const q = veil(oc, o.open); g *= f * q[0]; lp = min(lp || 22000, air(d), q[1]); back = min(9, wash(d, near) / max(0.001, f) * (1 + oc * 0.5)); }
+    if (g < 0.006 && !o.loop) return null; /* (a loop starts from silence and is turned up) */ const score = g * (1 + 2.2 * (o.rank || 0)); let wait = o.at || 0; if (ok && !o.loop && d > 8) wait += min(0.9, (d - 8) / 343); // sound takes its time: you see it first
     if (live.length >= limit) { let low = null, ls = score; for (const v of live) if (!v.loop && !v.ending) { const s = v.score * (1 - 0.6 * clamp((now() - v.t0) / v.dur, 0, 1)); if (s < ls) { ls = s; low = v; } } if (!low) { stat.dropped++; return null; } stat.stolen++; hush(low, 0.008); if (live.length > limit + 10) free(low); }
     try {
-      const t = now() + wait, src = ctx.createBufferSource(), G = ctx.createGain(), nodes = [src, G], v = { key, src, g: G, nodes, score, t0: t, loop: !!o.loop, x, y, z, near, base: clamp(fin(o.g, 1), 0, 4), ok, gone: false, ending: false, pan: null, d };
-      src.buffer = b; const rate = clamp(fin(o.rate, 1), 0.2, 4); src.playbackRate.value = rate; v.dur = b.duration / rate; v.rate = rate; let head = null; src.connect(G); let tail = G; if (lp && lp < 18000) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = clamp(lp, 200, 20000); tail.connect(f); tail = f; nodes.push(f); v.lp = f; } G.gain.value = g;
+      const t = now() + wait, src = ctx.createBufferSource(), G = ctx.createGain(), nodes = [src, G], v = { key, src, g: G, nodes, score, t0: t, loop: !!o.loop, x, y, z, near, base: clamp(fin(o.g, 1), 0, 4), ok, gone: false, ending: false, pan: null, d, on: mine ? o.on : null, open: !!o.open, oc, n: (stat.played * 2) % 16, cut: o.lp || 22000 };
+      src.buffer = b; const rate = clamp(fin(o.rate, 1), 0.2, 4); src.playbackRate.value = rate; v.dur = b.duration / rate; v.rate = rate; src.connect(G); let tail = G; if ((lp && lp < 18000) || (ok && (o.loop || v.dur > 0.6))) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = clamp(lp, 200, 20000); tail.connect(f); tail = f; nodes.push(f); v.lp = f; } G.gain.value = g;
       const bus = N[o.bus || 'sfx'];
-      if (ok && b.numberOfChannels === 1 && d > 0.9 && d < 34 && heads < HEADS && limit > 24) { const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; p.refDistance = 1; p.maxDistance = 10000; if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); tail.connect(p); p.connect(bus); nodes.push(p); v.head = true; heads++; }
-      else if ((ok && d > 0.5) || pan) { const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) { p.pan.value = ok ? side(x, z, d) * 0.85 : pan; tail.connect(p); p.connect(bus); nodes.push(p); if (ok) v.pan = p; } else tail.connect(bus); } else tail.connect(bus);
-      const wet = (o.verb == null ? 0.18 : o.verb) * A.verbAmt; if (wet > 0.01) { const s = ctx.createGain(); s.gain.value = wet * (ok ? 1 + min(1.6, d / 22) : 1); tail.connect(s); s.connect(N.verbIn); nodes.push(s); } void head;
+      const room = ok && b.numberOfChannels > 1 && d < 6; // (something big right beside you is all around you)
+      if (((ok && d > 0.5 && !room) || mine) && heads < HEADS && limit > 24) { const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; p.refDistance = 1; p.maxDistance = 10000; try { p.channelCount = 1; } catch (e) { /* as it is */ } seat(p, x, y, z); tail.connect(p); p.connect(bus); nodes.push(p); v.head = p; heads++; }
+      else if ((ok && d > 0.5 && !room) || pan || mine) { const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) { p.pan.value = ok || mine ? side(x, z, d) * 0.85 : pan; tail.connect(p); p.connect(bus); nodes.push(p); if (ok || mine) v.pan = p; } else tail.connect(bus); } else tail.connect(bus);
+      if ((ok || mine || o.early) && N.early && bus === N.sfx) { const e = ctx.createGain(), q = A.zone === 'outdoor' || A.zone === 'underwater' ? 'out' : 'in'; e.gain.value = (q === 'in' ? 0.55 : 0.4) * min(1.6, sqrt(back)); tail.connect(e); e.connect(N.early[q]); nodes.push(e); }
+      const wet = (o.verb == null ? 0.18 : o.verb) * A.verbAmt; if (wet > 0.01) { const s = ctx.createGain(); s.gain.value = wet * back; tail.connect(s); s.connect(N.verbIn); nodes.push(s); }
       if (o.loop) { src.loop = true; src.start(t, rr(0, b.duration * 0.9)); } else { src.start(t, o.from || 0); } src.onended = () => free(v); live.push(v); stat.played++; if (live.length > stat.peak) stat.peak = live.length; return v;
     } catch (e) { A.fault = e.message; return null; }
   }
@@ -113,7 +134,10 @@
     { const q = _cam.x + _cam.y + _cam.z + _f.x + _f.y + _f.z + _u.x + _u.y + _u.z; if (q - q !== 0) return; }
     ear.x = _cam.x; ear.y = _cam.y; ear.z = _cam.z; { const l = hypot(_f.x, _f.z) || 1; ear.fx = _f.x / l; ear.fz = _f.z / l; }
     const L = N.listener; if (L.positionX) { L.positionX.value = _cam.x; L.positionY.value = _cam.y; L.positionZ.value = _cam.z; L.forwardX.value = _f.x; L.forwardY.value = _f.y; L.forwardZ.value = _f.z; L.upX.value = _u.x; L.upY.value = _u.y; L.upZ.value = _u.z; } else if (L.setPosition) { L.setPosition(_cam.x, _cam.y, _cam.z); L.setOrientation(_f.x, _f.y, _f.z, _u.x, _u.y, _u.z); }
-    if (++turn % 2 === 0) for (const v of live) if (v.ok && !v.ending) { const d = hypot(v.x - ear.x, v.y - ear.y, v.z - ear.z); if (v.pan) glide(v.pan.pan, side(v.x, v.z, d) * 0.85, 0.03); if (v.dur > 0.6 || v.loop) glide(v.g.gain, v.base * (v.k == null ? 1 : v.k) * fall(d, v.near), 0.06); } // what goes on sounding stays where it is as you turn and walk
+    // what goes on sounding stays where it is as you turn and walk, and is hushed when it goes behind a wall
+    if (++turn % 2 === 0) for (const v of live) if ((v.ok || v.on) && !v.ending) {
+      if (v.on) { carry(v); if (v.head) seat(v.head, v.x, v.y, v.z, 0.01); continue; } const d = hypot(v.x - ear.x, v.y - ear.y, v.z - ear.z); if (v.pan) glide(v.pan.pan, side(v.x, v.z, d) * 0.85, 0.03); if (v.loop && v.head) seat(v.head, v.x, v.y, v.z, 0.03);
+      if (v.dur > 0.6 || v.loop) { if ((turn + v.n) % 16 < 2) v.oc = behind(v.x, v.y, v.z, d); const q = veil(v.oc, v.open); glide(v.g.gain, v.base * (v.k == null ? 1 : v.k) * fall(d, v.near) * q[0], 0.08); if (v.lp) glide(v.lp.frequency, clamp(min(v.cut, air(d), q[1]), 200, 20000), 0.1); } }
     if ((urbanT -= 1) <= 0) { urbanT = 40; const c = Z.World && Z.World.chunkAt && Z.World.chunkAt(ear.x, ear.z); urban = !!c && (c.biome === 'town' || c.biome === 'city'); }
     const z = zone || (indoors ? 'room' : 'outdoor'); A.zone = z; A.verbAmt = z === 'outdoor' && urban ? ROOMK.street : ROOMK[z] == null ? 0.5 : ROOMK[z];
     const k = (z === 'outdoor' && urban ? IRS.street : IRS[z] || 'ir_field').slice(3); if (k !== N.roomKind || !N.room) setRoom(k);
@@ -137,12 +161,12 @@
     if (q.bow) { play(k, { pos, g: own ? 0.8 : 0.9, rate, near: 3, verb: 0.15, rank: 2 }); return; }
     const d = own ? 0 : hypot(pos.x - ear.x, pos.y - ear.y, pos.z - ear.z), loud = (q.sup ? 0.5 : 0.82 + 0.2 * min(1.3, q.body));
     if (d > 85 && !q.sup) { play('farShot', { pos, g: 0.9 * (0.7 + 0.5 * q.body), rate: rr(0.9, 1.1) * clamp(q.pitch, 0.75, 1.25), near: 26, verb: 0, rank: 1, far: true, open: true, group: 'far', gap: 45, most: 5 }); return; }
-    play(k, { pos, g: own ? loud : loud * 1.25, rate, near: q.sup ? 5 : 11, verb: q.sup ? 0.10 : out ? 0.16 : 0.42, rank: own ? 3 : 2, far: true, group: own ? 'own' : 'shot', most: own ? 5 : 7 });
+    play(k, { pos, g: own ? loud : loud * 1.25, rate, near: q.sup ? 5 : 11, verb: q.sup ? 0.10 : out ? 0.16 : 0.42, rank: own ? 3 : 2, far: true, early: true, group: own ? 'own' : 'shot', most: own ? 5 : 7 });
     if (!q.sup && (out || !own)) { const s = { pos, g: (own ? 0.34 : 0.42) * clamp(q.tail, 0.3, 1.4), rate: rr(0.94, 1.06), near: 20, verb: 0, rank: 1, far: true, open: true, at: 0.012, group: own ? 'roll' : 'rollO', most: own ? 2 : 3 }; const v = play((urban && out ? 'rollStreet' : 'rollField') + size, s); if (own) { if (lastRoll && !lastRoll.gone && lastRoll !== v) hush(lastRoll, 0.22); lastRoll = v; } }
     if (tier) play('electric', { pos, g: 0.10, rate: 1.5, verb: 0.05 }); if (own && !q.sup) duck(0.45, 0.10);
   };
   const MECH = { pump: 'pump', lever: 'lever', boltAction: 'boltAction', string: 'string', break: 'breakOpen' };
-  A.cycle = (def, t0 = 0) => { const k = def && def.snd && MECH[def.snd.mech]; if (k && k !== 'breakOpen') play(k, { g: 0.55, at: t0, verb: 0.08, rank: 1, rate: rr(0.97, 1.03) }); };
+  A.cycle = (def, t0 = 0) => { const k = def && def.snd && MECH[def.snd.mech]; if (k && k !== 'breakOpen') play(k, { g: 0.6, at: t0, on: [0.08, -0.25, 0.42], verb: 0.08, rank: 1, rate: rr(0.97, 1.03) }); };
   A.reload = (def, phase) => {
     if (phase !== 'empty') { A.part(phase === 'out' ? 'r_draw' : phase === 'in' ? 'r_seat' : phase === 'rack' ? 'r_home' : 'r_tube', def, 0.9); return; } const m = def && def.snd && def.snd.mech, p = clamp(fin(specOf(def).pitch, 1), 0.7, 1.35), rate = (0.8 + 0.2 * p) * rr(0.97, 1.03), o = { g: 0.42, verb: 0.08, rank: 1, rate };
     play(phase === 'out' ? (m === 'break' ? 'breakOpen' : 'magOut') : phase === 'in' ? 'magIn' : phase === 'shell' ? 'shell' : phase === 'rack' ? MECH[m] || 'rack' : 'empty', phase === 'empty' ? { g: 0.4, verb: 0.05, rank: 1 } : o);
@@ -161,13 +185,13 @@
   };
   const SIZE = { pistol: 1.16, mpistol: 1.12, revolver: 1.06, smg: 1.05, carbine: 1.0, ar: 0.97, battle: 0.91, dmr: 0.93, sniper: 0.88, autoshot: 0.9, lmg: 0.84, launcher: 0.86, special: 0.95 };
   A.part = (name, def, k = 1, pos) => { // smaller guns have smaller, higher parts; the off hand works on the left
-    if (name === 'cases') { const n = min(6, (def && (def.mag || def.magSize)) || 2); for (let i = 0; i < n; i++) play(caseOn(A.under || 'concrete'), { g: 0.24, rate: rr(0.86, 1.02), at: 0.28 + i * rr(0.02, 0.05), pan: rr(-0.3, 0.2), verb: 0.14, group: 'case', most: 6, keep: true }); return; }
-    const f = (SIZE[def && def.cls] || 1) * rr(0.975, 1.025), heavy = /home|shut|back/.test(name); return play(name, pos ? { pos, g: 0.5 * k, rate: f, near: 2.4, verb: 0.15, group: 'theirs', most: 5 } : { g: (heavy ? 0.46 : 0.40) * k, rate: f, pan: name === 'r_home' || name === 'r_back' ? 0.05 : -0.12, verb: 0.09, rank: 1.4, group: 'hands', most: 6 });
+    if (name === 'cases') { const n = min(6, (def && (def.mag || def.magSize)) || 2); for (let i = 0; i < n; i++) play(caseOn(A.under || 'concrete'), { g: 0.24, rate: rr(0.86, 1.02), at: 0.28 + i * rr(0.02, 0.05), on: [rr(-0.3, 0.2), -1.6, rr(0.2, 0.5)], verb: 0.14, group: 'case', most: 6, keep: true }); return; }
+    const f = (SIZE[def && def.cls] || 1) * rr(0.975, 1.025), heavy = /home|shut|back/.test(name); return play(name, pos ? { pos, g: 0.5 * k, rate: f, near: 2.4, verb: 0.15, group: 'theirs', most: 5 } : { g: (heavy ? 0.52 : 0.45) * k, rate: f, on: name === 'r_pouch' ? [-0.2, -0.75, 0.12] : [name === 'r_home' || name === 'r_back' ? 0.1 : -0.06, -0.34, 0.42], verb: 0.10, rank: 1.4, group: 'hands', most: 6 });
   };
   const MAG = { wood: 'magWood', carpet: 'magSoft', grass: 'magSoft', dirt: 'magSoft', mud: 'magSoft', leaves: 'magSoft', hay: 'magSoft', snow: 'magSoft', water: 'caseWater' }; A.magDrop = (pos, surf) => play(MAG[surf] || 'magHard', { pos, g: 0.55, rate: rr(0.94, 1.08), near: 2, verb: 0.16, group: 'mag', gap: 60, most: 3, keep: true });
   const caseOn = (surf) => surf === 'water' ? 'caseWater' : SOFT[surf] ? 'caseSoft' : surf === 'wood' || surf === 'carpet' || surf === 'lino' ? 'caseWood' : 'caseHard';
   A.click = (pos) => play('magIn', { pos, g: 0.5, verb: 0.1 });
-  const SOFT = { grass: 1, dirt: 1, snow: 1, mud: 1, sand: 1, leaves: 1, hay: 1 }; A.casingClink = (surf = 'concrete') => play(caseOn(surf), { g: 0.26, rate: rr(0.92, 1.1) * (surf === 'metal' ? 1.12 : 1), pan: rr(0.1, 0.55), verb: 0.14, group: 'case', gap: 35, most: 4, keep: true });
+  const SOFT = { grass: 1, dirt: 1, snow: 1, mud: 1, sand: 1, leaves: 1, hay: 1 }; A.casingClink = (surf = 'concrete') => play(caseOn(surf), { g: 0.26, rate: rr(0.92, 1.1) * (surf === 'metal' ? 1.12 : 1), on: [rr(0.5, 1.1), -1.6, rr(-0.1, 0.5)], verb: 0.14, group: 'case', gap: 35, most: 4, keep: true });
 
   // ---------------------------------------------------------------- hits, and things that break
   const HIT = { metal: 'hitMetal', glass: 'hitGlass', wood: 'hitWood', dirt: 'hitDirt', sand: 'hitDirt', grass: 'hitDirt', brick: 'hitStone', concrete: 'hitStone', stone: 'hitStone', asphalt: 'hitStone', tile: 'hitStone', plaster: 'hitPlaster', cloth: 'hitCloth', fabric: 'hitCloth', rubber: 'hitCloth', carpet: 'hitCloth', water: 'hitWater', flesh: 'flesh' };
@@ -176,7 +200,7 @@
   A.shatter = (pos, k = 1) => play('shatter', { pos, g: 0.85 * k, rate: rr(0.92, 1.1), near: 4, verb: 0.3, rank: 1, far: true, group: 'glass', gap: 60, most: 3 });
   A.flesh = (pos, head) => play(head ? 'skull' : 'flesh', { pos, g: head ? 0.95 : 0.8, rate: rr(0.9, 1.12), near: 3.4, verb: 0.1, rank: 1, group: 'flesh', gap: 25, most: 5 });
   A.thud = (pos, k = 1) => play('thud', { pos, g: 0.6 * sqrt(max(0.05, fin(k, 1))), rate: clamp(1.15 / Math.pow(max(0.1, fin(k, 1)), 0.18), 0.7, 1.5) * rr(0.94, 1.06), near: 3, verb: 0.12, group: 'thud', gap: 25, most: 5 });
-  A.swing = (k = 1) => play('swing', { g: 0.32 * k, rate: rr(0.88, 1.12), pan: rr(-0.2, 0.2), verb: 0.04 });
+  A.swing = (k = 1) => play('swing', { g: 0.42 * k, rate: rr(0.88, 1.12), on: [rr(-0.3, 0.4), -0.1, 0.7], verb: 0.06 });
   A.ricochet = (pos) => play('ricochet', { pos, g: 0.5, rate: rr(0.85, 1.2), near: 3.5, verb: 0.3, group: 'ric', gap: 70, most: 2 });
   A.whiz = (pos) => play('whiz', { pos, g: 0.75, rate: rr(0.9, 1.12), near: 3, verb: 0.1, rank: 1, group: 'whiz', gap: 40, most: 3 });
   const STUFF = { wood: 'fallWood', metal: 'fallMetal' };
@@ -194,16 +218,17 @@
   const BIG = /boss|brute|jugg|demol|hulk|apex/, WET = /drown|bloat|spit/, THIN = /runner|crawl|stalk|climb/;
   const who = (type, seed) => (BIG.test(type) ? 'brute' : WET.test(type) ? 'wet' : THIN.test(type) ? 'thin' : type === 'screamer' ? 'woman' : ['man', 'woman', 'man', 'thin', 'woman', 'wet'][abs(seed | 0) % 6]);
   const own = (seed) => 0.88 + ((abs(seed | 0) * 37) % 100) / 400; // everyone keeps their own pitch
-  const throat = (kind, pos, type, seed, o) => { const w = who(type || '', seed); return play(kind + '_' + w, Object.assign({ pos, rate: own(seed) * rr(0.96, 1.04), near: w === 'brute' ? 5 : 3, verb: 0.24, group: 'dead' + kind, gap: 60, most: 5 }, o)); };
+  const mouth = (p, type = '') => (p ? { x: p.x, y: p.y + (/crawl/.test(type) ? 0.35 : /drown/.test(type) ? 0.9 : BIG.test(type) ? 1.9 : 1.55), z: p.z } : p); // (where they stand is where their feet are)
+  const throat = (kind, pos, type, seed, o) => { const w = who(type || '', seed); return play(kind + '_' + w, Object.assign({ pos: mouth(pos, type), rate: own(seed) * rr(0.96, 1.04), near: w === 'brute' ? 5 : 3, verb: 0.24, group: 'dead' + kind, gap: 60, most: 5 }, o)); };
   A.groan = (pos, type, seed = 1) => throat('groan', pos, type, seed, { g: 0.72, keep: true });
   A.attackCry = (pos, type, seed = 1, k = 1) => throat('attack', pos, type, seed, { g: 0.95 * k, rank: 1.5, most: 4 });
   A.painCry = (pos, type, seed = 1) => throat('pain', pos, type, seed, { g: 0.7, gap: 110, most: 3, keep: true });
   A.deathCry = (pos, type, seed = 1) => frand() < 0.35 ? null : throat('death', pos, type, seed, { g: 0.8, rank: 0.6, gap: 90, most: 3 });
   A.zombieAlert = (pos, state, seed = 1, type = '') => { if (state === 'investigate') { play('sniff', { pos, g: 0.5, rate: own(seed), verb: 0.15, group: 'sniff', gap: 200, most: 2 }); throat('groan', pos, type, seed, { g: 0.45, keep: true, at: 0.35 }); } else throat('alert', pos, type, seed, { g: 1.0, rank: 1.2, most: 4 }); };
-  A.scream = (pos) => play('scream', { pos, g: 1.05, rate: rr(0.85, 1.1), near: 7, verb: 0.35, rank: 1.5, far: true, group: 'scream', gap: 150, most: 2 });
-  A.screamerShriek = (pos) => { if (!A.ready) return; play('shriek', { pos, g: 1.35, rate: rr(0.93, 1.06), near: 13, verb: 0.5, rank: 3, far: true, open: true, group: 'shriek', gap: 200, most: 2 }); duck(0.4, 0.8); };
-  A.spitterCharge = (pos) => play('retch', { pos, g: 0.95, rate: rr(0.92, 1.08), near: 4, verb: 0.2, rank: 2 }); A.bileSplash = (pos) => play('bile', { pos, g: 0.9, rate: rr(0.9, 1.1), near: 4, verb: 0.2, rank: 1 });
-  A.juggernautRoar = (pos) => { if (!A.ready) return; play('roar', { pos, g: 1.5, rate: rr(0.92, 1.06), near: 12, verb: 0.45, rank: 3, far: true, open: true, group: 'roar', gap: 300, most: 2 }); duck(0.45, 1.0); };
+  A.scream = (pos) => play('scream', { pos: mouth(pos), g: 1.05, rate: rr(0.85, 1.1), near: 7, verb: 0.35, rank: 1.5, far: true, group: 'scream', gap: 150, most: 2 });
+  A.screamerShriek = (pos) => { if (!A.ready) return; play('shriek', { pos: mouth(pos), g: 1.35, rate: rr(0.93, 1.06), near: 13, verb: 0.5, rank: 3, far: true, open: true, group: 'shriek', gap: 200, most: 2 }); duck(0.4, 0.8); };
+  A.spitterCharge = (pos) => play('retch', { pos: mouth(pos), g: 0.95, rate: rr(0.92, 1.08), near: 4, verb: 0.2, rank: 2 }); A.bileSplash = (pos) => play('bile', { pos, g: 0.9, rate: rr(0.9, 1.1), near: 4, verb: 0.2, rank: 1 });
+  A.juggernautRoar = (pos) => { if (!A.ready) return; play('roar', { pos: mouth(pos, 'brute'), g: 1.5, rate: rr(0.92, 1.06), near: 12, verb: 0.45, rank: 3, far: true, open: true, group: 'roar', gap: 300, most: 2 }); duck(0.45, 1.0); };
   // ---------------------------------------------------------------- beasts
   const CALL = { bear: 0.95, cow: 0.9, moose: 0.95, alligator: 1, boar: 0.8, dog: 0.95, wolf: 0.9, fox: 0.7, deer: 0.7, goat: 0.75, raven: 0.75, vulture: 0.6, owl: 0.7, goose: 0.8, otter: 0.5, turtle: 0.4 }, sick = (k) => (k ? 0.76 : 1);
   A.call = (pos, kind, k = 0.7) => { const b = String(kind).replace('infected_', ''), s = b !== kind; if (!CALL[b]) return; play('call_' + b, { pos, g: CALL[b] * k * 1.25, rate: sick(s) * rr(0.93, 1.08), near: 6, verb: 0.35, far: true, group: 'call', gap: 120, most: 4 }); if (s) play('groan_wet', { pos, g: 0.35 * k, rate: 1.25, near: 5, verb: 0.2 }); };
@@ -218,12 +243,12 @@
   // k: how hard it comes down (1 a brisk walk), side: which foot, -1 left and 1 right
   A.step = (surf, run, pos, wet = 0, k = 1, side = 0) => {
     if (!A.ready) return; const s = GROUND[surf] || 'dirt', mine = !pos || hypot(pos.x - ear.x, pos.z - ear.z) < 1.1, rate = rr(0.94, 1.07) * (run ? 1.03 : 0.98) * (k < 0.4 ? 1.06 : 1); foot = side || -foot;
-    const o = mine ? { g: (run ? 0.36 : 0.27) * k, rate, pan: foot * 0.13, verb: 0.12, rank: 1.2, group: 'mine', most: 4 } : { pos, g: 0.55 * k, rate, near: 2.2, verb: 0.14, group: 'step', gap: 30, most: 7, keep: true };
-    play('step_' + s, o); if (wet > 0.35 && s !== 'water' && s !== 'snow') play('wetStep', Object.assign({}, o, { g: o.g * clamp(wet, 0, 1) * 0.8, group: 'wet' })); if (mine && run) play('gear', { g: 0.5, rate: rr(0.9, 1.12), pan: -foot * 0.08, verb: 0.05, group: 'gear', most: 2 });
+    const o = mine ? { g: (run ? 0.46 : 0.35) * k, rate, on: [foot * 0.14, -1.62, 0.12], verb: 0.14, rank: 1.2, group: 'mine', most: 4 } : { pos, g: 0.55 * k, rate, near: 2.2, verb: 0.14, group: 'step', gap: 30, most: 7, keep: true };
+    play('step_' + s, o); if (wet > 0.35 && s !== 'water' && s !== 'snow') play('wetStep', Object.assign({}, o, { g: o.g * clamp(wet, 0, 1) * 0.8, group: 'wet' })); if (mine && run) play('gear', { g: 0.5, rate: rr(0.9, 1.12), on: [-foot * 0.16, -0.75, 0.1], verb: 0.05, group: 'gear', most: 2 });
   };
-  A.spit = (pos) => play('retch', { pos, g: 0.6, rate: rr(1.18, 1.34), near: 3.5, verb: 0.12, rank: 1.5, group: 'spit', gap: 120, most: 3 });
+  A.spit = (pos) => play('retch', { pos: mouth(pos), g: 0.6, rate: rr(1.18, 1.34), near: 3.5, verb: 0.12, rank: 1.5, group: 'spit', gap: 120, most: 3 });
   A.playerDown = () => { play('death_man', { g: 0.9, rate: rr(0.94, 1.0), verb: 0.06, rank: 4 }); play('thud', { g: 0.7, rate: 0.95, at: 0.55, verb: 0.1, rank: 3 }); play('gear', { g: 0.9, rate: 0.85, at: 0.5, verb: 0.05 }); };
-  A.landing = (k) => { play('thud', { g: 0.34 * k, rate: 1.15, verb: 0.08, rank: 1 }); play('gear', { g: 0.9 * k, rate: 0.9, verb: 0.05 }); };
+  A.landing = (k) => { play('thud', { g: 0.44 * k, rate: 1.15, on: [0, -1.6, 0.1], verb: 0.08, rank: 1 }); play('gear', { g: 0.9 * k, rate: 0.9, verb: 0.05 }); };
   A.rustle = (pos) => play('rustle', { pos, g: 0.6, rate: rr(0.9, 1.15), verb: 0.08 });
   A.hurt = () => { play('hurt', { g: 0.85, rate: rr(0.92, 1.08), verb: 0.04, rank: 3, group: 'hurt', gap: 60, most: 2 }); play('breathOut', { g: 0.5, rate: rr(1.3, 1.5), at: 0.05, verb: 0.03, rank: 1, group: 'gasp', gap: 500, most: 1, keep: true }); };
   let inhale = false; A.breath = (k = 0.5) => { inhale = !inhale; play(inhale ? 'breathIn' : 'breathOut', { g: 0.22 + 0.5 * clamp(fin(k, 0.5), 0, 1), rate: rr(0.94, 1.08) * (1 + 0.15 * k), verb: 0.02, rank: 1, group: 'breath', most: 2 }); };
@@ -267,11 +292,11 @@
   };
   A.engineStop = (quiet) => { if (!eng) return; eng = null; for (let i = 0; i < 4; i++) endBed('eng' + i, 0.3); endBed('roadLoop', 0.4); if (!quiet) play('engineOff', { g: 0.5, verb: 0.05 }); };
   // a car that somebody else drives past you: two of the same recordings, where it is
-  let carOn = false; A.carAt = (p, spdK, thr, truck) => { if (!A.ready) return; carOn = true; const k = truck ? 'truck' : 'car', a = clamp(fin(spdK, 0), 0, 1), r = REV[k][0] + (REV[k][2] - REV[k][0]) * min(1, a * 1.5) + fin(thr, 0) * 220, m = clamp((r - REV[k][0]) / (REV[k][1] - REV[k][0]), 0, 1); for (const [i, w] of [[0, 1 - m], [1, m]]) { const v = bed('npcEng' + i, sqrt(w) * (0.5 + 0.35 * fin(thr, 0)), { take: 'eng_' + k + i, pos: p, near: 6.5, bus: 'sfx', rate: clamp(r / REV[k][i], 0.5, 2), ease: 0.12 }); if (v) { v.x = p.x; v.y = p.y + 0.8; v.z = p.z; } } };
+  let carOn = false, carD = 0, carT = 0, carV = 0; A.carAt = (p, spdK, thr, truck) => { if (!A.ready) return; carOn = true; const d1 = hypot(p.x - ear.x, p.y - ear.y, p.z - ear.z), t1 = now(), sp = t1 - carT > 0.005 && t1 - carT < 0.3 ? clamp((d1 - carD) / (t1 - carT), -45, 45) : 0; carV += (sp - carV) * 0.12; const k = truck ? 'truck' : 'car', a = clamp(fin(spdK, 0), 0, 1), r = REV[k][0] + (REV[k][2] - REV[k][0]) * min(1, a * 1.5) + fin(thr, 0) * 220, m = clamp((r - REV[k][0]) / (REV[k][1] - REV[k][0]), 0, 1); for (const [i, w] of [[0, 1 - m], [1, m]]) { const v = bed('npcEng' + i, sqrt(w) * (0.5 + 0.35 * fin(thr, 0)), { take: 'eng_' + k + i, pos: p, near: 6.5, bus: 'sfx', rate: clamp(r / REV[k][i] * 343 / (343 + carV), 0.5, 2), ease: 0.12 }); if (v) { v.x = p.x; v.y = p.y + 0.8; v.z = p.z; } } carD = d1; carT = t1; };
   A.carGone = () => { if (!carOn) return; carOn = false; endBed('npcEng0', 0.5); endBed('npcEng1', 0.5); };
   A.skid = (k = 1) => play('skid', { g: 0.5 * k, rate: rr(0.9, 1.1), verb: 0.15, group: 'skid', gap: 500, most: 1, keep: true });
-  A.horn = (truck) => play(truck ? 'hornTruck' : 'hornCar', { g: 0.6, verb: 0.3, rank: 2, group: 'horn', most: 1 });
-  let heli = false; A.heliStart = () => { heli = A.ready; }; A.heliUpdate = (vol = 0.5, pitch = 1) => { if (heli) bed('heliLoop', clamp(fin(vol, 0.5), 0, 0.75) * 1.3, { bus: 'sfx', rate: 0.82 + 0.2 * clamp(fin(pitch, 1), 0.4, 1.6), ease: 0.15, verb: 0.08 }); }; A.heliStop = () => { heli = false; endBed('heliLoop', 0.8); };
+  A.horn = (truck, pos) => play(truck ? 'hornTruck' : 'hornCar', { pos, g: pos ? 1 : 0.6, near: 9, verb: 0.3, rank: 2, group: 'horn', most: 1 });
+  let heli = false; A.heliStart = () => { heli = A.ready; }; A.heliUpdate = (vol = 0.5, pitch = 1, pos = null) => { if (!heli) return; if (pos) { bed('heliLoop', 0, { bus: 'sfx' }); const v = bed('heliFar', 1.2, { take: 'heliLoop', pos, near: 16, bus: 'sfx', rate: 0.82 + 0.2 * clamp(fin(pitch, 1), 0.4, 1.6), ease: 0.15, verb: 0.2, open: true }); if (v) { v.x = pos.x; v.y = pos.y; v.z = pos.z; } return; } bed('heliLoop', clamp(fin(vol, 0.5), 0, 0.75) * 1.3, { bus: 'sfx', rate: 0.82 + 0.2 * clamp(fin(pitch, 1), 0.4, 1.6), ease: 0.15, verb: 0.08 }); }; A.heliStop = () => { heli = false; endBed('heliLoop', 0.8); endBed('heliFar', 0.8); };
 
   // ---------------------------------------------------------------- the score: written as you play, from recorded instruments. Calm: a low
   // drone, slow chords, a few piano notes. Danger: cellos and drums, more of them the worse it gets. Notes are set down a little ahead

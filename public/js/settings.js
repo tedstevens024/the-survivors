@@ -167,7 +167,7 @@
         const sz = d.shadows === 'low' ? 1024 : d.shadows === 'ultra' ? 4096 : 2048;
         Z.World.moon.shadow.mapSize.set(sz, sz);
       }
-      const pr = Math.min(window.devicePixelRatio || 1, 2) * clampNum(d.renderScale, 0.7, 1.0);
+      const pr = G.scaleK && G.shed != null && G.save && G.save.settings && G.save.settings.quality === 'auto' && G.state === 'play' ? Math.min(window.devicePixelRatio || 1, 1.5) * G.scaleK : Math.min(window.devicePixelRatio || 1, 2) * clampNum(d.renderScale, 0.7, 1.0); // (on 'auto' the game picks the size itself: game.js, adapt)
       r.setPixelRatio(pr);
       if (G.resize) G.resize(); else if (G.post) G.post.setSize(window.innerWidth, window.innerHeight);
     }
