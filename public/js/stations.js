@@ -259,6 +259,8 @@
 
   // ---------------------------------------------------------------- per-chunk population
   S.lootBag = (t) => lootBag(t);
+  // what was put down where the stairs are lies on the step, not in the air over it
+  const onStep = (st, L) => { if (L.rest != null) return st; const W = Z.World, g = W.groundAt(st.pos.x, st.pos.z, st.pos.y + 0.25); if (W.gcol && W.gcol.t === 'r' && st.pos.y - g > 0.08 && st.pos.y - g < 3.4) st.pos.y = st.mesh.position.y = g; return st; };
   // a loot spot that is not tied to a chunk (dropped by zombies)
   S.addLoot = (pos, tier = 0) => { const st = { id: 'd' + Math.random().toString(36).slice(2), kind: 'loot', pos: pos.clone(), tier, r: 1.6, dropped: true }; st.mesh = lootBag(tier); st.mesh.scale.setScalar(0.8); st.mesh.position.copy(pos); st.mesh.rotation.y = Math.random() * 6; Z.World.scene.add(st.mesh); S.list.push(st); return st; };
   // deterministic "one per region" placement: the chosen chunk of each n x n region
@@ -367,12 +369,12 @@
         const ammoFrac = broken ? 0 : (r() < 0.45 ? 0 : 0.15 + r() * 0.30);
         const st = { id, kind: 'worldgun', def, broken, ammoFrac, pos: new Z.M.Vector3(L.x, y, L.z), r: 1.7 };
         st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest;
-        add(st);
+        add(onStep(st, L));
         yield;
       } else {
         const st = { id, kind: 'loot', pos: new Z.M.Vector3(L.x, y, L.z), tier: L.tier || 0, r: 1.6 };
         st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; st.mesh.rotation.y = r() * 6;
-        add(st);
+        add(onStep(st, L));
       }
     }
     // paid barricades removed: every building is open from the start
@@ -396,8 +398,8 @@
     list.forEach((L, i) => {
       const id = c.key + ':' + tag + '_' + i, skip = r() < (surv ? 0.14 : 0.35), gun = surv && r() < 0.28, k = r(), broken = r() < 0.48, am = r();
       if (S.searched.has(id) || skip) return;
-      if (gun) { const def = Z.Guns.DEFS[(k * Z.Guns.DEFS.length) | 0], st = { id, kind: 'worldgun', def, broken, ammoFrac: broken || am < 0.45 ? 0 : 0.15 + am * 0.3, pos: new Z.M.Vector3(L.x, L.y, L.z), r: 1.7 }; st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; add(st); }
-      else { const st = { id, kind: 'loot', pos: new Z.M.Vector3(L.x, L.y, L.z), tier: L.tier || 0, r: 1.6 }; st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; st.mesh.rotation.y = k * 6; add(st); }
+      if (gun) { const def = Z.Guns.DEFS[(k * Z.Guns.DEFS.length) | 0], st = { id, kind: 'worldgun', def, broken, ammoFrac: broken || am < 0.45 ? 0 : 0.15 + am * 0.3, pos: new Z.M.Vector3(L.x, L.y, L.z), r: 1.7 }; st.mesh = worldGun(def, broken); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; add(onStep(st, L)); }
+      else { const st = { id, kind: 'loot', pos: new Z.M.Vector3(L.x, L.y, L.z), tier: L.tier || 0, r: 1.6 }; st.mesh = lootBag(st.tier); st.mesh.position.copy(st.pos); if (L.rest != null) st.mesh.position.y = L.rest; st.mesh.rotation.y = k * 6; add(onStep(st, L)); }
     });
   };
   S.populateChunk = (c, r) => { const g = S.populateChunkGen(c, r); while (!g.next().done); };
