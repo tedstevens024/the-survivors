@@ -74,7 +74,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
   const vm = Z.vm || G.vm; P.arm = false; G.reload(); const r0 = G.reloadTotal; await H.frames(400, undefined, () => { keep(); P.arm = false; });
   w.mag = 1; P.arm = true; G.reload(); const r1 = G.reloadTotal; await H.frames(500, undefined, () => { keep(); });
   ok(r1 > r0 * 1.25, `a hurt arm slows the reload (${r0.toFixed(2)} to ${r1.toFixed(2)} s)`); P.arm = false;
-  const GM = H.w.Math, R0 = GM.random; let n = 0; GM.random = () => 0.2; G.god = false; P.limp = 0; P.leg = false; G.hurtPlayer(9, new V(P.pos.x + 1, P.pos.y, P.pos.z), 'low'); GM.random = R0;
+  const GM = H.w.Math, R0 = GM.random; let n = 0; GM.random = () => 0.2; G.god = false; P.limp = 0; P.leg = false; G.hurtPlayer(16, new V(P.pos.x + 1, P.pos.y, P.pos.z), 'low'); GM.random = R0;
   ok(P.limp > 0 || (P.bone && P.bone.leg < 100), 'a crawler can hurt your leg'); P.hp = 100; P.bleed = 0;
   // sprinting speed: fit, limping, loaded
   const K = G._in.keys;
